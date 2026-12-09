@@ -176,31 +176,46 @@ export function initNav() {
     if (el && el !== document.activeElement && scope().contains(el) && !(document.activeElement instanceof HTMLInputElement)) el.focus({ preventScroll: true })
   })
   // gamepad
-  let held: Record<string, number> = {}
+  const held: Record<string, { t: number; n: number }> = {}
+  let stickOn = false, last = performance.now()
+  const pick = () => {
+    const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
+    return l.find(p => p.mapping === 'standard') ?? l[0]
+  }
+  const acts: Record<string, () => void> = {
+    left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
+    a: activate, b: goBack, x: () => window.dispatchEvent(new Event('obs-pad-x')), y: options,
+    lb: () => stepTab(-1), rb: () => stepTab(1), guide: goHomeOrControl, start: () => openFind(), select: () => openFind(),
+  }
   const loop = (t: number) => {
-    const pad = [...(navigator.getGamepads?.() ?? [])].find(p => p && p.connected)
-    if (pad && !app.padTest) {
+    const dt = Math.min(64, t - last); last = t
+    const pad = pick()
+    if (pad && !app.padTest && !app.intro) {
       const b = (i: number) => !!pad.buttons[i]?.pressed
       const ax = pad.axes
+      const x = ax[0] ?? 0, y = ax[1] ?? 0
+      const mag = Math.hypot(x, y)
+      let sd = ''
+      if (mag > (stickOn ? 0.35 : 0.62)) { stickOn = true; sd = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down') } else stickOn = false
       const st: Record<string, boolean> = {
-        left: b(14) || ax[0] < -0.55, right: b(15) || ax[0] > 0.55, up: b(12) || ax[1] < -0.55, down: b(13) || ax[1] > 0.55,
-        a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), start: b(9), guide: b(16),
+        left: b(14) || sd === 'left', right: b(15) || sd === 'right', up: b(12) || sd === 'up', down: b(13) || sd === 'down',
+        a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
-      const any = Object.values(st).some(Boolean)
-      if (any) app.input = 'pad'
+      if (Object.values(st).some(Boolean)) app.input = 'pad'
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
-        const first = held[k] === undefined
-        if (first || (['left', 'right', 'up', 'down'].includes(k) && t - held[k] > (held[k + 'r'] ? 110 : 380))) {
-          if (first) held[k] = t; else { held[k] = t; held[k + 'r'] = 1 }
-          const act: Record<string, () => void> = {
-            left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
-            a: activate, b: goBack, x: () => window.dispatchEvent(new Event('obs-pad-x')), y: options, lb: () => stepTab(-1), rb: () => stepTab(1), guide: goHomeOrControl, start: () => openFind(),
-          }
-          act[k]?.()
-        }
+        const h = held[k]
+        if (!h) { held[k] = { t, n: 0 }; acts[k]?.(); continue }
+        if (['left', 'right', 'up', 'down'].includes(k) && t - h.t > (h.n === 0 ? 420 : Math.max(70, 150 - h.n * 12))) { h.t = t; h.n++; acts[k]?.() }
       }
-    }
+      // right stick scrolls the list under the focus
+      const ry = ax[3] ?? 0
+      if (Math.abs(ry) > 0.25) {
+        const sc = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.scroll') ?? document.querySelector<HTMLElement>('.scroll')
+        sc?.scrollBy({ top: ry * dt * 1.4 })
+        app.input = 'pad'
+      }
+    } else for (const k of Object.keys(held)) delete held[k]
     requestAnimationFrame(loop)
   }
   requestAnimationFrame(loop)
