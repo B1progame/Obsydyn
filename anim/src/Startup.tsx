@@ -130,9 +130,12 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
         <div style={{ position: 'absolute', left: 0, right: 0, top: 810, display: 'flex', justifyContent: 'center', gap: `${0.12 + 0.42 * (1 - out5(t(f, 62, 110)))}em`, fontSize: 96, fontWeight: 500 }}>
           {LETTERS.map((ch, i) => {
             const p = t(f, 66 + i * 2.6, 90 + i * 2.6)
-            const sh = t(f, 80, 106, -0.3, 1.3, Easing.inOut(Easing.cubic))
+            // a light sweep brightens each letter as it passes; plain colour, no background-clip (it renders as boxes in video)
+            const sh = t(f, 80, 108, -0.2, 1.2, Easing.inOut(Easing.cubic))
+            const hit = Math.max(0, 1 - Math.abs(i / (LETTERS.length - 1) - sh) / 0.22)
+            const mix = (a: number, b: number) => Math.round(a + (b - a) * hit)
             return (
-              <span key={i} style={{ opacity: p, filter: `blur(${(1 - p) * 18}px)`, transform: `translateY(${(1 - p) * 34}px)`, background: `linear-gradient(100deg, #cfdbff ${sh * 100 - 18}%, #ffffff ${sh * 100}%, #cfdbff ${sh * 100 + 18}%)`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', textShadow: 'none', filter2: undefined } as React.CSSProperties}>{ch}</span>
+              <span key={i} style={{ opacity: p, filter: p < 0.995 ? `blur(${(1 - p) * 18}px)` : undefined, transform: `translateY(${(1 - p) * 34}px)`, color: `rgb(${mix(207, 255)}, ${mix(219, 255)}, 255)`, textShadow: `0 0 ${14 + hit * 30}px rgba(150, 175, 255, ${0.25 + hit * 0.6})` }}>{ch}</span>
             )
           })}
         </div>
