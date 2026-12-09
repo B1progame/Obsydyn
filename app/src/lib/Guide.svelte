@@ -9,12 +9,16 @@
   import { pairs } from './Opt'
   import { t } from './i18n'
   import { onMount } from 'svelte'
+  import Family from './Family.svelte'
+  import SetupPc from './SetupPc.svelte'
 
   type Step = { id: string; title: string; text: string; tour?: string[] }
   const hasProfile = app.profiles.length > 0
-  const steps: Step[] = [
+  const all: Step[] = [
     { id: 'welcome', title: t('guide.welcome'), text: t('guide.welcome.text') },
     ...(hasProfile ? [] : [{ id: 'profile', title: 'Who are you?', text: 'Every player has their own saves, look, favourites and play time. You can add more people later.' }]),
+    { id: 'family', title: 'Your family', text: 'The first profile manages the family: a PIN keeps settings, approvals and extra time with you. Children get a daily time you can change any time.' },
+    { id: 'pc', title: 'Set up this PC', text: 'Choose the account this PC opens into for the family. It can sign in by itself and go straight into Obsydyn. Your own account stays as it is.' },
     { id: 'startup', title: 'How should Obsydyn start?', text: 'These are the settings people usually want first. You can change them later in Settings, Startup.' },
     { id: 'look', title: 'Pick a look', text: 'Choose a theme. It can follow the seasons by itself.' },
     { id: 'tabs', title: 'Find your way around', text: 'The top bar holds your tabs. Move with the arrow keys or the D-pad, Q and E (or the shoulder buttons) switch tab.', tour: ['tab-home', 'tab-library', 'tab-minecraft', 'tab-modrinth', 'tab-emulation', 'tab-media', 'tab-store'] },
@@ -22,6 +26,9 @@
     { id: 'library', title: 'Bring in your games', text: 'Obsydyn looks for Steam, Epic, Minecraft, PC ports and emulator games, and starts them directly.' },
     { id: 'done', title: 'You are ready', text: 'Press A or Enter on a game to play. Press O on a game for options. You can run this guide again from Settings, Startup.' },
   ]
+  // opened from Settings for one part only
+  const only = app.guideAt; app.guideAt = ''
+  const steps: Step[] = only ? all.filter(x => x.id === only) : all
   let i = $state(0)
   const s = $derived(steps[i])
   let name = $state('')
@@ -69,7 +76,7 @@
     if (s.id === 'library' && !gbool('demo') && app.games.length === 0) await rescan()
     if (i < steps.length - 1) i++; else finish()
   }
-  async function finish() { await setG('guide_done', 'true'); closeOv('guide'); toast('Welcome') }
+  async function finish() { if (only) { closeOv('guide'); return } await setG('guide_done', 'true'); closeOv('guide'); toast('Welcome') }
   async function skip() { await setG('guide_done', 'true'); closeOv('guide') }
   async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; toast('Demo library loaded') }
   async function autostart(v: boolean) { await setG('autostart', String(v)); await api.setAutostart(v) }
@@ -88,9 +95,14 @@
     {#if s.id === 'profile'}
       <div class="field">{name || 'Your name'}<i class="caret"></i></div>
       <Keys bind:value={name} onenter={next} max={16} />
+    {:else if s.id === 'family'}
+      <Family />
+    {:else if s.id === 'pc'}
+      <SetupPc />
     {:else if s.id === 'startup'}
       <div class="rows">
-        <Row label="Start with the system" desc="Opens Obsydyn when you sign in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
+        <Row label="Log in automatically" desc="Opens into the last profile. Profiles with a PIN still ask." kind="toggle" on={gbool('auto_login', true)} onchange={(v) => setG('auto_login', String(!!v))} />
+        <Row label="Start when I sign in" desc="Obsydyn opens when this account signs in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={(v) => fullscreen(!!v)} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm'], ['fast', 'Fast'], ['off', 'Off']])} onchange={(v) => setG('startup_anim', String(v))} />
         <Row label="Language" kind="cycle" value={app.lang} options={pairs([['en', 'English'], ['de', 'Deutsch']])} onchange={(v) => { setG('lang', String(v)); app.lang = v as 'en' | 'de' }} />
@@ -107,7 +119,7 @@
 
     <div class="nav">
       {#if i > 0}<button class="btn" data-f onclick={() => i--}><Icon name="left" size={22} />{t('back')}</button>{/if}
-      <button class="btn primary" data-f data-default={['welcome', 'startup', 'look', 'tabs', 'tools', 'done'].includes(s.id) ? '' : undefined} onclick={next}>{s.id === 'welcome' ? t('guide.start') : i === steps.length - 1 ? t('done') : t('next')}{#if i < steps.length - 1}<Icon name="right" size={22} />{/if}</button>
+      <button class="btn primary" data-f data-default={['welcome', 'family', 'pc', 'startup', 'look', 'tabs', 'tools', 'done'].includes(s.id) ? '' : undefined} onclick={next}>{s.id === 'welcome' ? t('guide.start') : i === steps.length - 1 ? t('done') : t('next')}{#if i < steps.length - 1}<Icon name="right" size={22} />{/if}</button>
       {#if s.id === 'welcome'}<button class="btn" data-f onclick={skip}>{t('guide.later')}</button>{:else if i < steps.length - 1}<button class="btn" data-f onclick={skip}>{t('skip')}</button>{/if}
     </div>
   </div>

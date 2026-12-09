@@ -148,6 +148,8 @@
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
         <Row label="Language" kind="cycle" value={app.lang} options={pairs([['en', 'English'], ['de', 'Deutsch']])} onchange={(v) => lang(String(v))} />
+        <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
+        <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
 
       {:else if cat === 'updates'}

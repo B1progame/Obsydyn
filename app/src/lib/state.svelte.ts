@@ -25,6 +25,8 @@ export const app = $state({
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
   launcherFor: null as Game | null,
+  /** step the guide opens at, e.g. 'pc' from Settings */
+  guideAt: '',
   recent: [] as string[],                 // game ids, newest first, for the active profile
   secs: {} as Record<string, number>,     // seconds per game for the active profile
   settingsCat: 'look',

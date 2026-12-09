@@ -34,6 +34,14 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return mock<T>(cmd, args ?? {})
 }
 
+/** What the PC setup step needs to know about the operating system. */
+export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; users: string[]; autologin: string | null; session: string | null; sessions: [string, string][]; console_users: string[] }
+// browser preview: a pretend Bazzite or Windows PC, depending on the browser's own system
+const winUA = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
+const SYS: SysInfo = winUA
+  ? { os: 'windows', distro: 'Windows 11 Pro', me: 'Benji', users: ['Benji'], autologin: null, session: null, sessions: [], console_users: [] }
+  : { os: 'linux', distro: 'Bazzite 41', me: 'benji', users: ['benji'], autologin: 'benji', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [] }
+
 function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
@@ -77,6 +85,13 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
+    case 'system_info': return structuredClone(SYS) as T
+    case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
+    case 'setup_pc':
+      if (a.mode === 'off') { SYS.console_users = []; if (SYS.autologin && SYS.console_users.includes(SYS.autologin)) SYS.autologin = null; return undefined as T }
+      SYS.console_users = [a.user]; if (a.autologin) { SYS.autologin = a.user; SYS.session = a.mode === 'console' ? 'obsydyn' : a.mode === 'steam' ? 'gamescope-session-steam' : (a.session ?? 'plasma') }
+      return undefined as T
+    case 'open_os': return undefined as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
@@ -136,6 +151,11 @@ export const api = {
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
   onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
   setAutostart: (on: boolean) => core<void>('set_autostart', { on }),
+  systemInfo: () => core<SysInfo>('system_info'),
+  createOsUser: (name: string) => core<void>('create_os_user', { name }),
+  /** mode: console, desktop, steam or off. Asks for administrator rights through the system. */
+  setupPc: (user: string | null, mode: string, autologin: boolean, session: string | null) => core<void>('setup_pc', { user, mode, autologin, session }),
+  openOs: (what: 'accounts' | 'login' | 'netplwiz') => core<void>('open_os', { what }),
 
   /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
   async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {

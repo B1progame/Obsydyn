@@ -263,10 +263,11 @@ fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::process::Command;
+        const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         let status = if on {
-            Command::new("reg").args(["add", r"HKCUSoftwareMicrosoftWindowsCurrentVersionRun", "/v", "Obsydyn", "/t", "REG_SZ", "/d"]).arg(format!("\"{}\"", exe.display())).arg("/f").status()
+            Command::new("reg").args(["add", RUN, "/v", "Obsydyn", "/t", "REG_SZ", "/d"]).arg(format!("\"{}\"", exe.display())).arg("/f").status()
         } else {
-            Command::new("reg").args(["delete", r"HKCUSoftwareMicrosoftWindowsCurrentVersionRun", "/v", "Obsydyn", "/f"]).status()
+            Command::new("reg").args(["delete", RUN, "/v", "Obsydyn", "/f"]).status()
         };
         status.map_err(err)?;
     }
@@ -292,6 +293,28 @@ X-GNOME-Autostart-enabled=true
 }
 
 mod free;
+mod setup;
+
+#[tauri::command]
+async fn system_info() -> setup::SysInfo {
+    tauri::async_runtime::spawn_blocking(setup::info).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn create_os_user(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || setup::create_user(&name)).await.map_err(err)?
+}
+
+/// Family account, automatic sign-in and what it opens into. One elevated step.
+#[tauri::command]
+async fn setup_pc(user: Option<String>, mode: String, autologin: bool, session: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || setup::apply(user.as_deref(), &mode, autologin, session.as_deref())).await.map_err(err)?
+}
+
+#[tauri::command]
+fn open_os(what: String) -> Result<(), String> {
+    setup::open_os(&what)
+}
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -317,17 +340,26 @@ fn set_home_key(on: bool) {
 }
 
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    // the machine-wide start entry passes --autostart: only the family accounts keep it
+    if args.iter().any(|a| a == "--autostart") && !setup::autostart_allowed() {
+        return;
+    }
+    let console = args.iter().any(|a| a == "--console" || a == "--autostart");
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let dir = app.path().app_data_dir()?;
             let store = Store::open(&dir.join("obsydyn.db"))?;
             app.manage(Mutex::new(App { store, runs: HashMap::new() }));
             homekey::install(app.handle().clone());
+            if console {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.set_fullscreen(true); }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");
