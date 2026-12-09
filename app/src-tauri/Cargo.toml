@@ -1,0 +1,22 @@
+[package]
+name = "obsydyn-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "obsydyn_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+obsydyn-core = { path = "../../crates/obsydyn-core" }
+obsydyn-adapters = { path = "../../crates/obsydyn-adapters" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading"] }

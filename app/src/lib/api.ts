@@ -1,0 +1,144 @@
+// Backend access. Inside Tauri it calls the Rust core. In a plain browser it uses a small
+// in-memory copy of the same commands, so the whole UI can be developed and tested without the native shell.
+import type { Bootstrap, CoreGame, LaunchResult, Profile, RunInfo } from './types'
+
+export const native = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
+type Mock = {
+  profiles: Profile[]
+  next: number
+  settings: Record<string, Record<string, string>>
+  plays: { p: number; g: string; s: number }[]
+}
+
+const KEY = 'obsydyn.mock.v1'
+function load(): Mock {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return { profiles: [], next: 1, settings: {}, plays: [] }
+}
+let M: Mock = load()
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(M)) } catch {} }
+export function resetMock() { M = { profiles: [], next: 1, settings: {}, plays: [] }; persist() }
+
+const demoRuns = new Map<string, { p: number; t0: number; quitAsked: number | null }>()
+
+async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (native) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<T>(cmd, args)
+  }
+  return mock<T>(cmd, args ?? {})
+}
+
+function mock<T>(cmd: string, a: Record<string, any>): T {
+  const sk = (p: number | null | undefined) => String(p ?? 0)
+  switch (cmd) {
+    case 'bootstrap':
+      return { profiles: M.profiles, games: [], settings: M.settings['0'] ?? {}, platform: 'linux' } as T
+    case 'scan': return [] as T
+    case 'add_profile': {
+      const p: Profile = { id: M.next++, name: a.name, kind: a.guest ? { kind: 'guest', temporary: true } : { kind: 'full' }, pin: null }
+      M.profiles.push(p); persist(); return p as T
+    }
+    case 'delete_profile':
+      M.profiles = M.profiles.filter(p => p.id !== a.id); delete M.settings[sk(a.id)]
+      M.plays = M.plays.filter(x => x.p !== a.id); persist(); return undefined as T
+    case 'keep_guest': {
+      const p = M.profiles.find(p => p.id === a.id); if (p) p.kind = { kind: 'guest', temporary: false }
+      persist(); return undefined as T
+    }
+    case 'purge_guests': {
+      const doomed = M.profiles.filter(p => p.kind.kind === 'guest' && (p.kind as any).temporary)
+      doomed.forEach(p => { M.plays = M.plays.filter(x => x.p !== p.id) })
+      M.profiles = M.profiles.filter(p => !doomed.includes(p)); persist(); return doomed.length as T
+    }
+    case 'settings_get': return { ...(M.settings[sk(a.profile)] ?? {}) } as T
+    case 'settings_set':
+      (M.settings[sk(a.profile)] ??= {})[a.key] = a.value; persist(); return undefined as T
+    case 'play_times': {
+      const out: Record<string, number> = {}
+      M.plays.filter(x => x.p === a.profile).forEach(x => { out[x.g] = (out[x.g] ?? 0) + x.s })
+      return out as T
+    }
+    case 'top_row': {
+      const seen: string[] = []
+      for (let i = M.plays.length - 1; i >= 0; i--) {
+        const x = M.plays[i]
+        if (x.p === a.profile && !seen.includes(x.g)) seen.push(x.g)
+      }
+      return seen as T
+    }
+    case 'poll_runs': return pollDemo() as T
+    case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
+    case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
+    case 'set_fullscreen': case 'set_autostart': case 'set_home_key': return undefined as T
+  }
+  throw new Error('unknown mock command ' + cmd)
+}
+
+function pollDemo(): [RunInfo[], string[]] {
+  const ended: string[] = []
+  const now = Date.now()
+  for (const [g, r] of demoRuns) {
+    // a demo game closes 1.2 seconds after it was asked to quit, or at once when forced
+    if (r.quitAsked !== null && (r.quitAsked === 1 || now - r.quitAsked > 1200)) {
+      M.plays.push({ p: r.p, g, s: Math.max(60, Math.round((now - r.t0) / 1000) * 60) })
+      demoRuns.delete(g); ended.push(g)
+    }
+  }
+  persist()
+  const info = [...demoRuns].map(([g, r]) => ({ game: g, profile: r.p, elapsed_secs: Math.round((now - r.t0) / 1000), force_offered: r.quitAsked !== null && r.quitAsked !== 1 && now - r.quitAsked > 10000 }))
+  return [info, ended]
+}
+
+// ---- public API ----
+export const api = {
+  bootstrap: () => core<Bootstrap>('bootstrap'),
+  scan: () => core<CoreGame[]>('scan'),
+  addProfile: (name: string, guest: boolean) => core<Profile>('add_profile', { name, guest }),
+  deleteProfile: (id: number) => core<void>('delete_profile', { id }),
+  keepGuest: (id: number) => core<void>('keep_guest', { id }),
+  purgeGuests: () => core<number>('purge_guests'),
+  settingsGet: (profile: number | null) => core<Record<string, string>>('settings_get', { profile }),
+  settingsSet: (profile: number | null, key: string, value: string) => core<void>('settings_set', { profile, key, value }),
+  async playTimes(profile: number) {
+    const real = native ? await core<Record<string, number>>('play_times', { profile }) : {}
+    return { ...real, ...(mock<Record<string, number>>('play_times', { profile })) }
+  },
+  async topRow(profile: number) {
+    const real = native ? await core<string[]>('top_row', { profile }) : []
+    return [...mock<string[]>('top_row', { profile }), ...real]
+  },
+  async pollRuns(): Promise<[RunInfo[], string[]]> {
+    const [d, de] = pollDemo()
+    if (!native) return [d, de]
+    const [r, re] = await core<[RunInfo[], string[]]>('poll_runs')
+    return [[...r, ...d], [...re, ...de]]
+  },
+  async quitGame(game: string) {
+    if (game.startsWith('demo:')) mock('quit_game', { game })
+    else await core<void>('quit_game', { game })
+  },
+  async forceQuit(game: string) {
+    if (game.startsWith('demo:')) mock('force_quit', { game })
+    else await core<void>('force_quit', { game })
+  },
+  setFullscreen: (on: boolean) => core<void>('set_fullscreen', { on }),
+  setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
+  onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
+  setAutostart: (on: boolean) => core<void>('set_autostart', { on }),
+
+  /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
+  async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {
+    if (game.startsWith('demo:')) {
+      const other = [...demoRuns].some(([k, r]) => k !== game && r.p !== profile)
+      if (other) return { ok: false, status: 'switch_blocked', message: 'Close the running game before another profile starts one.' }
+      demoRuns.set(game, { p: profile, t0: Date.now(), quitAsked: null })
+      return { ok: true, status: 'started', message: 'Started' }
+    }
+    return core<LaunchResult>('launch', { game, profile, approved })
+  },
+}

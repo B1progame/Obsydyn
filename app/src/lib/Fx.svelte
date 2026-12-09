@@ -1,0 +1,62 @@
+<script lang="ts">
+  // Ambient particles that follow the theme. They react to the mouse pointer.
+  let { mode }: { mode: string } = $props()
+  let cv: HTMLCanvasElement
+  type P = { x: number; y: number; vx: number; vy: number; r: number; a: number; ph: number; rot: number }
+  const W = 960, H = 540
+
+  $effect(() => {
+    const m = mode
+    const ctx = cv.getContext('2d')!
+    ctx.clearRect(0, 0, W, H)
+    if (m === 'off') return
+    const n = { motes: 70, snow: 150, petals: 46, leaves: 42, fireflies: 34, stars: 110, embers: 56 }[m] ?? 70
+    const ps: P[] = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, r: Math.random(), a: Math.random(), ph: Math.random() * 6.28, rot: Math.random() * 6.28 }))
+    let mx = -999, my = -999, mvx = 0, mvy = 0, raf = 0
+    const onMove = (e: PointerEvent) => {
+      const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * W, y = ((e.clientY - b.top) / b.height) * H
+      if (mx > -900) { mvx = Math.max(-24, Math.min(24, x - mx)); mvy = Math.max(-24, Math.min(24, y - my)) }
+      mx = x; my = y
+    }
+    window.addEventListener('pointermove', onMove)
+    const accent = () => getComputedStyle(cv).getPropertyValue('--ac').trim() || '#8aa4ff'
+    let ac = accent(); let frame = 0
+
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop)
+      if (++frame % 120 === 0) ac = accent()
+      ctx.clearRect(0, 0, W, H)
+      mvx *= 0.9; mvy *= 0.9
+      for (const p of ps) {
+        // push away from the pointer
+        const dx = p.x - mx, dy = p.y - my, d = Math.hypot(dx, dy)
+        if (d < 70) { const f = 1 - d / 70; p.vx += mvx * 0.2 * f + (dx / (d + 1)) * 0.5 * f; p.vy += mvy * 0.2 * f + (dy / (d + 1)) * 0.5 * f }
+        const wind = Math.sin(t / 5000) * 0.12 + Math.sin(t / 1700 + p.ph) * 0.1
+        if (m === 'snow') { p.vx += (wind - p.vx) * 0.03; p.vy += (0.3 + p.r * 0.5 - p.vy) * 0.03 }
+        else if (m === 'petals') { p.vx += (wind + 0.25 - p.vx) * 0.02; p.vy += (0.25 + p.r * 0.3 - p.vy) * 0.02; p.rot += 0.02 }
+        else if (m === 'leaves') { p.vx += (wind * 2 + Math.sin(t / 900 + p.ph) * 0.5 - p.vx) * 0.03; p.vy += (0.35 + p.r * 0.4 - p.vy) * 0.03; p.rot += 0.03 }
+        else if (m === 'embers') { p.vx += (wind - p.vx) * 0.02; p.vy += (-0.35 - p.r * 0.4 - p.vy) * 0.03 }
+        else if (m === 'fireflies') { p.vx += (Math.sin(t / 1300 + p.ph) * 0.35 - p.vx) * 0.04; p.vy += (Math.cos(t / 1700 + p.ph) * 0.3 - p.vy) * 0.04 }
+        else if (m === 'motes') { p.vx += (wind * 0.6 - p.vx) * 0.02; p.vy += (-0.05 - p.r * 0.1 - p.vy) * 0.02 }
+        else { p.vx *= 0.9; p.vy *= 0.9 }
+        p.x += p.vx; p.y += p.vy
+        if (p.x < -10) p.x += W + 20; if (p.x > W + 10) p.x -= W + 20
+        if (p.y > H + 10) { p.y = -8; p.x = Math.random() * W } if (p.y < -12) { p.y = H + 8; p.x = Math.random() * W }
+        if (m === 'snow') { const s = 0.6 + p.r * 1.8; ctx.fillStyle = `rgba(255,255,255,${0.1 + p.a * 0.12})`; ctx.beginPath(); ctx.arc(p.x, p.y, s * 2, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,255,255,${0.5 + p.a * 0.5})`; ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, 7); ctx.fill() }
+        else if (m === 'petals' || m === 'leaves') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = m === 'petals' ? `rgba(255,${190 + p.a * 30 | 0},${215 + p.a * 20 | 0},.85)` : `hsla(${12 + p.a * 36},85%,${44 + p.r * 14}%,.9)`; ctx.beginPath(); ctx.ellipse(0, 0, 3 + p.r * 3.5, 1.6 + p.r * 1.6, 0, 0, 7); ctx.fill(); ctx.restore() }
+        else if (m === 'fireflies') { const a = 0.25 + 0.75 * Math.abs(Math.sin(t / 700 + p.ph)); ctx.fillStyle = `rgba(255,240,150,${a * 0.2})`; ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,248,190,${a})`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, 7); ctx.fill() }
+        else if (m === 'stars') { const a = 0.2 + 0.8 * Math.abs(Math.sin(t / 1500 + p.ph)); ctx.fillStyle = `rgba(255,255,255,${a * 0.8})`; ctx.fillRect(p.x, p.y, 1 + p.r * 1.4, 1 + p.r * 1.4) }
+        else if (m === 'embers') { ctx.fillStyle = `rgba(255,${130 + p.a * 80 | 0},60,${0.3 + p.a * 0.6})`; ctx.beginPath(); ctx.arc(p.x, p.y, 0.8 + p.r * 1.8, 0, 7); ctx.fill() }
+        else { ctx.fillStyle = ac; ctx.globalAlpha = 0.1 + p.a * 0.3; ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1 }
+      }
+    }
+    raf = requestAnimationFrame(loop)
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove) }
+  })
+</script>
+
+<canvas bind:this={cv} width={W} height={H}></canvas>
+
+<style>
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+</style>

@@ -1,0 +1,14 @@
+[package]
+name = "obsydyn-adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+obsydyn-core = { path = "../obsydyn-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

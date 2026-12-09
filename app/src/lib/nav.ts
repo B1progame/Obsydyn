@@ -1,0 +1,209 @@
+// One navigation model for keyboard, mouse and gamepad: move focus between [data-f] elements.
+import { app, closeOv, openOv, topOv, hasOv } from './state.svelte'
+import { TABS } from './tabs'
+
+type Dir = 'left' | 'right' | 'up' | 'down'
+export const backHandlers: Record<string, () => void> = {}
+export const tabHandlers: Record<string, (d: number) => void> = {}
+let lastPointer = { x: -1, y: -1 }
+
+function scope(): ParentNode {
+  const ovs = [...document.querySelectorAll<HTMLElement>('[data-ov]')]
+  return ovs.length ? ovs[ovs.length - 1] : document
+}
+const visible = (el: HTMLElement) => {
+  if (el.closest('[inert]')) return false
+  const r = el.getBoundingClientRect()
+  return r.width > 2 && r.height > 2 && getComputedStyle(el).visibility !== 'hidden'
+}
+const items = () => [...scope().querySelectorAll<HTMLElement>('[data-f]')].filter(visible)
+
+const kscale = () => { const st = document.querySelector('.stage') as HTMLElement | null; return st ? st.getBoundingClientRect().width / 1920 || 1 : 1 }
+
+/** Scroll only the nearest scroll container, never the page or the scaled stage. */
+function reveal(el: HTMLElement) {
+  const sc = el.closest<HTMLElement>('.scroll')
+  if (!sc) return
+  const er = el.getBoundingClientRect(), sr = sc.getBoundingClientRect(), k = kscale(), m = 90 * k
+  if (er.top < sr.top + m) sc.scrollTo({ top: sc.scrollTop + (er.top - sr.top - m) / k, behavior: 'smooth' })
+  else if (er.bottom > sr.bottom - m) sc.scrollTo({ top: sc.scrollTop + (er.bottom - sr.bottom + m) / k, behavior: 'smooth' })
+}
+
+export function focusEl(el: HTMLElement | null | undefined) {
+  if (!el) return
+  el.focus({ preventScroll: true })
+  reveal(el)
+}
+
+export function focusFirst(sel?: string) {
+  const l = items()
+  focusEl((sel && l.find(e => e.matches(sel))) || l.find(e => e.hasAttribute('data-default')) || l.find(e => !e.closest('[data-top]')) || l[0])
+}
+
+function current(): HTMLElement | null {
+  const a = document.activeElement as HTMLElement | null
+  return a && a.hasAttribute('data-f') && visible(a) && scope().contains(a) ? a : null
+}
+
+// ---- row based movement ----
+// Items are grouped into visual rows (per column). Left and right walk along a row, up and down jump to the
+// neighbouring row and land on its [data-entry] item if it has one, otherwise on the item closest in x.
+type It = { el: HTMLElement; r: DOMRect; cx: number; cy: number; col: string }
+type Row = { top: number; bot: number; its: It[] }
+const colOf = (el: HTMLElement) => el.closest<HTMLElement>('[data-col]')?.dataset.col ?? ''
+
+function rowsOf(list: It[]): Row[] {
+  const rows: Row[] = []
+  for (const it of [...list].sort((a, b) => a.cy - b.cy)) {
+    const row = rows.find(r => it.cy >= r.top - 2 && it.cy <= r.bot + 2)
+    if (row) { row.its.push(it); row.top = Math.min(row.top, it.r.top); row.bot = Math.max(row.bot, it.r.bottom) }
+    else rows.push({ top: it.r.top, bot: it.r.bottom, its: [it] })
+  }
+  for (const r of rows) r.its.sort((a, b) => a.cx - b.cx)
+  return rows
+}
+
+export function move(dir: Dir) {
+  const els = items()
+  if (!els.length) return
+  const cur = current()
+  if (!cur) { focusFirst(); return }
+  if ((dir === 'left' || dir === 'right') && cur.hasAttribute('data-adj')) {
+    cur.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 }))
+    return
+  }
+  const all: It[] = els.map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
+  const me = all.find(i => i.el === cur)!
+  const same = all.filter(i => i.col === me.col)
+  const rows = rowsOf(same)
+  const ri = rows.findIndex(r => r.its.includes(me))
+  const row = rows[ri]
+
+  if (dir === 'left' || dir === 'right') {
+    const i = row.its.indexOf(me) + (dir === 'right' ? 1 : -1)
+    if (i >= 0 && i < row.its.length) { focusEl(row.its[i].el); return }
+    // leave the column: nearest item by height in the other column
+    const side = all.filter(o => o.col !== me.col && (dir === 'right' ? o.cx > me.cx : o.cx < me.cx))
+    if (side.length) focusEl(side.reduce((b, o) => (Math.abs(o.cy - me.cy) < Math.abs(b.cy - me.cy) ? o : b)).el)
+    return
+  }
+  const target = rows[ri + (dir === 'down' ? 1 : -1)]
+  if (!target) {
+    // nothing further in this column: hop to the closest item above or below in another column
+    const beyond = all.filter(o => o.col !== me.col && (dir === 'down' ? o.cy > me.r.bottom - 4 : o.cy < me.r.top + 4))
+    if (beyond.length) focusEl(beyond.reduce((b, o) => (Math.abs(o.cy - me.cy) + Math.abs(o.cx - me.cx) * 0.4 < Math.abs(b.cy - me.cy) + Math.abs(b.cx - me.cx) * 0.4 ? o : b)).el)
+    return
+  }
+  const entry = target.its.find(i => i.el.hasAttribute('data-entry'))
+  focusEl((entry ?? target.its.reduce((b, o) => (Math.abs(o.cx - me.cx) < Math.abs(b.cx - me.cx) ? o : b))).el)
+}
+
+// remember what had focus so a page can hand focus back when it closes
+let lastKey = ''
+const keyOf = (el: HTMLElement) => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40) + '|' + el.className.split(' ')[0]
+export const lastFocusKey = () => { const a = document.activeElement as HTMLElement | null; return a && a.hasAttribute('data-f') ? keyOf(a) : lastKey }
+export function focusKey(key: string) {
+  const el = items().find(e => keyOf(e) === key)
+  if (el) focusEl(el); else focusFirst()
+}
+
+export function goBack() {
+  const top = topOv()
+  if (top) { (backHandlers[top] ?? (() => closeOv(top)))(); return }
+  if (app.detailFor) { app.detailFor = null; return }
+  if (app.tab !== 'home') setTab('home')
+}
+
+export function setTab(id: (typeof TABS)[number]['id']) {
+  app.detailFor = null
+  app.tab = id
+  setTimeout(() => focusFirst(), 60)
+}
+export function stepTab(d: number) {
+  if (app.ov.length) return
+  const i = TABS.findIndex(t => t.id === app.tab)
+  const n = Math.max(0, Math.min(TABS.length - 1, i + d))
+  if (n !== i) setTab(TABS[n].id)
+}
+
+function activate() {
+  const c = current() ?? (document.activeElement as HTMLElement)
+  if (c && c.hasAttribute('data-f')) c.click()
+}
+function options() {
+  const c = current()
+  if (c) c.dispatchEvent(new CustomEvent('options', { bubbles: true }))
+}
+
+export function openFind() { app.findText = ''; openOv('find') }
+/** The Home button: with a game running it opens the control center, otherwise it returns to the Home screen. */
+export function goHome() {
+  if (app.ov.some(o => ['startup', 'who'].includes(o)) || app.intro) return
+  if (app.running.length) { toggleControl(); return }
+  while (app.ov.length) closeOv(app.ov[app.ov.length - 1])
+  app.detailFor = null
+  setTab('home')
+}
+export function toggleControl() { hasOv('control') ? closeOv('control') : openOv('control') }
+
+export function initNav() {
+  document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t.hasAttribute?.('data-f')) lastKey = keyOf(t) }, true)
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) { if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFind() } return }
+    app.input = 'kbd'
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+    const k = e.key
+    if (typing) {
+      if (k === 'Escape') { (e.target as HTMLElement).blur(); e.preventDefault(); goBack() }
+      else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); (e.target as HTMLElement).blur(); move(k === 'ArrowDown' ? 'down' : 'up') }
+      return
+    }
+    if (document.body.dataset.noKeys) return
+    const map: Record<string, () => void> = {
+      ArrowLeft: () => move('left'), ArrowRight: () => move('right'), ArrowUp: () => move('up'), ArrowDown: () => move('down'),
+      Enter: activate, ' ': activate, Escape: goBack, Backspace: goBack,
+      q: () => stepTab(-1), Q: () => stepTab(-1), e: () => stepTab(1), E: () => stepTab(1), PageUp: () => stepTab(-1), PageDown: () => stepTab(1),
+      '/': openFind, c: toggleControl, C: toggleControl, o: options, O: options,
+    }
+    const fn = map[k]
+    if (fn) { e.preventDefault(); fn() }
+    else if (k.length === 1 && /\S/.test(k) && !app.ov.length) { openFind(); app.findText = k; e.preventDefault() }
+  })
+  window.addEventListener('pointermove', e => {
+    if (Math.abs(e.clientX - lastPointer.x) + Math.abs(e.clientY - lastPointer.y) < 3) return
+    lastPointer = { x: e.clientX, y: e.clientY }
+    const el = (e.target as HTMLElement | null)?.closest?.('[data-f]') as HTMLElement | null
+    if (el && el !== document.activeElement && scope().contains(el) && !(document.activeElement instanceof HTMLInputElement)) el.focus({ preventScroll: true })
+  })
+  // gamepad
+  let held: Record<string, number> = {}
+  const loop = (t: number) => {
+    const pad = [...(navigator.getGamepads?.() ?? [])].find(p => p && p.connected)
+    if (pad) {
+      const b = (i: number) => !!pad.buttons[i]?.pressed
+      const ax = pad.axes
+      const st: Record<string, boolean> = {
+        left: b(14) || ax[0] < -0.55, right: b(15) || ax[0] > 0.55, up: b(12) || ax[1] < -0.55, down: b(13) || ax[1] > 0.55,
+        a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), start: b(9), guide: b(16),
+      }
+      const any = Object.values(st).some(Boolean)
+      if (any) app.input = 'pad'
+      for (const k of Object.keys(st)) {
+        if (!st[k]) { delete held[k]; continue }
+        const first = held[k] === undefined
+        if (first || (['left', 'right', 'up', 'down'].includes(k) && t - held[k] > (held[k + 'r'] ? 110 : 380))) {
+          if (first) held[k] = t; else { held[k] = t; held[k + 'r'] = 1 }
+          const act: Record<string, () => void> = {
+            left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
+            a: activate, b: goBack, x: () => window.dispatchEvent(new Event('obs-pad-x')), y: options, lb: () => stepTab(-1), rb: () => stepTab(1), guide: goHomeOrControl, start: () => openFind(),
+          }
+          act[k]?.()
+        }
+      }
+    }
+    requestAnimationFrame(loop)
+  }
+  requestAnimationFrame(loop)
+}
+
+function goHomeOrControl() { app.running.length ? toggleControl() : hasOv('control') ? closeOv('control') : openOv('control') }

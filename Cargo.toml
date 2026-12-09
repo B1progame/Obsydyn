@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/obsydyn-core", "crates/obsydyn-adapters", "app/src-tauri"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.37", features = ["bundled"] }
+tempfile = "3"

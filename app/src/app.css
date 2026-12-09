@@ -1,0 +1,153 @@
+:root {
+  --ink: #f4f6fb;
+  --dim: rgba(244, 246, 251, 0.64);
+  --faint: rgba(244, 246, 251, 0.4);
+  --line: rgba(255, 255, 255, 0.11);
+  --ac: #8aa4ff;
+  --ac2: #c4b5fd;
+  --bg0: #06070c;
+  --bg1: #0d1020;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ts: 1;
+  font-family: 'Inter Variable', 'Segoe UI Variable', system-ui, sans-serif;
+  color: var(--ink);
+  color-scheme: dark;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+html { font-size: calc(16px * var(--ts)); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #040509; user-select: none; -webkit-user-select: none; }
+button, input { font: inherit; color: inherit; background: none; border: 0; }
+input { user-select: text; -webkit-user-select: text; }
+svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+::-webkit-scrollbar { display: none; }
+.scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+
+/* focus: one look for everything that can be selected */
+[data-f] { outline: none; cursor: pointer; transition: transform 0.28s var(--ease), box-shadow 0.28s var(--ease), background 0.2s, color 0.2s; -webkit-tap-highlight-color: transparent; }
+[data-f]:focus { z-index: 4; box-shadow: 0 0 0 3px #fff, 0 0 0 8px rgba(255, 255, 255, 0.16), 0 18px 60px color-mix(in srgb, var(--ac) 38%, transparent); }
+[data-f].plain:focus { box-shadow: none; }
+
+/* glass */
+.glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--line);
+  backdrop-filter: blur(30px) saturate(1.35);
+  -webkit-backdrop-filter: blur(30px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.32);
+}
+[data-glass='frosted'] .glass { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)); backdrop-filter: blur(70px) saturate(1.3) brightness(1.15); }
+[data-glass='tinted'] .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 26%, rgba(10, 12, 24, 0.5)), color-mix(in srgb, var(--ac) 12%, rgba(10, 12, 24, 0.5))); }
+[data-glass='clear'] .glass { background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 14px; height: 72px; padding: 0 44px; border-radius: 36px; font-size: 1.5rem; font-weight: 650; backdrop-filter: blur(18px); white-space: nowrap; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); }
+.btn.sm { height: 52px; padding: 0 24px; font-size: 1.125rem; border-radius: 26px; }
+.btn.primary { background: #fff; color: #0a0c14; border-color: transparent; }
+.btn.primary:focus { background: #fff; transform: scale(1.05); }
+.btn:focus { transform: scale(1.05); background: #fff; color: #0a0c14; border-color: transparent; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.3), 0 0 60px color-mix(in srgb, var(--ac) 55%, transparent); }
+.btn.round { width: 72px; padding: 0; justify-content: center; }
+.btn.danger:focus { background: #ef4444; }
+
+.chip { display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 0 24px; border-radius: 25px; font-size: 1.125rem; font-weight: 550; color: var(--dim); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); }
+.chip.on { background: rgba(255, 255, 255, 0.18); color: var(--ink); }
+.chip:focus { background: #fff; color: #0a0c14; }
+
+.eyebrow { font-size: 0.8125rem; font-weight: 650; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
+.h1 { font-size: 3.4rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1.04; }
+.h2 { font-size: 1.75rem; font-weight: 680; letter-spacing: -0.015em; }
+.muted { color: var(--dim); }
+
+/* switch and slider */
+.sw { width: 76px; height: 42px; border-radius: 21px; background: rgba(255, 255, 255, 0.14); position: relative; transition: background 0.25s; flex: none; }
+.sw::after { content: ''; position: absolute; left: 4px; top: 4px; width: 34px; height: 34px; border-radius: 50%; background: #fff; transition: transform 0.3s var(--spring); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.sw.on { background: var(--ac); }
+.sw.on::after { transform: translateX(34px); }
+.sl { position: relative; width: 300px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); flex: none; }
+.sl i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--ac); }
+.sl::after { content: ''; position: absolute; top: 50%; left: var(--p); width: 28px; height: 28px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+
+/* themes: per profile accent, background and particle mood */
+[data-theme='obsidian'] { --ac: #8aa4ff; --ac2: #c4b5fd; --bg0: #06070c; --bg1: #0d1020; }
+[data-theme='winter'] { --ac: #9cc9ff; --ac2: #e0f0ff; --bg0: #050a14; --bg1: #10223d; }
+[data-theme='autumn'] { --ac: #f59e5b; --ac2: #fbbf24; --bg0: #0d0705; --bg1: #2e140a; }
+[data-theme='spring'] { --ac: #f9a8d4; --ac2: #86efac; --bg0: #08100c; --bg1: #17301f; }
+[data-theme='summer'] { --ac: #38d6c8; --ac2: #fde047; --bg0: #04121a; --bg1: #0a3a52; }
+[data-theme='neon'] { --ac: #ff4fd8; --ac2: #22d3ee; --bg0: #07020f; --bg1: #1d0a3a; }
+[data-theme='aurora'] { --ac: #5eead4; --ac2: #a78bfa; --bg0: #030814; --bg1: #0a2a3a; }
+
+[data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after { animation: none !important; transition-duration: 0.01ms !important; }
+[data-contrast='high'] { --dim: rgba(255, 255, 255, 0.9); --faint: rgba(255, 255, 255, 0.72); --line: rgba(255, 255, 255, 0.4); }
+
+/* shared page layout */
+.pg { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 70px; display: flex; flex-direction: column; gap: 34px; }
+.pg .sec { display: flex; flex-direction: column; gap: 18px; }
+.pg .sec > .h2 { margin-left: 6px; }
+.pg .lead { font-size: 1.3125rem; color: var(--dim); max-width: 900px; line-height: 1.45; margin-left: 6px; }
+.pg .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-left: 6px; }
+.pg .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.pg .tile2 { display: flex; align-items: center; gap: 22px; padding: 22px 26px; border-radius: 28px; text-align: left; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); }
+.pg .tile2:focus { background: rgba(255, 255, 255, 0.2); transform: scale(1.03); }
+.pg .tile2 .ic { width: 68px; height: 68px; border-radius: 20px; display: grid; place-items: center; flex: none; background: var(--g, rgba(255, 255, 255, 0.1)); }
+.pg .tile2 .tt { display: flex; flex-direction: column; gap: 6px; font-size: 1.375rem; font-weight: 650; }
+.pg .tile2 .tt small { font-size: 1rem; font-weight: 500; color: var(--dim); }
+.pg .pill { font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.14); color: var(--dim); width: fit-content; }
+
+/* panels inside overlays need a readable base, whatever the glass style */
+[data-glass='clear'] [data-ov] .glass { background: linear-gradient(180deg, rgba(24, 27, 46, 0.88), rgba(12, 14, 26, 0.92)); backdrop-filter: blur(50px) saturate(1.2); }
+
+/* motion: one set of entrances so everything moves the same way */
+@keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+@keyframes slidein { from { opacity: 0; transform: translateX(-34px); } to { opacity: 1; transform: none; } }
+@keyframes ovin { from { opacity: 0; transform: scale(1.025); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+[data-ov] { animation: ovin 0.45s var(--ease) both !important; }
+.enter-tiles { animation: slidein 0.8s 0.1s var(--ease) both; }
+.enter-hero { animation: rise 0.8s 0.22s var(--ease) both; }
+.enter-card { animation: rise 0.8s var(--ease) both; }
+.enter-card:nth-child(1) { animation-delay: 0.36s; } .enter-card:nth-child(2) { animation-delay: 0.44s; } .enter-card:nth-child(3) { animation-delay: 0.52s; } .enter-card:nth-child(4) { animation-delay: 0.6s; }
+[data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
+
+/* focus sheen, like the mockup */
+.card:focus::after, .cd:focus::after, .cover:focus::after, .app:focus::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 50%, transparent 68%); transform: translateX(-100%); animation: sheen 0.9s ease forwards; }
+@keyframes sheen { to { transform: translateX(100%); } }
+
+/* ================= liquid glass ================= */
+.glass, .btn:not(.primary), .chip, .row, .tile2, .tile.home, .tile.apps, .tab-capsule, .tile-cc {
+  position: relative;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%);
+  backdrop-filter: blur(30px) saturate(1.9) brightness(1.1);
+  -webkit-backdrop-filter: blur(30px) saturate(1.9) brightness(1.1);
+  border: 0;
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.26),
+    inset -1.5px -1.5px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 26px rgba(255, 255, 255, 0.06),
+    inset 2px 3px 7px rgba(140, 180, 255, 0.12),
+    inset -2px -3px 7px rgba(255, 150, 210, 0.08),
+    0 22px 56px rgba(0, 0, 0, 0.34), 0 2px 10px rgba(0, 0, 0, 0.24);
+}
+.glass::before, .btn:not(.primary)::before, .chip::before, .row::before, .tile2::before, .tile.home::before, .tile.apps::before, .tab-capsule::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.1) 34%, rgba(255, 255, 255, 0.04) 66%, rgba(255, 255, 255, 0.45));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.glass, .row, .tile2 { overflow: hidden; }
+[data-glass='frosted'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.14)); backdrop-filter: blur(60px) saturate(1.6) brightness(1.2); }
+[data-glass='tinted'] .glass { background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 34%, rgba(10, 12, 24, 0.45)), color-mix(in srgb, var(--ac) 12%, rgba(10, 12, 24, 0.5))); }
+[data-glass='clear'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%); }
+[data-glass='clear'] [data-ov] .glass { background: linear-gradient(135deg, rgba(40, 46, 78, 0.78), rgba(14, 16, 30, 0.86)); }
+.row:focus, .tile2:focus, .chip:focus, .btn:not(.primary):focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(235, 240, 255, 0.82)); color: #0a0c14; }
+.row:focus::before, .tile2:focus::before, .chip:focus::before { opacity: 0.3; }
+
+/* light that moves behind the glass */
+.blobs { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0.55; }
+.blobs i { position: absolute; border-radius: 50%; filter: blur(90px); animation: blob 26s ease-in-out infinite alternate; }
+.blobs i:nth-child(1) { width: 820px; height: 820px; left: -200px; top: 220px; background: color-mix(in srgb, var(--ac) 55%, transparent); }
+.blobs i:nth-child(2) { width: 700px; height: 700px; right: -160px; top: -120px; background: color-mix(in srgb, var(--ac2) 45%, transparent); animation-duration: 32s; animation-delay: -8s; }
+.blobs i:nth-child(3) { width: 560px; height: 560px; left: 46%; bottom: -260px; background: color-mix(in srgb, var(--ac) 35%, #ff7ac6); animation-duration: 38s; animation-delay: -15s; }
+@keyframes blob { from { transform: translate(0, 0) scale(1); } to { transform: translate(120px, -70px) scale(1.18); } }

@@ -1,0 +1,49 @@
+export type Source = 'steam' | 'epic' | 'gog' | 'minecraft_java' | 'minecraft_bedrock' | 'recomp' | 'emulator' | 'lutris' | 'native'
+export type Scene = 'peaks' | 'forest' | 'city' | 'space' | 'ocean' | 'blocks' | 'dunes' | 'aurora' | 'snowpeaks' | 'sakura' | 'ember' | 'liquid' | 'galaxy' | 'facets'
+export type SharePolicy = 'always_allow' | 'ask_owner' | 'block'
+
+export interface CoreGame {
+  id: string
+  title: string
+  source: Source
+  exe: string | null
+  args: string[]
+  native_id: string | null
+  owner: number | null
+  share: SharePolicy
+  installed: boolean
+}
+
+export interface Profile {
+  id: number | null
+  name: string
+  kind: { kind: 'full' } | { kind: 'guest'; temporary: boolean }
+  pin: string | null
+}
+
+/** A game as the UI shows it: core data plus presentation. */
+export interface Game extends CoreGame {
+  sub: string
+  palette: [string, string, string, string]
+  scene: Scene
+  seed: number
+  /** which page layout to use */
+  page: 'standard' | 'minecraft' | 'recomp' | 'emulator'
+  /** seconds played by the active profile */
+  secs: number
+  lastPlayed: string
+  guestFriendly: boolean | null
+  coop: boolean
+  news?: string
+}
+
+export interface Bootstrap {
+  profiles: Profile[]
+  games: CoreGame[]
+  settings: Record<string, string>
+  platform: 'windows' | 'linux'
+}
+
+export interface LaunchResult { ok: boolean; status: string; message: string }
+export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean }
+export type TabId = 'home' | 'library' | 'minecraft' | 'modrinth' | 'emulation' | 'media' | 'store' | 'captures'

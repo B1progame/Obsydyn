@@ -1,0 +1,80 @@
+<script lang="ts">
+  import Art from './Art.svelte'
+  import Icon from './Icon.svelte'
+  import { app, playSecs, lastPlayedText, pv, setP, srcLabel } from './state.svelte'
+  import { t } from './i18n'
+  import type { Game } from './types'
+
+  const FILTERS: [string, string][] = [['all', 'All'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together']]
+  let filter = $state('all')
+  let sort = $state('recent')
+  const SORTS: Record<string, string> = { recent: 'Recently played', az: 'Name', time: 'Play time' }
+
+  const match = (g: Game) => ({
+    all: true, steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
+    recomp: g.source === 'recomp', emu: g.source === 'emulator', coop: g.coop,
+  }[filter] ?? true)
+
+  const list = $derived.by(() => {
+    const l = app.games.filter(g => g.installed !== undefined && match(g))
+    const rank = (g: Game) => { const i = app.recent.indexOf(g.id); return i < 0 ? 999 : i }
+    return [...l].sort(sort === 'az' ? (a, b) => a.title.localeCompare(b.title) : sort === 'time' ? (a, b) => playSecs(b) - playSecs(a) : (a, b) => rank(a) - rank(b))
+  })
+  const shelves = $derived(filter === 'all' && sort === 'recent' ? [
+    { name: 'Recently played', items: list.filter(g => app.recent.includes(g.id)).slice(0, 8) },
+    { name: 'Play together', items: app.games.filter(g => g.coop).slice(0, 8) },
+    { name: 'Not played yet', items: app.games.filter(g => playSecs(g) === 0).slice(0, 8) },
+  ].filter(s => s.items.length) : [])
+</script>
+
+<section class="lib scroll">
+  <div class="bar">
+    {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
+    <button class="chip plain end" data-f onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
+  </div>
+
+  {#each shelves as s}
+    <div class="shelf">
+      <div class="h2">{s.name}</div>
+      <div class="strip">{#each s.items as g (g.id)}{@render cover(g)}{/each}</div>
+    </div>
+  {/each}
+
+  <div class="shelf">
+    {#if shelves.length}<div class="h2">All games</div>{/if}
+    {#if list.length}
+      <div class="grid">{#each list as g (g.id)}{@render cover(g)}{/each}</div>
+    {:else}
+      <div class="empty muted">No games here yet.</div>
+    {/if}
+  </div>
+</section>
+
+{#snippet cover(g: Game)}
+  <button class="cover plain" class:gone={!g.installed} data-f onclick={() => (app.detailFor = g)}>
+    <Art {g} pos="60% 50%" />
+    <span class="cs"></span>
+    {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
+    {#if !g.installed}<i class="badge lock"><Icon name="lock" size={18} /></i>{/if}
+    <span class="ct">{g.title}<small>{srcLabel(g.source)}</small></span>
+  </button>
+{/snippet}
+
+<style>
+  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
+  .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
+  .chip.end { margin-left: auto; }
+  .shelf { margin-bottom: 38px; }
+  .h2 { margin: 0 0 18px 6px; }
+  .strip { display: flex; gap: 24px; padding: 12px 6px 22px; margin: -12px -6px; overflow: hidden; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; padding: 8px 6px; }
+  .cover { position: relative; flex: none; width: 272px; aspect-ratio: 3/4; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); text-align: left; }
+  .grid .cover { width: auto; }
+  .cover.gone { opacity: 0.5; filter: grayscale(0.7); }
+  .cs { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0) 58%); }
+  .ct { position: absolute; left: 20px; right: 20px; bottom: 18px; font-size: 1.4375rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; display: flex; flex-direction: column; gap: 6px; }
+  .ct small { font-size: 0.9375rem; font-weight: 550; color: rgba(255, 255, 255, 0.66); }
+  .cover:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--ac) 35%, transparent); }
+  .badge { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .empty { padding: 80px 0; text-align: center; font-size: 1.5rem; }
+</style>
