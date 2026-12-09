@@ -228,6 +228,29 @@ fn top_row(app: Shared, profile: i64) -> Result<Vec<String>, String> {
     Ok(app.lock().map_err(err)?.store.top_row(&ProfileId(profile)).map_err(err)?.into_iter().map(|g| g.0).collect())
 }
 
+/// Power actions for the Power tile: sleep, restart, shut down, or leave Obsydyn.
+#[tauri::command]
+fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
+    use std::process::Command;
+    #[cfg(windows)]
+    let r = match what.as_str() {
+        "sleep" => Command::new("rundll32").args(["powrprof.dll,SetSuspendState", "0,1,0"]).spawn(),
+        "restart" => Command::new("shutdown").args(["/r", "/t", "0"]).spawn(),
+        "shutdown" => Command::new("shutdown").args(["/s", "/t", "0"]).spawn(),
+        "exit" => { app_handle.exit(0); return Ok(()) }
+        _ => return Err("unknown power action".into()),
+    };
+    #[cfg(not(windows))]
+    let r = match what.as_str() {
+        "sleep" => Command::new("systemctl").arg("suspend").spawn(),
+        "restart" => Command::new("systemctl").arg("reboot").spawn(),
+        "shutdown" => Command::new("systemctl").arg("poweroff").spawn(),
+        "exit" => { app_handle.exit(0); return Ok(()) }
+        _ => return Err("unknown power action".into()),
+    };
+    r.map(|_| ()).map_err(err)
+}
+
 #[tauri::command]
 fn set_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     window.set_fullscreen(on).map_err(err)
@@ -304,7 +327,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

@@ -35,7 +35,17 @@
   }
   function options() { if (app.cc.edit) return; app.cc.edit = true; open = '' }
   async function closeGame() { if (!running) return; markQuit(running.game); closeOv('control'); await api.quitGame(running.game); toast('Asked the game to close. It is forced after about 10 seconds if it does not.') }
-  async function sys(what: string) { toast(app.native ? `${what} is sent to the system` : `${what} works in the Obsydyn app, not in this browser view`) }
+  let armed = $state('')
+  let armT: ReturnType<typeof setTimeout> | undefined
+  /** Power actions need a second press so a stray click cannot shut the machine down. */
+  async function sys(what: string, label: string) {
+    if (armed !== what) { armed = what; clearTimeout(armT); armT = setTimeout(() => (armed = ''), 4000); toast('Press ' + label + ' again to confirm.', 2500); return }
+    armed = ''
+    if (what === 'desktop') { await api.setFullscreen(false); closeOv('control'); return }
+    if (!app.native) { toast(label + ' works in the Obsydyn app, not in this browser view'); return }
+    await api.power(what)
+  }
+  const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago' }
   function vol(k: string, d: number) { return parseFloat(pv(k, String(d))) }
   function back() { if (open) open = ''; else if (app.cc.edit) app.cc.edit = false; else closeOv('control') }
   $effect(() => { backHandlers.control = back; return () => { delete backHandlers.control } })
@@ -53,13 +63,12 @@
             <div class="item"><span class="mini"><Icon name="play" size={22} /></span><span class="tx">{rg.title}<small>Running · {Math.floor(running.elapsed_secs / 60)} min</small></span><button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button></div>
           {:else}<div class="muted">Nothing is running.</div>{/if}
         {:else if open === 'notes'}
-          <div class="h3">Notifications</div><div class="muted">Nothing new. Controller batteries, downloads and updates show up here.</div>
+          <div class="h3">Notifications</div>
+          {#each app.notes.slice(0, 6) as n}<div class="item"><span class="mini"><Icon name="bell" size={22} /></span><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
         {:else if open === 'downloads'}
-          <div class="h3">Downloads</div>
-          <div class="item"><span class="mini"><Icon name="download" size={22} /></span><span class="tx">Cobalt Run update<small>{Math.round(app.dl)}% · handled by the store</small></span></div>
-          <div class="bar"><i style:width="{app.dl}%"></i></div>
+          <div class="h3">Downloads</div><div class="muted">No downloads. Games install and update through their own store, Steam, Epic or GOG.</div>
         {:else if open === 'music'}
-          <div class="h3">Music</div><div class="muted">Music comes in a later version.</div>
+          <div class="h3">Music</div><div class="muted">Calm background music is planned. Interface sounds are in Sound.</div>
         {:else if open === 'sound'}
           <div class="h3">Sound</div>
           <Row label="Main volume" kind="slider" pct={vol('vol_main', 0.8)} onchange={v => setP('vol_main', String(v))} />
@@ -94,10 +103,11 @@
         {:else if open === 'power'}
           <div class="h3">Power</div>
           <div class="acts">
-            <button class="btn" data-f onclick={() => sys('Desktop mode')}><Icon name="desktop" size={22} />{t('desktop')}</button>
-            <button class="btn" data-f onclick={() => sys('Sleep')}><Icon name="moon" size={22} />{t('sleep')}</button>
-            <button class="btn" data-f onclick={() => sys('Restart')}><Icon name="refresh" size={22} />{t('restart')}</button>
-            <button class="btn danger" data-f onclick={() => sys('Shut down')}><Icon name="power" size={22} />{t('shutdown')}</button>
+            <button class="btn" class:armed={armed === 'desktop'} data-f onclick={() => sys('desktop', 'Desktop mode')}><Icon name="desktop" size={22} />{t('desktop')}</button>
+            <button class="btn" class:armed={armed === 'sleep'} data-f onclick={() => sys('sleep', 'Sleep')}><Icon name="moon" size={22} />{t('sleep')}</button>
+            <button class="btn" class:armed={armed === 'restart'} data-f onclick={() => sys('restart', 'Restart')}><Icon name="refresh" size={22} />{t('restart')}</button>
+            <button class="btn" class:armed={armed === 'exit'} data-f onclick={() => sys('exit', 'Exit')}><Icon name="left" size={22} />Exit Obsydyn</button>
+            <button class="btn danger" class:armed={armed === 'shutdown'} data-f onclick={() => sys('shutdown', 'Shut down')}><Icon name="power" size={22} />{t('shutdown')}</button>
           </div>
         {/if}
       </div>
@@ -154,6 +164,5 @@
   .item small { font-size: 1rem; color: var(--dim); font-weight: 500; }
   .mini { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
   .acts { display: flex; gap: 12px; flex-wrap: wrap; }
-  .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--ac); border-radius: 4px; }
+  .btn.armed { background: #fff; color: #0a0c14; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5); }
 </style>

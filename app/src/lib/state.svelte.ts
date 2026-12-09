@@ -18,6 +18,8 @@ export const app = $state({
   sel: '' as string,                      // selected game id on Home
   ov: [] as string[],                     // open overlays, last is on top
   toasts: [] as Toast[],
+  notes: [] as { text: string; at: number }[],
+  notesSeen: 0,
   running: [] as RunInfo[],
   launching: null as Game | null,
   optionsFor: null as Game | null,
@@ -63,6 +65,7 @@ let tid = 0
 export function toast(text: string, ms = 3600, kind = '') {
   const id = ++tid
   app.toasts.push({ id, text, kind })
+  app.notes.unshift({ text, at: Date.now() }); if (app.notes.length > 40) app.notes.pop()
   setTimeout(() => { app.toasts = app.toasts.filter(t => t.id !== id) }, ms)
 }
 
