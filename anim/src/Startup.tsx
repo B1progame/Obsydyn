@@ -1,87 +1,75 @@
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Easing } from 'remotion'
+import React from 'react'
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from 'remotion'
 
-// Obsidian shard: six facets fly in from depth, lock together, catch a sweep of light, then the name resolves letter by letter.
-type P = [number, number]
-const A: P = [60, 8], B: P = [100, 44], C: P = [60, 112], D: P = [20, 44], E: P = [42, 44], F: P = [78, 44]
-const FACES: { pts: P[]; from: [number, number, number]; shade: [string, string]; delay: number }[] = [
-  { pts: [A, D, E], from: [-520, -380, -38], shade: ['#2a3566', '#10152e'], delay: 0 },
-  { pts: [A, E, F], from: [40, -620, 12], shade: ['#4c5fb0', '#1c2552'], delay: 2 },
-  { pts: [A, F, B], from: [540, -340, 34], shade: ['#34428a', '#121838'], delay: 4 },
-  { pts: [D, E, C], from: [-640, 300, 26], shade: ['#1b2248', '#090c1c'], delay: 6 },
-  { pts: [E, F, C], from: [30, 680, -20], shade: ['#2b376f', '#0d1226'], delay: 8 },
-  { pts: [F, B, C], from: [620, 360, -30], shade: ['#222b5c', '#0a0e20'], delay: 10 },
-]
-const rnd = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
+// Light, glass and type. A line of light opens into an aurora, a glass ring settles, the name arrives.
+// All timings are written for the calm 120 frame clip and scaled by `speed` for the fast one.
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
-const ease = Easing.bezier(0.16, 1, 0.3, 1)
+const ease = Easing.bezier(0.22, 1, 0.36, 1)
+const t = (f: number, a: number, b: number, from = 0, to = 1, e = ease) => interpolate(f, [a, b], [from, to], { ...clamp, easing: e })
 
-export const Startup = ({ speed }: { speed: number }) => {
-  const frame = useCurrentFrame()
-  const { fps, durationInFrames: D } = useVideoConfig()
-  const p = frame / D
-  const k = 1 / speed // frames scale: calm=1, fast=0.5 handled by D itself, so work in progress units
-  const f = p * 120 // timeline measured in "calm frames"
+const LETTERS = 'OBSYDYN'.split('')
 
-  const sweep = interpolate(f, [58, 84], [-0.4, 1.4], { ...clamp, easing: Easing.inOut(Easing.cubic) })
-  const flash = interpolate(f, [52, 58, 70], [0, 1, 0], clamp)
-  const ring = interpolate(f, [50, 96], [0, 1], { ...clamp, easing: ease })
-  const push = interpolate(f, [0, 120], [1, 1.07])
-  const out = interpolate(f, [108, 120], [1, 0], clamp)
-  const glow = interpolate(f, [20, 60, 120], [0, 1, 0.7], clamp)
+export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
+  const f = useCurrentFrame() * speed
+  const out = t(f, 104, 120)
+  const aur = t(f, 12, 56) * (1 - out)
+  const ringIn = t(f, 24, 62)
+  const sweep = t(f, 68, 100, -0.3, 1.3, Easing.inOut(Easing.cubic))
 
-  const motes = Array.from({ length: 70 }, (_, i) => {
-    const x = rnd(i + 1) * 1920, y0 = 120 + rnd(i + 50) * 900, sp = (0.3 + rnd(i + 90)) * 60
-    const y = (((y0 - (f / 30) * sp) % 1080) + 1080) % 1080
-    const o = (0.12 + rnd(i + 7) * 0.55) * interpolate(f, [0, 25, 105, 120], [0, 1, 1, 0], clamp)
-    return <circle key={i} cx={x + Math.sin(f / 22 + i) * 18} cy={y} r={0.8 + rnd(i + 3) * 2.2} fill={i % 5 === 0 ? '#9fb4ff' : '#dfe7ff'} opacity={o} />
-  })
+  const blobs = [
+    { c: '#3b6bff', x: 760, y: 470, r: 520, dx: 90, dy: -40 },
+    { c: '#8b5cf6', x: 1180, y: 520, r: 460, dx: -80, dy: 30 },
+    { c: '#ec4899', x: 960, y: 640, r: 380, dx: 40, dy: -70 },
+    { c: '#22d3ee', x: 900, y: 380, r: 320, dx: -30, dy: 50 },
+  ]
 
-  const word = 'OBSYDYN'.split('')
   return (
-    <AbsoluteFill style={{ background: '#04050a', opacity: out, fontFamily: 'Inter, system-ui, sans-serif', overflow: 'hidden' }}>
-      <AbsoluteFill style={{ transform: `scale(${push})` }}>
-        <div style={{ position: 'absolute', width: 1500, height: 1500, left: 210, top: -210, borderRadius: '50%', background: 'radial-gradient(#2a3a9a66, transparent 62%)', opacity: glow, transform: `translate(${Math.sin(f / 40) * 60}px, ${Math.cos(f / 50) * 40}px)` }} />
-        <div style={{ position: 'absolute', width: 900, height: 900, left: 1100, top: 380, borderRadius: '50%', background: 'radial-gradient(#7c3aed40, transparent 65%)', opacity: glow * 0.8, transform: `translate(${Math.cos(f / 35) * 80}px, 0)` }} />
-        <svg width="1920" height="1080" style={{ position: 'absolute', inset: 0 }}>{motes}</svg>
+    <AbsoluteFill style={{ background: '#04050a', overflow: 'hidden', fontFamily: "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif" }}>
+      <AbsoluteFill style={{ opacity: 1 - out * 0.98, transform: `scale(${1 + out * 0.05})` }}>
+        {blobs.map((b, i) => {
+          const p = t(f, 10 + i * 4, 110, 0, 1, Easing.linear)
+          return (
+            <div key={i} style={{ position: 'absolute', left: b.x - b.r / 2 + b.dx * p, top: b.y - b.r / 2 + b.dy * p, width: b.r, height: b.r, borderRadius: '50%', background: b.c, filter: 'blur(120px)', opacity: aur * (0.5 + 0.1 * i) * t(f, 10 + i * 4, 40 + i * 4) }} />
+          )
+        })}
 
-        <svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0 }}>
+        {/* the line of light */}
+        <div style={{ position: 'absolute', left: 960 - 700 * t(f, 2, 26), top: 440, width: 1400 * t(f, 2, 26), height: 2, borderRadius: 2, background: 'linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent)', boxShadow: '0 0 30px 8px rgba(160,190,255,0.7)', opacity: t(f, 0, 6) * (1 - t(f, 30, 52)), transform: `scaleY(${1 + t(f, 24, 40) * 6})` }} />
+
+        {/* glass ring */}
+        <svg width="1920" height="1080" style={{ position: 'absolute', inset: 0, opacity: ringIn, filter: `blur(${(1 - ringIn) * 16}px)` }}>
           <defs>
-            <clipPath id="shard"><path d="M60 8 100 44 60 112 20 44z" /></clipPath>
-            <linearGradient id="sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".9" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-            {FACES.map((fc, i) => <linearGradient key={i} id={`g${i}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={fc.shade[0]} /><stop offset="1" stopColor={fc.shade[1]} /></linearGradient>)}
+            <linearGradient id="rg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.95" />
+              <stop offset="0.35" stopColor="#bcd0ff" stopOpacity="0.25" />
+              <stop offset="0.7" stopColor="#ffffff" stopOpacity="0.08" />
+              <stop offset="1" stopColor="#ffd0ee" stopOpacity="0.7" />
+            </linearGradient>
+            <radialGradient id="rf" cx="0.35" cy="0.3" r="0.9">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.16" />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0.02" />
+            </radialGradient>
           </defs>
-          <g transform={`translate(960 430) scale(3.1) translate(-60 -60)`}>
-            {FACES.map((fc, i) => {
-              const s = spring({ frame: f - 6 - fc.delay, fps: 30, config: { damping: 18, stiffness: 70, mass: 1.2 } })
-              const t = 1 - s
-              const dx = fc.from[0] * t / 3.1, dy = fc.from[1] * t / 3.1
-              const cx = (fc.pts[0][0] + fc.pts[1][0] + fc.pts[2][0]) / 3, cy = (fc.pts[0][1] + fc.pts[1][1] + fc.pts[2][1]) / 3
-              const o = interpolate(f, [4 + fc.delay, 18 + fc.delay], [0, 1], clamp)
-              return (
-                <g key={i} opacity={o} transform={`translate(${dx} ${dy}) rotate(${fc.from[2] * t} ${cx} ${cy}) translate(${cx} ${cy}) scale(${1 + t * 0.5}) translate(${-cx} ${-cy})`}>
-                  <polygon points={fc.pts.map(q => q.join(',')).join(' ')} fill={`url(#g${i})`} stroke="#cfdcff" strokeWidth="0.9" strokeLinejoin="round" strokeOpacity={0.35 + 0.5 * s} />
-                </g>
-              )
-            })}
-            <g clipPath="url(#shard)" style={{ mixBlendMode: 'screen' }}>
-              <rect x={-60 + sweep * 220} y={-10} width={38} height={140} fill="url(#sw)" transform="skewX(-20)" opacity={0.85} />
-              <rect x="0" y="0" width="120" height="120" fill="#bcd0ff" opacity={flash * 0.22} />
-            </g>
-            <path d="M60 8 100 44 60 112 20 44z" fill="none" stroke="#e8efff" strokeWidth="1.3" strokeLinejoin="round" opacity={interpolate(f, [30, 52], [0, 1], clamp)} />
+          <g transform={`translate(960 440) scale(${0.72 + 0.28 * ringIn}) rotate(${(1 - ringIn) * -40})`}>
+            <circle r="150" fill="url(#rf)" />
+            <circle r="150" fill="none" stroke="url(#rg)" strokeWidth="9" />
+            <circle r="132" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+            <circle r="150" fill="none" stroke="#fff" strokeOpacity={0.35 * (1 - t(f, 70, 100))} strokeWidth="26" style={{ filter: 'blur(22px)' }} />
           </g>
-          <circle cx="960" cy="430" r={120 + ring * 760} fill="none" stroke="#9fb4ff" strokeWidth={3 * (1 - ring)} opacity={(1 - ring) * 0.7} />
         </svg>
 
-        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'flex-start', paddingTop: 720 }}>
-          <div style={{ display: 'flex', gap: 34 }}>
-            {word.map((c, i) => {
-              const a = interpolate(f, [62 + i * 3, 82 + i * 3], [0, 1], { ...clamp, easing: ease })
-              return <span key={i} style={{ fontSize: 96, fontWeight: 700, letterSpacing: 0, color: '#eef2ff', opacity: a, transform: `translateY(${(1 - a) * 28}px)`, filter: `blur(${(1 - a) * 12}px)`, textShadow: `0 0 ${40 * a}px rgba(120,150,255,.55)` }}>{c}</span>
-            })}
-          </div>
-        </AbsoluteFill>
+        {/* name */}
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 690, display: 'flex', justifyContent: 'center', gap: `${0.16 + 0.34 * (1 - ease(t(f, 40, 96)))}em`, fontSize: 88, fontWeight: 600, color: 'transparent' }}>
+          {LETTERS.map((ch, i) => {
+            const p = t(f, 44 + i * 3.2, 70 + i * 3.2)
+            return (
+              <span key={i} style={{ opacity: p, filter: `blur(${(1 - p) * 18}px)`, transform: `translateY(${(1 - p) * 26}px)`, background: `linear-gradient(105deg, #aab8ff ${sweep * 100 - 30}%, #ffffff ${sweep * 100}%, #aab8ff ${sweep * 100 + 30}%)`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', textShadow: 'none' }}>{ch}</span>
+            )
+          })}
+        </div>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 820, textAlign: 'center', fontSize: 24, letterSpacing: '0.5em', paddingLeft: '0.5em', color: 'rgba(200,215,255,0.6)', opacity: t(f, 80, 98) }}>LAUNCHER</div>
       </AbsoluteFill>
-      <AbsoluteFill style={{ background: 'radial-gradient(120% 100% at 50% 45%, transparent 55%, rgba(0,0,0,.65))' }} />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.65) 100%)' }} />
     </AbsoluteFill>
   )
 }

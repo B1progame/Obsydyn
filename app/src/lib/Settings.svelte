@@ -47,13 +47,14 @@
 </script>
 
 <div class="st" data-ov>
-  <div class="shell glass">
+  <div class="blob b1"></div><div class="blob b2"></div>
+  <div class="shell">
     <nav class="cats" data-col="cats">
-      <div class="h2">{t('settings')}</div>
-      {#each CATS as c}
-        <button class="cat" class:on={cat === c.id} data-f data-default={cat === c.id ? '' : undefined} onclick={() => pickCat(c.id)}><Icon name={c.icon} size={26} />{t(c.key)}</button>
+      <div class="big">{t('settings')}</div>
+      {#each CATS as c, i}
+        <button class="cat" style:--h={i * 41 + 205} class:on={cat === c.id} data-f data-default={cat === c.id ? '' : undefined} onclick={() => pickCat(c.id)}><span class="ci"><Icon name={c.icon} size={26} /></span>{t(c.key)}</button>
       {/each}
-      <button class="cat close" data-f onclick={back}><Icon name="left" size={26} />{t('close')}</button>
+      <button class="cat close" data-f onclick={back}><span class="ci plainci"><Icon name="left" size={26} /></span>{t('close')}</button>
     </nav>
     <div class="pane scroll" data-pane data-col="pane">
       <div class="ph">{t(CATS.find(c => c.id === cat)?.key ?? '')}</div>
@@ -163,18 +164,32 @@
 </div>
 
 <style>
-  .st { position: absolute; inset: 0; z-index: 62; background: rgba(4, 5, 9, 0.6); backdrop-filter: blur(30px); display: grid; place-items: center; animation: in 0.35s var(--ease); }
-  @keyframes in { from { opacity: 0; transform: scale(1.02); } }
-  .shell { width: 1560px; height: 900px; border-radius: 48px; display: grid; grid-template-columns: 420px 1fr; overflow: hidden; }
-  .cats { padding: 38px 28px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); }
-  .cats .h2 { margin: 0 14px 18px; }
-  .cat { display: flex; align-items: center; gap: 18px; padding: 16px 22px; border-radius: 24px; font-size: 1.3125rem; font-weight: 600; text-align: left; color: var(--dim); }
-  .cat.on { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
-  .cat:focus { background: rgba(255, 255, 255, 0.92); color: #0a0c14; transform: scale(1.03); }
+  .st { position: absolute; inset: 0; z-index: 62; background: radial-gradient(120% 90% at 20% 0%, #151a33 0%, #080a14 60%, #04050a 100%); animation: in 0.45s var(--ease); overflow: hidden; }
+  @keyframes in { from { opacity: 0; transform: scale(1.03); } }
+  .blob { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.5; pointer-events: none; animation: bl 24s ease-in-out infinite alternate; }
+  .b1 { width: 760px; height: 760px; left: -180px; top: 300px; background: color-mix(in srgb, var(--ac) 60%, transparent); }
+  .b2 { width: 640px; height: 640px; right: -120px; top: -160px; background: color-mix(in srgb, var(--ac2) 50%, transparent); animation-delay: -9s; }
+  @keyframes bl { to { transform: translate(90px, -60px) scale(1.15); } }
+  .shell { position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1fr; }
+  .cats { padding: 48px 40px 32px 96px; display: flex; flex-direction: column; gap: 4px; }
+  .big { font-size: 4rem; font-weight: 800; letter-spacing: -0.04em; margin: 0 0 18px 4px; }
+  .cat { display: flex; align-items: center; gap: 20px; height: 64px; padding: 0 22px 0 12px; border-radius: 40px; font-size: 1.375rem; font-weight: 600; text-align: left; color: var(--dim); }
+  .ci { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, hsl(var(--h) 78% 62%), hsl(calc(var(--h) + 30) 70% 42%)); box-shadow: 0 6px 18px hsl(var(--h) 80% 30% / 0.5); flex: none; }
+  .ci.plainci { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+  .cat.on { background: rgba(255, 255, 255, 0.12); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+  .cat:focus { background: #fff; color: #0a0c14; transform: scale(1.04); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
   .cat.close { margin-top: auto; }
-  .pane { padding: 38px 44px 44px; display: flex; flex-direction: column; gap: 10px; }
-  .ph { font-size: 2.25rem; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 12px; }
-  .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 16px 6px 4px; }
+  .pane { padding: 84px 110px 70px 20px; display: flex; flex-direction: column; gap: 0; max-width: 1180px; }
+  .ph { font-size: 2.75rem; font-weight: 760; letter-spacing: -0.03em; margin: 0 0 26px 6px; }
+  .pane :global(.srow) { background: rgba(255, 255, 255, 0.075); backdrop-filter: blur(30px) saturate(1.6); border: 0; border-radius: 0; box-shadow: none; min-height: 92px; margin-top: 2px; }
+  .pane :global(.srow::before) { display: none; }
+  .pane :global(.srow:not(.srow + .srow)) { border-radius: 30px 30px 0 0; margin-top: 0; }
+  .pane :global(.srow:not(:has(+ .srow))) { border-radius: 0 0 30px 30px; }
+  .pane :global(.srow:not(.srow + .srow):not(:has(+ .srow))) { border-radius: 30px; }
+  .pane :global(.srow:focus) { background: rgba(255, 255, 255, 0.2); border-radius: 30px; transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 24px 60px rgba(0, 0, 0, 0.45); z-index: 3; }
+  .pane :global(.srow .l) { font-size: 1.4375rem; }
+  .pane :global(.sw) { transform: scale(1.12); }
+      .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 40px 6px 14px; }
   .note { font-size: 1.0625rem; color: var(--dim); padding: 0 6px 6px; }
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .th { height: 112px; border-radius: 26px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); border: 1px solid var(--line); text-align: left; }

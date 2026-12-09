@@ -40,7 +40,6 @@
     <div class="tiles enter-tiles">
       <span class="cap">Your games</span>
       <button class="tile home plain" class:sel={!sel} data-entry={!sel ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
-      <button class="tile apps plain" data-f onclick={() => openOv('apps')} aria-label="Apps"><Icon name="library" size={40} sw={1.4} /></button>
       {#each row as g (g.id)}
         <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={() => open(g.id)}>
           <Art {g} />
@@ -118,9 +117,7 @@
   .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
-  .tile.home, .tile.apps { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
-  .tile.apps { width: 96px; height: 96px; }
-  .tile.apps:focus { width: 96px; height: 96px; border-radius: 34px; transform: scale(1.12); }
+  .tile.home { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 
@@ -138,7 +135,7 @@
   .card .eyebrow { font-size: 0.8125rem; }
   .big { font-size: 2.2rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
   .big small { font-size: 1.1rem; color: var(--faint); font-weight: 600; }
-  .head { font-size: 1.1875rem; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .head { font-size: 1.1875rem; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .small { font-size: 0.9375rem; }
   .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 3px; transition: width 1s linear; }

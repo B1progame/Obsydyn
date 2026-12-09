@@ -2,6 +2,7 @@
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import { app, playSecs, lastPlayedText, pv, setP, srcLabel } from './state.svelte'
+  import { setTab } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
 
@@ -30,7 +31,8 @@
 <section class="lib scroll">
   <div class="bar">
     {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
-    <button class="chip plain end" data-f onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
+    <button class="chip plain end" data-f onclick={() => setTab('modrinth')}>Modrinth</button>
+    <button class="chip plain" data-f onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
   </div>
 
   {#each shelves as s}

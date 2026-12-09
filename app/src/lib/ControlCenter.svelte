@@ -131,7 +131,7 @@
   .cc { position: absolute; inset: 0; z-index: 60; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(4, 5, 9, 0.95), rgba(4, 5, 9, 0.72) 45%, rgba(4, 5, 9, 0.35)); border: 0; cursor: default; }
-  .dock { position: absolute; left: 0; right: 0; bottom: 56px; display: flex; flex-direction: column; align-items: center; gap: 22px; pointer-events: none; }
+  .dock { position: absolute; left: 0; right: 0; bottom: 150px; display: flex; flex-direction: column; align-items: center; gap: 22px; pointer-events: none; }
   .dock > * { pointer-events: auto; }
   .bar-dock { display: flex; gap: 12px; padding: 16px 20px; border-radius: 44px; align-items: flex-start; animation: up 0.45s var(--ease); }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
