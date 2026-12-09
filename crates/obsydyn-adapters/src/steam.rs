@@ -25,10 +25,15 @@ fn acf_value(text: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Steam also installs tools and programs; they are not games for the Home row.
 fn is_tool(name: &str) -> bool {
+    const EXACT: [&str; 6] = ["SteamVR", "OBS Studio", "Wallpaper Engine", "Lossless Scaling", "Blender", "Steam Audio"];
+    const PARTS: [&str; 6] = ["Mod Loader", "Dedicated Server", "Soundtrack", " SDK", "Modeler", "Redistributable"];
     name.starts_with("Proton")
         || name.starts_with("Steam Linux Runtime")
         || name.starts_with("Steamworks Common Redistributables")
+        || EXACT.contains(&name)
+        || PARTS.iter().any(|p| name.contains(p))
 }
 
 impl Adapter for SteamAdapter {

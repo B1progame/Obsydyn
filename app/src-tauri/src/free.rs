@@ -96,7 +96,7 @@ pub fn steam() -> Result<Vec<FreeGame>, String> {
 /// Open a store page in the system browser. Only the known stores are allowed.
 pub fn open_url(url: &str) -> Result<(), String> {
     let pack = url.strip_prefix("modrinth://modpack/").map_or(false, |s| !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
-    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?"].iter().any(|p| url.starts_with(p));
+    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api"].iter().any(|p| url.starts_with(p));
     if !ok {
         return Err("not an allowed address".into());
     }

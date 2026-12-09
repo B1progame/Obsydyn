@@ -3,12 +3,14 @@
 
 mod fake;
 mod legendary;
+mod pc;
 mod prism;
 mod recomp;
 mod steam;
 
 pub use fake::FakeAdapter;
 pub use legendary::LegendaryAdapter;
+pub use pc::{AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
 pub use recomp::RecompAdapter;
 pub use steam::SteamAdapter;
@@ -21,17 +23,29 @@ pub trait Adapter {
     fn scan(&self) -> Vec<Game>;
 }
 
+/// A store link: Windows opens it with the store's app, Linux with xdg-open (Steam handles steam:// itself).
+fn open_link(url: String) -> LaunchSpec {
+    if cfg!(windows) {
+        LaunchSpec { program: "explorer.exe".into(), args: vec![url], ..Default::default() }
+    } else if url.starts_with("steam://") {
+        LaunchSpec { program: "steam".into(), args: vec![url], ..Default::default() }
+    } else {
+        LaunchSpec { program: "xdg-open".into(), args: vec![url], ..Default::default() }
+    }
+}
+
 /// How to start a game. Obsydyn starts games itself. Exceptions are Minecraft (own launcher)
 /// and protected Steam games, which only run through Steam.
 pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
     let id = game.native_id.clone().unwrap_or_default();
     match game.source {
-        Source::Steam => Some(LaunchSpec {
-            program: "steam".into(),
-            args: vec![format!("steam://rungameid/{id}")],
-            ..Default::default()
-        }),
-        Source::Epic => Some(LaunchSpec { program: "legendary".into(), args: vec!["launch".into(), id], ..Default::default() }),
+        Source::Steam => Some(open_link(format!("steam://rungameid/{id}"))),
+        // installed by the Epic Games Launcher: start through it; otherwise through legendary
+        Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {
+            Some(p) if p.len() == 3 => Some(open_link(format!("com.epicgames.launcher://apps/{}%3A{}%3A{}?action=launch&silent=true", p[0], p[1], p[2]))),
+            _ => Some(LaunchSpec { program: "legendary".into(), args: vec!["launch".into(), id], ..Default::default() }),
+        },
+        _ if id.starts_with("xbox:") => Some(LaunchSpec { program: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{}", &id[5..])], ..Default::default() }),
         Source::MinecraftJava => {
             Some(LaunchSpec { program: "prismlauncher".into(), args: vec!["--launch".into(), id], ..Default::default() })
         }
@@ -62,6 +76,13 @@ mod tests {
         let mut g = Game::new(Source::Steam, "620", "Portal 2");
         g.native_id = Some("620".into());
         assert_eq!(launch_spec(&g).unwrap().args, vec!["steam://rungameid/620"]);
+    }
+
+    #[test]
+    fn epic_launcher_games_start_through_the_launcher_link() {
+        let mut g = Game::new(Source::Epic, "a1", "Fortnite");
+        g.native_id = Some("egl:fn:i1:a1".into());
+        assert_eq!(launch_spec(&g).unwrap().args, vec!["com.epicgames.launcher://apps/fn%3Ai1%3Aa1?action=launch&silent=true"]);
     }
 
     #[test]

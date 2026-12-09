@@ -1,10 +1,12 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
-  import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel } from './state.svelte'
+  import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
-  import { api } from './api'
+  import { api, type DisplayInfo, type AudioInfo, type Mode } from './api'
+  import Pin from './Pin.svelte'
+  import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
   import { pairs, opts } from './Opt'
   import { t } from './i18n'
@@ -32,22 +34,81 @@
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
   async function fullscreen(v: unknown) { await setG('fullscreen', String(v)); await api.setFullscreen(!!v) }
   async function lang(v: string) { await setG('lang', v); app.lang = v as 'en' | 'de' }
-  async function setPin() {
+  let keyEdit = $state(false)
+  let keyVal = $state('')
+  let artBusy = $state(false)
+  async function saveKey() {
+    keyEdit = false; await setG('sgdb_key', keyVal.trim())
+    if (!keyVal.trim()) { toast('Artwork key removed'); return }
+    artBusy = true; toast('Fetching artwork from SteamGridDB'); const n = await enrichArt(true); artBusy = false
+    toast(n ? `Artwork for ${n} games` : 'No new artwork found')
+  }
+  let pinPad = $state(false)
+  async function setPin(v: unknown) {
     const p = profile(); if (!p) return
-    p.pin = p.pin ? null : '1234'; await api.settingsSet(p.id, 'pin', p.pin ?? '')
-    toast(p.pin ? 'PIN set to 1234. Change it with the PIN pad in a later step.' : 'PIN removed')
+    if (v) { pinPad = true; return }
+    p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed')
   }
+  async function savePin(pin: string) {
+    const p = profile(); pinPad = false; if (!p) return
+    p.pin = pin; await api.settingsSet(p.id, 'pin', pin); toast('PIN set')
+    setTimeout(() => focusFirst('[data-pane] [data-f]'), 60)
+  }
+
+  // real screen and sound, read from the system when the page opens
+  let disp = $state<DisplayInfo | null>(null)
+  let aud = $state<AudioInfo | null>(null)
+  let pending = $state<{ old: Mode; now: Mode; left: number } | null>(null)
+  let tick: ReturnType<typeof setInterval> | undefined
+  $effect(() => {
+    if (cat === 'display' && !disp) api.displayInfo().then(d => (disp = d)).catch(() => {})
+    if (cat === 'sound' && !aud) api.audioInfo().then(a => (aud = a)).catch(() => {})
+  })
+  const label = (m: Mode) => `${m.w} x ${m.h}`
+  const sizes = $derived([...new Map((disp?.modes ?? []).map(m => [`${m.w}x${m.h}`, m])).values()])
+  const rates = $derived((disp?.modes ?? []).filter(m => disp?.current && m.w === disp.current.w && m.h === disp.current.h).map(m => m.hz))
+  async function tryMode(m: Mode) {
+    if (!disp?.current) return
+    const old = pending?.old ?? disp.current
+    try { await api.setDisplayMode(m, false) } catch (e) { toast(String(e)); return }
+    disp.current = m
+    clearInterval(tick)
+    pending = { old, now: m, left: 15 }
+    tick = setInterval(async () => {
+      if (!pending) return clearInterval(tick)
+      if (--pending.left <= 0) { clearInterval(tick); const o = pending.old; pending = null; await api.setDisplayMode(o, true).catch(() => {}); if (disp) disp.current = o; toast('Screen switched back') }
+    }, 1000)
+  }
+  async function keepMode() { if (!pending) return; clearInterval(tick); const m = pending.now; pending = null; await api.setDisplayMode(m, true).catch(() => {}); toast(`Kept ${label(m)} at ${m.hz} Hz`) }
+  function pickSize(v: string) {
+    const [w, h] = v.split('x').map(Number); const hz = disp?.current?.hz ?? 60
+    const list = (disp?.modes ?? []).filter(m => m.w === w && m.h === h)
+    tryMode(list.find(m => m.hz === hz) ?? list.sort((a, b) => b.hz - a.hz)[0])
+  }
+  let volT: ReturnType<typeof setTimeout> | undefined
+  function sysVol(v: number) { if (!aud) return; aud.volume = v; clearTimeout(volT); volT = setTimeout(() => api.setVolume(v).catch(() => {}), 60) }
+  async function output(id: string) { await api.setAudioOutput(id).catch(e => toast(String(e))); aud = await api.audioInfo() }
   function checkUpdate() { app.upd = 'checking'; setTimeout(() => { app.upd = 'current'; toast('Obsydyn is up to date') }, 1400) }
-  function applyRes(v: string) {
-    const old = gs('res', '1920x1080@60'); setG('res', v)
-    toast(`Resolution ${v}. Reverting in 15 s if you do not keep it.`, 15000)
-    setTimeout(() => { if (gs('res') === v && !gs('res_keep')) setG('res', old) }, 15000)
-  }
   let first = true
   $effect(() => { cat; if (first) { first = false; return } })
 </script>
 
 <div class="st" data-ov>
+  {#if keyEdit}
+    <div class="pinov"><div class="keybox">
+      <div class="h2">SteamGridDB key</div>
+      <p class="muted">Free: sign in at steamgriddb.com, open Preferences, API, and copy the key. Paste it here with Ctrl+V.</p>
+      <div class="kfield">{keyVal ? keyVal.replace(/.(?=.{4})/g, '•') : 'Paste or type the key'}<i class="caret"></i></div>
+      <div class="kacts">
+        <button class="btn primary" data-f data-default onclick={saveKey}><Icon name="check" size={22} />Save</button>
+        <button class="btn" data-f onclick={() => api.openUrl('https://www.steamgriddb.com/profile/preferences/api')}><Icon name="external" size={22} />Get a free key</button>
+        {#if keyVal}<button class="btn" data-f onclick={() => (keyVal = '')}>Clear</button>{/if}
+        <button class="btn" data-f onclick={() => (keyEdit = false)}>Cancel</button>
+      </div>
+      <Keys bind:value={keyVal} onenter={saveKey} max={64} />
+    </div></div>
+  {/if}
+  {#if pinPad}<div class="pinov"><Pin title="Choose a 4-digit PIN for {profile()?.name}" onsubmit={savePin} oncancel={() => (pinPad = false)} /></div>{/if}
   <div class="blob b1"></div><div class="blob b2"></div>
   <div class="shell">
     <nav class="cats" data-col="cats">
@@ -82,7 +143,13 @@
         <Row label="Read aloud" desc="Speaks what is selected. A lighter built-in voice is used until VoiceStudio is connected." kind="toggle" on={pbool('read_aloud')} onchange={P('read_aloud')} />
 
       {:else if cat === 'sound'}
-        <Row label="Main volume" kind="slider" pct={num('vol_main', 0.8)} onchange={P('vol_main')} />
+        {#if aud?.volume != null}<Row label="System volume" desc="The volume of this PC" kind="slider" pct={aud.volume} onchange={(v) => sysVol(Number(v))} />{/if}
+        {#if aud?.outputs.length}
+          <Row label="Output" kind="cycle" value={aud.outputs.find(o => o[2])?.[0] ?? ''} options={pairs(aud.outputs.map(o => [o[0], o[1]]))} onchange={(v) => output(String(v))} />
+        {:else}
+          <Row label="Output" desc="Speakers, TV or headphones" kind="button" value="Sound settings" onclick={() => api.openOs('sound')} />
+        {/if}
+        <Row label="Obsydyn volume" desc="Music and interface sounds" kind="slider" pct={num('vol_main', 0.8)} onchange={P('vol_main')} />
         <Row label="Interface sounds" desc="Moving, selecting and opening. Never random pitch." kind="slider" pct={num('vol_ui', 0.6)} onchange={P('vol_ui')} />
         <Row label="Notification sounds" kind="slider" pct={num('vol_note', 0.5)} onchange={P('vol_note')} />
         <Row label="Background music" desc="Calm music made live. It pauses while a game is running." kind="cycle" value={pv('music_pack', 'aurora')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={P('music_pack')} />
@@ -122,6 +189,8 @@
       {:else if cat === 'library'}
         <Row label="Find games now" kind="button" value="Scan" onclick={() => { closeOv('settings'); openOv('scan') }} />
         <Row label="Scan folders" desc={gs('scan_roots', '').split('\n').filter(Boolean).join(', ') || 'None added yet'} kind="button" value="Add" onclick={() => { closeOv('settings'); openOv('scan') }} />
+        <Row label="Game artwork" desc={gs('sgdb_key') ? 'SteamGridDB covers, backgrounds and logos for every game' : 'Steam games use Steam artwork. Add a free SteamGridDB key for Epic, Xbox and apps too.'} kind="button" value={artBusy ? 'Fetching...' : gs('sgdb_key') ? 'Change key' : 'Add key'} onclick={() => { keyVal = gs('sgdb_key', ''); keyEdit = true }} />
+        {#if gs('sgdb_key')}<Row label="Fetch artwork again" kind="button" value="Refresh" onclick={async () => { artBusy = true; const n = await enrichArt(true); artBusy = false; toast(`Artwork for ${n} games`) }} />{/if}
         <Row label="Scan on every start" kind="toggle" on={gbool('scan_start', true)} onchange={G('scan_start')} />
         <Row label="Watch for new PC ports" desc="Obsydyn finds ports installed with RecompLauncher and starts their programs directly." kind="toggle" on={gbool('watch_ports', true)} onchange={G('watch_ports')} />
         <Row label="Scheduled backups" desc="Saves, settings and profiles to a folder you choose" kind="cycle" value={gs('backup', 'off')} options={pairs([['off', 'Off'], ['weekly', 'Weekly'], ['daily', 'Daily']])} onchange={G('backup')} />
@@ -134,9 +203,14 @@
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
 
       {:else if cat === 'display'}
-        <Row label="Resolution" desc="Switches back by itself after 15 seconds if you do not keep it" kind="cycle" value={gs('res', '1920x1080@60')} options={opts('1280x720@60', '1920x1080@60', '2560x1440@60', '3840x2160@60')} onchange={(v) => applyRes(String(v))} />
-        <Row label="Refresh rate" kind="cycle" value={gs('hz', '60')} options={opts('60', '120', '144')} onchange={G('hz')} />
-        <Row label="HDR" desc="Only if your screen supports it" kind="toggle" on={gbool('hdr')} onchange={G('hdr')} />
+        {#if pending}<Row label="Keep this screen mode?" desc="Switching back in {pending.left} s" kind="button" value="Keep" onclick={keepMode} />{/if}
+        {#if disp?.current && sizes.length}
+          <Row label="Resolution" desc="Switches back by itself after 15 seconds if you do not keep it" kind="cycle" value={`${disp.current.w}x${disp.current.h}`} options={pairs(sizes.map(m => [`${m.w}x${m.h}`, label(m)]))} onchange={(v) => pickSize(String(v))} />
+          <Row label="Refresh rate" kind="cycle" value={String(disp.current.hz)} options={pairs(rates.map(h => [String(h), `${h} Hz`]))} onchange={(v) => disp?.current && tryMode({ ...disp.current, hz: Number(v) })} />
+        {:else}
+          <Row label="Screen mode" desc={disp?.output === 'gamescope' ? 'Set by gamescope in this session' : 'Not available here'} kind="button" value="Display settings" onclick={() => api.openOs('display')} />
+        {/if}
+        <Row label="HDR" desc="Turn it on where the system keeps it" kind="button" value="Open" onclick={() => api.openOs('hdr')} />
         <Row label="Upscaling" desc="FSR, DLSS or Lossless Scaling. Only what your machine supports is offered." kind="cycle" value={gs('upscale', 'off')} options={pairs([['off', 'Off'], ['fsr', 'FSR']])} onchange={G('upscale')} />
         <Row label="FPS counter" kind="toggle" on={pbool('fps')} onchange={P('fps')} />
 
@@ -170,6 +244,12 @@
 </div>
 
 <style>
+  .keybox { width: 980px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
+  .kfield { width: 760px; height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.08em; }
+  .kacts { display: flex; gap: 14px; }
+  .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; }
+  @keyframes bl { 50% { opacity: 0; } }
+  .pinov { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(30px); }
   .st { position: absolute; inset: 0; z-index: 62; background: radial-gradient(120% 90% at 20% 0%, #151a33 0%, #080a14 60%, #04050a 100%); animation: in 0.45s var(--ease); overflow: hidden; }
   @keyframes in { from { opacity: 0; transform: scale(1.03); } }
   .blob { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.5; pointer-events: none; animation: bl 24s ease-in-out infinite alternate; }

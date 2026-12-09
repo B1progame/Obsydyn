@@ -1,6 +1,6 @@
 //! Thin Tauri layer. All rules live in obsydyn-core; this only wires them to the UI.
 
-use obsydyn_adapters::{launch_spec, Adapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter};
+use obsydyn_adapters::{launch_spec, Adapter, AppsAdapter, EpicLauncherAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
 use obsydyn_core::policy::{can_launch, can_switch_profile, LaunchDecision};
 use obsydyn_core::run::{self, RunHandle};
 use obsydyn_core::store::Store;
@@ -45,38 +45,78 @@ fn default_roots(extra: &str) -> (Vec<PathBuf>, Vec<PathBuf>, PathBuf, PathBuf) 
     let mut recomp: Vec<PathBuf> = extra.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect();
     recomp.push(h.join("Games"));
     recomp.push(h.join(".local/share/RecompLauncher"));
-    let steam = vec![
-        h.join(".local/share/Steam/steamapps"),
-        h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"),
-        PathBuf::from("C:/Program Files (x86)/Steam/steamapps"),
+    let roots = [
+        h.join(".local/share/Steam"),
+        h.join(".steam/steam"),
+        h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        PathBuf::from("C:/Program Files (x86)/Steam"),
+        PathBuf::from("C:/Program Files/Steam"),
     ];
-    (recomp, steam, h.join(".config/legendary"), h.join(".local/share/PrismLauncher/instances"))
+    // every Steam library, also on other drives, from libraryfolders.vdf
+    let mut steam: Vec<PathBuf> = Vec::new();
+    for r in roots.iter().filter(|r| r.exists()) {
+        steam.push(r.join("steamapps"));
+        let vdf = std::fs::read_to_string(r.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
+        for line in vdf.lines() {
+            let t = line.trim();
+            if let Some(rest) = t.strip_prefix("\"path\"") {
+                let p = rest.trim().trim_matches('"').replace("\\\\", "/");
+                steam.push(PathBuf::from(p).join("steamapps"));
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    steam.retain(|p| seen.insert(p.to_string_lossy().to_lowercase().replace('\\', "/")));
+    let appdata = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| h.join(".local/share"));
+    let prism = if cfg!(windows) { appdata.join("PrismLauncher/instances") } else { h.join(".local/share/PrismLauncher/instances") };
+    (recomp, steam, h.join(".config/legendary"), prism)
+}
+
+/// Windows stores and launcher apps. Paths that do not exist are skipped.
+fn pc_adapters() -> Vec<Box<dyn Adapter>> {
+    let h = home();
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| h.join("AppData/Local"));
+    let pf = PathBuf::from("C:/Program Files");
+    let progs = local.join("Programs");
+    let flat = |id: &str| PathBuf::from(format!("/var/lib/flatpak/exports/bin/{id}"));
+    let apps = vec![
+        ("modrinth".to_string(), "Modrinth App".to_string(), vec![local.join("Modrinth App/Modrinth App.exe"), pf.join("Modrinth App/Modrinth App.exe"), flat("com.modrinth.ModrinthApp"), h.join("Applications/Modrinth-App.AppImage")]),
+        ("lunar".into(), "Lunar Client".into(), vec![progs.join("Lunar Client/Lunar Client.exe"), h.join("Applications/Lunar Client.AppImage"), h.join("Applications/lunarclient.AppImage")]),
+        ("badlion".into(), "Badlion Client".into(), vec![progs.join("Badlion Client/Badlion Client.exe")]),
+        ("curseforge".into(), "CurseForge".into(), vec![progs.join("CurseForge Windows/CurseForge.exe")]),
+        ("prism".into(), "Prism Launcher".into(), vec![local.join("Programs/PrismLauncher/prismlauncher.exe"), flat("org.prismlauncher.PrismLauncher")]),
+    ];
+    let drives = ["C", "D", "E", "F", "G"].iter().map(|d| PathBuf::from(format!("{d}:/XboxGames"))).collect();
+    vec![
+        Box::new(EpicLauncherAdapter::new(PathBuf::from("C:/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat"))),
+        Box::new(XboxAdapter::new(drives, local.join("Packages"))),
+        Box::new(AppsAdapter::new(apps)),
+    ]
 }
 
 fn do_scan(app: &App) -> Result<usize, String> {
     let extra = app.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
     let (recomp, steam, legendary, prism) = default_roots(&extra);
-    let adapters: Vec<Box<dyn Adapter>> = vec![
+    let mut adapters: Vec<Box<dyn Adapter>> = vec![
         Box::new(RecompAdapter::new(recomp)),
         Box::new(SteamAdapter::new(steam)),
         Box::new(LegendaryAdapter::new(legendary)),
         Box::new(PrismAdapter::new(prism)),
     ];
-    let mut found = 0;
+    adapters.extend(pc_adapters());
     let existing = app.store.list_games().map_err(err)?;
-    for a in adapters {
-        let games = a.scan();
-        for g in &games {
-            app.store.upsert_game(g).map_err(err)?;
-        }
-        found += games.len();
-        for old in existing.iter().filter(|g| g.source == a.source()) {
-            if !games.iter().any(|g| g.id == old.id) {
-                app.store.mark_missing(&old.id, true).map_err(err)?;
-            }
+    // several scanners can share a source (Legendary and the Epic launcher), so compare with everything found
+    let all: Vec<Game> = adapters.iter().flat_map(|a| a.scan()).collect();
+    for g in &all {
+        app.store.upsert_game(g).map_err(err)?;
+        app.store.mark_missing(&g.id, false).map_err(err)?;
+    }
+    for old in &existing {
+        if !all.iter().any(|g| g.id == old.id) {
+            app.store.mark_missing(&old.id, true).map_err(err)?;
         }
     }
-    Ok(found)
+    Ok(all.len())
 }
 
 #[tauri::command]
@@ -294,6 +334,39 @@ X-GNOME-Autostart-enabled=true
 
 mod free;
 mod setup;
+mod sysctl;
+mod art;
+
+/// SteamGridDB artwork for one game, with the person's own key.
+#[tauri::command]
+async fn sgdb_art(key: String, title: String, steam: Option<String>) -> Result<art::Art, String> {
+    tauri::async_runtime::spawn_blocking(move || art::sgdb(&key, &title, steam.as_deref())).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn display_info() -> sysctl::Display {
+    tauri::async_runtime::spawn_blocking(sysctl::display).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn set_display_mode(w: u32, h: u32, hz: u32, keep: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || sysctl::set_mode(&sysctl::Mode { w, h, hz }, keep)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn audio_info() -> sysctl::Audio {
+    tauri::async_runtime::spawn_blocking(sysctl::audio).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn set_volume(v: f32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || sysctl::set_volume(v)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn set_audio_output(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || sysctl::set_output(&id)).await.map_err(err)?
+}
 
 #[tauri::command]
 async fn system_info() -> setup::SysInfo {
@@ -345,6 +418,17 @@ pub fn run() {
     if args.iter().any(|a| a == "--autostart") && !setup::autostart_allowed() {
         return;
     }
+    // troubleshooting: print what a scan finds and how each game would start, then quit
+    if args.iter().any(|a| a == "--list-games") {
+        let (recomp, steam, legendary, prism) = default_roots("");
+        let mut adapters: Vec<Box<dyn Adapter>> = vec![Box::new(RecompAdapter::new(recomp)), Box::new(SteamAdapter::new(steam)), Box::new(LegendaryAdapter::new(legendary)), Box::new(PrismAdapter::new(prism))];
+        adapters.extend(pc_adapters());
+        for g in adapters.iter().flat_map(|a| a.scan()) {
+            let how = launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" "))).unwrap_or_default();
+            println!("{:<10} {:<40} {}", g.source.key(), g.title, how);
+        }
+        return;
+    }
     let console = args.iter().any(|a| a == "--console" || a == "--autostart");
     tauri::Builder::default()
         .setup(move |app| {
@@ -359,7 +443,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

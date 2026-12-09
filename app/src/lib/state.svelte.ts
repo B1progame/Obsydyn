@@ -99,6 +99,7 @@ const PALS: [string, string, string, string][] = [
 ]
 function hash(s: string) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
 const SRC_LABEL: Record<string, string> = {
+  xbox: 'Xbox', app: 'App',
   steam: 'Steam', epic: 'Epic Games', gog: 'GOG', minecraft_java: 'Minecraft Java', minecraft_bedrock: 'Minecraft Bedrock',
   recomp: 'PC port', emulator: 'Emulator', lutris: 'Lutris', native: 'Native',
 }
@@ -106,7 +107,12 @@ export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 
 export function decorate(c: CoreGame): Game {
   const h = hash(c.id)
-  const page = c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
+  const launcher = c.native_id === 'app:modrinth' || c.native_id === 'app:lunar'
+  const page = launcher ? 'launcher' : c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
+  // Steam's own library artwork needs no account; SteamGridDB fills in the rest (enrichArt)
+  const st = c.source === 'steam' && c.native_id ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/` : ''
+  const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
+  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}) }
   return {
     ...c,
     sub: srcLabel(c.source),
@@ -114,6 +120,7 @@ export function decorate(c: CoreGame): Game {
     scene: c.source.startsWith('minecraft') ? 'blocks' : SCENES[(h >> 3) % SCENES.length],
     seed: h % 9973,
     page,
+    img,
     secs: 0,
     lastPlayed: '',
     guestFriendly: null,
@@ -180,6 +187,26 @@ export async function boot() {
   }
   await loadGames(b.games)
   app.ready = true
+  // find new and removed games in the background, then fetch artwork
+  if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => enrichArt()).catch(() => {}), 400)
+  else enrichArt()
+}
+
+/** SteamGridDB artwork for real games that have none yet, with the person's own key. Cached per game. */
+export async function enrichArt(force = false) {
+  const key = gs('sgdb_key', ''); if (!key) return 0
+  let n = 0
+  for (const g of app.games) {
+    if (g.id.startsWith('demo:')) continue
+    if (!force && gs('art:' + g.id, '')) continue
+    try {
+      const a = await api.sgdbArt(key, g.title, g.source === 'steam' ? g.native_id : null)
+      const keep = Object.fromEntries(Object.entries(a).filter(([, v]) => v)) as Game['img']
+      await setG('art:' + g.id, JSON.stringify(keep))
+      g.img = { ...g.img, ...keep }; n++
+    } catch (e) { if (String(e).includes('not accepted')) { toast('The SteamGridDB key was not accepted'); return n } await setG('art:' + g.id, '{}') }
+  }
+  return n
 }
 
 export async function chooseProfile(i: number) {

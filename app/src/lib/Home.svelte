@@ -3,6 +3,7 @@
   import Library from './Library.svelte'
   import Hub from './Hub.svelte'
   import Logo from './Logo.svelte'
+  let noLogo = $state<Record<string, boolean>>({})
   import Icon from './Icon.svelte'
   import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
   import { t, duration } from './i18n'
@@ -67,7 +68,7 @@
       <div class="heroin" in:fly={{ y: 22, duration: 650, delay: 120 }}>
       {#if sel}
         <div class="eyebrow">{sel.sub}</div>
-        <h1 class="h1 title">{sel.title}</h1>
+        {#if sel.img?.logo && !noLogo[sel.id]}<h1 class="logo"><img src={sel.img.logo} alt={sel.title} onerror={() => (noLogo[sel.id] = true)} /></h1>{:else}<h1 class="h1 title">{sel.title}</h1>{/if}
         <div class="acts">
           <button class="btn primary" data-f data-entry onclick={() => playGame(sel)}><Icon name="play" size={26} />{app.running.some(r => r.game === sel.id) ? t('resume') : (playSecs(sel) > 0 ? t('resume') : t('play'))}</button>
           <button class="btn round" data-f onclick={() => open(sel.id)} aria-label={t('options')}><Icon name="dots" size={30} /></button>
@@ -137,6 +138,8 @@
   .backdrop { position: absolute; inset: 0; overflow: hidden; }
   .drift { position: absolute; inset: -3%; animation: drift 38s ease-in-out infinite alternate; }
   @keyframes drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.1) translate(-1.2%, 0.8%); } }
+  .logo { margin: 0; height: 150px; display: flex; align-items: flex-end; }
+  .logo img { max-height: 150px; max-width: 620px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.6)); }
   .heroin { display: flex; flex-direction: column; gap: 18px; }
   .shade { position: absolute; inset: 0; background: radial-gradient(90% 70% at 18% 82%, rgba(4, 5, 9, 0.78), rgba(4, 5, 9, 0) 70%), linear-gradient(0deg, rgba(4, 5, 9, 0.9) 0%, rgba(4, 5, 9, 0) 38%), linear-gradient(180deg, rgba(4, 5, 9, 0.45) 0%, rgba(4, 5, 9, 0) 20%); }
 

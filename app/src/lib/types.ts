@@ -1,4 +1,4 @@
-export type Source = 'steam' | 'epic' | 'gog' | 'minecraft_java' | 'minecraft_bedrock' | 'recomp' | 'emulator' | 'lutris' | 'native'
+export type Source = 'steam' | 'epic' | 'gog' | 'minecraft_java' | 'minecraft_bedrock' | 'recomp' | 'emulator' | 'lutris' | 'xbox' | 'app' | 'native'
 export type Scene = 'peaks' | 'forest' | 'city' | 'space' | 'ocean' | 'blocks' | 'dunes' | 'aurora' | 'snowpeaks' | 'sakura' | 'ember' | 'liquid' | 'galaxy' | 'facets'
 export type SharePolicy = 'always_allow' | 'ask_owner' | 'block'
 
@@ -23,6 +23,8 @@ export interface Profile {
 
 /** A game as the UI shows it: core data plus presentation. */
 export interface Game extends CoreGame {
+  /** real artwork: square cover, wide background, logo. Missing parts fall back to drawn art. */
+  img?: { tile?: string; hero?: string; logo?: string }
   sub: string
   palette: [string, string, string, string]
   scene: Scene

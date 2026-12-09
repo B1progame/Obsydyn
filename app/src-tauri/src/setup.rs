@@ -163,7 +163,7 @@ pub fn apply(user: Option<&str>, mode: &str, autologin: bool, desktop_session: O
 
 #[cfg(not(windows))]
 pub fn open_os(what: &str) -> Result<(), String> {
-    let target = match what { "accounts" => "systemsettings kcm_users", "login" => "systemsettings kcm_sddm", _ => return Err("unknown".into()) };
+    let target = match what { "accounts" => "systemsettings kcm_users", "login" => "systemsettings kcm_sddm", "sound" => "systemsettings kcm_pulseaudio", "display" | "hdr" => "systemsettings kcm_kscreen", _ => return Err("unknown".into()) };
     let mut it = target.split(' ');
     Command::new(it.next().unwrap()).args(it).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -244,7 +244,7 @@ pub fn apply(user: Option<&str>, mode: &str, autologin: bool, _desktop_session: 
 
 #[cfg(windows)]
 pub fn open_os(what: &str) -> Result<(), String> {
-    let target = match what { "accounts" => "ms-settings:otherusers", "login" => "ms-settings:signinoptions", "netplwiz" => "netplwiz", _ => return Err("unknown".into()) };
+    let target = match what { "accounts" => "ms-settings:otherusers", "login" => "ms-settings:signinoptions", "netplwiz" => "netplwiz", "sound" => "ms-settings:sound", "display" => "ms-settings:display", "hdr" => "ms-settings:display-hdr", _ => return Err("unknown".into()) };
     let mut cmd = Command::new("cmd");
     cmd.args(["/C", "start", "", target]);
     use std::os::windows::process::CommandExt;

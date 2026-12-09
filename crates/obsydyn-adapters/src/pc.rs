@@ -1,0 +1,173 @@
+//! Windows game sources: the Epic Games Launcher, Xbox / Game Pass games, and known launcher apps
+//! (Modrinth App, Lunar Client, CurseForge, ...). Plain file reading, so it compiles and is tested everywhere.
+
+use crate::Adapter;
+use obsydyn_core::{Game, Source};
+use std::fs;
+use std::path::PathBuf;
+
+/// "rocketleague" -> "Rocketleague", "AmongUs" -> "Among Us"
+fn pretty(folder: &str) -> String {
+    // Epic folder names that do not split by themselves
+    const KNOWN: [(&str, &str); 6] = [("rocketleague", "Rocket League"), ("FallGuys", "Fall Guys"), ("GTAV", "Grand Theft Auto V"), ("RDR2", "Red Dead Redemption 2"), ("Hogwarts Legacy", "Hogwarts Legacy"), ("FortniteGame", "Fortnite")];
+    if let Some((_, t)) = KNOWN.iter().find(|(k, _)| k.eq_ignore_ascii_case(folder)) { return t.to_string() }
+    let mut out = String::new();
+    let chars: Vec<char> = folder.replace(['_', '-'], " ").chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 && c.is_uppercase() && chars[i - 1].is_lowercase() { out.push(' ') }
+        out.push(if i == 0 { c.to_ascii_uppercase() } else { c });
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Epic Games Launcher: `LauncherInstalled.dat` lists installs. Started through the launcher's own link,
+/// so sign-in, updates and anti-cheat work as usual.
+pub struct EpicLauncherAdapter {
+    installed_dat: PathBuf,
+}
+
+impl EpicLauncherAdapter {
+    pub fn new(installed_dat: PathBuf) -> Self {
+        EpicLauncherAdapter { installed_dat }
+    }
+}
+
+impl Adapter for EpicLauncherAdapter {
+    fn source(&self) -> Source {
+        Source::Epic
+    }
+    fn scan(&self) -> Vec<Game> {
+        let Ok(text) = fs::read_to_string(&self.installed_dat) else { return Vec::new() };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+        let mut out: Vec<Game> = Vec::new();
+        for it in v["InstallationList"].as_array().into_iter().flatten() {
+            let (Some(loc), Some(ns), Some(item), Some(app)) = (it["InstallLocation"].as_str(), it["NamespaceId"].as_str(), it["ItemId"].as_str(), it["AppName"].as_str()) else { continue };
+            let loc = PathBuf::from(loc);
+            if !loc.exists() { continue }
+            // one install folder can hold several items (a game and its parts): keep the first
+            if out.iter().any(|g| g.exe.as_deref() == Some(loc.as_path())) { continue }
+            let folder = loc.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| app.to_string());
+            let mut g = Game::new(Source::Epic, app, &pretty(&folder));
+            g.native_id = Some(format!("egl:{ns}:{item}:{app}"));
+            g.exe = Some(loc);
+            out.push(g);
+        }
+        out
+    }
+}
+
+/// Xbox app / Game Pass games under `XboxGames` folders. Started through Windows as an app.
+pub struct XboxAdapter {
+    roots: Vec<PathBuf>,
+    /// %LOCALAPPDATA%\Packages, to find each game's package family name
+    packages: PathBuf,
+}
+
+impl XboxAdapter {
+    pub fn new(roots: Vec<PathBuf>, packages: PathBuf) -> Self {
+        XboxAdapter { roots, packages }
+    }
+}
+
+fn attr(text: &str, tag: &str, name: &str) -> Option<String> {
+    let start = text.find(&format!("<{tag}"))?;
+    let end = text[start..].find('>')? + start;
+    let el = &text[start..end];
+    let k = format!("{name}=\"");
+    let i = el.find(&k)? + k.len();
+    Some(el[i..].split('"').next()?.to_string())
+}
+
+impl Adapter for XboxAdapter {
+    fn source(&self) -> Source {
+        Source::Xbox
+    }
+    fn scan(&self) -> Vec<Game> {
+        let families: Vec<String> = fs::read_dir(&self.packages).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        let mut out = Vec::new();
+        for root in &self.roots {
+            let Ok(rd) = fs::read_dir(root) else { continue };
+            for e in rd.flatten() {
+                let content = e.path().join("Content");
+                let Ok(cfg) = fs::read_to_string(content.join("MicrosoftGame.config")) else { continue };
+                let Some(ident) = attr(&cfg, "Identity", "Name") else { continue };
+                let Some(pfn) = families.iter().find(|f| f.starts_with(&format!("{ident}_")) && f.matches('_').count() == 1) else { continue };
+                let app_id = attr(&cfg, "Executable", "Id").unwrap_or_else(|| "App".into());
+                let folder = e.file_name().to_string_lossy().to_string();
+                let title = attr(&cfg, "ShellVisuals", "DefaultDisplayName").filter(|t| !t.starts_with("ms-resource")).unwrap_or(folder);
+                let source = if ident == "Microsoft.MinecraftUWP" { Source::MinecraftBedrock } else { Source::Xbox };
+                let mut g = Game::new(source, &ident, &title);
+                g.native_id = Some(format!("xbox:{pfn}!{app_id}"));
+                out.push(g);
+            }
+        }
+        out
+    }
+}
+
+/// Launcher apps that are games hubs of their own. Each entry: (key, title, candidate paths).
+pub struct AppsAdapter {
+    apps: Vec<(String, String, Vec<PathBuf>)>,
+}
+
+impl AppsAdapter {
+    pub fn new(apps: Vec<(String, String, Vec<PathBuf>)>) -> Self {
+        AppsAdapter { apps }
+    }
+}
+
+impl Adapter for AppsAdapter {
+    fn source(&self) -> Source {
+        Source::App
+    }
+    fn scan(&self) -> Vec<Game> {
+        let mut out = Vec::new();
+        for (key, title, paths) in &self.apps {
+            let Some(exe) = paths.iter().find(|p| p.is_file()) else { continue };
+            let mut g = Game::new(Source::App, key, title);
+            g.native_id = Some(format!("app:{key}"));
+            g.exe = Some(exe.clone());
+            out.push(g);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pretty_names() {
+        assert_eq!(pretty("AmongUs"), "Among Us");
+        assert_eq!(pretty("rocketleague"), "Rocket League");
+        assert_eq!(pretty("Fortnite"), "Fortnite");
+    }
+
+    #[test]
+    fn epic_reads_launcher_installed_and_skips_second_item_in_same_folder() {
+        let t = tempfile::tempdir().unwrap();
+        let game = t.path().join("Fortnite");
+        fs::create_dir(&game).unwrap();
+        let dat = t.path().join("LauncherInstalled.dat");
+        let loc = game.display().to_string().replace('\\', "\\\\");
+        fs::write(&dat, format!(r#"{{"InstallationList":[{{"InstallLocation":"{loc}","NamespaceId":"fn","ItemId":"i1","AppName":"a1"}},{{"InstallLocation":"{loc}","NamespaceId":"fn","ItemId":"i2","AppName":"a2"}},{{"InstallLocation":"/gone","NamespaceId":"x","ItemId":"y","AppName":"z"}}]}}"#)).unwrap();
+        let g = EpicLauncherAdapter::new(dat).scan();
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].title, "Fortnite");
+        assert_eq!(g[0].native_id.as_deref(), Some("egl:fn:i1:a1"));
+    }
+
+    #[test]
+    fn xbox_finds_package_family_and_app_id() {
+        let t = tempfile::tempdir().unwrap();
+        let c = t.path().join("games/Flight/Content");
+        fs::create_dir_all(&c).unwrap();
+        fs::write(c.join("MicrosoftGame.config"), r#"<Game><Identity Name="Microsoft.Limitless" Publisher="x"/><ExecutableList><Executable Name="F.exe" Id="App"/></ExecutableList><ShellVisuals DefaultDisplayName="Flight Simulator"/></Game>"#).unwrap();
+        let p = t.path().join("Packages");
+        fs::create_dir_all(p.join("Microsoft.Limitless_8wekyb3d8bbwe")).unwrap();
+        let g = XboxAdapter::new(vec![t.path().join("games")], p).scan();
+        assert_eq!(g[0].title, "Flight Simulator");
+        assert_eq!(g[0].native_id.as_deref(), Some("xbox:Microsoft.Limitless_8wekyb3d8bbwe!App"));
+    }
+}

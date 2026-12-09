@@ -36,6 +36,11 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 
 /** What the PC setup step needs to know about the operating system. */
 export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; users: string[]; autologin: string | null; session: string | null; sessions: [string, string][]; console_users: string[] }
+export type Mode = { w: number; h: number; hz: number }
+export type DisplayInfo = { current: Mode | null; modes: Mode[]; output: string }
+export type AudioInfo = { volume: number | null; muted: boolean; outputs: [string, string, boolean][] }
+const DISP: DisplayInfo = { output: 'HDMI-A-1', current: { w: 1920, h: 1080, hz: 60 }, modes: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 144], [2560, 1440, 120], [2560, 1440, 60], [1920, 1080, 144], [1920, 1080, 120], [1920, 1080, 60], [1280, 720, 60]].map(([w, h, hz]) => ({ w, h, hz })) }
+const AUD: AudioInfo = { volume: 0.4, muted: false, outputs: [['47', 'TV (HDMI)', true], ['52', 'Headphones', false]] }
 // browser preview: a pretend Bazzite or Windows PC, depending on the browser's own system
 const winUA = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
 const SYS: SysInfo = winUA
@@ -92,6 +97,12 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       SYS.console_users = [a.user]; if (a.autologin) { SYS.autologin = a.user; SYS.session = a.mode === 'console' ? 'obsydyn' : a.mode === 'steam' ? 'gamescope-session-steam' : (a.session ?? 'plasma') }
       return undefined as T
     case 'open_os': return undefined as T
+    case 'sgdb_art': return { tile: null, hero: null, logo: null } as T
+    case 'display_info': return structuredClone(DISP) as T
+    case 'set_display_mode': DISP.current = { w: a.w, h: a.h, hz: a.hz }; return undefined as T
+    case 'audio_info': return structuredClone(AUD) as T
+    case 'set_volume': AUD.volume = a.v; return undefined as T
+    case 'set_audio_output': AUD.outputs = AUD.outputs.map(o => [o[0], o[1], o[0] === a.id]); return undefined as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
@@ -155,7 +166,14 @@ export const api = {
   createOsUser: (name: string) => core<void>('create_os_user', { name }),
   /** mode: console, desktop, steam or off. Asks for administrator rights through the system. */
   setupPc: (user: string | null, mode: string, autologin: boolean, session: string | null) => core<void>('setup_pc', { user, mode, autologin, session }),
-  openOs: (what: 'accounts' | 'login' | 'netplwiz') => core<void>('open_os', { what }),
+  sgdbArt: (key: string, title: string, steam: string | null) => core<{ tile: string | null; hero: string | null; logo: string | null }>('sgdb_art', { key, title, steam }),
+  displayInfo: () => core<DisplayInfo>('display_info'),
+  /** keep = false lasts until the next restart; keep = true saves it */
+  setDisplayMode: (m: Mode, keep: boolean) => core<void>('set_display_mode', { ...m, keep }),
+  audioInfo: () => core<AudioInfo>('audio_info'),
+  setVolume: (v: number) => core<void>('set_volume', { v }),
+  setAudioOutput: (id: string) => core<void>('set_audio_output', { id }),
+  openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr') => core<void>('open_os', { what }),
 
   /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
   async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {

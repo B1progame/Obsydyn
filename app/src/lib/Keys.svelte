@@ -22,15 +22,18 @@
 
   onMount(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return // Ctrl+V arrives as a paste event
       if (e.key === 'Backspace') { del(); e.stopPropagation(); e.preventDefault() }
       else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('.kb')) { onenter?.(); e.stopPropagation(); e.preventDefault() }
       else if (e.key.length === 1) { if (value.length < max) value += e.key; e.stopPropagation(); e.preventDefault() }
     }
+    // paste works too, for long codes like an API key
+    const paste = (e: ClipboardEvent) => { const t = (e.clipboardData?.getData('text') ?? '').trim(); if (t) { value = (value + t).slice(0, max); e.preventDefault() } }
+    window.addEventListener('paste', paste)
     const x = () => del()
     window.addEventListener('keydown', h, true)
     window.addEventListener('obs-pad-x', x)
-    return () => { window.removeEventListener('keydown', h, true); window.removeEventListener('obs-pad-x', x) }
+    return () => { window.removeEventListener('paste', paste); window.removeEventListener('keydown', h, true); window.removeEventListener('obs-pad-x', x) }
   })
 </script>
 

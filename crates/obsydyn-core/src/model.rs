@@ -16,6 +16,10 @@ pub enum Source {
     Recomp,
     Emulator,
     Lutris,
+    /// Xbox app / Game Pass
+    Xbox,
+    /// A launcher app such as the Modrinth App or Lunar Client
+    App,
     Native,
 }
 
@@ -30,6 +34,8 @@ impl Source {
             Source::Recomp => "recomp",
             Source::Emulator => "emu",
             Source::Lutris => "lutris",
+            Source::Xbox => "xbox",
+            Source::App => "app",
             Source::Native => "native",
         }
     }
