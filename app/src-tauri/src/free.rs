@@ -1,0 +1,107 @@
+//! Free games from Epic (weekly giveaways) and Steam (free to keep or play right now).
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Serialize, Clone)]
+pub struct FreeGame {
+    pub id: String,
+    pub title: String,
+    pub sub: String,
+    pub store: String,
+    pub img: String,
+    pub url: String,
+    /// "now" for claimable today, "soon" for announced
+    pub when: String,
+}
+
+fn get(url: &str) -> Result<Value, String> {
+    ureq::get(url)
+        .timeout(std::time::Duration::from_secs(12))
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_json::<Value>()
+        .map_err(|e| e.to_string())
+}
+
+fn day(iso: &str) -> String {
+    iso.get(..10).unwrap_or(iso).to_string()
+}
+
+pub fn epic() -> Result<Vec<FreeGame>, String> {
+    let j = get("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=DE&allowCountries=DE")?;
+    let els = j["data"]["Catalog"]["searchStore"]["elements"].as_array().ok_or("unexpected Epic reply")?;
+    let mut out = vec![];
+    for e in els {
+        let free = |key: &str| -> Option<(String, String)> {
+            for g in e["promotions"][key].as_array()? {
+                for o in g["promotionalOffers"].as_array()? {
+                    if o["discountSetting"]["discountPercentage"].as_i64() == Some(0) {
+                        return Some((o["startDate"].as_str()?.into(), o["endDate"].as_str()?.into()));
+                    }
+                }
+            }
+            None
+        };
+        let (when, sub) = if let Some((_, end)) = free("promotionalOffers") {
+            ("now", format!("Free until {}", day(&end)))
+        } else if let Some((start, _)) = free("upcomingPromotionalOffers") {
+            ("soon", format!("Free from {}", day(&start)))
+        } else {
+            continue;
+        };
+        let slug = e["productSlug"].as_str().or_else(|| e["offerMappings"][0]["pageSlug"].as_str()).or_else(|| e["catalogNs"]["mappings"][0]["pageSlug"].as_str()).unwrap_or("").trim_end_matches("/home");
+        let img = e["keyImages"].as_array().and_then(|k| {
+            k.iter().find(|i| i["type"] == "OfferImageWide").or_else(|| k.iter().find(|i| i["type"] == "Thumbnail")).and_then(|i| i["url"].as_str())
+        });
+        out.push(FreeGame {
+            id: format!("epic:{}", e["id"].as_str().unwrap_or("")),
+            title: e["title"].as_str().unwrap_or("").into(),
+            sub,
+            store: "Epic".into(),
+            img: img.unwrap_or("").into(),
+            url: if slug.is_empty() { "https://store.epicgames.com/free-games".into() } else { format!("https://store.epicgames.com/en-US/p/{slug}") },
+            when: when.into(),
+        });
+    }
+    Ok(out)
+}
+
+pub fn steam() -> Result<Vec<FreeGame>, String> {
+    let j = get("https://store.steampowered.com/api/featuredcategories?cc=de&l=english")?;
+    let mut out: Vec<FreeGame> = vec![];
+    for cat in ["specials", "top_sellers", "new_releases"] {
+        for it in j[cat]["items"].as_array().into_iter().flatten() {
+            if it["final_price"].as_i64() != Some(0) || it["type"].as_i64().unwrap_or(0) != 0 {
+                continue;
+            }
+            let id = it["id"].as_i64().unwrap_or(0);
+            if id == 0 || out.iter().any(|g| g.id == format!("steam:{id}")) {
+                continue;
+            }
+            let keep = it["discount_percent"].as_i64() == Some(100);
+            out.push(FreeGame {
+                id: format!("steam:{id}"),
+                title: it["name"].as_str().unwrap_or("").into(),
+                sub: if keep { "Free to keep for now".into() } else { "Free to play".into() },
+                store: "Steam".into(),
+                img: it["header_image"].as_str().or_else(|| it["large_capsule_image"].as_str()).unwrap_or("").into(),
+                url: format!("https://store.steampowered.com/app/{id}"),
+                when: "now".into(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Open a store page in the system browser. Only the known stores are allowed.
+pub fn open_url(url: &str) -> Result<(), String> {
+    let ok = ["https://store.epicgames.com/", "https://store.steampowered.com/"].iter().any(|p| url.starts_with(p));
+    if !ok {
+        return Err("not a known store address".into());
+    }
+    #[cfg(windows)]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    #[cfg(not(windows))]
+    let r = std::process::Command::new("xdg-open").arg(url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}

@@ -1,3 +1,4 @@
+export interface FreeGame { id: string; title: string; sub: string; store: string; img: string; url: string; when: string }
 // Backend access. Inside Tauri it calls the Rust core. In a plain browser it uses a small
 // in-memory copy of the same commands, so the whole UI can be developed and tested without the native shell.
 import type { Bootstrap, CoreGame, LaunchResult, Profile, RunInfo } from './types'
@@ -74,6 +75,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'poll_runs': return pollDemo() as T
     case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
+    case 'free_games': return [] as T
+    case 'open_url': return undefined as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
@@ -127,6 +130,8 @@ export const api = {
     else await core<void>('force_quit', { game })
   },
   setFullscreen: (on: boolean) => core<void>('set_fullscreen', { on }),
+  freeGames: () => core<FreeGame[]>('free_games'),
+  openUrl: (url: string) => core<void>('open_url', { url }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
   onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
   setAutostart: (on: boolean) => core<void>('set_autostart', { on }),

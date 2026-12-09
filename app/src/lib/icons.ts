@@ -1,5 +1,6 @@
 // Hand drawn 24 px line icons. No emojis, no brand logos.
 export const ICONS: Record<string, string> = {
+  gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5c-1.5-4-5.5-4.5-5.5-2 0 1.6 2.6 2 5.5 2zm0 0c1.5-4 5.5-4.5 5.5-2 0 1.6-2.6 2-5.5 2z"/>',
   home: '<path d="M4 11 12 4l8 7"/><path d="M6 10v9h4v-5h4v5h4v-9"/>',
   library: '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
   cube: '<path d="m12 3 8 4.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4 7.2 8 4.3 8-4.3M12 11.5V21"/>',

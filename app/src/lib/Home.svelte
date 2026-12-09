@@ -114,6 +114,7 @@
   .tiles { position: absolute; left: 96px; top: 140px; display: flex; align-items: flex-end; gap: 16px; height: 232px; z-index: 5; max-width: 1800px; }
   .tile { position: relative; width: 112px; height: 112px; border-radius: 26px; overflow: hidden; flex: none; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); transition: width 0.45s var(--ease), height 0.45s var(--ease), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); }
   .tile.sel, .tile:focus { width: 184px; height: 184px; border-radius: 40px; box-shadow: 0 0 0 4px #fff, 0 0 0 10px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 90px color-mix(in srgb, var(--ac) 40%, transparent); z-index: 6; }
+  .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: none; }
   .tile.home { background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)); backdrop-filter: blur(20px); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 36px 12px 12px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.7), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }

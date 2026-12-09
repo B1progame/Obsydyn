@@ -8,7 +8,7 @@
 <div class="cards" class:wide>
   {#each items as c (c.id)}
     <button class="cd plain" data-f onclick={() => onpick(c)} onoptions={() => onpick(c)}>
-      <Art scene={c.scene} pal={c.pal} seed={c.seed} />
+      {#if c.img}<img class="im" src={c.img} alt="" loading="lazy" />{:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
       <span class="sh"></span>
       {#if c.tag}<i class="tag">{c.tag}</i>{/if}
       {#if wished.includes(c.id)}<i class="wi"><Icon name="heart" size={20} /></i>{/if}
@@ -18,6 +18,7 @@
 </div>
 
 <style>
+  .im { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .cards { display: flex; gap: 22px; padding: 12px 6px 22px; margin: -12px -6px; flex-wrap: wrap; }
   .cd { position: relative; width: 300px; aspect-ratio: 4/5; border-radius: 28px; overflow: hidden; border: 1px solid var(--line); text-align: left; flex: none; }
   .wide .cd { width: 420px; aspect-ratio: 16/10; }

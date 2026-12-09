@@ -268,7 +268,25 @@ X-GNOME-Autostart-enabled=true
     Ok(())
 }
 
+mod free;
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    free::open_url(&url)
+}
 mod homekey;
+
+/// Free games right now from Epic and Steam. One store failing does not hide the other.
+#[tauri::command]
+async fn free_games() -> Vec<free::FreeGame> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut all = free::epic().unwrap_or_default();
+        all.extend(free::steam().unwrap_or_default());
+        all
+    })
+    .await
+    .unwrap_or_default()
+}
 
 #[tauri::command]
 fn set_home_key(on: bool) {
@@ -286,7 +304,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

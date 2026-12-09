@@ -26,7 +26,7 @@
   }
 </script>
 
-<button class="row" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
+<button class="srow" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
   {#if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
   <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}</span>
   <span class="ctl">
@@ -39,10 +39,10 @@
 </button>
 
 <style>
-  .row { width: 100%; min-height: 84px; padding: 16px 28px; border-radius: 26px; display: flex; align-items: center; gap: 22px; text-align: left; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
-  .row:focus { background: rgba(255, 255, 255, 0.17); transform: scale(1.012); }
-  .row.dis { opacity: 0.45; }
-  .row.danger .l { color: #ff9a9a; }
+  .srow { width: 100%; min-height: 84px; padding: 16px 28px; border-radius: 26px; display: flex; align-items: center; gap: 22px; text-align: left; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
+  .srow:focus { background: rgba(255, 255, 255, 0.17); transform: scale(1.012); }
+  .srow.dis { opacity: 0.45; }
+  .srow.danger .l { color: #ff9a9a; }
   .ico { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: rgba(255, 255, 255, 0.09); flex: none; }
   .tx { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
   .l { font-size: 1.3125rem; font-weight: 600; }

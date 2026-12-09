@@ -116,7 +116,7 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 @keyframes sheen { to { transform: translateX(100%); } }
 
 /* ================= liquid glass ================= */
-.glass, .btn:not(.primary), .chip, .row, .tile2, .tile.home, .tile.apps, .tab-capsule, .tile-cc {
+.glass, .btn:not(.primary), .chip, .srow, .tile2, .tile.home, .tile.apps, .tab-capsule, .tile-cc {
   position: relative;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%);
   backdrop-filter: blur(30px) saturate(1.9) brightness(1.1);
@@ -130,19 +130,19 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
     inset -2px -3px 7px rgba(255, 150, 210, 0.08),
     0 22px 56px rgba(0, 0, 0, 0.34), 0 2px 10px rgba(0, 0, 0, 0.24);
 }
-.glass::before, .btn:not(.primary)::before, .chip::before, .row::before, .tile2::before, .tile.home::before, .tile.apps::before, .tab-capsule::before {
+.glass::before, .btn:not(.primary)::before, .chip::before, .srow::before, .tile2::before, .tile.home::before, .tile.apps::before, .tab-capsule::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
   background: linear-gradient(140deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.1) 34%, rgba(255, 255, 255, 0.04) 66%, rgba(255, 255, 255, 0.45));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-.glass, .row, .tile2 { overflow: hidden; }
+.glass, .srow, .tile2 { overflow: hidden; }
 [data-glass='frosted'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.14)); backdrop-filter: blur(60px) saturate(1.6) brightness(1.2); }
 [data-glass='tinted'] .glass { background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 34%, rgba(10, 12, 24, 0.45)), color-mix(in srgb, var(--ac) 12%, rgba(10, 12, 24, 0.5))); }
 [data-glass='clear'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%); }
 [data-glass='clear'] [data-ov] .glass { background: linear-gradient(135deg, rgba(40, 46, 78, 0.78), rgba(14, 16, 30, 0.86)); }
-.row:focus, .tile2:focus, .chip:focus, .btn:not(.primary):focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(235, 240, 255, 0.82)); color: #0a0c14; }
-.row:focus::before, .tile2:focus::before, .chip:focus::before { opacity: 0.3; }
+.srow:focus, .tile2:focus, .chip:focus, .btn:not(.primary):focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(235, 240, 255, 0.82)); color: #0a0c14; }
+.srow:focus::before, .tile2:focus::before, .chip:focus::before { opacity: 0.3; }
 
 /* light that moves behind the glass */
 .blobs { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0.55; }
