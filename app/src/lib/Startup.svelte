@@ -14,7 +14,7 @@
 
 <button class="su" class:out data-mode={mode} onclick={skip} aria-label="Skip">
   {#if !fallback}
-    <video autoplay muted playsinline src="/anim/startup-{mode}.webm" onended={finish} onerror={() => (fallback = true)}></video>
+    <video autoplay muted playsinline src="/anim/startup-{mode}.mp4" onended={finish} onerror={() => (fallback = true)}></video>
   {:else}
     <div class="mark" style:--d="{dur}ms">
       <svg viewBox="0 0 120 120" width="190" height="190">
