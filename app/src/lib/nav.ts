@@ -179,7 +179,7 @@ export function initNav() {
   let held: Record<string, number> = {}
   const loop = (t: number) => {
     const pad = [...(navigator.getGamepads?.() ?? [])].find(p => p && p.connected)
-    if (pad) {
+    if (pad && !app.padTest) {
       const b = (i: number) => !!pad.buttons[i]?.pressed
       const ax = pad.axes
       const st: Record<string, boolean> = {

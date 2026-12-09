@@ -5,6 +5,7 @@
   import TopBar from './lib/TopBar.svelte'
   import Home from './lib/Home.svelte'
   import Toasts from './lib/Toasts.svelte'
+  import PadTest from './lib/PadTest.svelte'
   import Hud from './lib/Hud.svelte'
   import Notices from './lib/Notices.svelte'
   import Captures from './lib/Captures.svelte'
@@ -116,6 +117,7 @@
       {#if hasOv('padoff')}<Notices kind="padoff" />{/if}
       {#if hasOv('crash')}<Notices kind="crash" />{/if}
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
+      {#if hasOv('padtest')}<PadTest />{/if}
       <Hud />
       <Toasts />
       {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}

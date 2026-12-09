@@ -87,7 +87,7 @@
 
       {:else if cat === 'controllers'}
         <Row label={pad.name} desc="Connected over Bluetooth · 82% battery" value="Player 1" />
-        <Row label="Test buttons" desc={pad.test ? `Last press: ${pad.test}` : 'Press any button on your controller'} kind="button" value="Open test" onclick={() => (pad.test = 'A')} />
+        <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Vibration" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
         <Row label="Low battery warning" desc="Toast first, then pause with a reconnect card if it disconnects" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
         <div class="sub">Remap</div>

@@ -4,7 +4,7 @@
   import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames } from './state.svelte'
   import { t, duration } from './i18n'
   import { greeting } from './util'
-  import { focusFirst } from './nav'
+  import { focusFirst, setTab } from './nav'
   import { fade, fly } from 'svelte/transition'
   import { hash } from './util'
 
@@ -12,7 +12,6 @@
   const sel = $derived(byId(app.sel))
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   const ach = $derived.by(() => { const s = sel?.seed ?? 7; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
-  const week = $derived.by(() => { const h = hash(sel?.id ?? 'home'); return Array.from({ length: 7 }, (_, i) => 18 + ((h >> (i * 3)) % 70)) })
   let busy = $state(false)
 
   async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; setTimeout(() => focusFirst(), 80) }
@@ -47,6 +46,7 @@
           {#if sel?.id === g.id}<span class="name">{g.title}</span>{/if}
         </button>
       {/each}
+      <button class="tile lib plain" data-f onclick={() => setTab('library')} aria-label="Library"><Icon name="library" size={40} sw={1.4} /><span class="lt">Library</span></button>
     </div>
 
     <div class="hero enter-hero">
@@ -76,30 +76,41 @@
       {/key}
     </div>
 
-    <div class="cards">
-      <button class="card glass plain enter-card" data-f onclick={() => (app.detailFor = sel ?? recent ?? null)}>
-        <span class="eyebrow">{t('stats')}</span>
-        <span class="big">{ach.u}<small> / {ach.n}</small></span>
-        <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
-        <span class="week">{#each week as h}<i style:height="{h}%"></i>{/each}</span>
-      </button>
-      <button class="card glass plain enter-card" data-f onclick={() => (app.tab = 'modrinth')}>
-        <span class="eyebrow">{t('news')}</span>
-        <span class="head">{sel?.news ?? 'Minecraft Java 1.21.4 is out. 6 of your modpacks are compatible.'}</span>
-        <span class="muted small">Modrinth, 3 hours ago</span>
-      </button>
-      <button class="card glass plain enter-card" data-f onclick={() => openOv('control')}>
-        <span class="eyebrow">{t('status').split(' and ')[0]}</span>
-        <span class="head">Better Adventures update</span>
-        <span class="bar"><i style:width="{app.dl}%"></i></span>
-        <span class="muted small">{Math.round(app.dl)} percent, 12 mod updates ready</span>
-      </button>
-      <button class="card glass plain enter-card" data-f onclick={() => openOv('settings')}>
-        <span class="eyebrow">System</span>
-        <span class="head">412 GB free of 1 TB</span>
-        <span class="muted small">Controller 82 percent  ·  Network connected</span>
-        <span class="pill">Obsydyn 0.2 is ready</span>
-      </button>
+    <div class="cards" class:two={!!sel}>
+      {#if sel}
+        <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
+          <span class="eyebrow">{t('stats')}</span>
+          <span class="big">{ach.u}<small> / {ach.n}</small></span>
+          <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
+        </button>
+        <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
+          <span class="eyebrow">{t('news')}</span>
+          <span class="head">{sel.news ?? 'No news for this game yet.'}</span>
+          <span class="muted small">{srcLabel(sel.source)}</span>
+        </button>
+      {:else}
+        <button class="card glass plain enter-card" data-f onclick={() => (app.detailFor = recent ?? null)}>
+          <span class="eyebrow">{t('stats')}</span>
+          <span class="big">{app.games.length}<small> games</small></span>
+          <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>
+        </button>
+        <button class="card glass plain enter-card" data-f onclick={() => setTab('modrinth')}>
+          <span class="eyebrow">{t('news')}</span>
+          <span class="head">Minecraft Java 1.21.4 is out. 6 of your modpacks are compatible.</span>
+          <span class="muted small">Modrinth, 3 hours ago</span>
+        </button>
+        <button class="card glass plain enter-card" data-f onclick={() => openOv('control')}>
+          <span class="eyebrow">{t('status').split(' and ')[0]}</span>
+          <span class="head">Better Adventures update</span>
+          <span class="bar"><i style:width="{app.dl}%"></i></span>
+          <span class="muted small">{Math.round(app.dl)} percent, 12 mod updates ready</span>
+        </button>
+        <button class="card glass plain enter-card" data-f onclick={() => openOv('settings')}>
+          <span class="eyebrow">System</span>
+          <span class="head">412 GB free of 1 TB</span>
+          <span class="muted small">Controller 82 percent  ·  Network connected</span>
+        </button>
+      {/if}
     </div>
   {/if}
 </section>
@@ -117,7 +128,10 @@
   .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
-  .tile.home { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
+  .tile.lib { flex-direction: column; gap: 8px; }
+  .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }
+  .tile.lib:focus { width: 96px; height: 96px; border-radius: 34px; transform: scale(1.12); }
+  .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 
@@ -130,6 +144,7 @@
   .clock { font-size: 2.6rem; font-weight: 300; letter-spacing: -0.02em; display: flex; flex-direction: column; gap: 4px; } .clock small { font-size: 1.1rem; font-weight: 500; color: var(--dim); letter-spacing: 0; }
 
   .cards { position: absolute; left: 96px; right: 96px; bottom: 56px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; z-index: 5; }
+  .cards.two { grid-template-columns: repeat(2, minmax(0, 520px)); }
   .card { height: 140px; border-radius: 34px; padding: 20px 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; overflow: hidden; }
   .card:focus { transform: translateY(-6px) scale(1.02); box-shadow: 0 0 0 3px #fff, 0 30px 70px rgba(0, 0, 0, 0.5); }
   .card .eyebrow { font-size: 0.8125rem; }
@@ -139,8 +154,6 @@
   .small { font-size: 0.9375rem; }
   .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 3px; transition: width 1s linear; }
-  .week { display: none; }
-  .pill { display: none; margin-top: auto; font-size: 0.875rem; font-weight: 650; padding: 5px 14px; border-radius: 14px; background: color-mix(in srgb, var(--ac) 28%, transparent); }
 
   .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
   .empty .gem { width: 132px; height: 132px; border-radius: 40px; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); margin-bottom: 14px; }

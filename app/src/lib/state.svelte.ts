@@ -33,6 +33,7 @@ export const app = $state({
   warn: null as null | { minutes: number },
   crash: null as null | { id: string; title: string },
   padOff: false,
+  padTest: false,
   fps: 0,
   today: 0,
   signin: '' as string,
