@@ -1,6 +1,7 @@
 // One navigation model for keyboard, mouse and gamepad: move focus between [data-f] elements.
 import { app, closeOv, openOv, topOv, hasOv } from './state.svelte'
 import { TABS } from './tabs'
+import { sfx } from './sfx'
 
 type Dir = 'left' | 'right' | 'up' | 'down'
 export const backHandlers: Record<string, () => void> = {}
@@ -110,6 +111,7 @@ export function focusKey(key: string) {
 }
 
 export function goBack() {
+  sfx('back')
   const top = topOv()
   if (top) { (backHandlers[top] ?? (() => closeOv(top)))(); return }
   if (app.detailFor) { app.detailFor = null; return }
