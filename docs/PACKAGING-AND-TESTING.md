@@ -7,15 +7,15 @@
 - Startup clips: `cd anim && npm install && npm run render` (writes `app/public/anim/startup-calm.webm` and `startup-fast.webm`). Without the clips the app plays a code animation with the same timing.
 
 ## Install
-- Windows:  makes an NSIS installer (). It installs for all accounts (asks for permission once) so the family account can start it too, and offers to open Obsydyn when done.
-- Bazzite: the build also makes an AppImage. Copy it next to  and run : it installs to ~/Applications, adds the menu entry and opens Obsydyn.
+- Windows: `cd app && npx tauri build` makes an NSIS installer (`src-tauri/target/release/bundle/nsis`). It installs for all accounts (asks for permission once) so the family account can start it too, and offers to open Obsydyn when done.
+- Bazzite: build on Linux to get the AppImage. Copy it next to `packaging/install-bazzite.sh` and run `bash install-bazzite.sh`: it installs to ~/Applications, adds the menu entry and opens Obsydyn.
 - The first start runs the guide: your profile, family members (manager PIN, children's daily time), the PC setup, startup, look, games.
 
 ## PC setup (guide step and Settings, Startup)
-- Family account: an existing account or a new one without a password ( on Linux,  on Windows).
+- Family account: an existing account or a new one without a password (`family` on Linux, `Family` on Windows).
 - Bazzite: one pkexec step installs Obsydyn to /usr/local/bin, writes the console session /usr/local/share/wayland-sessions/obsydyn.desktop (gamescope running Obsydyn), /etc/sddm.conf.d/zz-obsydyn.conf (automatic sign-in and session), /etc/xdg/autostart/obsydyn-family.desktop and /etc/obsydyn/console-users. Opens into: Obsydyn only, desktop with Obsydyn in front, or Steam Gaming Mode.
-- Windows: one UAC step writes ProgramDataObsydynconsole-users.txt, an HKLM Run entry with --autostart, and automatic sign-in (Winlogon) for an account without a password. For an account with a password the guide opens netplwiz, where the person types it; Obsydyn never handles OS passwords.
--  exits at once for accounts not in console-users;  and  start full screen.
+- Windows: one UAC step writes `ProgramData\Obsydyn\console-users.txt`, an HKLM Run entry with `--autostart`, and automatic sign-in (Winlogon) for an account without a password. For an account with a password the guide opens netplwiz, where the person types it; Obsydyn never handles OS passwords.
+- `--autostart` exits at once for accounts not in console-users; `--console` and `--autostart` start full screen.
 - No family account: removes all of the above.
 
 ## What is real and what is a preview
