@@ -30,8 +30,13 @@
     ;[ids[i], ids[j]] = [ids[j], ids[i]]; saveOrder(ids)
   }
   function toggleHide(id: string) { const h = new Set(hidden); h.has(id) ? h.delete(id) : h.add(id); setG('cc_hidden', [...h].join(',')) }
-  function tile(id: string) {
-    if (open === id) open = ''; else open = id
+  let dockEl: HTMLElement | undefined = $state()
+  let anchor = $state(0)
+  function tile(id: string, e?: Event) {
+    if (open === id) { open = ''; return }
+    open = id
+    const b = (e?.currentTarget as HTMLElement | null)?.getBoundingClientRect(), d = dockEl?.getBoundingClientRect()
+    if (b && d) anchor = (b.left + b.width / 2 - d.left) / (d.width / dockEl!.offsetWidth)
   }
   function options() { if (app.cc.edit) return; app.cc.edit = true; open = '' }
   async function closeGame() { if (!running) return; markQuit(running.game); closeOv('control'); await api.quitGame(running.game); toast('Asked the game to close. It is forced after about 10 seconds if it does not.') }
@@ -54,9 +59,9 @@
 
 <div class="cc" data-ov>
   <button class="scrim" tabindex="-1" aria-label="Close" onclick={() => closeOv('control')}></button>
-  <div class="dock">
+  <div class="dock" bind:this={dockEl}>
     {#if open && !app.cc.edit}
-      <div class="pane glass">
+      <div class="pane glass" class:slim={open === 'power'} style:--ax="{anchor}px" style:--hw="{open === 'power' ? 220 : 380}px">
         {#if open === 'switcher'}
           <div class="h3">Open games and apps</div>
           {#if running && rg}
@@ -101,19 +106,19 @@
             <button class="btn" data-f onclick={() => { closeOv('control'); app.settingsCat = 'profiles'; openOv('settings') }}>Profile settings</button>
           </div>
         {:else if open === 'power'}
-          <div class="h3">Power</div>
-          <div class="acts">
-            <button class="btn" class:armed={armed === 'desktop'} data-f onclick={() => sys('desktop', 'Desktop mode')}><Icon name="desktop" size={22} />{t('desktop')}</button>
-            <button class="btn" class:armed={armed === 'sleep'} data-f onclick={() => sys('sleep', 'Sleep')}><Icon name="moon" size={22} />{t('sleep')}</button>
-            <button class="btn" class:armed={armed === 'restart'} data-f onclick={() => sys('restart', 'Restart')}><Icon name="refresh" size={22} />{t('restart')}</button>
-            <button class="btn" class:armed={armed === 'exit'} data-f onclick={() => sys('exit', 'Exit')}><Icon name="left" size={22} />Exit Obsydyn</button>
-            <button class="btn danger" class:armed={armed === 'shutdown'} data-f onclick={() => sys('shutdown', 'Shut down')}><Icon name="power" size={22} />{t('shutdown')}</button>
+          <div class="plist">
+            {#each [['desktop', 'desktop', 'Switch to desktop'], ['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ['exit', 'left', 'Exit Obsydyn'], ['shutdown', 'power', 'Turn off']] as p, i}
+              <button class="lrow" class:armed={armed === p[0]} class:danger={p[0] === 'shutdown'} data-f data-default={i === 1 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
+                <span class="li"><Icon name={p[1]} size={26} /></span>
+                <span class="lt">{p[2]}{#if armed === p[0]}<small>Press again to confirm</small>{/if}</span>
+              </button>
+            {/each}
           </div>
         {/if}
       </div>
     {/if}
 
-    <div class="bar-dock glass">
+    <div class="bar-dock">
       {#if running && rg && !app.cc.edit}
         <button class="tile close" data-f onclick={closeGame}><Icon name="x" size={34} /><span>{t('quit')}</span></button>
         <button class="tile" data-f onclick={() => capture('shot')}><Icon name="eye" size={34} /><span>Screenshot</span></button>
@@ -122,7 +127,7 @@
       {/if}
       {#each tiles as x (x.id)}
         <div class="slot">
-          <button class="tile" class:on={open === x.id} class:off={app.cc.edit && hidden.includes(x.id)} data-f data-default={x.id === 'sound' ? '' : undefined} onclick={() => (app.cc.edit ? (x.fixed ? 0 : toggleHide(x.id)) : tile(x.id))} onoptions={() => options()}>
+          <button class="tile" class:on={open === x.id} class:off={app.cc.edit && hidden.includes(x.id)} data-f data-default={x.id === 'sound' ? '' : undefined} onclick={e => (app.cc.edit ? (x.fixed ? 0 : toggleHide(x.id)) : tile(x.id, e))} onoptions={() => options()}>
             <Icon name={x.icon} size={34} /><span>{x.l}</span>
           </button>
           {#if app.cc.edit}
@@ -140,29 +145,42 @@
 <style>
   .cc { position: absolute; inset: 0; z-index: 60; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(4, 5, 9, 0.95), rgba(4, 5, 9, 0.72) 45%, rgba(4, 5, 9, 0.35)); border: 0; cursor: default; }
-  .dock { position: absolute; left: 0; right: 0; bottom: 150px; display: flex; flex-direction: column; align-items: center; gap: 22px; pointer-events: none; }
+  .scrim { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 100%, rgba(6, 8, 16, 0.96), rgba(6, 8, 16, 0.7) 50%, rgba(6, 8, 16, 0.35)); backdrop-filter: blur(14px) saturate(1.3); border: 0; cursor: default; }
+  .dock { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   .dock > * { pointer-events: auto; }
-  .bar-dock { display: flex; gap: 12px; padding: 16px 20px; border-radius: 44px; align-items: flex-start; animation: up 0.45s var(--ease); }
+  .bar-dock { display: flex; gap: 22px; align-items: flex-start; animation: up 0.5s var(--ease); padding-bottom: 38px; }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
-  .slot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .tile { width: 118px; height: 112px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(255, 255, 255, 0.07); font-size: 0.9375rem; font-weight: 650; text-align: center; padding: 0 6px; }
-  .tile span { line-height: 1.1; }
-  .tile:focus { background: rgba(255, 255, 255, 0.95); color: #0a0c14; transform: translateY(-6px) scale(1.06); }
-  .tile.on { background: color-mix(in srgb, var(--ac) 40%, transparent); }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; }
+  .tile { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(24px) saturate(1.5); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.3s var(--ease), background 0.25s, box-shadow 0.3s; color: var(--ink); }
+  .tile span { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%) translateY(-4px); white-space: nowrap; font-size: 1.05rem; font-weight: 650; opacity: 0; transition: opacity 0.2s, transform 0.3s var(--ease); pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+  .tile:focus { background: rgba(255, 255, 255, 0.24); transform: scale(1.22); box-shadow: 0 0 0 4px #fff, 0 18px 44px rgba(0, 0, 0, 0.5); z-index: 3; }
+  .tile:focus span { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.82); }
+  .tile.on { background: rgba(255, 255, 255, 0.22); }
+  .tile.on::after { content: ''; position: absolute; bottom: -20px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
   .tile.off { opacity: 0.4; }
-  .tile.close { background: rgba(255, 90, 90, 0.2); }
-  .sep { width: 2px; height: 80px; background: var(--line); align-self: center; margin: 0 6px; }
-  .mv { display: flex; gap: 6px; }
+  .tile.close { background: rgba(255, 80, 80, 0.3); }
+  .sep { width: 2px; height: 64px; background: rgba(255, 255, 255, 0.18); align-self: center; margin: 0 6px; border-radius: 2px; }
+  .mv { display: flex; gap: 6px; margin-top: 14px; }
   .mb { width: 52px; height: 36px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
   .mb:focus { background: #fff; color: #0a0c14; }
   .eye { font-size: 0.8125rem; color: var(--dim); font-weight: 650; }
-  .pane { width: 760px; border-radius: 38px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; animation: up 0.35s var(--ease); }
+  .pane { position: absolute; bottom: 168px; left: clamp(var(--hw), var(--ax), calc(100% - var(--hw))); transform: translateX(-50%); width: 760px; border-radius: 34px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; animation: pop 0.4s var(--ease); background: rgba(24, 28, 46, 0.62); backdrop-filter: blur(48px) saturate(1.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+  .pane.slim { width: 440px; padding: 14px; }
+  @keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } }
   .h3 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
   .item { display: flex; align-items: center; gap: 18px; font-size: 1.25rem; font-weight: 600; }
   .item .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .item small { font-size: 1rem; color: var(--dim); font-weight: 500; }
-  .mini { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
+  .mini { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; }
   .acts { display: flex; gap: 12px; flex-wrap: wrap; }
-  .btn.armed { background: #fff; color: #0a0c14; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5); }
+  .plist { display: flex; flex-direction: column; gap: 4px; }
+  .lrow { display: flex; align-items: center; gap: 18px; height: 72px; padding: 0 22px 0 14px; border-radius: 22px; font-size: 1.4rem; font-weight: 600; text-align: left; color: var(--ink); transition: background 0.2s, transform 0.25s var(--ease); }
+  .li { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; flex: none; }
+  .lt { display: flex; flex-direction: column; }
+  .lt small { font-size: 0.95rem; font-weight: 500; opacity: 0.7; }
+  .lrow:focus { background: #fff; color: #0a0c14; transform: scale(1.03); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4); }
+  .lrow:focus .li { background: rgba(10, 12, 20, 0.1); }
+  .lrow.danger:not(:focus) { color: #ff9a9a; }
+  .lrow.armed { background: color-mix(in srgb, var(--ac) 55%, transparent); }
+  .lrow.armed:focus { background: #fff; }
 </style>
