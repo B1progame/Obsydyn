@@ -24,6 +24,7 @@
     const h = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'Backspace') { del(); e.stopPropagation(); e.preventDefault() }
+      else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('.kb')) { onenter?.(); e.stopPropagation(); e.preventDefault() }
       else if (e.key.length === 1) { if (value.length < max) value += e.key; e.stopPropagation(); e.preventDefault() }
     }
     const x = () => del()

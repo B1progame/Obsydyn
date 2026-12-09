@@ -140,8 +140,8 @@
   .heroin { display: flex; flex-direction: column; gap: 18px; }
   .shade { position: absolute; inset: 0; background: radial-gradient(90% 70% at 18% 82%, rgba(4, 5, 9, 0.78), rgba(4, 5, 9, 0) 70%), linear-gradient(0deg, rgba(4, 5, 9, 0.9) 0%, rgba(4, 5, 9, 0) 38%), linear-gradient(180deg, rgba(4, 5, 9, 0.45) 0%, rgba(4, 5, 9, 0) 20%); }
 
-  .cap { position: absolute; left: 6px; top: -34px; font-size: 0.9375rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
-  .tiles { position: absolute; left: 96px; top: 168px; display: flex; align-items: flex-end; gap: 14px; height: 200px; z-index: 5; max-width: 1800px; }
+  .cap { position: absolute; left: 6px; top: -28px; font-size: 0.9375rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+  .tiles { position: absolute; left: 96px; top: 142px; display: flex; align-items: flex-start; gap: 14px; height: 176px; z-index: 5; max-width: 1800px; }
   .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
@@ -157,7 +157,7 @@
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 
-  .hero { position: absolute; left: 96px; top: 430px; width: 1200px; z-index: 5; }
+  .hero { position: absolute; left: 96px; top: 352px; width: 1200px; z-index: 5; }
   .title { font-size: 6.2rem; font-weight: 800; letter-spacing: -0.045em; line-height: 0.95; max-width: 1200px; text-wrap: balance; text-shadow: 0 6px 50px rgba(0, 0, 0, 0.55); }
   .acts { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
   .facts { display: flex; gap: 12px; margin-top: 2px; }

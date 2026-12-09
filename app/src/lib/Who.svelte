@@ -59,7 +59,11 @@
     <div class="hint muted">Press O on a profile for PIN, keep or remove.</div>
   {:else if mode === 'add'}
     <div class="h1 title">{guest ? t('addGuest') : t('addProfile')}</div>
-    <div class="field glass">{name || (guest ? 'Guest name' : 'Name')}<i class="caret"></i></div>
+    <div class="field glass"><span class="avm" style:background={avatarGradient(name || 'x')}>{(name || '?')[0].toUpperCase()}</span><span class:ph={!name}>{name || (guest ? 'Guest name' : 'Name')}</span><i class="caret"></i></div>
+    <div class="acts">
+      <button class="btn primary" data-f data-default onclick={create}><Icon name="check" size={24} />{guest ? 'Add guest' : 'Create profile'}</button>
+      <button class="btn" data-f onclick={() => { name = ''; mode = 'pick' }}>Cancel</button>
+    </div>
     <Keys bind:value={name} onenter={create} max={16} />
     <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : 'Profiles keep their own saves, look, favourites and play time.'}</div>
   {:else if mode === 'pin'}
@@ -89,8 +93,10 @@
   .tag { font-size: 0.875rem; font-weight: 650; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: var(--dim); margin-top: -6px; }
   .hint { font-size: 1.0625rem; }
   .field { min-width: 560px; height: 84px; border-radius: 42px; display: flex; align-items: center; padding: 0 36px; font-size: 2rem; font-weight: 600; }
+  .avm { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; margin: 0 18px 0 -16px; flex: none; }
+  .ph { color: var(--dim); }
   .caret { width: 3px; height: 38px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; }
   @keyframes bl { 50% { opacity: 0; } }
-  .menu { display: flex; gap: 16px; }
+  .menu, .acts { display: flex; gap: 16px; }
   .small { font-size: 1.0625rem; max-width: 700px; text-align: center; }
 </style>

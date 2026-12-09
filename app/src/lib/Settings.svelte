@@ -145,7 +145,7 @@
         <Row label="Windows key opens Obsydyn" desc="Windows only. Turns the Windows key into Home: back to this screen, or the control center during a game. Other Windows shortcuts like Win+D stop working while this is on. On Linux the controller Guide button is Home." kind="toggle" on={gbool('homekey')} onchange={homekey} />
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={fullscreen} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
-        <Row label="Ask who plays at start" desc="Show the profile picker each time" kind="toggle" on={gbool('ask_who', true)} onchange={G('ask_who')} />
+        <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
         <Row label="Language" kind="cycle" value={app.lang} options={pairs([['en', 'English'], ['de', 'Deutsch']])} onchange={(v) => lang(String(v))} />
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />

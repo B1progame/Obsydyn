@@ -30,7 +30,7 @@
   import Launch from './lib/Launch.svelte'
   import InGame from './lib/InGame.svelte'
   import McLauncher from './lib/McLauncher.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -56,7 +56,8 @@
     app.intro = ''
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length) openOv('guide')
-    else if (!app.profiles.length || (app.profiles.length > 1 && gbool('ask_who', true))) openOv('who')
+    // like the console: open straight into the last profile unless auto login is off or that profile has a PIN
+    else if (!app.profiles.length || !gbool('auto_login', true) || profile()?.pin) openOv('who')
     setTimeout(() => focusFirst(), 150)
   }
 
