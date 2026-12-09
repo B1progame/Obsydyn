@@ -1,7 +1,7 @@
 <script lang="ts">
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
-  import { app, playGame, playSecs, toast, srcLabel } from './state.svelte'
+  import { app, playGame, playSecs, toast, srcLabel , openGame } from './state.svelte'
   import { duration } from './i18n'
   const inst = $derived(app.games.filter(g => g.source.startsWith('minecraft')))
   const worlds = [['Survival, day 214', 'Today', 'forest'], ['Creative builds', 'Last week', 'blocks'], ['Hardcore', '2 months ago', 'dunes'], ['Skyblock', '3 months ago', 'ocean']] as const
@@ -15,7 +15,7 @@
     <div class="lead">Java and Bedrock, started directly. Each profile keeps its own worlds, settings and play time.</div>
     <div class="tiles">
       {#each inst as g (g.id)}
-        <button class="tile2" data-f onclick={() => (app.detailFor = g)} onoptions={() => playGame(g)}>
+        <button class="tile2" data-f onclick={() => (openGame(g))} onoptions={() => playGame(g)}>
           <span class="ic" style="--g:linear-gradient(135deg,{g.palette[1]},{g.palette[2]})"><Icon name="cube" size={34} /></span>
           <span class="tt">{g.title}<small>{srcLabel(g.source)} · {duration(playSecs(g))}</small></span>
         </button>

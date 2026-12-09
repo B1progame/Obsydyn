@@ -28,7 +28,7 @@ export interface Game extends CoreGame {
   scene: Scene
   seed: number
   /** which page layout to use */
-  page: 'standard' | 'minecraft' | 'recomp' | 'emulator'
+  page: 'standard' | 'minecraft' | 'recomp' | 'emulator' | 'launcher'
   /** seconds played by the active profile */
   secs: number
   lastPlayed: string

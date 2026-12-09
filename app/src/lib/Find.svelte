@@ -2,7 +2,7 @@
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
-  import { app, closeOv, openOv, srcLabel } from './state.svelte'
+  import { app, closeOv, openOv, srcLabel , openGame } from './state.svelte'
   import { CATS } from './settings-data'
   import { t } from './i18n'
 
@@ -18,7 +18,7 @@
   const games = $derived(app.findText ? app.games.map(g => ({ g, s: Math.max(score(app.findText, g.title), score(app.findText, g.sub) - 0.5) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8).map(x => x.g) : [...app.games].slice(0, 6))
   const sets = $derived(app.findText ? CATS.filter(c => score(app.findText, t(c.key) + ' ' + c.kw) > 0 || c.kw.split(' ').some(w => score(app.findText, w) >= 2)).slice(0, 4) : [])
 
-  function openGame(id: string) { closeOv('find'); app.detailFor = app.games.find(g => g.id === id) ?? null; app.tab = 'home' }
+  function openFound(id: string) { closeOv('find'); openGame(app.games.find(g => g.id === id)); app.tab = 'home' }
   function openSet(id: string) { closeOv('find'); app.settingsCat = id; openOv('settings') }
 </script>
 
@@ -30,7 +30,7 @@
   <div class="right scroll">
     {#if games.length}<div class="eyebrow">Games</div>{/if}
     {#each games as g (g.id)}
-      <button class="res plain" data-f onclick={() => openGame(g.id)}>
+      <button class="res plain" data-f onclick={() => openFound(g.id)}>
         <span class="th"><Art {g} /></span>
         <span class="tt">{g.title}<small>{srcLabel(g.source)}</small></span>
       </button>

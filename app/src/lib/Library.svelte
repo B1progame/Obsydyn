@@ -1,8 +1,8 @@
 <script lang="ts">
-  let { embedded = false }: { embedded?: boolean } = $props()
+  let { embedded = false, full = false }: { embedded?: boolean; full?: boolean } = $props()
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
-  import { app, playSecs, lastPlayedText, pv, setP, srcLabel } from './state.svelte'
+  import { app, playSecs, lastPlayedText, pv, setP, srcLabel , openGame } from './state.svelte'
   import { setTab } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
@@ -29,11 +29,11 @@
   ].filter(s => s.items.length) : [])
 </script>
 
-<section class="lib scroll" class:emb={embedded}>
+<section class="lib scroll" class:emb={embedded} class:full>
   <div class="bar">
-    {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
-    <button class="chip plain end" data-f onclick={() => setTab('modrinth')}>Modrinth</button>
-    <button class="chip plain" data-f onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
+    {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
+    <button class="chip plain end" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App'))}>Modrinth</button>
+    <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
   </div>
 
   {#each shelves as s}
@@ -54,7 +54,7 @@
 </section>
 
 {#snippet cover(g: Game)}
-  <button class="cover plain" class:gone={!g.installed} data-f onclick={() => (app.detailFor = g)}>
+  <button class="cover plain" class:gone={!g.installed} data-f onclick={() => (openGame(g))}>
     <Art {g} pos="60% 50%" />
     <span class="cs"></span>
     {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
@@ -65,6 +65,8 @@
 
 <style>
   .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
+  .lib.emb { transition: top 0.5s var(--ease); }
+  .lib.emb.full { top: 120px; }
   .lib.emb { top: 410px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; mask-image: linear-gradient(180deg, transparent 0, #000 22px); }
   .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
   .chip.end { margin-left: auto; }

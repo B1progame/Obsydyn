@@ -22,6 +22,7 @@ export const app = $state({
   launching: null as Game | null,
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
+  launcherFor: null as Game | null,
   recent: [] as string[],                 // game ids, newest first, for the active profile
   secs: {} as Record<string, number>,     // seconds per game for the active profile
   settingsCat: 'look',
@@ -196,7 +197,15 @@ export async function rescan() {
 }
 
 // ---- launching ----
+/** Open a game's page, or the custom launcher UI for launcher apps like Modrinth and Lunar Client. */
+export function openGame(g: Game | null | undefined) {
+  if (!g) { app.detailFor = null; return }
+  if (g.page === 'launcher') { app.launcherFor = g; openOv('mclauncher'); return }
+  app.detailFor = g
+}
+
 export async function playGame(g: Game, approved = false) {
+  if (g.page === 'launcher') { openGame(g); return }
   if (!g.installed) { toast('This game was not found on disk.'); return }
   app.launching = g
   openOv('launch')

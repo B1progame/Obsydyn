@@ -72,6 +72,8 @@ export function move(dir: Dir) {
     cur.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 }))
     return
   }
+  const upTo = dir === 'up' ? cur.getAttribute('data-up') : null
+  if (upTo) { const t = els.find(e => e.matches(upTo)); if (t) { focusEl(t); return } }
   const all: It[] = els.map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
   const me = all.find(i => i.el === cur)!
   const same = all.filter(i => i.col === me.col)

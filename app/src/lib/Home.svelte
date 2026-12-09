@@ -2,7 +2,7 @@
   import Art from './Art.svelte'
   import Library from './Library.svelte'
   import Icon from './Icon.svelte'
-  import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames } from './state.svelte'
+  import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
   import { t, duration } from './i18n'
   import { greeting } from './util'
   import { focusFirst, setTab } from './nav'
@@ -11,6 +11,8 @@
 
   const row = $derived(topRow())
   const inLib = $derived(app.sel === '__lib')
+  let libFull = $state(false)
+  const full = $derived(inLib && libFull)
   const sel = $derived(byId(app.sel))
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   const ach = $derived.by(() => { const s = sel?.seed ?? 7; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
@@ -18,7 +20,7 @@
 
   async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; setTimeout(() => focusFirst(), 80) }
   async function find() { busy = true; const n = await rescan(); busy = false; toast(n ? `Found ${n} games` : 'No games found yet. Add a folder in Settings, Library.') }
-  function open(id: string) { app.detailFor = byId(id) ?? null }
+  function open(id: string) { openGame(byId(id)) }
 </script>
 
 <section class="home">
@@ -38,7 +40,7 @@
     {/key}
     <div class="shade"></div>
 
-    <div class="tiles enter-tiles">
+    <div class="tiles enter-tiles" class:away={full}>
       <span class="cap">Your games</span>
       <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
       {#each row as g (g.id)}
@@ -52,7 +54,7 @@
     </div>
 
     {#if inLib}
-      <div class="libwrap"><Library embedded /></div>
+      <div class="libwrap"><Library embedded {full} /></div>
     {:else}
     <div class="hero enter-hero">
       {#key sel?.id ?? 'home'}
@@ -94,7 +96,7 @@
           <span class="muted small">{srcLabel(sel.source)}</span>
         </button>
       {:else}
-        <button class="card glass plain enter-card" data-f onclick={() => (app.detailFor = recent ?? null)}>
+        <button class="card glass plain enter-card" data-f onclick={() => openGame(recent)}>
           <span class="eyebrow">{t('stats')}</span>
           <span class="big">{app.games.length}<small> games</small></span>
           <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>
@@ -121,6 +123,8 @@
   {/if}
 </section>
 
+<svelte:window onfocusin={e => (libFull = !!(e.target as HTMLElement).closest?.('.libwrap'))} />
+
 <style>
   .home { position: absolute; inset: 0; }
   .backdrop { position: absolute; inset: 0; overflow: hidden; }
@@ -137,6 +141,8 @@
   .tile.lib { flex-direction: column; gap: 8px; }
   .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }
   .tile.lib.sel, .tile.lib:focus { width: 120px; height: 120px; border-radius: 34px; }
+  .tiles { transition: transform 0.5s var(--ease), opacity 0.4s; }
+  .tiles.away { transform: translateY(-230px) !important; opacity: 0 !important; pointer-events: none; animation: none; }
   .libwrap { position: absolute; inset: 0; z-index: 4; }
   .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

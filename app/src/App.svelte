@@ -27,6 +27,7 @@
   import Startup from './lib/Startup.svelte'
   import Launch from './lib/Launch.svelte'
   import InGame from './lib/InGame.svelte'
+  import McLauncher from './lib/McLauncher.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
@@ -105,6 +106,7 @@
       </main>
       <TopBar />
       {#if hasOv('ingame')}<InGame />{/if}
+      {#if hasOv('mclauncher')}<McLauncher />{/if}
       {#if hasOv('control')}<ControlCenter />{/if}
       {#if hasOv('settings')}<Settings />{/if}
       {#if hasOv('find')}<Find />{/if}
