@@ -7,7 +7,7 @@
   import { api } from './api'
   import { backHandlers, focusFirst } from './nav'
 
-  type Pack = { id: string; name: string; sub: string; scene: Card['scene']; pal: Card['pal']; seed: number; secs: number }
+  type Pack = { id: string; name: string; sub: string; scene: Card['scene']; pal: Card['pal']; seed: number; secs: number; img?: string; sent?: boolean }
   const g = $derived(app.launcherFor!)
   const lunar = $derived(g.title.includes('Lunar'))
   const key = $derived(lunar ? 'mc_lunar' : 'mc_modrinth')
@@ -24,12 +24,26 @@
     id: 'lv' + i, title: 'Minecraft ' + v, sub: v.includes('1.8') ? 'Classic combat, Lunar mods' : 'Fabric with Lunar mods', scene: 'blocks',
     pal: MODRINTH.Modpacks[i % MODRINTH.Modpacks.length].pal, seed: 11 + i * 17,
   }))
-  const catalog = $derived(lunar ? LUNAR_VERSIONS : MODRINTH.Modpacks)
+  let live = $state<Card[]>([])
+  let loading = $state(false)
+  const catalog = $derived(lunar ? LUNAR_VERSIONS : live.length ? live : MODRINTH.Modpacks)
+  // real modpacks from Modrinth's public API, falls back to the built-in list when offline
+  $effect(() => {
+    if (lunar || app.offline) return
+    loading = true
+    const ctl = new AbortController()
+    fetch('https://api.modrinth.com/v2/search?limit=12&index=downloads&facets=' + encodeURIComponent('[["project_type:modpack"]]'), { signal: ctl.signal })
+      .then(r => r.json())
+      .then(j => { live = (j.hits as any[]).map((h, i) => ({ id: h.slug, title: h.title, sub: String(h.description).slice(0, 60), tag: h.categories?.[0], scene: 'blocks' as const, pal: MODRINTH.Modpacks[i % 4].pal, seed: 5 + i * 9, img: h.icon_url || undefined, url: 'https://modrinth.com/modpack/' + h.slug })) })
+      .catch(() => {})
+      .finally(() => (loading = false))
+    return () => ctl.abort()
+  })
 
   async function save(l: Pack[]) { await setP(key, JSON.stringify(l)) }
   async function add(c: Card) {
     if (packs.some(p => p.id === c.id)) { toast(`${c.title} is already in ${who}'s list.`); return }
-    await save([...packs, { id: c.id, name: c.title, sub: c.sub, scene: c.scene, pal: c.pal, seed: c.seed, secs: 0 }])
+    await save([...packs, { id: c.id, name: c.title, sub: c.sub, scene: c.scene, pal: c.pal, seed: c.seed, secs: 0, img: c.img }])
     toast(`${c.title} added for ${who}.`)
   }
   async function remove(p: Pack) { await save(packs.filter(x => x.id !== p.id)); toast(`${p.name} removed from ${who}'s list.`) }
@@ -41,8 +55,13 @@
   async function signOut() { await setP(accKey, ''); toast('Signed out for this profile.') }
   function play(p: Pack) {
     if (!acct) { toast('Sign in or choose guest first.'); return }
-    toast(`Starting ${p.name} as ${acct === 'guest' ? 'guest' : acct}...`)
-    save(packs.map(x => x.id === p.id ? { ...x, secs: x.secs + 1 } : x))
+    if (lunar) { toast('Opening Lunar Client. Pick ' + p.name + ' there.'); realUi(); return }
+    if (!p.sent) {
+      // first time: hand the pack to the real Modrinth App, which asks to install it
+      api.openUrl('modrinth://modpack/' + p.id)
+      toast('Modrinth App will ask to install ' + p.name + '. Press Play there once it is done.')
+      save(packs.map(x => x.id === p.id ? { ...x, sent: true } : x))
+    } else { toast('Opening Modrinth App. ' + p.name + ' is in its Library.'); realUi() }
   }
   function realUi() { playGame({ ...g, page: 'standard' }) }
   function back() { if (signing) signing = false; else closeOv('mclauncher') }
@@ -85,7 +104,7 @@
         {#each packs as p (p.id)}
           <div class="pk">
             <button class="pc plain" data-f data-default={acct ? '' : undefined} onclick={() => play(p)} onoptions={() => remove(p)}>
-              <Art scene={p.scene} pal={p.pal} seed={p.seed} /><span class="sh"></span>
+              {#if p.img}<img class="im" src={p.img} alt="" />{:else}<Art scene={p.scene} pal={p.pal} seed={p.seed} />{/if}<span class="sh"></span>
               <span class="tx">{p.name}<small>{p.sub}</small></span>
               <span class="go"><Icon name="play" size={22} />Play</span>
             </button>
@@ -95,7 +114,7 @@
         {/each}
       </div>
       {#if packs.length}<div class="muted small tip">Press O on a card to remove it.</div>{/if}
-      <div class="h2 sp">{lunar ? 'Add a version' : 'Add a modpack'}</div>
+      <div class="h2 sp">{lunar ? 'Add a version' : 'Add a modpack'}{#if loading}<span class="muted small"> loading from Modrinth...</span>{/if}</div>
       <Cards items={catalog} onpick={add} />
     </main>
   </div>
@@ -124,6 +143,7 @@
   .sp { margin-top: 44px; }
   .grid { display: flex; flex-wrap: wrap; gap: 22px; padding: 12px 6px; margin: -12px -6px; }
   .pc { position: relative; width: 300px; aspect-ratio: 4/5; border-radius: 28px; overflow: hidden; border: 1px solid var(--line); text-align: left; display: block; }
+  .im { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .sh { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), transparent 62%); }
   .tx { position: absolute; left: 20px; right: 20px; bottom: 20px; font-size: 1.4rem; font-weight: 700; display: flex; flex-direction: column; gap: 2px; }
   .tx small { font-size: 0.95rem; font-weight: 500; color: rgba(255, 255, 255, 0.7); }
