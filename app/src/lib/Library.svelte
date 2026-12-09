@@ -1,4 +1,5 @@
 <script lang="ts">
+  let { embedded = false }: { embedded?: boolean } = $props()
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import { app, playSecs, lastPlayedText, pv, setP, srcLabel } from './state.svelte'
@@ -28,7 +29,7 @@
   ].filter(s => s.items.length) : [])
 </script>
 
-<section class="lib scroll">
+<section class="lib scroll" class:emb={embedded}>
   <div class="bar">
     {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
     <button class="chip plain end" data-f onclick={() => setTab('modrinth')}>Modrinth</button>
@@ -64,6 +65,7 @@
 
 <style>
   .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
+  .lib.emb { top: 410px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; mask-image: linear-gradient(180deg, transparent 0, #000 22px); }
   .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
   .chip.end { margin-left: auto; }
   .shelf { margin-bottom: 38px; }

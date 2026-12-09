@@ -10,12 +10,12 @@ const t = (f: number, a: number, b: number, from = 0, to = 1, e: (n: number) => 
 type V = [number, number]
 // name, points, base colours (lit side, dark side)
 const FACETS: { p: V[]; a: string; b: string; from: V; rot: number; delay: number }[] = [
-  { p: [[-80, -120], [80, -120], [40, -30], [-40, -30]], a: '#9db4ff', b: '#4560d8', from: [0, -420], rot: -18, delay: 0 },
-  { p: [[-80, -120], [-40, -30], [-150, -30]], a: '#5b72e8', b: '#1f2a73', from: [-480, -240], rot: -40, delay: 3 },
-  { p: [[80, -120], [150, -30], [40, -30]], a: '#c4b5fd', b: '#6040c9', from: [480, -240], rot: 40, delay: 5 },
-  { p: [[-150, -30], [-40, -30], [0, 170]], a: '#3d52c4', b: '#141a52', from: [-520, 200], rot: 35, delay: 8 },
-  { p: [[150, -30], [40, -30], [0, 170]], a: '#7f6be0', b: '#2a1e78', from: [520, 200], rot: -35, delay: 10 },
-  { p: [[-40, -30], [40, -30], [0, 170]], a: '#6c86f5', b: '#1b2680', from: [0, 520], rot: 22, delay: 13 },
+  { p: [[-80, -120], [80, -120], [40, -30], [-40, -30]], a: '#bcd0ff', b: '#3b6bff', from: [0, -420], rot: -18, delay: 0 },
+  { p: [[-80, -120], [-40, -30], [-150, -30]], a: '#4f7dff', b: '#1b2a8f', from: [-480, -240], rot: -40, delay: 3 },
+  { p: [[80, -120], [150, -30], [40, -30]], a: '#f0a8ff', b: '#8b5cf6', from: [480, -240], rot: 40, delay: 5 },
+  { p: [[-150, -30], [-40, -30], [0, 170]], a: '#2fb7e8', b: '#1d3fa8', from: [-520, 200], rot: 35, delay: 8 },
+  { p: [[150, -30], [40, -30], [0, 170]], a: '#c07cf5', b: '#6a2fc4', from: [520, 200], rot: -35, delay: 10 },
+  { p: [[-40, -30], [40, -30], [0, 170]], a: '#7ea0ff', b: '#4b34c8', from: [0, 520], rot: 22, delay: 13 },
 ]
 const cx = (p: V[]) => p.reduce((s, v) => s + v[0], 0) / p.length
 const cy = (p: V[]) => p.reduce((s, v) => s + v[1], 0) / p.length
@@ -38,8 +38,12 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
     <AbsoluteFill style={{ background: '#03040a', overflow: 'hidden', fontFamily: "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif" }}>
       <AbsoluteFill style={{ opacity: 1 - fade, transform: `scale(${1 + fade * 0.04})` }}>
         {/* glow behind the stone */}
-        <div style={{ position: 'absolute', left: 960 - 520, top: 510 - 520, width: 1040, height: 1040, borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(88,110,255,0.55), rgba(110,70,220,0.18) 55%, transparent)', opacity: 0.25 * t(f, 8, 40) + flash * 0.7 + 0.2 * t(f, 56, 100) }} />
+        <div style={{ position: 'absolute', left: 960 - 520, top: 510 - 520, width: 1040, height: 1040, borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(120,150,255,0.6), rgba(170,100,240,0.22) 55%, transparent)', opacity: 0.25 * t(f, 8, 40) + flash * 0.7 + 0.2 * t(f, 56, 100) }} />
 
+        {[['#3b6bff',700,470,560,80,-40],['#8b5cf6',1200,520,500,-70,30],['#ec4899',960,700,420,30,-60],['#22d3ee',880,360,340,-30,40]].map(([c,x,y,r,dx,dy],k)=>{
+          const p = t(f, 8, 112, 0, 1, Easing.linear), a = t(f, 6 + k * 4, 44 + k * 4) * (1 - fade) * (0.5 + 0.08 * k)
+          return <div key={'au'+k} style={{ position: 'absolute', left: (x as number) - (r as number) / 2 + (dx as number) * p, top: (y as number) - (r as number) / 2 + (dy as number) * p, width: r as number, height: r as number, borderRadius: '50%', background: c as string, filter: 'blur(130px)', opacity: a }} />
+        })}
         {/* dust */}
         <svg width="1920" height="1080" style={{ position: 'absolute', inset: 0 }}>
           {Array.from({ length: 46 }, (_, i) => {

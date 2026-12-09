@@ -1,5 +1,6 @@
 <script lang="ts">
   import Art from './Art.svelte'
+  import Library from './Library.svelte'
   import Icon from './Icon.svelte'
   import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames } from './state.svelte'
   import { t, duration } from './i18n'
@@ -9,6 +10,7 @@
   import { hash } from './util'
 
   const row = $derived(topRow())
+  const inLib = $derived(app.sel === '__lib')
   const sel = $derived(byId(app.sel))
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   const ach = $derived.by(() => { const s = sel?.seed ?? 7; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
@@ -38,7 +40,7 @@
 
     <div class="tiles enter-tiles">
       <span class="cap">Your games</span>
-      <button class="tile home plain" class:sel={!sel} data-entry={!sel ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
+      <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
       {#each row as g (g.id)}
         <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={() => open(g.id)}>
           <Art {g} />
@@ -46,9 +48,12 @@
           {#if sel?.id === g.id}<span class="name">{g.title}</span>{/if}
         </button>
       {/each}
-      <button class="tile lib plain" data-f onclick={() => setTab('library')} aria-label="Library"><Icon name="library" size={40} sw={1.4} /><span class="lt">Library</span></button>
+      <button class="tile lib plain" class:sel={inLib} data-entry={inLib ? "" : undefined} data-f onfocus={() => (app.sel = '__lib')} onclick={() => (document.querySelector('.libwrap [data-f]') as HTMLElement | null)?.focus()} aria-label="Library"><Icon name="library" size={40} sw={1.4} /><span class="lt">Library</span></button>
     </div>
 
+    {#if inLib}
+      <div class="libwrap"><Library embedded /></div>
+    {:else}
     <div class="hero enter-hero">
       {#key sel?.id ?? 'home'}
       <div class="heroin" in:fly={{ y: 22, duration: 650, delay: 120 }}>
@@ -112,6 +117,7 @@
         </button>
       {/if}
     </div>
+    {/if}
   {/if}
 </section>
 
@@ -130,7 +136,8 @@
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.lib { flex-direction: column; gap: 8px; }
   .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }
-  .tile.lib:focus { width: 96px; height: 96px; border-radius: 34px; transform: scale(1.12); }
+  .tile.lib.sel, .tile.lib:focus { width: 120px; height: 120px; border-radius: 34px; }
+  .libwrap { position: absolute; inset: 0; z-index: 4; }
   .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
