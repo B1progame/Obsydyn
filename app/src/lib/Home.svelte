@@ -38,6 +38,7 @@
     <div class="shade"></div>
 
     <div class="tiles enter-tiles">
+      <span class="cap">Your games</span>
       <button class="tile home plain" class:sel={!sel} data-entry={!sel ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
       <button class="tile apps plain" data-f onclick={() => openOv('apps')} aria-label="Apps"><Icon name="library" size={40} sw={1.4} /></button>
       {#each row as g (g.id)}
@@ -58,15 +59,16 @@
         <div class="acts">
           <button class="btn primary" data-f data-entry onclick={() => playGame(sel)}><Icon name="play" size={26} />{app.running.some(r => r.game === sel.id) ? t('resume') : (playSecs(sel) > 0 ? t('resume') : t('play'))}</button>
           <button class="btn round" data-f onclick={() => open(sel.id)} aria-label={t('options')}><Icon name="dots" size={30} /></button>
-          <div class="facts">
-            <span><b>{duration(playSecs(sel))}</b>{t('played')}</span>
-            <span><b>{lastPlayedText(sel) || t('never')}</b>{t('lastplayed')}</span>
-            {#if sel.coop}<span><b>{sel.guestFriendly ? 'Guests welcome' : 'Needs an account'}</b>Split screen</span>{/if}
           </div>
+        <div class="facts">
+          <span class="chipf glass"><Icon name="clock" size={20} /><b>{duration(playSecs(sel))}</b>{t('played')}</span>
+          <span class="chipf glass"><Icon name="play" size={20} /><b>{lastPlayedText(sel) || t('never')}</b></span>
+          {#if sel.coop}<span class="chipf glass"><Icon name="users" size={20} /><b>{sel.guestFriendly ? 'Guests welcome' : 'Needs an account'}</b></span>{/if}
         </div>
       {:else}
         <div class="eyebrow">{greeting(new Date(), app.lang)}</div>
         <h1 class="h1 title">{profile()?.name}</h1>
+        <div class="clock">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}<small>{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</small></div>
         {#if recent}
           <div class="acts"><button class="btn primary" data-f onclick={() => playGame(recent)}><Icon name="play" size={26} />{t('continue')}: {recent.title}</button></div>
         {/if}
@@ -108,39 +110,43 @@
   .backdrop { position: absolute; inset: 0; overflow: hidden; }
   .drift { position: absolute; inset: -3%; animation: drift 38s ease-in-out infinite alternate; }
   @keyframes drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.1) translate(-1.2%, 0.8%); } }
-  .heroin { display: flex; flex-direction: column; gap: 20px; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 6, 10, 0.74) 0%, rgba(5, 6, 10, 0.3) 42%, rgba(5, 6, 10, 0) 68%), linear-gradient(0deg, rgba(5, 6, 10, 0.96) 0%, rgba(5, 6, 10, 0.55) 24%, rgba(5, 6, 10, 0) 52%), linear-gradient(180deg, rgba(5, 6, 10, 0.5) 0%, rgba(5, 6, 10, 0) 24%); }
+  .heroin { display: flex; flex-direction: column; gap: 18px; }
+  .shade { position: absolute; inset: 0; background: radial-gradient(90% 70% at 18% 82%, rgba(4, 5, 9, 0.78), rgba(4, 5, 9, 0) 70%), linear-gradient(0deg, rgba(4, 5, 9, 0.9) 0%, rgba(4, 5, 9, 0) 38%), linear-gradient(180deg, rgba(4, 5, 9, 0.45) 0%, rgba(4, 5, 9, 0) 20%); }
 
-  .tiles { position: absolute; left: 96px; top: 140px; display: flex; align-items: flex-end; gap: 16px; height: 232px; z-index: 5; max-width: 1800px; }
-  .tile { position: relative; width: 112px; height: 112px; border-radius: 26px; overflow: hidden; flex: none; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); transition: width 0.45s var(--ease), height 0.45s var(--ease), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); }
-  .tile.sel, .tile:focus { width: 184px; height: 184px; border-radius: 40px; box-shadow: 0 0 0 4px #fff, 0 0 0 10px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 90px color-mix(in srgb, var(--ac) 40%, transparent); z-index: 6; }
-  .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: none; }
-  .tile.home { background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)); backdrop-filter: blur(20px); }
-  .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 36px 12px 12px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.7), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap { position: absolute; left: 6px; top: -34px; font-size: 0.9375rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+  .tiles { position: absolute; left: 96px; top: 168px; display: flex; align-items: flex-end; gap: 14px; height: 200px; z-index: 5; max-width: 1800px; }
+  .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
+  .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
+  .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
+  .tile.home, .tile.apps { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
+  .tile.apps { width: 96px; height: 96px; }
+  .tile.apps:focus { width: 96px; height: 96px; border-radius: 34px; transform: scale(1.12); }
+  .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 
-  .hero { position: absolute; left: 96px; top: 410px; width: 1100px; z-index: 5; display: flex; flex-direction: column; gap: 20px; }
-  .title { font-size: 6.4rem; font-weight: 800; letter-spacing: -0.04em; line-height: 0.96; max-width: 1200px; text-wrap: balance; text-shadow: 0 6px 40px rgba(0, 0, 0, 0.5); }
-  .acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
-  .facts { display: flex; gap: 40px; margin-left: 26px; }
-  .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
-  .facts b { font-size: 1.3125rem; color: var(--ink); font-weight: 650; }
+  .hero { position: absolute; left: 96px; top: 430px; width: 1200px; z-index: 5; }
+  .title { font-size: 6.2rem; font-weight: 800; letter-spacing: -0.045em; line-height: 0.95; max-width: 1200px; text-wrap: balance; text-shadow: 0 6px 50px rgba(0, 0, 0, 0.55); }
+  .acts { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+  .facts { display: flex; gap: 12px; margin-top: 2px; }
+  .chipf { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px 0 16px; border-radius: 23px; font-size: 1rem; font-weight: 550; color: var(--dim); }
+  .chipf b { color: var(--ink); font-weight: 650; }
+  .clock { font-size: 2.6rem; font-weight: 300; letter-spacing: -0.02em; display: flex; flex-direction: column; gap: 4px; } .clock small { font-size: 1.1rem; font-weight: 500; color: var(--dim); letter-spacing: 0; }
 
-  .cards { position: absolute; left: 96px; right: 96px; bottom: 64px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; z-index: 5; }
-  .card { height: 200px; border-radius: 28px; padding: 26px 30px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; text-align: left; overflow: hidden; }
-  .card:focus { transform: translateY(-6px) scale(1.015); box-shadow: 0 0 0 3px #fff, 0 0 0 8px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.5); }
-  .big { font-size: 3rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
-  .big small { font-size: 1.4rem; color: var(--faint); font-weight: 600; }
-  .head { font-size: 1.4375rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
-  .small { font-size: 1rem; }
-  .bar { width: 100%; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 4px; transition: width 1s linear; }
-  .week { display: flex; align-items: flex-end; gap: 6px; height: 30px; width: 100%; }
-  .week i { flex: 1; background: rgba(255, 255, 255, 0.22); border-radius: 3px; }
-  .pill { margin-top: auto; font-size: 0.9375rem; font-weight: 650; padding: 8px 16px; border-radius: 16px; background: color-mix(in srgb, var(--ac) 28%, transparent); }
+  .cards { position: absolute; left: 96px; right: 96px; bottom: 56px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; z-index: 5; }
+  .card { height: 140px; border-radius: 34px; padding: 20px 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; overflow: hidden; }
+  .card:focus { transform: translateY(-6px) scale(1.02); box-shadow: 0 0 0 3px #fff, 0 30px 70px rgba(0, 0, 0, 0.5); }
+  .card .eyebrow { font-size: 0.8125rem; }
+  .big { font-size: 2.2rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
+  .big small { font-size: 1.1rem; color: var(--faint); font-weight: 600; }
+  .head { font-size: 1.1875rem; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .small { font-size: 0.9375rem; }
+  .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 3px; transition: width 1s linear; }
+  .week { display: none; }
+  .pill { display: none; margin-top: auto; font-size: 0.875rem; font-weight: 650; padding: 5px 14px; border-radius: 14px; background: color-mix(in srgb, var(--ac) 28%, transparent); }
 
   .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
-  .empty .gem { width: 132px; height: 132px; border-radius: 40px; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); border: 1px solid var(--line); margin-bottom: 14px; }
+  .empty .gem { width: 132px; height: 132px; border-radius: 40px; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); margin-bottom: 14px; }
   .empty p { font-size: 1.375rem; max-width: 640px; }
   .empty .acts { margin-top: 18px; }
 </style>
