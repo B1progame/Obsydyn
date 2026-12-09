@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { setMusic } from './lib/music'
   import Art from './lib/Art.svelte'
   import Fx from './lib/Fx.svelte'
   import TopBar from './lib/TopBar.svelte'
@@ -61,6 +62,10 @@
   let detailKey = ''
   $effect.pre(() => { const d = app.detailFor; if (d) detailKey = lastFocusKey(); else if (detailKey) { const k = detailKey; detailKey = ''; setTimeout(() => focusKey(k), 70) } })
   let ovN = 0
+  // calm background music: starts after the first key, click or button press, pauses while a game runs
+  let gesture = $state(false)
+  $effect(() => { const on = () => (gesture = true); for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, on, { once: true, capture: true }); const t = setInterval(() => { if ([...(navigator.getGamepads?.() ?? [])].some(p => p?.buttons.some(b => b.pressed))) { gesture = true; clearInterval(t) } }, 300); return () => clearInterval(t) })
+  $effect(() => { setMusic(pv('music_pack', 'aurora'), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && !app.running.length) })
   $effect(() => { const n = app.ov.length; if (n > ovN) setTimeout(() => focusFirst(), 90); ovN = n })
 
   onMount(() => {

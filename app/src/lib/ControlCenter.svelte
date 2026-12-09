@@ -5,6 +5,7 @@
   import { api } from './api'
   import { backHandlers } from './nav'
   import { t } from './i18n'
+  import { MUSIC_PACKS } from './music'
   import { pairs } from './Opt'
 
   const ALL = [
@@ -13,7 +14,7 @@
     { id: 'bluetooth', icon: 'bluetooth', l: 'Bluetooth' }, { id: 'controller', icon: 'pad', l: 'Controller' }, { id: 'perf', icon: 'gauge', l: 'Performance' },
     { id: 'access', icon: 'eye', l: 'Accessibility' }, { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
   ]
-  const hidden = $derived((gs('cc_hidden', 'access,music').split(',').filter(Boolean)))
+  const hidden = $derived((gs('cc_hidden', 'access').split(',').filter(Boolean)))
   const order = $derived((gs('cc_order', '').split(',').filter(Boolean)))
   const tiles = $derived(
     [...ALL].sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) })
@@ -73,7 +74,9 @@
         {:else if open === 'downloads'}
           <div class="h3">Downloads</div><div class="muted">No downloads. Games install and update through their own store, Steam, Epic or GOG.</div>
         {:else if open === 'music'}
-          <div class="h3">Music</div><div class="muted">Calm background music is planned. Interface sounds are in Sound.</div>
+          <div class="h3">Music</div>
+          <Row label="Background music" kind="cycle" value={pv('music_pack', 'aurora')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={v => setP('music_pack', String(v))} />
+          <Row label="Music volume" kind="slider" pct={vol('vol_music', 0.35)} onchange={v => setP('vol_music', String(v))} />
         {:else if open === 'sound'}
           <div class="h3">Sound</div>
           <Row label="Main volume" kind="slider" pct={vol('vol_main', 0.8)} onchange={v => setP('vol_main', String(v))} />
