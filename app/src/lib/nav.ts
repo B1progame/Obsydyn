@@ -34,6 +34,8 @@ export function focusEl(el: HTMLElement | null | undefined) {
   if (!el) return
   el.focus({ preventScroll: true })
   reveal(el)
+  // also tell listeners when the window itself has no focus, so focus-driven layouts still follow
+  window.dispatchEvent(new CustomEvent('obs-focus', { detail: el }))
 }
 
 export function focusFirst(sel?: string) {

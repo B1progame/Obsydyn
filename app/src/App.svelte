@@ -94,7 +94,7 @@
       <div class="wallshade"></div>
     </div>
     <div class="blobs"><i></i><i></i><i></i></div>
-    <Fx mode={activeFx()} />
+    <Fx mode={activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
 
     {#if app.ready}
       <main>

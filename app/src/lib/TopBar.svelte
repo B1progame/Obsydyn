@@ -33,7 +33,7 @@
   <div class="right tab-capsule">
     <button class="rb plain" data-tour="search" data-f aria-label={t('search')} onclick={openFind}><Icon name="search" size={26} /></button>
     <button class="rb plain" data-tour="settings" data-f aria-label={t('settings')} onclick={() => openOv('settings')}><Icon name="gear" size={26} /></button>
-    <button class="rb plain" data-f aria-label="Captures" onclick={() => setTab('captures')}><Icon name="eye" size={26} /></button>
+    <button class="rb plain" data-f aria-label="Captures" onclick={() => setTab('captures')}><Icon name="camera" size={26} /></button>
     <button class="rb plain" data-f aria-label={t('scan')} onclick={() => openOv('scan')}><Icon name="plus" size={26} /></button>
     {#if app.offline}<span class="off">{t('offline')}</span>{/if}
     <span class="clock">{clock}</span>

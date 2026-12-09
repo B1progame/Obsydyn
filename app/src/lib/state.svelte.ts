@@ -64,6 +64,9 @@ export async function setP(k: string, v: string) {
 let tid = 0
 export function toast(text: string, ms = 3600, kind = '') {
   const id = ++tid
+  // one message per topic: a newer "Resolution ..." replaces the older one, and at most two stay on screen
+  const topic = text.split(/[ d]/)[0]
+  app.toasts = app.toasts.filter(t => t.text.split(/[ d]/)[0] !== topic).slice(-1)
   app.toasts.push({ id, text, kind })
   app.notes.unshift({ text, at: Date.now() }); if (app.notes.length > 40) app.notes.pop()
   setTimeout(() => { app.toasts = app.toasts.filter(t => t.id !== id) }, ms)

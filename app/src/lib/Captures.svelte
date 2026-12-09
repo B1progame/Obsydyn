@@ -10,7 +10,7 @@
 </script>
 
 <section class="pg scroll">
-  <div class="bar"><button class="btn" data-f data-default onclick={() => capture('shot')}><Icon name="eye" size={24} />Take screenshot</button><button class="btn" data-f onclick={() => capture('clip')}><Icon name="play" size={24} />Save last 30 seconds</button></div>
+  <div class="bar"><button class="btn" data-f data-default onclick={() => capture('shot')}><Icon name="camera" size={24} />Take screenshot</button><button class="btn" data-f onclick={() => capture('clip')}><Icon name="play" size={24} />Save last 30 seconds</button></div>
   <div class="lead">Captures for {profile()?.name}. Each profile has its own gallery. Screenshots also work from the control center during a game.</div>
   {#if !list.length}<div class="lead">Nothing here yet.</div>{/if}
   <div class="gal">

@@ -1,15 +1,39 @@
 <script lang="ts">
   // Ambient particles that follow the theme. They react to the mouse pointer.
-  let { mode }: { mode: string } = $props()
+  let { mode, settle = false }: { mode: string; settle?: boolean } = $props()
   let cv: HTMLCanvasElement
+  let top: HTMLCanvasElement
   type P = { x: number; y: number; vx: number; vy: number; r: number; a: number; ph: number; rot: number }
   const W = 960, H = 540
 
   $effect(() => {
     const m = mode
     const ctx = cv.getContext('2d')!
-    ctx.clearRect(0, 0, W, H)
+    const tctx = top.getContext('2d')!
+    ctx.clearRect(0, 0, W, H); tctx.clearRect(0, 0, W, H)
     if (m === 'off') return
+    // snow that lands on the top edge of glass bars, tiles and cards, and stays until the surface moves
+    const sticky = m === 'snow' && settle
+    type Surf = { el: Element; l: number; r: number; t: number; flakes: { x: number; y: number; s: number; born: number }[] }
+    let surfs: Surf[] = []
+    const SEL = '.tile, .card, .glass, .btn, .chipf, .lk, .st, .tab-capsule'
+    const scan = () => {
+      const b = cv.getBoundingClientRect(); if (!b.width) return
+      const kx = W / b.width, ky = H / b.height, next: Surf[] = []
+      for (const el of document.querySelectorAll(SEL)) {
+        const r = el.getBoundingClientRect()
+        if (r.width < 40 || r.height < 20 || r.bottom < b.top || r.top > b.bottom) continue
+        if (getComputedStyle(el).visibility === 'hidden' || el.closest('[inert], .away')) continue
+        const l = (r.left - b.left) * kx, rr = (r.right - b.left) * kx, t = (r.top - b.top) * ky
+        if (t < 2) continue
+        const old = surfs.find(s => s.el === el)
+        const moved = !old || Math.abs(old.t - t) > 1.5 || Math.abs(old.l - l) > 1.5
+        const m = Math.min(9, (rr - l) * 0.18)
+        next.push({ el, l: l + m, r: rr - m, t, flakes: moved ? [] : old!.flakes })
+      }
+      surfs = next
+    }
+    let scanT = 0
     const n = { motes: 70, snow: 150, petals: 46, leaves: 42, fireflies: 34, stars: 110, embers: 56 }[m] ?? 70
     const ps: P[] = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, r: Math.random(), a: Math.random(), ph: Math.random() * 6.28, rot: Math.random() * 6.28 }))
     let mx = -999, my = -999, mvx = 0, mvy = 0, raf = 0
@@ -27,7 +51,9 @@
       if (++frame % 120 === 0) ac = accent()
       ctx.clearRect(0, 0, W, H)
       mvx *= 0.9; mvy *= 0.9
+      if (sticky && t - scanT > 350) { scanT = t; scan() }
       for (const p of ps) {
+        const py = p.y
         // push away from the pointer
         const dx = p.x - mx, dy = p.y - my, d = Math.hypot(dx, dy)
         if (d < 70) { const f = 1 - d / 70; p.vx += mvx * 0.2 * f + (dx / (d + 1)) * 0.5 * f; p.vy += mvy * 0.2 * f + (dy / (d + 1)) * 0.5 * f }
@@ -40,6 +66,12 @@
         else if (m === 'motes') { p.vx += (wind * 0.6 - p.vx) * 0.02; p.vy += (-0.05 - p.r * 0.1 - p.vy) * 0.02 }
         else { p.vx *= 0.9; p.vy *= 0.9 }
         p.x += p.vx; p.y += p.vy
+        if (sticky && p.vy > 0) for (const s of surfs) {
+          if (py < s.t && p.y >= s.t && p.x > s.l && p.x < s.r && s.flakes.length < (s.r - s.l) * 1.4) {
+            s.flakes.push({ x: p.x - s.l, y: Math.random() * 1.6, s: 0.7 + p.r * 0.9, born: t })
+            p.y = -8; p.x = Math.random() * W; break
+          }
+        }
         if (p.x < -10) p.x += W + 20; if (p.x > W + 10) p.x -= W + 20
         if (p.y > H + 10) { p.y = -8; p.x = Math.random() * W } if (p.y < -12) { p.y = H + 8; p.x = Math.random() * W }
         if (m === 'snow') { const s = 0.6 + p.r * 1.8; ctx.fillStyle = `rgba(255,255,255,${0.1 + p.a * 0.12})`; ctx.beginPath(); ctx.arc(p.x, p.y, s * 2, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,255,255,${0.5 + p.a * 0.5})`; ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, 7); ctx.fill() }
@@ -50,13 +82,29 @@
         else { ctx.fillStyle = ac; ctx.globalAlpha = 0.1 + p.a * 0.3; ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1 }
       }
     }
+    const drawTop = (t: number) => {
+      tctx.clearRect(0, 0, W, H)
+      if (!sticky) return
+      for (const s of surfs) {
+        s.flakes = s.flakes.filter(f => t - f.born < 60000)
+        for (const f of s.flakes) {
+          const fade = Math.min(1, (t - f.born) / 400) * Math.min(1, (60000 - (t - f.born)) / 4000)
+          tctx.fillStyle = 'rgba(255,255,255,' + (0.85 * fade) + ')'
+          tctx.beginPath(); tctx.arc(s.l + f.x, s.t - f.y - f.s * 0.4, f.s, 0, 7); tctx.fill()
+        }
+      }
+    }
+    const loop2 = (t: number) => { drawTop(t); raf2 = requestAnimationFrame(loop2) }
+    let raf2 = requestAnimationFrame(loop2)
     raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove) }
+    return () => { cancelAnimationFrame(raf2); cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove) }
   })
 </script>
 
 <canvas bind:this={cv} width={W} height={H}></canvas>
+<canvas class="top" bind:this={top} width={W} height={H}></canvas>
 
 <style>
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  canvas.top { z-index: 59; }
 </style>

@@ -76,7 +76,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
-    case 'open_url': return undefined as T
+    case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)

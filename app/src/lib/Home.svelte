@@ -1,6 +1,8 @@
 <script lang="ts">
   import Art from './Art.svelte'
   import Library from './Library.svelte'
+  import Hub from './Hub.svelte'
+  import Logo from './Logo.svelte'
   import Icon from './Icon.svelte'
   import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
   import { t, duration } from './i18n'
@@ -13,7 +15,11 @@
   const inLib = $derived(app.sel === '__lib')
   let libFull = $state(false)
   const full = $derived(inLib && libFull)
+  let inHub = $state(false)
+  $effect(() => { const h = (e: Event) => track((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
+  function track(el: HTMLElement | null) { if (!el?.closest) return; libFull = !!el.closest('.libwrap'); inHub = !!el.closest('.hub') }
   const sel = $derived(byId(app.sel))
+  const hubOn = $derived(!!sel && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   const ach = $derived.by(() => { const s = sel?.seed ?? 7; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
   let busy = $state(false)
@@ -26,7 +32,7 @@
 <section class="home">
   {#if row.length === 0}
     <div class="empty">
-      <div class="gem"><Icon name="gem" size={64} sw={1.2} /></div>
+      <div class="gem"><Logo size={96} glow /></div>
       <h1 class="h1">{t('empty.title')}</h1>
       <p class="muted">{t('empty.text')}</p>
       <div class="acts">
@@ -40,9 +46,9 @@
     {/key}
     <div class="shade"></div>
 
-    <div class="tiles enter-tiles" class:away={full}>
+    <div class="tiles enter-tiles" class:away={full || hubOn}>
       <span class="cap">Your games</span>
-      <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Icon name="gem" size={46} sw={1.3} /></button>
+      <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Logo size={54} glow /></button>
       {#each row as g (g.id)}
         <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={() => open(g.id)}>
           <Art {g} />
@@ -56,7 +62,7 @@
     {#if inLib}
       <div class="libwrap"><Library embedded {full} /></div>
     {:else}
-    <div class="hero enter-hero">
+    <div class="hero enter-hero" class:away={hubOn}>
       {#key sel?.id ?? 'home'}
       <div class="heroin" in:fly={{ y: 22, duration: 650, delay: 120 }}>
       {#if sel}
@@ -83,7 +89,7 @@
       {/key}
     </div>
 
-    <div class="cards" class:two={!!sel}>
+    <div class="cards" class:two={!!sel} class:away={hubOn}>
       {#if sel}
         <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
           <span class="eyebrow">{t('stats')}</span>
@@ -119,11 +125,12 @@
         </button>
       {/if}
     </div>
+    {#if sel}{#key sel.id}<Hub g={sel} on={hubOn} {ach} />{/key}{/if}
     {/if}
   {/if}
 </section>
 
-<svelte:window onfocusin={e => (libFull = !!(e.target as HTMLElement).closest?.('.libwrap'))} />
+<svelte:window onfocusin={e => track(e.target as HTMLElement)} />
 
 <style>
   .home { position: absolute; inset: 0; }
@@ -142,9 +149,11 @@
   .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }
   .tile.lib.sel, .tile.lib:focus { width: 120px; height: 120px; border-radius: 34px; }
   .tiles { transition: transform 0.5s var(--ease), opacity 0.4s; }
+  .hero, .cards { transition: transform 0.55s var(--ease), opacity 0.4s; }
+  .hero.away, .cards.away { transform: translateY(-260px) !important; opacity: 0 !important; pointer-events: none; animation: none !important; }
   .tiles.away { transform: translateY(-230px) !important; opacity: 0 !important; pointer-events: none; animation: none; }
   .libwrap { position: absolute; inset: 0; z-index: 4; }
-  .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); backdrop-filter: blur(24px) saturate(1.8); }
+  .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)), rgba(10, 12, 22, 0.42); backdrop-filter: blur(24px) saturate(1.8); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 

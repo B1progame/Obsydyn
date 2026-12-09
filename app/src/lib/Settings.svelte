@@ -70,6 +70,7 @@
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
         <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={WALLS.map(w => ({ v: w, l: cap(w) }))} onchange={P('wall')} />
         <Row label="Effects" desc="Snow, petals, fireflies and more. They react to the mouse." kind="cycle" value={pv('fx', 'theme')} options={FX_MODES.map(w => ({ v: w, l: cap(w) }))} onchange={P('fx')} />
+        <Row label="Snow settles on bars" desc="With snow, flakes land on the top edge of bars, tiles and cards and stay for a minute." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
         <div class="sub">Accent colour</div>
         <div class="swatches">{#each ACCENTS as a}<button class="swc" class:on={pv('accent', 'theme') === a.id} data-f style:background={a.c || 'conic-gradient(#7aa2ff,#b69cff,#ff8fb1,#ffb454,#5eead4,#7aa2ff)'} aria-label={a.id} onclick={() => setP('accent', a.id)}></button>{/each}</div>
         <Row label="Glass style" kind="cycle" value={pv('glass', 'clear')} options={pairs([['clear', 'Clear'], ['frosted', 'Frosted'], ['tinted', 'Tinted']])} onchange={P('glass')} />
