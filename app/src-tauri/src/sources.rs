@@ -165,8 +165,13 @@ pub fn scan(s: &Src) -> Vec<Game> {
 /// Epic launcher) is kept once, from the source that can start it.
 pub fn scan_all(extra: &str) -> Vec<Game> {
     let mut out: Vec<Game> = Vec::new();
+    // the same game bought in two stores (Among Us on Steam and Epic) is one tile: the first store
+    // in the list (Steam) keeps it, as long as that copy can start
+    let key = |g: &Game| g.title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let store = |g: &Game| matches!(g.source, Source::Steam | Source::Epic | Source::Xbox | Source::Gog | Source::Lutris);
     for g in all(extra).iter().flat_map(scan) {
-        match out.iter().position(|o| o.id == g.id) {
+        let same = |o: &Game| o.id == g.id || (store(o) && store(&g) && key(o) == key(&g));
+        match out.iter().position(same) {
             Some(i) if startable(&out[i]).is_err() && startable(&g).is_ok() => out[i] = g,
             Some(_) => {}
             None => out.push(g),

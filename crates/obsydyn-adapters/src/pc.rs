@@ -70,7 +70,9 @@ impl XboxAdapter {
 }
 
 fn attr(text: &str, tag: &str, name: &str) -> Option<String> {
-    let start = text.find(&format!("<{tag}"))?;
+    // the tag itself, not a longer one it begins ("<Application" in "<Applications>")
+    let open = format!("<{tag}");
+    let start = text.match_indices(&open).map(|(i, _)| i).find(|&i| text[i + open.len()..].starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'))?;
     let end = text[start..].find('>')? + start;
     let el = &text[start..end];
     let k = format!("{name}=\"");
@@ -92,7 +94,11 @@ impl Adapter for XboxAdapter {
                 let Ok(cfg) = fs::read_to_string(content.join("MicrosoftGame.config")) else { continue };
                 let Some(ident) = attr(&cfg, "Identity", "Name") else { continue };
                 let Some(pfn) = families.iter().find(|f| f.starts_with(&format!("{ident}_")) && f.matches('_').count() == 1) else { continue };
-                let app_id = attr(&cfg, "Executable", "Id").unwrap_or_else(|| "App".into());
+                // The id Windows starts it by is the package's <Application Id>: Minecraft's are
+                // "Game" and "Minecraft", not "App", and MicrosoftGame.config often doesn't say
+                let app_id = fs::read_to_string(content.join("appxmanifest.xml")).ok().and_then(|m| attr(&m, "Application", "Id"))
+                    .or_else(|| attr(&cfg, "Executable", "Id"))
+                    .unwrap_or_else(|| "App".into());
                 let folder = e.file_name().to_string_lossy().to_string();
                 let title = attr(&cfg, "ShellVisuals", "DefaultDisplayName").filter(|t| !t.starts_with("ms-resource")).unwrap_or(folder);
                 let source = if ident == "Microsoft.MinecraftUWP" { Source::MinecraftBedrock } else { Source::Xbox };
@@ -233,5 +239,18 @@ mod tests {
         let g = XboxAdapter::new(vec![t.path().join("games")], p).scan();
         assert_eq!(g[0].title, "Flight Simulator");
         assert_eq!(g[0].native_id.as_deref(), Some("xbox:Microsoft.Limitless_8wekyb3d8bbwe!App"));
+    }
+
+    #[test]
+    fn xbox_app_id_comes_from_the_package_manifest() {
+        let t = tempfile::tempdir().unwrap();
+        let c = t.path().join("games/Minecraft Launcher/Content");
+        fs::create_dir_all(&c).unwrap();
+        fs::write(c.join("MicrosoftGame.config"), r#"<Game><Identity Name="Microsoft.4297127D64EC6" Publisher="x"/><ExecutableList><Executable Name="Minecraft.exe"/></ExecutableList></Game>"#).unwrap();
+        fs::write(c.join("appxmanifest.xml"), r#"<Package><Applications><Application Id="Minecraft" Executable="Minecraft.exe"/></Applications></Package>"#).unwrap();
+        let p = t.path().join("Packages");
+        fs::create_dir_all(p.join("Microsoft.4297127D64EC6_8wekyb3d8bbwe")).unwrap();
+        let g = XboxAdapter::new(vec![t.path().join("games")], p).scan();
+        assert_eq!(g[0].native_id.as_deref(), Some("xbox:Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft"));
     }
 }
