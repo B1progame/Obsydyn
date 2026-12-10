@@ -212,26 +212,38 @@ export function initNav() {
   // The pad in use is the one whose buttons were pressed last: virtual or extra devices (wheels,
   // Steam Input or DS4Windows copies, pads without the standard layout) never take over by sitting there.
   let active = -1
-  // each pad's sticks at rest, so an axis that rests off centre (a trigger, a hat, a worn stick) is not
-  // read as a direction; measured again when a direction stays held with nothing else happening
-  const rest: Record<number, number[]> = {}
-  let driftSince = 0
-  window.addEventListener('gamepadconnected', e => { delete rest[(e as GamepadEvent).gamepad.index] })
-  window.addEventListener('gamepaddisconnected', e => { const i = (e as GamepadEvent).gamepad.index; delete rest[i]; if (active === i) active = -1 })
+  // An axis only counts once it has been seen near the middle: a real stick rests there, while a
+  // phantom axis (a trigger, a hat, a virtual or broken device) that sits at one end never does.
+  // An axis frozen off centre for 6 s is treated as stuck until it comes back to the middle.
+  const live: Record<number, boolean[]> = {}
+  const stuck: Record<number, { v: number; since: number; dead: boolean }[]> = {}
+  const forget = (i: number) => { delete live[i]; delete stuck[i] }
+  window.addEventListener('gamepadconnected', e => forget((e as GamepadEvent).gamepad.index))
+  window.addEventListener('gamepaddisconnected', e => { const i = (e as GamepadEvent).gamepad.index; forget(i); if (active === i) active = -1 })
+  const watchAxes = (p: Gamepad, now: number) => {
+    const lv = (live[p.index] ??= []), st = (stuck[p.index] ??= [])
+    p.axes.forEach((v, i) => {
+      const a = (st[i] ??= { v, since: now, dead: false })
+      if (Math.abs(v) < 0.25) { lv[i] = true; a.dead = false }
+      if (Math.abs(v - a.v) > 0.004) { a.v = v; a.since = now }
+      else if (Math.abs(v) > 0.5 && now - a.since > 6000) a.dead = true
+    })
+  }
   const pick = () => {
+    const now = performance.now()
     const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
     for (const p of l) {
-      if (!rest[p.index]) rest[p.index] = [...p.axes]
-      if (p.buttons.some(x => x.pressed)) active = p.index
+      watchAxes(p, now)
+      // the pad in use: the last one with a button pressed or a working stick pushed
+      if (p.buttons.some(x => x.pressed) || p.axes.some((_, i) => i < 4 && Math.abs(axis(p, i)) > 0.6)) active = p.index
     }
     return l.find(p => p.index === active) ?? l.find(p => p.mapping === 'standard') ?? l[0]
   }
-  /** An axis as movement from its rest; axes that rest near an end count as no axis. */
+  /** An axis's position, or 0 while it is not a working stick axis or is inside the dead zone. */
   const axis = (pad: Gamepad, i: number) => {
-    const v = pad.axes[i] ?? 0, r = rest[pad.index]?.[i] ?? 0
-    if (Math.abs(r) > 0.5) return 0
-    const d = v - r
-    return Math.abs(d) < 0.15 ? 0 : d
+    if (!live[pad.index]?.[i] || stuck[pad.index]?.[i]?.dead) return 0
+    const v = pad.axes[i] ?? 0
+    return Math.abs(v) < 0.2 ? 0 : v
   }
   const acts: Record<string, () => void> = {
     left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
@@ -251,9 +263,6 @@ export function initNav() {
         left: b(14) || sd === 'left', right: b(15) || sd === 'right', up: b(12) || sd === 'up', down: b(13) || sd === 'down',
         a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
-      // a stick direction held 8 s with no button: drift, so take the current position as rest
-      const pressed = pad.buttons.some(x => x.pressed)
-      if (sd && !pressed) { driftSince ||= t; if (t - driftSince > 8000) { rest[pad.index] = [...pad.axes]; driftSince = 0; stickOn = false; for (const k of Object.keys(held)) delete held[k] } } else driftSince = 0
       if (Object.values(st).some(Boolean)) app.input = 'pad'
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
