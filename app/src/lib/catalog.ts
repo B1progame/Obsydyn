@@ -1,6 +1,6 @@
 import type { Scene } from './types'
 export type Pal = [string, string, string, string]
-export interface Card { id: string; title: string; sub: string; tag?: string; price?: string; was?: string; scene: Scene; pal: Pal; seed: number; store?: string; img?: string; url?: string; when?: string }
+export interface Card { id: string; title: string; sub: string; tag?: string; price?: string; was?: string; scene: Scene; pal: Pal; seed: number; store?: string; img?: string; small?: string; url?: string; when?: string }
 const P: Pal[] = [
   ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], ['#0a0f06', '#35511a', '#a3e635', '#fef9c3'], ['#120804', '#5a1d0a', '#fb923c', '#fde68a'],
   ['#080616', '#2b1b66', '#8b5cf6', '#f0abfc'], ['#02101a', '#0a3d52', '#2dd4bf', '#ccfbf1'], ['#150a05', '#6b3410', '#f59e0b', '#fde68a'],

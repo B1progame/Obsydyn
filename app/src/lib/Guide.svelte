@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
   import Keys from './Keys.svelte'
@@ -92,7 +93,7 @@
     <div class="lead">{s.text}</div>
 
     {#if s.id === 'profile'}
-      <div class="field">{name || 'Your name'}<i class="caret"></i></div>
+      <div class="field"><TextCaret value={name} placeholder="Your name" /></div>
       <Keys bind:value={name} onenter={next} max={16} />
     {:else if s.id === 'family'}
       <Family />
@@ -143,7 +144,6 @@
   .rows { display: flex; flex-direction: column; gap: 10px; }
   .nav, .acts { display: flex; gap: 14px; margin-top: 6px; }
   .field { height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.75rem; font-weight: 600; }
-  .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; } @keyframes bl { 50% { opacity: 0; } }
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .th { height: 96px; border-radius: 24px; display: flex; align-items: flex-end; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); border: 1px solid var(--line); }
   .th i { position: absolute; right: -20px; top: -20px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(var(--c), var(--b) 60%, transparent 70%); opacity: 0.8; }

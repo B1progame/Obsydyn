@@ -117,6 +117,8 @@ pub struct StoreItem {
     pub sub: String,
     pub store: String,
     pub img: String,
+    /// a smaller picture that always exists, shown when `img` does not load
+    pub small: String,
     /// wide background for the featured banner
     pub hero: String,
     pub url: String,
@@ -229,6 +231,7 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
                 sub: "Steam".into(),
                 store: "Steam".into(),
                 img: it["large_capsule_image"].as_str().or_else(|| it["header_image"].as_str()).unwrap_or("").into(),
+                small: it["small_capsule_image"].as_str().unwrap_or("").into(),
                 hero: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_hero.jpg"),
                 url: format!("https://store.steampowered.com/app/{id}"),
                 price: if soon && fin == 0 { "Soon".into() } else { money(fin, cur) },
@@ -272,6 +275,7 @@ pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
             sub: "Steam".into(),
             store: "Steam".into(),
             img: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/header.jpg"),
+            small: it["tiny_image"].as_str().unwrap_or("").into(),
             hero: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_hero.jpg"),
             url: format!("https://store.steampowered.com/app/{id}"),
             price: match fin { Some(f) => money(f, cur), None => "Free".into() },

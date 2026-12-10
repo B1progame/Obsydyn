@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fallback } from './imgfallback'
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import type { Card } from './catalog'
@@ -8,7 +9,7 @@
 <div class="cards" class:wide>
   {#each items as c (c.id)}
     <button class="cd plain" data-f onclick={() => onpick(c)} onoptions={() => onpick(c)}>
-      {#if c.img}<img class="im" src={c.img} alt="" loading="lazy" />{:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
+      {#if c.img}<img class="im" src={c.img} alt="" loading="lazy" use:fallback={c.small} />{:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
       <span class="sh"></span>
       {#if c.tag}<i class="tag">{c.tag}</i>{/if}
       {#if wished.includes(c.id)}<i class="wi"><Icon name="heart" size={20} /></i>{/if}

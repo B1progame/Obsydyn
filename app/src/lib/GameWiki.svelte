@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextCaret from './TextCaret.svelte'
   // A game's wiki read inside Obsydyn: its fan wiki (Fandom) or PCGamingWiki. Links inside the page
   // open the next page here; Back goes to the page before. Search finds any page of that wiki.
   import Icon from './Icon.svelte'
@@ -80,7 +81,7 @@
 
   {#if searching}
     <div class="search">
-      <div class="field glass"><Icon name="search" size={26} /><span class:ph={!q}>{q || 'Search ' + (wiki.site?.name ?? 'the wiki')}</span><i class="caret"></i></div>
+      <div class="field glass"><Icon name="search" size={26} /><TextCaret value={q} placeholder={'Search ' + (wiki.site?.name ?? 'the wiki')} /></div>
       <div class="res">
         {#each hits as h}<button class="hit plain" data-f onclick={() => load(h)}><Icon name="book" size={22} />{h}</button>{/each}
         {#if q.trim().length >= 2 && !hits.length}<div class="muted">No pages found.</div>{/if}
@@ -137,9 +138,6 @@
   .src { color: var(--faint); font-size: 0.95rem; margin-top: 30px; clear: both; }
   .search { display: flex; flex-direction: column; gap: 18px; max-width: 1100px; }
   .field { height: 76px; border-radius: 38px; display: flex; align-items: center; gap: 16px; padding: 0 28px; font-size: 1.5rem; font-weight: 600; }
-  .field .ph { color: var(--faint); }
-  .caret { width: 3px; height: 34px; background: var(--ac); animation: bl 1s steps(2) infinite; }
-  @keyframes bl { 50% { opacity: 0; } }
   .res { display: flex; flex-wrap: wrap; gap: 10px; min-height: 60px; }
   .hit { height: 56px; padding: 0 22px; border-radius: 28px; display: flex; gap: 12px; align-items: center; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); font-size: 1.125rem; font-weight: 600; }
   .hit:focus { background: #fff; color: #0a0c14; }

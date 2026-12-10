@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
   import Reports from './Reports.svelte'
@@ -104,7 +105,7 @@
     <div class="pinov"><div class="keybox">
       <div class="h2">SteamGridDB key</div>
       <p class="muted">Free: sign in at steamgriddb.com, open Preferences, API, and copy the key. Paste it here with Ctrl+V.</p>
-      <div class="kfield">{keyVal ? keyVal.replace(/.(?=.{4})/g, '•') : 'Paste or type the key'}<i class="caret"></i></div>
+      <div class="kfield"><TextCaret value={keyVal ? keyVal.replace(/.(?=.{4})/g, '•') : ''} placeholder="Paste or type the key" /></div>
       <div class="kacts">
         <button class="btn primary" data-f data-default onclick={saveKey}><Icon name="check" size={22} />Save</button>
         <button class="btn" data-f onclick={() => api.openUrl('https://www.steamgriddb.com/profile/preferences/api')}><Icon name="external" size={22} />Get a free key</button>
@@ -260,10 +261,8 @@
 
 <style>
   .keybox { width: 980px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
-  .kfield { width: 760px; height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.08em; }
+  .kfield { width: 760px; height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 34px; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.08em; }
   .kacts { display: flex; gap: 14px; }
-  .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; }
-  @keyframes bl { 50% { opacity: 0; } }
   .pinov { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(30px); }
   .st { position: absolute; inset: 0; z-index: 62; background: radial-gradient(120% 90% at 20% 0%, #151a33 0%, #080a14 60%, #04050a 100%); animation: in 0.45s var(--ease); overflow: hidden; }
   @keyframes in { from { opacity: 0; transform: scale(1.03); } }

@@ -2226,7 +2226,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-adapters"
-version = "0.2.0-beta.4"
+version = "0.2.0-beta.5"
 dependencies = [
  "obsydyn-core",
  "serde",
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-app"
-version = "0.2.0-beta.4"
+version = "0.2.0-beta.5"
 dependencies = [
  "base64 0.22.1",
  "obsydyn-adapters",
@@ -2257,7 +2257,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-core"
-version = "0.2.0-beta.4"
+version = "0.2.0-beta.5"
 dependencies = [
  "rusqlite",
  "serde",

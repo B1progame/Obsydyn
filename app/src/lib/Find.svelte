@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fallback } from './imgfallback'
+  import TextCaret from './TextCaret.svelte'
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
@@ -35,7 +37,7 @@
 
 <div class="find" data-ov>
   <div class="left">
-    <div class="field glass"><Icon name="search" size={30} /><span>{app.findText || t('search')}</span><i class="caret"></i></div>
+    <div class="field glass"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} /></div>
     <Keys bind:value={app.findText} onenter={() => closeOv('find')} max={30} />
   </div>
   <div class="right scroll">
@@ -52,7 +54,7 @@
     {/each}
     {#if store.length}<div class="eyebrow gap">In the store</div>{/if}
     {#each store as it (it.id)}
-      <button class="res plain" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
+      <button class="res plain" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" use:fallback={it.small} /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
     {/each}
     {#if app.findText && !games.length && !sets.length && !store.length}<div class="muted none">Nothing found for "{app.findText}".</div>{/if}
   </div>
@@ -63,9 +65,6 @@
   @keyframes in { from { opacity: 0; } }
   .left { display: flex; flex-direction: column; gap: 36px; align-items: center; justify-content: center; }
   .field { align-self: stretch; height: 88px; border-radius: 44px; display: flex; align-items: center; gap: 18px; padding: 0 34px; font-size: 2rem; font-weight: 600; }
-  .field span { flex: 1; color: var(--ink); }
-  .caret { width: 3px; height: 40px; background: var(--ac); animation: bl 1s steps(2) infinite; }
-  @keyframes bl { 50% { opacity: 0; } }
   .right { display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 40px; margin: 0 -14px; }
   .gap { margin-top: 18px; }
   .res { display: flex; align-items: center; gap: 22px; padding: 12px 22px 12px 12px; border-radius: 28px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }

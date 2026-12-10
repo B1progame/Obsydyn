@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fallback } from './imgfallback'
   // A store game, inside Obsydyn: its trailer playing, screenshots, what it is, who made it, price,
   // controller support. Buying happens in the store itself; a game you own can start from here.
   import Art from './Art.svelte'
@@ -30,7 +31,7 @@
     <div class="media">
       {#if shot}<img class="im" src={shot} alt="" />
       {:else if d?.trailer}<Trailer src={d.trailer} poster={d.shots[0] ?? c.img} delay={600} />
-      {:else if c.img}<img class="im" src={d?.shots[0] ?? c.img} alt="" />
+      {:else if c.img}<img class="im" src={d?.shots[0] ?? c.img} alt="" use:fallback={c.small} />
       {:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
     </div>
     <div class="info">

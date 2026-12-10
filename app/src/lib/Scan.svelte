@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
   import Row from './Row.svelte'
@@ -59,7 +60,7 @@
       </div>
     {:else}
       <div class="h2">{mode === 'folder' ? 'Add a folder' : 'Program to start'}</div>
-      <div class="field">{path || (mode === 'folder' ? 'Type or paste the folder path' : 'For example D:\\Games\\Celeste\\Celeste.exe')}<i class="caret"></i></div>
+      <div class="field"><TextCaret value={path} placeholder={mode === 'folder' ? 'Type or paste the folder path' : 'For example D:\\Games\\Celeste\\Celeste.exe'} /></div>
       <Keys bind:value={path} onenter={mode === 'folder' ? addFolder : addPath} max={240} />
     {/if}
   </div>
@@ -74,6 +75,4 @@
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
   .acts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; flex: none; }
   .field { min-height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.375rem; word-break: break-all; }
-  .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; flex: none; }
-  @keyframes bl { 50% { opacity: 0; } }
 </style>

@@ -3,7 +3,7 @@ export interface NewsItem { title: string; body: string; url: string; author: st
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
-export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
+export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string }
 export interface StoreSection { name: string; items: StoreItem[] }
 export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string }
 export interface WikiSite { name: string; base: string; icon: string | null }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fallback } from './imgfallback'
+  import TextCaret from './TextCaret.svelte'
   // Search the whole Steam store by name, with prices in the person's currency. Picking a result
   // opens its store page inside Obsydyn.
   import Icon from './Icon.svelte'
@@ -23,7 +25,7 @@
   })
   const own = (it: StoreItem) => app.games.some(g => g.source === 'steam' && 'steam:' + g.native_id === it.id)
   function pick(it: StoreItem) {
-    const c: Card = { id: it.id, title: it.title, sub: it.sub, store: it.store, img: it.img, url: it.url, price: it.price, was: it.was, tag: it.tag, scene: 'space', pal: ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], seed: 7 }
+    const c: Card = { id: it.id, title: it.title, sub: it.sub, store: it.store, img: it.img, small: it.small, url: it.url, price: it.price, was: it.was, tag: it.tag, scene: 'space', pal: ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], seed: 7 }
     openStoreItem(c)
   }
 </script>
@@ -31,14 +33,14 @@
 <div class="sf" data-ov>
   <div class="left">
     <div class="eyebrow">Steam store</div>
-    <div class="field glass"><Icon name="search" size={30} /><span class:ph={!q}>{q || 'Search any game'}</span><i class="caret"></i></div>
+    <div class="field glass"><Icon name="search" size={30} /><TextCaret value={q} placeholder="Search any game" /></div>
     <Keys bind:value={q} onenter={() => res[0] && pick(res[0])} max={40} />
     <button class="btn" data-f onclick={() => closeOv('storefind')}>Close</button>
   </div>
   <div class="right scroll">
     {#each res as it (it.id)}
       <button class="res plain" data-f onclick={() => pick(it)}>
-        <img src={it.img} alt="" loading="lazy" />
+        <img src={it.img} alt="" loading="lazy" use:fallback={it.small} />
         <span class="tt">{it.title}<small>{own(it) ? 'In your library' : it.store}</small></span>
         <span class="pr">{#if it.was}<s>{it.was}</s>{/if}{it.price}{#if it.tag}<b>{it.tag}</b>{/if}</span>
       </button>
@@ -53,12 +55,9 @@
   @keyframes in { from { opacity: 0; } }
   .left { display: flex; flex-direction: column; gap: 22px; align-items: flex-start; }
   .field { width: 100%; height: 84px; border-radius: 42px; display: flex; align-items: center; gap: 18px; padding: 0 30px; font-size: 1.75rem; font-weight: 650; }
-  .ph { color: var(--faint); }
-  .caret { width: 3px; height: 40px; background: var(--ac); animation: bl 1s steps(2) infinite; }
-  @keyframes bl { 50% { opacity: 0; } }
   .right { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px; margin: -6px; }
   .res { display: flex; align-items: center; gap: 22px; padding: 12px; border-radius: 24px; text-align: left; border: 1px solid transparent; }
-  .res img { width: 230px; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 14px; flex: none; }
+  .res img { background: rgba(255, 255, 255, 0.06); width: 230px; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 14px; flex: none; }
   .res:focus { background: rgba(255, 255, 255, 0.1); border-color: var(--line); box-shadow: 0 0 0 3px #fff; }
   .tt { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 1.3rem; font-weight: 680; }
   .tt small { font-size: 1rem; color: var(--faint); font-weight: 550; }

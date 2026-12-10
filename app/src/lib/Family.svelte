@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextCaret from './TextCaret.svelte'
   // Family members for the guide: the manager (first profile) gets a PIN, children get a daily time.
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
@@ -71,7 +72,7 @@
     {#if manager?.pin}<button class="btn" data-f onclick={clearPin}>Remove PIN</button>{/if}
   </div>
 {:else if mode === 'add'}
-  <div class="field"><span class="avm" style:background={avatarGradient(name || 'x')}>{(name || '?')[0].toUpperCase()}</span><span class:ph={!name}>{name || 'Name'}</span><i class="caret"></i></div>
+  <div class="field"><span class="avm" style:background={avatarGradient(name || 'x')}>{(name || '?')[0].toUpperCase()}</span><TextCaret value={name} placeholder="Name" /></div>
   <Row label="Child" desc="Two hours a day to start with. You can change it here or in Settings." kind="toggle" on={child} onchange={(v) => (child = !!v)} />
   <div class="acts">
     <button class="btn primary" data-f data-default onclick={add}><Icon name="check" size={22} />Add</button>
@@ -90,7 +91,4 @@
   .acts { display: flex; gap: 14px; }
   .field { height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.75rem; font-weight: 600; }
   .avm { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 1.375rem; font-weight: 750; color: #0a0c14; margin: 0 16px 0 -14px; flex: none; }
-  .ph { color: var(--dim); }
-  .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; }
-  @keyframes bl { 50% { opacity: 0; } }
 </style>
