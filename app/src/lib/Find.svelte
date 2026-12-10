@@ -2,7 +2,8 @@
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
-  import { app, closeOv, openOv, srcLabel , openGame } from './state.svelte'
+  import { app, closeOv, openOv, srcLabel, openGame, storeCc, openStoreItem } from './state.svelte'
+  import { api, type StoreItem } from './api'
   import { CATS } from './settings-data'
   import { t } from './i18n'
 
@@ -18,6 +19,16 @@
   const games = $derived(app.findText ? app.games.map(g => ({ g, s: Math.max(score(app.findText, g.title), score(app.findText, g.sub) - 0.5) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8).map(x => x.g) : [...app.games].slice(0, 6))
   const sets = $derived(app.findText ? CATS.filter(c => score(app.findText, t(c.key) + ' ' + c.kw) > 0 || c.kw.split(' ').some(w => score(app.findText, w) >= 2)).slice(0, 4) : [])
 
+  // games you do not have yet: the Steam store, asked once typing pauses
+  let store = $state<StoreItem[]>([])
+  let st: ReturnType<typeof setTimeout> | undefined
+  $effect(() => {
+    const q = app.findText.trim()
+    clearTimeout(st)
+    if (q.length < 3 || app.offline) { store = []; return }
+    st = setTimeout(() => api.storeSearch(q, storeCc()).then(r => { if (q === app.findText.trim()) store = r.filter(it => !app.games.some(g => g.source === 'steam' && 'steam:' + g.native_id === it.id)).slice(0, 5) }).catch(() => (store = [])), 450)
+  })
+  function openStore(it: StoreItem) { closeOv('find'); openStoreItem({ ...it, scene: 'space', pal: ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], seed: 7 }) }
   function openFound(id: string) { closeOv('find'); openGame(app.games.find(g => g.id === id)); app.tab = 'home' }
   function openSet(id: string) { closeOv('find'); app.settingsCat = id; openOv('settings') }
 </script>
@@ -39,7 +50,11 @@
     {#each sets as c}
       <button class="res plain" data-f onclick={() => openSet(c.id)}><span class="th ic"><Icon name={c.icon} size={30} /></span><span class="tt">{t(c.key)}</span></button>
     {/each}
-    {#if app.findText && !games.length && !sets.length}<div class="muted none">Nothing found for "{app.findText}".</div>{/if}
+    {#if store.length}<div class="eyebrow gap">In the store</div>{/if}
+    {#each store as it (it.id)}
+      <button class="res plain" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
+    {/each}
+    {#if app.findText && !games.length && !sets.length && !store.length}<div class="muted none">Nothing found for "{app.findText}".</div>{/if}
   </div>
 </div>
 
@@ -60,4 +75,5 @@
   .tt { display: flex; flex-direction: column; gap: 4px; font-size: 1.5rem; font-weight: 650; }
   .tt small { font-size: 1rem; font-weight: 550; color: var(--dim); }
   .none { font-size: 1.4rem; padding: 40px 10px; }
+  .sti { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 </style>

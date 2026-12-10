@@ -42,6 +42,47 @@ pub fn sgdb(key: &str, title: &str, steam: Option<&str>) -> Result<Art, String> 
     })
 }
 
+/// Every picture SteamGridDB has for a game, to choose from: (full picture, small preview).
+#[derive(Serialize, Default)]
+pub struct Choices {
+    pub tile: Vec<(String, String)>,
+    pub hero: Vec<(String, String)>,
+    pub logo: Vec<(String, String)>,
+    pub icon: Vec<(String, String)>,
+}
+
+pub fn sgdb_choices(key: &str, title: &str, steam: Option<&str>) -> Result<Choices, String> {
+    let key = key.trim();
+    if key.is_empty() { return Err("no key".into()) }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+    let get = |path: &str| -> Result<Value, String> {
+        agent
+            .get(&format!("https://www.steamgriddb.com/api/v2{path}"))
+            .set("Authorization", &format!("Bearer {key}"))
+            .call()
+            .map_err(|e| match e { ureq::Error::Status(401, _) => "the SteamGridDB key was not accepted".to_string(), e => e.to_string() })?
+            .into_json::<Value>()
+            .map_err(|e| e.to_string())
+    };
+    let by_steam = steam.filter(|s| s.chars().all(|c| c.is_ascii_digit())).and_then(|s| get(&format!("/games/steam/{s}")).ok()).and_then(|v| v["data"]["id"].as_u64());
+    let id = match by_steam {
+        Some(id) => id,
+        None => get(&format!("/search/autocomplete/{}", enc(title)))?["data"][0]["id"].as_u64().ok_or("not found on SteamGridDB")?,
+    };
+    let list = |path: String| -> Vec<(String, String)> {
+        get(&path).ok().and_then(|v| v["data"].as_array().cloned()).unwrap_or_default().iter()
+            .filter(|x| x["nsfw"].as_bool() != Some(true))
+            .filter_map(|x| Some((x["url"].as_str()?.to_string(), x["thumb"].as_str().unwrap_or(x["url"].as_str()?).to_string())))
+            .take(40).collect()
+    };
+    Ok(Choices {
+        tile: list(format!("/grids/game/{id}?dimensions=600x900,1024x1024,512x512")),
+        hero: list(format!("/heroes/game/{id}")),
+        logo: list(format!("/logos/game/{id}")),
+        icon: list(format!("/icons/game/{id}")),
+    })
+}
+
 fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }

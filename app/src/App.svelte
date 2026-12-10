@@ -30,6 +30,9 @@
   import Startup from './lib/Startup.svelte'
   import Launch from './lib/Launch.svelte'
   import Reports from './lib/Reports.svelte'
+  import GameWiki from './lib/GameWiki.svelte'
+  import StoreFind from './lib/StoreFind.svelte'
+  import LookPicker from './lib/LookPicker.svelte'
   import News from './lib/News.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates } from './lib/state.svelte'
   import { api } from './lib/api'
@@ -129,6 +132,9 @@
       {#if hasOv('control')}<ControlCenter />{/if}
       {#if hasOv('settings')}<Settings />{/if}
       {#if hasOv('news')}<News />{/if}
+      {#if hasOv('wiki')}<GameWiki />{/if}
+      {#if hasOv('storefind')}<StoreFind />{/if}
+      {#if hasOv('look') && app.pic}<LookPicker />{/if}
       {#if hasOv('find')}<Find />{/if}
       {#if hasOv('scan')}<Scan />{/if}
       {#if hasOv('analyze')}<Analyze />{/if}

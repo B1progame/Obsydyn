@@ -4,6 +4,7 @@
 
   import { app, shotsOf, playSecs, lastPlayedText, srcLabel, toast } from './state.svelte'
   import { api } from './api'
+  import { openWiki } from './wikidata.svelte'
   import { setTab } from './nav'
   import { duration } from './i18n'
   import type { Game } from './types'
@@ -20,8 +21,8 @@
     { icon: 'film', l: 'Gameplay', s: 'YouTube', url: 'https://www.youtube.com/results?search_query=' + q(g.title + ' gameplay') },
     { icon: 'star', l: 'Guides and tips', s: 'YouTube', url: 'https://www.youtube.com/results?search_query=' + q(g.title + ' guide tips') },
     ...(store ? [{ icon: 'bag', l: store[0], s: srcLabel(g.source), url: store[1] }] : []),
-    { icon: 'book', l: 'Wikipedia', s: 'Story, history, reception', url: 'https://en.wikipedia.org/w/index.php?search=' + q(g.title) },
-    { icon: 'wrench', l: 'PCGamingWiki', s: 'Fixes, settings, controller support', url: 'https://www.pcgamingwiki.com/w/index.php?search=' + q(g.title) },
+    { icon: 'book', l: 'Game wiki', s: 'Characters, items, guides, read here', wiki: 'fan' as const, url: '' },
+    { icon: 'wrench', l: 'PC fixes and settings', s: 'PCGamingWiki, read here', wiki: 'pc' as const, url: '' },
   ])
   const caps = $derived(shotsOf(g))
   const secs = $derived(playSecs(g))
@@ -40,10 +41,10 @@
   <div class="h2">Watch and read</div>
   <div class="links">
     {#each links as x, i}
-      <button class="lk glass plain" data-f data-up={i === 0 ? '.cards [data-f]' : undefined} onclick={() => go(x.url, x.l)}>
+      <button class="lk glass plain" data-f data-up={i === 0 ? '.cards [data-f]' : undefined} onclick={() => ('wiki' in x && x.wiki ? openWiki(g, x.wiki) : go(x.url, x.l))}>
         <span class="li"><Icon name={x.icon} size={26} /></span>
         <span class="lt">{x.l}<small>{x.s}</small></span>
-        <Icon name="external" size={20} />
+        <Icon name={'wiki' in x && x.wiki ? 'right' : 'external'} size={20} />
       </button>
     {/each}
   </div>

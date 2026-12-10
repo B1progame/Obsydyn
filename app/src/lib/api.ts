@@ -5,6 +5,13 @@ export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
 export interface StoreSection { name: string; items: StoreItem[] }
+export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string }
+export interface WikiSite { name: string; base: string; icon: string | null }
+export interface WikiPage { title: string; html: string; url: string }
+/** Every picture SteamGridDB has for a game: [full picture, small preview]. */
+export interface ArtChoices { tile: [string, string][]; hero: [string, string][]; logo: [string, string][]; icon: [string, string][] }
+/** Browser preview: Fandom answers browsers directly (origin=*), so the wiki works there too. */
+const fandom = (base: string, q: string) => fetch(`${base}/api.php?${q}&format=json&origin=*`).then(r => r.json())
 export interface FreeGame { id: string; title: string; sub: string; store: string; img: string; url: string; when: string }
 // Backend access. Inside Tauri it calls the Rust core. In a plain browser it uses a small
 // in-memory copy of the same commands, so the whole UI can be developed and tested without the native shell.
@@ -117,6 +124,17 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
     case 'store_feed': return [] as T
+    case 'store_search': return [] as T
+    case 'store_details': return Promise.reject('Store details need the Obsydyn app') as T
+    case 'sgdb_choices': return Promise.reject('no key') as T
+    case 'wiki_find': return { name: a.title + ' Wiki', base: 'https://' + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/td\d+$/, '') + '.fandom.com', icon: null } as T
+    case 'wiki_search': return fandom(a.base, 'action=opensearch&limit=12&namespace=0&search=' + encodeURIComponent(a.q)).then(v => v[1]) as T
+    case 'wiki_page': return (async () => {
+      const t = a.title ?? (await fandom(a.base, 'action=opensearch&limit=1&namespace=0&search=' + encodeURIComponent(a.game)))[1][0] ?? 'Main Page'
+      const v = await fandom(a.base, 'action=parse&prop=text|displaytitle&redirects=1&disableeditsection=1&page=' + encodeURIComponent(t))
+      if (v.error) throw v.error.info
+      return { title: v.parse.title, html: v.parse.text['*'], url: a.base + '/wiki/' + encodeURIComponent(v.parse.title.replace(/ /g, '_')) }
+    })() as T
     case 'suggestions': return [] as T
     case 'game_icon': return null as T
     case 'steam_play': return [] as T
@@ -231,6 +249,12 @@ export const api = {
   addGame: (title: string, exe: string, args: string) => core<string>('add_game', { title, exe, args }),
   removeGame: (id: string) => core<void>('remove_game', { id }),
   storeFeed: (cc: string) => core<StoreSection[]>('store_feed', { cc }),
+  storeSearch: (term: string, cc: string) => core<StoreItem[]>('store_search', { term, cc }),
+  storeDetails: (appid: string, cc: string) => core<StoreDetails>('store_details', { appid, cc }),
+  sgdbChoices: (key: string, title: string, steam: string | null) => core<ArtChoices>('sgdb_choices', { key, title, steam }),
+  wikiFind: (title: string) => core<WikiSite | null>('wiki_find', { title }),
+  wikiPage: (base: string, title: string | null, game: string) => core<WikiPage>('wiki_page', { base, title, game }),
+  wikiSearch: (base: string, q: string) => core<string[]>('wiki_search', { base, q }),
   openUrl: (url: string) => core<void>('open_url', { url }),
   power: (what: string) => core<void>('power', { what }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),

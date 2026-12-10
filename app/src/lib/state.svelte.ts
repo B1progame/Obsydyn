@@ -23,6 +23,8 @@ export const app = $state({
   launching: null as Game | null,
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
+  /** Look picker: which game and which picture */
+  pic: null as { g: Game; kind: 'tile' | 'hero' | 'logo' } | null,
   /** step the guide opens at, e.g. 'pc' from Settings */
   guideAt: '',
   recent: [] as string[],                 // game ids, newest first, for the active profile
@@ -105,6 +107,27 @@ const SRC_LABEL: Record<string, string> = {
 }
 export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 
+/** A game's pictures the person chose: cover (tile), background (hero), logo. */
+/** The person's country for store prices (from the system language, e.g. de-DE -> de). */
+export const storeCc = () => (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
+
+/** A Steam store item opened in the in-app store page. */
+export function openStoreItem(c: import('./catalog').Card) { app.storeSel = c; openOv('storeitem') }
+
+export function lookOf(id: string): Partial<Record<'tile' | 'hero' | 'logo', string>> {
+  try { return JSON.parse(gs('look:' + id, '{}')) } catch { return {} }
+}
+
+/** Sets (or with '' resets to automatic) one of a game's pictures, everywhere at once. */
+export async function setLook(g: Game, kind: 'tile' | 'hero' | 'logo', v: string) {
+  const l = lookOf(g.id)
+  if (v) l[kind] = v; else delete l[kind]
+  await setG('look:' + g.id, JSON.stringify(l))
+  const fresh = decorate(g).img
+  for (const x of app.games) if (x.id === g.id) x.img = fresh
+  if (app.detailFor?.id === g.id) app.detailFor.img = fresh
+}
+
 export function decorate(c: CoreGame): Game {
   const h = hash(c.id)
   const page = c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
@@ -112,7 +135,8 @@ export function decorate(c: CoreGame): Game {
   const st = c.source === 'steam' && c.native_id ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/` : ''
   const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
   const icon = gs('icon:' + c.id, '')
-  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}) }
+  // the person's own choice (Game page, Look) wins over everything found automatically
+  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}), ...lookOf(c.id) }
   return {
     ...c,
     sub: srcLabel(c.source),

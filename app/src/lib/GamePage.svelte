@@ -4,7 +4,7 @@
   import Row from './Row.svelte'
   import Entry from './Entry.svelte'
   import ConfigEditor from './ConfigEditor.svelte'
-  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan } from './state.svelte'
+  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv } from './state.svelte'
   import { t, duration } from './i18n'
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
@@ -89,6 +89,12 @@
           <Row label={f.name} desc="{f.place} · {f.path}" kind="button" value={f.backed_up ? 'Changed' : 'Edit'} onclick={() => (open = f)} />
         {/each}
       {/if}
+
+      <div class="sub">Look</div>
+      <Row label="Cover" desc="The picture on Home and in the Library" kind="button" value={lookOf(g.id).tile ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'tile' }; openOv('look') }} />
+      <Row label="Background" desc="Behind the game on Home" kind="button" value={lookOf(g.id).hero ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'hero' }; openOv('look') }} />
+      <Row label="Logo" desc="The title on Home" kind="button" value={lookOf(g.id).logo ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'logo' }; openOv('look') }} />
+      <Row label="Background motion" desc="For this game. Trailers come from Steam and start after a moment, muted." kind="cycle" value={gs('motion:' + g.id, 'default')} options={[{ v: 'default', l: 'Like all games' }, { v: 'still', l: 'Still' }, { v: 'drift', l: 'Slow motion' }, { v: 'trailer', l: 'Trailer' }, { v: 'scene', l: 'Living scene' }]} onchange={v => setG('motion:' + g.id, v === 'default' ? '' : String(v))} />
 
       <div class="sub">Profiles</div>
       <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />

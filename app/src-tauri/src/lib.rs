@@ -40,6 +40,7 @@ mod shots;
 mod configs;
 mod telemetry;
 mod update;
+mod wiki;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -235,6 +236,41 @@ fn open_screenshots() -> Result<(), String> {
     let _ = std::fs::create_dir_all(&dir);
     let prog = if cfg!(windows) { "explorer" } else { "xdg-open" };
     std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(err)
+}
+
+/// The game's own fan wiki, if Fandom has one.
+#[tauri::command]
+async fn wiki_find(title: String) -> Result<Option<wiki::Site>, String> {
+    tauri::async_runtime::spawn_blocking(move || wiki::find(&title)).await.map_err(err)?
+}
+
+/// A page of that wiki (the game's own page when no title is given).
+#[tauri::command]
+async fn wiki_page(base: String, title: Option<String>, game: String) -> Result<wiki::Page, String> {
+    tauri::async_runtime::spawn_blocking(move || wiki::page(&base, title.as_deref(), &game)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn wiki_search(base: String, q: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || wiki::search(&base, &q)).await.map_err(err)?
+}
+
+/// Any game in the Steam store by name.
+#[tauri::command]
+async fn store_search(term: String, cc: String) -> Result<Vec<free::StoreItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || free::store_search(&term, &cc)).await.map_err(err)?
+}
+
+/// A Steam game's store page: description, genres, screenshots, trailer, price.
+#[tauri::command]
+async fn store_details(appid: String, cc: String) -> Result<free::StoreDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || free::store_details(&appid, &cc)).await.map_err(err)?
+}
+
+/// All covers, backgrounds, logos and icons SteamGridDB has for a game.
+#[tauri::command]
+async fn sgdb_choices(key: String, title: String, steam: Option<String>) -> Result<art::Choices, String> {
+    tauri::async_runtime::spawn_blocking(move || art::sgdb_choices(&key, &title, steam.as_deref())).await.map_err(err)?
 }
 
 /// This version, and whether this build was made as a pre-release.
@@ -699,7 +735,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

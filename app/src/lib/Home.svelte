@@ -14,7 +14,7 @@
   import { hash } from './util'
   import { api, type NewsItem } from './api'
   import { news, newsFor } from './newsdata.svelte'
-  import { since } from './state.svelte'
+  import { since, gs } from './state.svelte'
 
   const row = $derived(topRow())
   const inLib = $derived(app.sel === '__lib')
@@ -74,7 +74,7 @@
     </div>
   {:else}
     {#key sel?.id ?? 'home'}
-      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if sel}<Backdrop g={sel} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : pv('bg_motion', 'drift')} />{/if}</div>
+      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if sel}<Backdrop g={sel} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : gs('motion:' + sel.id, '') || pv('bg_motion', 'drift')} />{/if}</div>
     {/key}
     <div class="shade"></div>
 

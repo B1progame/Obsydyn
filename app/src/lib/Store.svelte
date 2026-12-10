@@ -1,5 +1,7 @@
 <script lang="ts">
   import Cards from './Cards.svelte'
+  import Icon from './Icon.svelte'
+  import Trailer from './Trailer.svelte'
   import type { Card } from './catalog'
   import { app, pv, openOv } from './state.svelte'
   import { api, type StoreSection } from './api'
@@ -22,6 +24,9 @@
   // the featured banner: the biggest current Steam discount, with its real background art
   const feat = $derived(sections.find(s => s.name === 'On sale')?.items.slice().sort((a, b) => parseInt(b.tag?.slice(1) || '0') - parseInt(a.tag?.slice(1) || '0'))[0])
   let heroBad = $state(false)
+  // the featured game's trailer plays behind it, muted
+  let featTrailer = $state<string | null>(null)
+  $effect(() => { const id = feat?.id; featTrailer = null; if (id?.startsWith('steam:')) api.steamTrailer(id.slice(6)).then(u => { if (feat?.id === id) featTrailer = u }).catch(() => {}) })
   const cc = (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
   onMount(async () => {
     const [f, s] = await Promise.all([api.freeGames().catch(() => []), api.storeFeed(cc).catch(() => [] as StoreSection[])])
@@ -33,9 +38,12 @@
 </script>
 
 <section class="pg scroll">
+  <button class="search glass plain" data-f onclick={() => openOv('storefind')}><Icon name="search" size={28} /><span>Search the store: any game, with its price</span></button>
   {#if feat}
     <button class="feat" data-f data-default onclick={() => pick(feat)}>
-      <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" /><span class="fs"></span>
+      <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" />
+      {#if featTrailer}<div class="mov"><Trailer src={featTrailer} delay={1500} /></div>{/if}
+      <span class="fs"></span>
       <span class="ft">{#if feat.tag}<i class="tag">{feat.tag}</i>{/if}<span class="h1">{feat.title}</span><span class="lead">On sale on {feat.store}</span><span class="pr">{#if feat.was}<s>{feat.was}</s>{/if} {feat.price}</span></span>
     </button>
   {/if}
@@ -51,6 +59,9 @@
 </section>
 
 <style>
+  .search { height: 76px; border-radius: 38px; display: flex; align-items: center; gap: 18px; padding: 0 30px; font-size: 1.375rem; font-weight: 600; color: var(--dim); flex: none; max-width: 980px; }
+  .search:focus { color: var(--ink); box-shadow: 0 0 0 4px #fff; }
+  .mov { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
   .fh { display: flex; align-items: center; gap: 28px; margin-top: 8px; }
   .chips { display: flex; gap: 10px; }
   .feat { position: relative; height: 420px; border-radius: 40px; overflow: hidden; border: 1px solid var(--line); text-align: left; flex: none; isolation: isolate; }

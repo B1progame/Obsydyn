@@ -97,7 +97,9 @@ pub fn steam() -> Result<Vec<FreeGame>, String> {
 pub fn open_url(url: &str) -> Result<(), String> {
     let pack = url.strip_prefix("modrinth://modpack/").map_or(false, |s| !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
     let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://ubisoftconnect.com/", "https://www.gog.com/galaxy", "https://recomplauncher.com/", "https://modrinth.com/", "https://www.youtube.com/tv", "https://www.twitch.tv/", "https://www.netflix.com/", "https://www.disneyplus.com/", "https://open.spotify.com/", "https://kodi.tv/download/", "https://ko-fi.com/", "https://steamstore-a.akamaihd.net/news/", "https://store.steampowered.com/news/", "https://www.minecraft.net/", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
-    if !ok {
+    // a page of a game's wiki read in Obsydyn, opened in the browser
+    let wiki = url.starts_with("https://www.pcgamingwiki.com/wiki/") || url.strip_prefix("https://").and_then(|r| r.split_once(".fandom.com/wiki/")).is_some_and(|(h, _)| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    if !ok && !wiki {
         return Err("not an allowed address".into());
     }
     #[cfg(windows)]
@@ -237,6 +239,85 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
         if !items.is_empty() { out.push(StoreSection { name: name.into(), items }) }
     }
     Ok(out)
+}
+
+fn cc_of(cc: &str) -> String {
+    let c: String = cc.chars().filter(|c| c.is_ascii_alphabetic()).take(2).collect();
+    if c.is_empty() { "us".into() } else { c }
+}
+
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Obsydyn has children's profiles: store search leaves out games whose name says they are adult-only.
+fn adult(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["hentai", "brothel", "sex", "porn", "nsfw", "nude", "naked", "lewd", "erotic", "18+", "xxx", "strip"].iter().any(|w| n.contains(w))
+}
+
+/// Any game in the Steam store by name, with its price in the person's currency.
+pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
+    let term: String = term.chars().take(60).collect();
+    if term.trim().is_empty() { return Ok(Vec::new()) }
+    let j = get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={}", enc(term.trim()), cc_of(cc)))?;
+    Ok(j["items"].as_array().into_iter().flatten().filter(|it| it["type"] == "app" && !adult(it["name"].as_str().unwrap_or_default())).filter_map(|it| {
+        let id = it["id"].as_u64()?;
+        let cur = it["price"]["currency"].as_str().unwrap_or("USD");
+        let (fin, ini) = (it["price"]["final"].as_i64(), it["price"]["initial"].as_i64());
+        let pct = match (fin, ini) { (Some(f), Some(i)) if i > f && i > 0 => (i - f) * 100 / i, _ => 0 };
+        Some(StoreItem {
+            id: format!("steam:{id}"),
+            title: it["name"].as_str().unwrap_or("").into(),
+            sub: "Steam".into(),
+            store: "Steam".into(),
+            img: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/header.jpg"),
+            hero: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_hero.jpg"),
+            url: format!("https://store.steampowered.com/app/{id}"),
+            price: match fin { Some(f) => money(f, cur), None => "Free".into() },
+            was: if pct > 0 { money(ini.unwrap_or(0), cur) } else { String::new() },
+            tag: if pct > 0 { format!("-{pct}%") } else { String::new() },
+        })
+    }).take(20).collect())
+}
+
+/// What the store page of a Steam game says, for the in-app store page.
+#[derive(Serialize, Default)]
+pub struct StoreDetails {
+    pub about: String,
+    pub genres: Vec<String>,
+    pub developers: Vec<String>,
+    pub released: String,
+    pub metacritic: Option<i64>,
+    pub shots: Vec<String>,
+    pub trailer: Option<String>,
+    pub controller: String,
+    pub platforms: Vec<String>,
+    pub price: String,
+    pub was: String,
+}
+
+pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
+    if appid.is_empty() || !appid.chars().all(|c| c.is_ascii_digit()) { return Err("not a Steam game".into()) }
+    let j = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&cc={}&l=english", cc_of(cc)))?;
+    let d = &j[appid]["data"];
+    if d.is_null() { return Err("Steam has no page for this game".into()) }
+    let names = |v: &Value, k: &str| v.as_array().into_iter().flatten().filter_map(|x| x[k].as_str().map(String::from)).collect::<Vec<_>>();
+    let p = &d["price_overview"];
+    let plat = &d["platforms"];
+    Ok(StoreDetails {
+        about: d["short_description"].as_str().unwrap_or_default().replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'"),
+        genres: names(&d["genres"], "description"),
+        developers: d["developers"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
+        released: d["release_date"]["date"].as_str().unwrap_or_default().into(),
+        metacritic: d["metacritic"]["score"].as_i64(),
+        shots: d["screenshots"].as_array().into_iter().flatten().filter_map(|x| x["path_full"].as_str().map(String::from)).take(12).collect(),
+        trailer: pick_trailer(&d["movies"]),
+        controller: d["controller_support"].as_str().unwrap_or_default().into(),
+        platforms: ["windows", "linux", "mac"].iter().filter(|k| plat[**k].as_bool() == Some(true)).map(|k| k.to_string()).collect(),
+        price: if d["is_free"].as_bool() == Some(true) { "Free".into() } else { p["final_formatted"].as_str().unwrap_or_default().into() },
+        was: if p["discount_percent"].as_i64().unwrap_or(0) > 0 { p["initial_formatted"].as_str().unwrap_or_default().into() } else { String::new() },
+    })
 }
 
 #[cfg(test)]
