@@ -8,7 +8,6 @@
   import { duration } from './i18n'
   import type { Game } from './types'
   let { g, on = false, ach = null }: { g: Game; on?: boolean; ach?: { u: number; n: number } | null } = $props()
-  const demo = $derived(g.id.startsWith('demo:'))
 
   const q = (s: string) => encodeURIComponent(s)
   const store = $derived(
@@ -75,8 +74,7 @@
   <div class="stats">
     <div class="st glass"><span class="eyebrow">Store</span><b>{srcLabel(g.source)}</b></div>
     <div class="st glass"><span class="eyebrow">Status</span><b>{g.installed ? 'Installed' : 'Not found on disk'}</b></div>
-    {#if demo}<div class="st glass"><span class="eyebrow">Genre</span><b>{g.sub.split(',')[0]}</b></div>{/if}
-    {#if demo || g.coop}<div class="st glass"><span class="eyebrow">Players</span><b>{g.coop ? 'Co-op, ' + (g.guestFriendly ? 'guests welcome' : 'account needed') : 'Single player'}</b></div>{/if}
+    {#if g.coop}<div class="st glass"><span class="eyebrow">Players</span><b>{g.coop ? 'Co-op, ' + (g.guestFriendly ? 'guests welcome' : 'account needed') : 'Single player'}</b></div>{/if}
   </div>
 </section>
 

@@ -73,12 +73,11 @@
 
   async function next() {
     if (s.id === 'profile') { const idx = await addProfile(name.trim() || 'Player', false); await chooseProfile(idx) }
-    if (s.id === 'library' && !gbool('demo') && app.games.length === 0) await rescan()
+    if (s.id === 'library' && app.games.length === 0) await rescan()
     if (i < steps.length - 1) i++; else finish()
   }
   async function finish() { if (only) { closeOv('guide'); return } await setG('guide_done', 'true'); closeOv('guide'); toast('Welcome') }
   async function skip() { await setG('guide_done', 'true'); closeOv('guide') }
-  async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; toast('Demo library loaded') }
   async function autostart(v: boolean) { await setG('autostart', String(v)); await api.setAutostart(v) }
   async function fullscreen(v: boolean) { await setG('fullscreen', String(v)); await api.setFullscreen(v) }
   $effect(() => { backHandlers.guide = () => { if (i > 0) i--; else skip() }; return () => { delete backHandlers.guide } })
@@ -113,7 +112,6 @@
     {:else if s.id === 'library'}
       <div class="acts">
         <button class="btn" data-f data-default onclick={async () => { const n = await rescan(); toast(n ? `Found ${n} games` : 'No games found yet') }}><Icon name="refresh" size={24} />Find my games</button>
-        <button class="btn" data-f onclick={demo}>Try the demo library</button>
       </div>
     {/if}
 

@@ -1,5 +1,4 @@
 import { api, native } from './api'
-import { demoGames } from './demo'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 
 export type Toast = { id: number; text: string; kind?: string }
@@ -24,7 +23,6 @@ export const app = $state({
   launching: null as Game | null,
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
-  launcherFor: null as Game | null,
   /** step the guide opens at, e.g. 'pc' from Settings */
   guideAt: '',
   recent: [] as string[],                 // game ids, newest first, for the active profile
@@ -107,8 +105,7 @@ export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 
 export function decorate(c: CoreGame): Game {
   const h = hash(c.id)
-  const launcher = c.native_id === 'app:modrinth' || c.native_id === 'app:lunar'
-  const page = launcher ? 'launcher' : c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
+  const page = c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
   // Steam's own library artwork needs no account; SteamGridDB fills in the rest (enrichArt)
   const st = c.source === 'steam' && c.native_id ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/` : ''
   const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
@@ -132,7 +129,6 @@ export const byId = (id: string) => app.games.find(g => g.id === id)
 
 export async function loadGames(real: CoreGame[]) {
   const list = real.map(decorate)
-  if (gbool('demo')) list.push(...demoGames())
   app.games = list
   await loadPlay()
 }
@@ -141,16 +137,13 @@ export async function loadPlay() {
   if (!profile()) { app.secs = {}; app.recent = []; return }
   app.secs = await api.playTimes(pid())
   app.recent = await api.topRow(pid())
-  for (const g of app.games) {
-    if (g.id.startsWith('demo:')) continue
-    g.secs = 0
-  }
+  for (const g of app.games) g.secs = 0
   if (!app.sel || !byId(app.sel)) app.sel = app.recent[0] ?? app.games[0]?.id ?? ''
 }
 
-/** Seconds the active profile played a game, including the demo's starting values. */
+/** Seconds the active profile played a game. */
 export function playSecs(g: Game) {
-  return (app.secs[g.id] ?? 0) + (g.id.startsWith('demo:') ? g.secs : 0)
+  return app.secs[g.id] ?? 0
 }
 
 /** Top row: latest played first, then the rest, limited by the profile's setting. */
@@ -213,7 +206,7 @@ export async function enrichArt(force = false) {
     }
   } catch {}
   for (const g of app.games) {
-    if (g.id.startsWith('demo:') || own.has(g.id) || (g.source === 'steam' && !key)) continue
+    if (own.has(g.id) || (g.source === 'steam' && !key)) continue
     if (!force && gs('art:' + g.id, '')) continue
     let keep: NonNullable<Game['img']> = {}
     if (key) {
@@ -257,15 +250,13 @@ export async function rescan() {
 }
 
 // ---- launching ----
-/** Open a game's page, or the custom launcher UI for launcher apps like Modrinth and Lunar Client. */
+/** Open a game's page. */
 export function openGame(g: Game | null | undefined) {
   if (!g) { app.detailFor = null; return }
-  if (g.page === 'launcher') { app.launcherFor = g; openOv('mclauncher'); return }
   app.detailFor = g
 }
 
 export async function playGame(g: Game, approved = false) {
-  if (g.page === 'launcher') { openGame(g); return }
   if (!g.installed) { toast('This game was not found on disk.'); return }
   app.launching = g
   openOv('launch')
@@ -274,10 +265,8 @@ export async function playGame(g: Game, approved = false) {
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null
-    if (r.ok) {
-      await pollNow()
-      if (g.id.startsWith('demo:')) openOv('ingame')
-    } else if (r.status === 'need_approval') {
+    if (r.ok) await pollNow()
+    else if (r.status === 'need_approval') {
       app.detailFor = g; openOv('approve')
     } else toast(r.message)
   }, wait)
@@ -293,11 +282,10 @@ export async function pollNow() {
   if (ended.length) {
     await loadPlay()
     for (const id of ended) {
-      if (id.startsWith('demo:')) closeOv('ingame')
       const g = byId(id)
       const short = Date.now() - (startedAt.get(id) ?? 0) < 15000 && !quitAsked.has(id)
       startedAt.delete(id); quitAsked.delete(id)
-      if (g && short && !id.startsWith('demo:')) { app.crash = { id, title: g.title }; openOv('crash') }
+      if (g && short) { app.crash = { id, title: g.title }; openOv('crash') }
       else if (g) toast(`${g.title} closed. Play time saved.`)
     }
   }

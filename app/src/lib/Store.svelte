@@ -1,51 +1,62 @@
 <script lang="ts">
-  import Art from './Art.svelte'
-  import Icon from './Icon.svelte'
   import Cards from './Cards.svelte'
-  import { STORE, STORE_FEATURED, type Card } from './catalog'
-  import { app, gs, setP, pv, toast, openOv } from './state.svelte'
-  import { api } from './api'
+  import type { Card } from './catalog'
+  import { app, pv, openOv } from './state.svelte'
+  import { api, type StoreSection } from './api'
   import { onMount } from 'svelte'
   import type { Scene } from './types'
+  // Everything here is live: Steam's front page lists and this week's free games from Epic and Steam.
   const wished = $derived(pv('wishlist', '').split(',').filter(Boolean))
   let sel = $state<Card | null>(null)
-  const f = STORE_FEATURED
-  function wish(c: Card) { const w = new Set(wished); w.has(c.id) ? w.delete(c.id) : w.add(c.id); setP('wishlist', [...w].join(',')); toast(w.has(c.id) ? 'Added to your wishlist' : 'Removed from your wishlist') }
   function pick(c: Card) { sel = c; openOv('storeitem') }
   $effect(() => { app.storeSel = sel })
   const SC: Scene[] = ['dunes', 'ocean', 'forest', 'city', 'space', 'aurora']
   const PAL: Card['pal'][] = [['#120804', '#5a1d0a', '#fb923c', '#fde68a'], ['#150a05', '#6b3410', '#f59e0b', '#fde68a'], ['#0a0f06', '#35511a', '#a3e635', '#fef9c3'], ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe']]
+  const look = (i: number) => ({ scene: SC[i % 6], pal: PAL[i % 4], seed: 11 + i * 7 })
   let free = $state<Card[]>([])
+  let sections = $state<{ name: string; items: (Card & { hero?: string })[] }[]>([])
   let loading = $state(true)
+  let failed = $state(false)
   let src = $state<'All' | 'Epic' | 'Steam'>('All')
   const shown = $derived(free.filter(c => src === 'All' || c.store === src))
+  // the featured banner: the biggest current Steam discount, with its real background art
+  const feat = $derived(sections.find(s => s.name === 'On sale')?.items.slice().sort((a, b) => parseInt(b.tag?.slice(1) || '0') - parseInt(a.tag?.slice(1) || '0'))[0])
+  let heroBad = $state(false)
+  const cc = (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
   onMount(async () => {
-    const list = app.native ? await api.freeGames().catch(() => []) : []
-    free = list.length ? list.map((g, i): Card => ({ id: g.id, title: g.title, sub: g.sub, store: g.store, img: g.img, url: g.url, when: g.when, price: 'Free', tag: g.when === 'soon' ? 'Soon' : 'Free', scene: SC[i % 6], pal: PAL[i % 4], seed: 11 + i * 7 }))
-      : (STORE.find(x => x.name === 'Free now')?.items ?? [])
+    const [f, s] = await Promise.all([api.freeGames().catch(() => []), api.storeFeed(cc).catch(() => [] as StoreSection[])])
+    free = f.map((g, i): Card => ({ id: g.id, title: g.title, sub: g.sub, store: g.store, img: g.img, url: g.url, when: g.when, price: 'Free', tag: g.when === 'soon' ? 'Soon' : 'Free', ...look(i) }))
+    sections = s.map(x => ({ name: x.name, items: x.items.slice(0, 12).map((it, i) => ({ ...it, ...look(i) })) }))
+    failed = !f.length && !s.length
     loading = false
   })
 </script>
 
 <section class="pg scroll">
-  <button class="feat" data-f data-default onclick={() => pick(f)}>
-    <Art scene={f.scene} pal={f.pal} seed={f.seed} /><span class="fs"></span>
-    <span class="ft"><i class="tag">{f.tag}</i><span class="h1">{f.title}</span><span class="lead">{f.sub}</span><span class="pr"><s>{f.was} EUR</s> {f.price} EUR</span></span>
-  </button>
+  {#if feat}
+    <button class="feat" data-f data-default onclick={() => pick(feat)}>
+      <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" /><span class="fs"></span>
+      <span class="ft">{#if feat.tag}<i class="tag">{feat.tag}</i>{/if}<span class="h1">{feat.title}</span><span class="lead">On sale on {feat.store}</span><span class="pr">{#if feat.was}<s>{feat.was}</s>{/if} {feat.price}</span></span>
+    </button>
+  {/if}
   <div class="fh"><div class="h2">Free now</div><div class="chips">{#each ['All', 'Epic', 'Steam'] as x}<button class="chip plain" class:on={src === x} data-f onclick={() => (src = x as typeof src)}>{x}</button>{/each}</div></div>
-  {#if loading}<div class="lead">Checking Epic and Steam…</div>{:else if !shown.length}<div class="lead">Nothing free from {src} right now.</div>{:else}<Cards items={shown} onpick={pick} wide {wished} />{/if}
-  {#each STORE.filter(x => x.name !== 'Free now') as s}
-    <div class="sec"><div class="h2">{s.name}</div><Cards items={s.items} onpick={pick} {wished} /></div>
+  {#if loading}<div class="lead">Checking Epic and Steam…</div>
+  {:else if failed}<div class="lead">The stores could not be reached. Check the internet connection and open the Store again.</div>
+  {:else if !shown.length}<div class="lead">Nothing free from {src} right now.</div>
+  {:else}<Cards items={shown} onpick={pick} wide {wished} />{/if}
+  {#each sections as s}
+    <div class="sec"><div class="h2">{s.name}</div><Cards items={s.items} onpick={pick} wide {wished} /></div>
   {/each}
-  <div class="lead">Prices are examples. Buying opens the store's own window or a QR code for your phone, and the download is handled by the store tools.</div>
+  {#if sections.length}<div class="lead">Live prices from Steam. Buying and downloading happen in the store itself.</div>{/if}
 </section>
 
 <style>
   .fh { display: flex; align-items: center; gap: 28px; margin-top: 8px; }
   .chips { display: flex; gap: 10px; }
-  .feat { position: relative; height: 420px; border-radius: 40px; overflow: hidden; border: 1px solid var(--line); text-align: left; flex: none; }
+  .feat { position: relative; height: 420px; border-radius: 40px; overflow: hidden; border: 1px solid var(--line); text-align: left; flex: none; isolation: isolate; }
   .feat:focus { transform: scale(1.015); box-shadow: 0 0 0 4px #fff, 0 40px 90px rgba(0, 0, 0, 0.6); }
-  .fs { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 5, 9, 0.88), transparent 70%); }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+  .fs { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 5, 9, 0.9), rgba(4, 5, 9, 0.35) 55%, transparent 80%); }
   .ft { position: absolute; left: 56px; bottom: 48px; display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
   .ft .lead { margin: 0; }
   .tag { font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 6px 14px; border-radius: 16px; background: #fff; color: #0a0c14; width: fit-content; }

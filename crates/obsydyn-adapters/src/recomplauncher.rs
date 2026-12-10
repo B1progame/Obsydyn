@@ -1,6 +1,6 @@
 //! RecompLauncher (recomplauncher.com): the ports it installed, from `library.json` in its data folder.
-//! Games start through `RecompLauncher --play <id>`, the same command its own Steam shortcuts use,
-//! so its Easy Setup, Proton and save backups stay in charge. Without the launcher, the port's own program.
+//! Play starts the port's own program directly, so the game opens and not a launcher. Only a port whose
+//! program isn't there yet (not set up) goes through `RecompLauncher --play <id>`, so its Easy Setup finishes it.
 
 use crate::Adapter;
 use obsydyn_core::{Game, Source};
@@ -60,9 +60,12 @@ impl Adapter for RecompLauncherAdapter {
                 };
                 let mut g = Game::new(Source::Recomp, &format!("rl:{id}"), title);
                 g.native_id = Some(format!("rl:{id}"));
-                match &self.launcher {
-                    Some(l) => { g.exe = Some(l.clone()); g.args = vec!["--play".into(), id.to_string()]; }
-                    None => g.exe = own,
+                // the port's own program, straight into the game; RecompLauncher's --play only when the
+                // program isn't there (not set up yet), so its Easy Setup can finish it
+                match (own.filter(|p| p.is_file()), &self.launcher) {
+                    (Some(p), _) => g.exe = Some(p),
+                    (None, Some(l)) => { g.exe = Some(l.clone()); g.args = vec!["--play".into(), id.to_string()]; }
+                    (None, None) => g.exe = None,
                 }
                 if !out.iter().any(|o| o.id == g.id) { out.push(g) }
             }
@@ -78,32 +81,37 @@ mod tests {
 
     fn lib(t: &Path) {
         fs::create_dir_all(t.join("cache")).unwrap();
-        fs::write(t.join("library.json"), r#"{"format":3,"installed":{"mkw-recomp":{"id":"mkw-recomp","name":"MKW Recomp","path":"C:\\Recomp Library\\mkw-recomp","exe":"mkw.exe"},"bare":{"name":"","path":"/g/bare"}},"settings":{}}"#).unwrap();
+        let game = t.join("games/mkw-recomp");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join("mkw.exe"), "").unwrap();
+        let lib = serde_json::json!({"format":3,"installed":{"mkw-recomp":{"id":"mkw-recomp","name":"MKW Recomp","path":game,"exe":"mkw.exe"},"bare":{"name":"","path":"/g/bare"}},"settings":{}});
+        fs::write(t.join("library.json"), lib.to_string()).unwrap();
         fs::write(t.join("cache/pc-catalog.json"), r#"{"apps":[{"id":"mkw-recomp","grid":"https://x/grid.jpg","hero":"https://x/hero.jpg","logo":"https://x/logo.png"},{"id":"other","cover":"https://x/c.jpg"}]}"#).unwrap();
     }
 
     #[test]
-    fn games_start_through_the_launcher_when_it_is_installed() {
+    fn ports_start_their_own_program_not_the_launcher() {
         let t = tempfile::tempdir().unwrap();
         lib(t.path());
         let g = RecompLauncherAdapter::new(vec![t.path().into(), "/not/here".into()], Some("/opt/rl/recomplauncher".into())).scan();
         assert_eq!(g.len(), 2);
         let m = g.iter().find(|g| g.title == "MKW Recomp").unwrap();
         assert_eq!(m.id.0, "recomp:rl:mkw-recomp");
-        assert_eq!(m.exe.as_deref(), Some(Path::new("/opt/rl/recomplauncher")));
-        assert_eq!(m.args, vec!["--play", "mkw-recomp"]);
-        // no name: its id stands in; no program of its own: the launcher still starts it
-        assert_eq!(g.iter().find(|g| g.title == "bare").unwrap().args, vec!["--play", "bare"]);
+        assert!(m.exe.as_ref().unwrap().ends_with("mkw.exe"));
+        assert!(m.args.is_empty());
+        // no name: its id stands in; no program of its own yet: RecompLauncher sets it up
+        let b = g.iter().find(|g| g.title == "bare").unwrap();
+        assert_eq!(b.exe.as_deref(), Some(Path::new("/opt/rl/recomplauncher")));
+        assert_eq!(b.args, vec!["--play", "bare"]);
     }
 
     #[test]
-    fn without_the_launcher_the_ports_own_program_starts() {
+    fn without_the_launcher_a_port_without_its_program_cannot_start() {
         let t = tempfile::tempdir().unwrap();
         lib(t.path());
         let g = RecompLauncherAdapter::new(vec![t.path().into()], None).scan();
-        let m = g.iter().find(|g| g.title == "MKW Recomp").unwrap();
-        assert!(m.exe.as_ref().unwrap().ends_with("mkw.exe"));
-        assert!(m.args.is_empty());
+        assert!(g.iter().find(|g| g.title == "MKW Recomp").unwrap().exe.is_some());
+        assert!(g.iter().find(|g| g.title == "bare").unwrap().exe.is_none());
     }
 
     #[test]

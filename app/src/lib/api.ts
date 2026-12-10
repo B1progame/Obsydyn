@@ -1,3 +1,5 @@
+export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
+export interface StoreSection { name: string; items: StoreItem[] }
 export interface FreeGame { id: string; title: string; sub: string; store: string; img: string; url: string; when: string }
 // Backend access. Inside Tauri it calls the Rust core. In a plain browser it uses a small
 // in-memory copy of the same commands, so the whole UI can be developed and tested without the native shell.
@@ -109,6 +111,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
+    case 'store_feed': return [] as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
     case 'system_info': return structuredClone(SYS) as T
     case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
@@ -180,6 +183,7 @@ export const api = {
   },
   setFullscreen: (on: boolean) => core<void>('set_fullscreen', { on }),
   freeGames: () => core<FreeGame[]>('free_games'),
+  storeFeed: (cc: string) => core<StoreSection[]>('store_feed', { cc }),
   openUrl: (url: string) => core<void>('open_url', { url }),
   power: (what: string) => core<void>('power', { what }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),

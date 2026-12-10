@@ -348,6 +348,12 @@ fn open_url(url: String) -> Result<(), String> {
 }
 mod homekey;
 
+/// The Store tab's real lists (Steam's front page), in the person's country's currency.
+#[tauri::command]
+async fn store_feed(cc: String) -> Vec<free::StoreSection> {
+    tauri::async_runtime::spawn_blocking(move || free::store_feed(&cc).unwrap_or_default()).await.unwrap_or_default()
+}
+
 /// Free games right now from Epic and Steam. One store failing does not hide the other.
 #[tauri::command]
 async fn free_games() -> Vec<free::FreeGame> {
@@ -399,7 +405,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

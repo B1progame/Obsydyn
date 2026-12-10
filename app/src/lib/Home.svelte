@@ -22,11 +22,10 @@
   const sel = $derived(byId(app.sel))
   const hubOn = $derived(!!sel && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
-  // achievements are only known for the demo library so far: real games show no made-up numbers
-  const ach = $derived.by(() => { if (!sel?.id.startsWith('demo:')) return null; const s = sel.seed; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
+  // no made-up numbers: achievements show only once a store reports them
+  const ach = $derived<{ u: number; n: number } | null>(null)
   let busy = $state(false)
 
-  async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; setTimeout(() => focusFirst(), 80) }
   async function find() { busy = true; const n = await rescan(); busy = false; toast(n ? `Found ${n} games` : 'No games found yet. Add a folder in Settings, Library.') }
   function open(id: string) { openGame(byId(id)) }
   // with a mouse the first click selects a tile and the second opens it; Enter and the A button open at once
@@ -42,7 +41,7 @@
       <p class="muted">{t('empty.text')}</p>
       <div class="acts">
         <button class="btn primary" data-f data-default onclick={find}>{busy ? t('loadingGames') + '…' : t('scan')}</button>
-        <button class="btn" data-f onclick={demo}>{t('demo')}</button>
+        <button class="btn" data-f onclick={() => openOv('scan')}>{t('addFolder')}</button>
       </div>
     </div>
   {:else}

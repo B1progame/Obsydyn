@@ -96,7 +96,7 @@ pub fn steam() -> Result<Vec<FreeGame>, String> {
 /// Open a store page in the system browser. Only the known stores are allowed.
 pub fn open_url(url: &str) -> Result<(), String> {
     let pack = url.strip_prefix("modrinth://modpack/").map_or(false, |s| !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
-    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://recomplauncher.com/", "https://modrinth.com/app", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
+    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://recomplauncher.com/", "https://modrinth.com/", "https://www.youtube.com/tv", "https://www.twitch.tv/", "https://www.netflix.com/", "https://www.disneyplus.com/", "https://open.spotify.com/", "https://kodi.tv/download/", "https://ko-fi.com/", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
     if !ok {
         return Err("not an allowed address".into());
     }
@@ -105,4 +105,67 @@ pub fn open_url(url: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     let r = std::process::Command::new("xdg-open").arg(url).spawn();
     r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// A real store item for the Store tab: Steam's own featured lists, prices in the person's currency.
+#[derive(Serialize, Clone)]
+pub struct StoreItem {
+    pub id: String,
+    pub title: String,
+    pub sub: String,
+    pub store: String,
+    pub img: String,
+    /// wide background for the featured banner
+    pub hero: String,
+    pub url: String,
+    pub price: String,
+    pub was: String,
+    pub tag: String,
+}
+
+#[derive(Serialize, Clone)]
+pub struct StoreSection {
+    pub name: String,
+    pub items: Vec<StoreItem>,
+}
+
+fn money(cents: i64, cur: &str) -> String {
+    if cents == 0 { return "Free".into() }
+    let v = format!("{},{:02}", cents / 100, cents % 100);
+    match cur { "EUR" => format!("{v} €"), "USD" => format!("${}", v.replace(',', ".")), "GBP" => format!("£{}", v.replace(',', ".")), c => format!("{v} {c}") }
+}
+
+/// Steam's specials, top sellers, new releases and coming soon, as shown on its front page.
+pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
+    let cc: String = cc.chars().filter(|c| c.is_ascii_alphabetic()).take(2).collect();
+    let j = get(&format!("https://store.steampowered.com/api/featuredcategories?cc={}&l=english", if cc.is_empty() { "de" } else { &cc }))?;
+    let mut out = Vec::new();
+    for (key, name) in [("specials", "On sale"), ("top_sellers", "Top sellers"), ("new_releases", "New releases"), ("coming_soon", "Coming soon")] {
+        let mut items: Vec<StoreItem> = Vec::new();
+        for it in j[key]["items"].as_array().into_iter().flatten() {
+            let id = it["id"].as_i64().unwrap_or(0);
+            if id == 0 || it["type"].as_i64().unwrap_or(0) != 0 || items.iter().any(|x| x.id == format!("steam:{id}")) {
+                continue;
+            }
+            let cur = it["currency"].as_str().unwrap_or("EUR");
+            let fin = it["final_price"].as_i64().unwrap_or(0);
+            let orig = it["original_price"].as_i64().unwrap_or(fin);
+            let pct = it["discount_percent"].as_i64().unwrap_or(0);
+            let soon = key == "coming_soon";
+            items.push(StoreItem {
+                id: format!("steam:{id}"),
+                title: it["name"].as_str().unwrap_or("").into(),
+                sub: "Steam".into(),
+                store: "Steam".into(),
+                img: it["large_capsule_image"].as_str().or_else(|| it["header_image"].as_str()).unwrap_or("").into(),
+                hero: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_hero.jpg"),
+                url: format!("https://store.steampowered.com/app/{id}"),
+                price: if soon && fin == 0 { "Soon".into() } else { money(fin, cur) },
+                was: if pct > 0 { money(orig, cur) } else { String::new() },
+                tag: if pct > 0 { format!("-{pct}%") } else if soon { "Soon".into() } else if key == "new_releases" { "New".into() } else { String::new() },
+            });
+        }
+        if !items.is_empty() { out.push(StoreSection { name: name.into(), items }) }
+    }
+    Ok(out)
 }

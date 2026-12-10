@@ -12,7 +12,7 @@
       <span class="sh"></span>
       {#if c.tag}<i class="tag">{c.tag}</i>{/if}
       {#if wished.includes(c.id)}<i class="wi"><Icon name="heart" size={20} /></i>{/if}
-      <span class="tx">{c.title}<small>{c.sub}</small>{#if c.price}<em>{#if c.was}<s>{c.was}</s>{/if}{c.price}{c.price === 'Free' ? '' : ' EUR'}</em>{/if}</span>
+      <span class="tx">{c.title}<small>{c.sub}</small>{#if c.price}<em>{#if c.was}<s>{c.was}</s>{/if}{c.price}</em>{/if}</span>
     </button>
   {/each}
 </div>
