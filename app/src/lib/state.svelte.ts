@@ -1,4 +1,4 @@
-import { api, native } from './api'
+import { api, type Shot, native } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 
 export type Toast = { id: number; text: string; kind?: string }
@@ -109,7 +109,8 @@ export function decorate(c: CoreGame): Game {
   // Steam's own library artwork needs no account; SteamGridDB fills in the rest (enrichArt)
   const st = c.source === 'steam' && c.native_id ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/` : ''
   const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
-  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}) }
+  const icon = gs('icon:' + c.id, '')
+  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}) }
   return {
     ...c,
     sub: srcLabel(c.source),
@@ -131,13 +132,26 @@ export async function loadGames(real: CoreGame[]) {
   const list = real.map(decorate)
   app.games = list
   await loadPlay()
+  loadShots()
 }
+
+/** When a game was last played elsewhere (Steam), Unix seconds, to order the top row. */
+const lastAt: Record<string, number> = {}
 
 export async function loadPlay() {
   if (!profile()) { app.secs = {}; app.recent = []; return }
   app.secs = await api.playTimes(pid())
   app.recent = await api.topRow(pid())
   for (const g of app.games) g.secs = 0
+  // Steam counted its own games too (also play from before Obsydyn): the larger of the two counts
+  try {
+    for (const [id, secs, last] of await api.steamPlay()) {
+      if (secs > (app.secs[id] ?? 0)) app.secs[id] = secs
+      const g = byId(id)
+      if (g && last && !g.lastPlayed) g.lastPlayed = since(last)
+      if (last) lastAt[id] = last
+    }
+  } catch {}
   if (!app.sel || !byId(app.sel)) app.sel = app.recent[0] ?? app.games[0]?.id ?? ''
 }
 
@@ -154,8 +168,18 @@ export function topRow(): Game[] {
   const out: Game[] = []
   const push = (g?: Game) => { if (g && g.installed && !seen.has(g.id) && !hidden.includes(g.id)) { seen.add(g.id); out.push(g) } }
   app.recent.forEach(id => push(byId(id)))
-  app.games.forEach(push)
+  ;[...app.games].sort((x, y) => (lastAt[y.id] ?? 0) - (lastAt[x.id] ?? 0)).forEach(push)
   return out.slice(0, limit)
+}
+
+/** 'Today', 'Yesterday', '5 days ago', '3 weeks ago', or the date, for a Unix time. */
+export function since(unix: number) {
+  const days = Math.floor((Date.now() / 1000 - unix) / 86400)
+  if (days < 1) return 'Today'
+  if (days < 2) return 'Yesterday'
+  if (days < 14) return `${days} days ago`
+  if (days < 60) return `${Math.floor(days / 7)} weeks ago`
+  return new Date(unix * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function lastPlayedText(g: Game) {
@@ -223,6 +247,13 @@ export async function enrichArt(force = false) {
     }
     await setG('art:' + g.id, JSON.stringify(keep))
     if (Object.keys(keep).length) { g.img = { ...g.img, ...keep }; n++ }
+  }
+  // no cover anywhere: the program's own icon (asked once per game; '-' when it has none)
+  for (const g of app.games) {
+    if (g.img?.tile || gs('icon:' + g.id, '')) continue
+    const url = await api.gameIcon(g.id).catch(() => null)
+    await setG('icon:' + g.id, url ?? '-')
+    if (url) { g.img = { ...g.img, icon: url }; n++ }
   }
   return n
 }
@@ -292,14 +323,21 @@ export async function pollNow() {
 }
 
 // ---- captures (per profile) ----
-export type Capture = { id: string; kind: 'shot' | 'clip'; game: string; title: string; scene: Scene; seed: number; pal: [string, string, string, string]; ts: number }
-export const captures = (): Capture[] => { try { return JSON.parse(pv('caps', '[]')) } catch { return [] } }
-export async function capture(kind: 'shot' | 'clip' = 'shot') {
+/** Real screenshots in Pictures/Obsydyn, newest first. */
+export const shots = $state({ list: [] as Shot[] })
+/** A file name keeps the game's title with only letters, digits, spaces and dashes. */
+const fileTitle = (t: string) => t.replace(/[^\p{L}\p{N} -]/gu, ' ').split(/\s+/).filter(Boolean).join(' ')
+export const shotsOf = (g: Game) => shots.list.filter(s => s.title === fileTitle(g.title))
+export async function loadShots() { try { shots.list = await api.listScreenshots() } catch { shots.list = [] } }
+
+/** Takes a real screenshot of the main screen, named after the running (or selected) game. */
+export async function capture() {
+  if (!app.native) { toast('Screenshots need the Obsydyn app.'); return }
   const run = app.running[0]
-  const g = (run && byId(run.game)) || byId(app.sel) || app.games[0]
-  if (!g) { toast('Nothing to capture yet.'); return }
-  const list = captures()
-  list.unshift({ id: String(Date.now()), kind, game: g.id, title: g.title, scene: g.scene, seed: g.seed + list.length * 3, pal: g.palette, ts: Date.now() })
-  await setP('caps', JSON.stringify(list.slice(0, 60)))
-  toast(kind === 'shot' ? 'Screenshot saved' : 'Last 30 seconds saved', 3200, 'cap')
+  const g = (run && byId(run.game)) || byId(app.sel)
+  try {
+    await api.takeScreenshot(g ? fileTitle(g.title) : 'Screenshot')
+    await loadShots()
+    toast('Screenshot saved to Pictures/Obsydyn', 3200, 'cap')
+  } catch (e) { toast('Screenshot failed: ' + String(e)) }
 }

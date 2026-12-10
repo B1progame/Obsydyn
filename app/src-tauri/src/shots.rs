@@ -1,0 +1,188 @@
+//! Real screenshots: the whole screen saved as PNG in Pictures/Obsydyn, with a small copy for the
+//! gallery. Obsydyn hides itself for the moment of the capture, so the game is what is saved.
+
+use base64::Engine;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+pub fn folder() -> PathBuf {
+    if let Some(d) = std::env::var_os("OBSYDYN_CAPTURES") { return PathBuf::from(d) }
+    let pics = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default().join("Pictures");
+    pics.join("Obsydyn")
+}
+
+#[derive(Serialize)]
+pub struct Shot {
+    pub path: String,
+    /// small PNG as a data URL, for the gallery
+    pub thumb: String,
+    pub title: String,
+    /// Unix milliseconds
+    pub ts: u64,
+}
+
+fn safe(title: &str) -> String {
+    let t: String = title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { ' ' }).collect();
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() { "Screenshot".into() } else { t }
+}
+
+fn encode(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header().ok()?;
+        wr.write_image_data(rgba).ok()?;
+    }
+    Some(out)
+}
+
+/// A box-filtered copy at most `max` pixels wide.
+fn shrink(w: u32, h: u32, rgba: &[u8], max: u32) -> (u32, u32, Vec<u8>) {
+    let f = (w + max - 1) / max;
+    let f = f.max(1);
+    let (tw, th) = (w / f, h / f);
+    let mut out = vec![0u8; (tw * th * 4) as usize];
+    for y in 0..th {
+        for x in 0..tw {
+            let mut acc = [0u32; 4];
+            for dy in 0..f {
+                for dx in 0..f {
+                    let i = (((y * f + dy) * w + x * f + dx) * 4) as usize;
+                    for k in 0..4 { acc[k] += rgba[i + k] as u32 }
+                }
+            }
+            let o = ((y * tw + x) * 4) as usize;
+            for k in 0..4 { out[o + k] = (acc[k] / (f * f)) as u8 }
+        }
+    }
+    (tw, th, out)
+}
+
+fn thumb_path(p: &Path) -> PathBuf {
+    p.parent().unwrap_or(Path::new(".")).join(".thumbs").join(p.file_name().unwrap_or_default())
+}
+
+/// Saves the image and its gallery copy; returns the saved file.
+fn save(title: &str, w: u32, h: u32, rgba: &[u8]) -> Result<PathBuf, String> {
+    let dir = folder();
+    std::fs::create_dir_all(dir.join(".thumbs")).map_err(|e| e.to_string())?;
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("{} {}.png", safe(title), ms));
+    std::fs::write(&path, encode(w, h, rgba).ok_or("could not encode the image")?).map_err(|e| e.to_string())?;
+    let (tw, th, small) = shrink(w, h, rgba, 480);
+    if let Some(bytes) = encode(tw, th, &small) { let _ = std::fs::write(thumb_path(&path), bytes); }
+    Ok(path)
+}
+
+#[cfg(windows)]
+pub fn grab(title: &str) -> Result<PathBuf, String> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    unsafe {
+        // the main screen, where games run full screen
+        let (x, y) = (0, 0);
+        let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        if w <= 0 || h <= 0 { return Err("no screen found".into()) }
+        let screen = GetDC(None);
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, HGDIOBJ(bmp.0));
+        let ok = BitBlt(mem, 0, 0, w, h, Some(screen), x, y, SRCCOPY | CAPTUREBLT).is_ok();
+        SelectObject(mem, old);
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
+        let lines = GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
+        let _ = DeleteObject(HGDIOBJ(bmp.0));
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        if !ok || lines == 0 { return Err("the screen could not be read".into()) }
+        for c in px.chunks_mut(4) { c.swap(0, 2); c[3] = 255 }
+        save(title, w as u32, h as u32, &px)
+    }
+}
+
+/// Linux: Spectacle (KDE, Bazzite) or grim (wlroots), whichever is there; then reads the file back.
+#[cfg(not(windows))]
+pub fn grab(title: &str) -> Result<PathBuf, String> {
+    let tmp = std::env::temp_dir().join("obsydyn-shot.png");
+    let _ = std::fs::remove_file(&tmp);
+    let t = tmp.to_string_lossy().to_string();
+    let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
+    for (prog, args) in tries {
+        if std::process::Command::new(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
+    }
+    let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
+    let mut dec = png::Decoder::new(std::io::BufReader::new(file));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
+    let mut r = dec.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; r.output_buffer_size().unwrap_or(0)];
+    let info = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => buf[..info.buffer_size()].to_vec(),
+        png::ColorType::Rgb => buf[..info.buffer_size()].chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        _ => return Err("unexpected screenshot format".into()),
+    };
+    save(title, info.width, info.height, &rgba)
+}
+
+fn title_of(p: &Path) -> (String, u64) {
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    match stem.rsplit_once(' ') {
+        Some((t, ms)) if ms.chars().all(|c| c.is_ascii_digit()) => (t.to_string(), ms.parse().unwrap_or(0)),
+        _ => {
+            let ms = std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+            (stem, ms)
+        }
+    }
+}
+
+/// Every screenshot in Pictures/Obsydyn, newest first.
+pub fn list() -> Vec<Shot> {
+    let mut v: Vec<Shot> = std::fs::read_dir(folder()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case("png"))).map(|p| {
+        let (title, ts) = title_of(&p);
+        let thumb = std::fs::read(thumb_path(&p)).map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))).unwrap_or_default();
+        Shot { path: p.to_string_lossy().into(), thumb, title, ts }
+    }).collect();
+    v.sort_by(|a, b| b.ts.cmp(&a.ts));
+    v
+}
+
+/// The full image as a data URL, for the viewer. Only files inside Pictures/Obsydyn.
+pub fn image(path: &str) -> Result<String, String> {
+    let p = PathBuf::from(path);
+    if p.parent() != Some(folder().as_path()) { return Err("not a capture".into()) }
+    let b = std::fs::read(&p).map_err(|e| e.to_string())?;
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
+}
+
+/// Moves a capture to the recycle bin's equivalent: deletes the file and its gallery copy.
+pub fn delete(path: &str) -> Result<(), String> {
+    let p = PathBuf::from(path);
+    if p.parent() != Some(folder().as_path()) { return Err("not a capture".into()) }
+    let _ = std::fs::remove_file(thumb_path(&p));
+    std::fs::remove_file(&p).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_gallery_copy_is_small_and_keeps_the_colour() {
+        let (w, h) = (1920u32, 1080u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 40, 10, 255]).collect();
+        let (tw, th, small) = shrink(w, h, &px, 480);
+        assert_eq!((tw, th), (480, 270));
+        assert_eq!(&small[..4], &[200, 40, 10, 255]);
+    }
+
+    #[test]
+    fn names_carry_the_game_and_the_time() {
+        assert_eq!(safe("Halo: MCC"), "Halo MCC");
+        let (t, ms) = title_of(Path::new("C:/x/Halo MCC 1765000000000.png"));
+        assert_eq!((t.as_str(), ms), ("Halo MCC", 1765000000000));
+    }
+}

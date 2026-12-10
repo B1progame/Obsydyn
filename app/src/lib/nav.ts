@@ -116,6 +116,8 @@ export function goBack() {
   sfx('back')
   const top = topOv()
   if (top) { (backHandlers[top] ?? (() => closeOv(top)))(); return }
+  // a view inside a page (the screenshot viewer) closes before the page
+  if (backHandlers._page) { backHandlers._page(); return }
   if (app.detailFor) { app.detailFor = null; return }
   if (app.tab !== 'home') setTab('home')
 }

@@ -124,8 +124,7 @@
     <div class="bar-dock">
       {#if running && rg && !app.cc.edit}
         <button class="tile close" data-f onclick={closeGame}><Icon name="x" size={34} /><span>{t('quit')}</span></button>
-        <button class="tile" data-f onclick={() => capture('shot')}><Icon name="camera" size={34} /><span>Screenshot</span></button>
-        <button class="tile" data-f onclick={() => capture('clip')}><Icon name="film" size={34} /><span>Clip 30 s</span></button>
+        <button class="tile" data-f onclick={() => capture()}><Icon name="camera" size={34} /><span>Screenshot</span></button>
         <i class="sep"></i>
       {/if}
       {#each tiles as x (x.id)}

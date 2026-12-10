@@ -1,8 +1,8 @@
 <script lang="ts">
   // Everything about one game, below its Home hero: links out, your captures, your stats and details.
   import Icon from './Icon.svelte'
-  import Art from './Art.svelte'
-  import { app, captures, playSecs, lastPlayedText, srcLabel, toast } from './state.svelte'
+
+  import { app, shotsOf, playSecs, lastPlayedText, srcLabel, toast } from './state.svelte'
   import { api } from './api'
   import { setTab } from './nav'
   import { duration } from './i18n'
@@ -23,7 +23,7 @@
     { icon: 'book', l: 'Wikipedia', s: 'Story, history, reception', url: 'https://en.wikipedia.org/w/index.php?search=' + q(g.title) },
     { icon: 'wrench', l: 'PCGamingWiki', s: 'Fixes, settings, controller support', url: 'https://www.pcgamingwiki.com/w/index.php?search=' + q(g.title) },
   ])
-  const caps = $derived(captures().filter(c => c.game === g.id).sort((a, b) => b.ts - a.ts))
+  const caps = $derived(shotsOf(g))
   const secs = $derived(playSecs(g))
   const sessions = $derived(Math.max(secs > 0 ? 1 : 0, Math.round(secs / 5400)))
   async function go(url: string, l: string) {
@@ -50,14 +50,14 @@
 
   <div class="h2">Your captures</div>
   <div class="caps">
-    {#each caps.slice(0, 8) as c (c.id)}
+    {#each caps.slice(0, 8) as c (c.path)}
       <button class="cap plain" data-f onclick={() => setTab('captures')}>
-        <Art scene={c.scene} pal={c.pal} seed={c.seed} /><span class="sh"></span>
-        <i class="kind">{#if c.kind === 'clip'}<Icon name="film" size={16} />30 s{:else}<Icon name="camera" size={16} />Shot{/if}</i>
+        {#if c.thumb}<img class="th" src={c.thumb} alt="" />{/if}<span class="sh"></span>
+        <i class="kind"><Icon name="camera" size={16} />Shot</i>
         <span class="ct">{when(c.ts)}</span>
       </button>
     {:else}
-      <button class="empty glass plain" data-f onclick={() => toast('Captures you take while playing ' + g.title + ' show up here.')}>No clips or screenshots of {g.title} yet. While playing, press the Home button and choose Screenshot or Clip 30 s.</button>
+      <button class="empty glass plain" data-f onclick={() => toast('Captures you take while playing ' + g.title + ' show up here.')}>No screenshots of {g.title} yet. While playing, press the Home button and choose Screenshot.</button>
     {/each}
     {#if caps.length}<button class="cap more glass plain" data-f onclick={() => setTab('captures')}><Icon name="library" size={30} />All captures<small>{caps.length} of this game</small></button>{/if}
   </div>
@@ -97,6 +97,7 @@
   .lk:focus small { color: #4a5068; }
   .caps { display: flex; gap: 16px; flex-wrap: wrap; }
   .cap { position: relative; width: 300px; aspect-ratio: 16/9; border-radius: 24px; overflow: hidden; border: 1px solid var(--line); display: block; }
+  .cap .th { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .cap .sh { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent 55%); }
   .kind { position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; background: rgba(0, 0, 0, 0.5); font-style: normal; font-size: 0.85rem; font-weight: 650; }
   .ct { position: absolute; left: 16px; bottom: 12px; font-weight: 650; }

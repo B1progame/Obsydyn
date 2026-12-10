@@ -34,6 +34,23 @@ fn steam_roots() -> Vec<PathBuf> {
     vec![h.join(".local/share/Steam"), h.join(".steam/steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), PathBuf::from("C:/Program Files (x86)/Steam"), PathBuf::from("C:/Program Files/Steam")]
 }
 
+/// Steam's own play time per game: (game id, seconds, last played Unix time), from every Steam
+/// account on this machine (the most of each).
+pub fn steam_play() -> Vec<(String, u64, u64)> {
+    let mut best: std::collections::HashMap<String, (u64, u64)> = Default::default();
+    for r in steam_roots().iter().filter(|r| r.is_dir()) {
+        for u in std::fs::read_dir(r.join("userdata")).into_iter().flatten().flatten() {
+            let text = std::fs::read_to_string(u.path().join("config/localconfig.vdf")).unwrap_or_default();
+            for (app, mins, last) in obsydyn_adapters::steam_playtimes(&text) {
+                let e = best.entry(app).or_default();
+                e.0 = e.0.max(mins * 60);
+                e.1 = e.1.max(last);
+            }
+        }
+    }
+    best.into_iter().map(|(app, (secs, last))| (format!("steam:{app}"), secs, last)).collect()
+}
+
 /// Every Steam library, also on other drives, from libraryfolders.vdf.
 fn steam_libraries() -> Vec<PathBuf> {
     let mut steam: Vec<PathBuf> = Vec::new();

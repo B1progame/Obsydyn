@@ -19,7 +19,7 @@ pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
 pub use recomp::{RecompAdapter, PORTS};
 pub use recomplauncher::{catalog_art, RecompLauncherAdapter};
-pub use steam::SteamAdapter;
+pub use steam::{steam_playtimes, SteamAdapter};
 
 use obsydyn_core::run::LaunchSpec;
 use obsydyn_core::{Game, Source};

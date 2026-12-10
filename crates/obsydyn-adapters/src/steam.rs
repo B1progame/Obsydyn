@@ -67,9 +67,94 @@ impl Adapter for SteamAdapter {
     }
 }
 
+/// Steam's own play time (minutes) and last played time (Unix seconds) per app id, from a user's
+/// `userdata/<id>/config/localconfig.vdf`.
+pub fn steam_playtimes(localconfig: &str) -> Vec<(String, u64, u64)> {
+    // a small reader for Valve's key-value text: "key" "value" pairs and "key" { ... } blocks
+    let mut path: Vec<String> = Vec::new();
+    let mut pending: Option<String> = None;
+    let mut out: Vec<(String, u64, u64)> = Vec::new();
+    let mut cur: Option<(String, u64, u64)> = None;
+    let mut chars = localconfig.chars().peekable();
+    let in_apps = |p: &[String]| p.len() >= 5 && p[p.len() - 5..p.len() - 1].iter().map(|s| s.to_lowercase()).eq(["software", "valve", "steam", "apps"].iter().map(|s| s.to_string()));
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                let mut tok = String::new();
+                while let Some(c) = chars.next() {
+                    if c == '\\' { if let Some(n) = chars.next() { tok.push(n) } continue }
+                    if c == '"' { break }
+                    tok.push(c);
+                }
+                match pending.take() {
+                    None => pending = Some(tok),
+                    Some(key) => {
+                        if let Some(entry) = cur.as_mut() {
+                            if key.eq_ignore_ascii_case("Playtime") { entry.1 = tok.parse().unwrap_or(0) }
+                            if key.eq_ignore_ascii_case("LastPlayed") { entry.2 = tok.parse().unwrap_or(0) }
+                        }
+                    }
+                }
+            }
+            '{' => {
+                path.push(pending.take().unwrap_or_default());
+                if in_apps(&path) { cur = Some((path.last().cloned().unwrap_or_default(), 0, 0)) }
+            }
+            '}' => {
+                if in_apps(&path) {
+                    if let Some(e) = cur.take() { if e.1 > 0 || e.2 > 0 { out.push(e) } }
+                }
+                path.pop();
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steam_play_time_and_last_played_come_from_localconfig() {
+        let text = "\"UserLocalConfigStore\"
+{
+	\"Software\"
+	{
+		\"Valve\"
+		{
+			\"Steam\"
+			{
+				\"apps\"
+				{
+					\"7\"
+					{
+						\"cloud\"
+						{
+							\"last_sync_state\"	\"synchronized\"
+						}
+					}
+					\"11020\"
+					{
+						\"LastPlayed\"	\"1784397856\"
+						\"Playtime\"	\"263\"
+					}
+				}
+			}
+		}
+	}
+	\"apps\"
+	{
+		\"5\"
+		{
+			\"Playtime\"	\"9\"
+		}
+	}
+}
+";
+        assert_eq!(steam_playtimes(text), vec![("11020".to_string(), 263, 1784397856)]);
+    }
     use tempfile::tempdir;
 
     #[test]

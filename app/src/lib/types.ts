@@ -24,7 +24,8 @@ export interface Profile {
 /** A game as the UI shows it: core data plus presentation. */
 export interface Game extends CoreGame {
   /** real artwork: square cover, wide background, logo. Missing parts fall back to drawn art. */
-  img?: { tile?: string; hero?: string; logo?: string }
+  /** icon: the program's own icon, for games and apps without cover art */
+  img?: { tile?: string; hero?: string; logo?: string; icon?: string }
   sub: string
   palette: [string, string, string, string]
   scene: Scene

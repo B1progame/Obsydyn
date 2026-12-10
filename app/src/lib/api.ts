@@ -1,3 +1,4 @@
+export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
 export interface StoreSection { name: string; items: StoreItem[] }
@@ -114,6 +115,9 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'free_games': return [] as T
     case 'store_feed': return [] as T
     case 'suggestions': return [] as T
+    case 'game_icon': return null as T
+    case 'steam_play': return [] as T
+    case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
@@ -188,6 +192,13 @@ export const api = {
   setFullscreen: (on: boolean) => core<void>('set_fullscreen', { on }),
   freeGames: () => core<FreeGame[]>('free_games'),
   suggestions: () => core<Suggestion[]>('suggestions'),
+  takeScreenshot: (title: string) => core<string>('take_screenshot', { title }),
+  listScreenshots: () => core<Shot[]>('list_screenshots'),
+  screenshotImage: (path: string) => core<string>('screenshot_image', { path }),
+  deleteScreenshot: (path: string) => core<void>('delete_screenshot', { path }),
+  openScreenshots: () => core<void>('open_screenshots'),
+  steamPlay: () => core<[string, number, number][]>('steam_play'),
+  gameIcon: (id: string) => core<string | null>('game_icon', { id }),
   addGame: (title: string, exe: string, args: string) => core<string>('add_game', { title, exe, args }),
   removeGame: (id: string) => core<void>('remove_game', { id }),
   storeFeed: (cc: string) => core<StoreSection[]>('store_feed', { cc }),

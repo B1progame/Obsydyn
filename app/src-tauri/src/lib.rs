@@ -35,6 +35,8 @@ struct Bootstrap {
 }
 
 mod sources;
+mod icon;
+mod shots;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -176,6 +178,60 @@ async fn suggestions(app: Shared<'_>) -> Result<Vec<obsydyn_adapters::Suggestion
     };
     let all = tauri::async_runtime::spawn_blocking(obsydyn_adapters::windows_suggestions).await.map_err(err)?;
     Ok(all.into_iter().filter(|s| { let e = slash(&s.exe); !known.iter().any(|k| e.starts_with(k.as_str())) }).collect())
+}
+
+/// The icon of a game's program (or of the main program in its folder), as a PNG data URL.
+#[tauri::command]
+async fn game_icon(app: Shared<'_>, id: String) -> Result<Option<String>, String> {
+    let exe = {
+        let a = app.lock().map_err(err)?;
+        a.store.get_game(&GameId(id)).map_err(err)?.and_then(|g| g.exe)
+    };
+    let Some(exe) = exe else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || {
+        let prog = if exe.is_dir() { icon::main_exe(&exe)? } else { exe };
+        icon::exe_icon(&prog)
+    }).await.map_err(err)
+}
+
+/// Play time Steam itself counted, per Steam game: (game id, seconds, last played Unix time).
+#[tauri::command]
+async fn steam_play() -> Result<Vec<(String, u64, u64)>, String> {
+    tauri::async_runtime::spawn_blocking(sources::steam_play).await.map_err(err)
+}
+
+/// Takes a real screenshot. Obsydyn steps aside for a moment so the game underneath is saved.
+#[tauri::command]
+async fn take_screenshot(window: tauri::WebviewWindow, title: String) -> Result<String, String> {
+    let shown = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+    if shown { let _ = window.hide(); std::thread::sleep(std::time::Duration::from_millis(350)); }
+    let r = tauri::async_runtime::spawn_blocking(move || shots::grab(&title)).await.map_err(err);
+    if shown { let _ = window.show(); let _ = window.set_focus(); }
+    Ok(r??.to_string_lossy().into())
+}
+
+#[tauri::command]
+async fn list_screenshots() -> Result<Vec<shots::Shot>, String> {
+    tauri::async_runtime::spawn_blocking(shots::list).await.map_err(err)
+}
+
+#[tauri::command]
+async fn screenshot_image(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || shots::image(&path)).await.map_err(err)?
+}
+
+#[tauri::command]
+fn delete_screenshot(path: String) -> Result<(), String> {
+    shots::delete(&path)
+}
+
+/// Opens Pictures/Obsydyn in the file manager.
+#[tauri::command]
+fn open_screenshots() -> Result<(), String> {
+    let dir = shots::folder();
+    let _ = std::fs::create_dir_all(&dir);
+    let prog = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(err)
 }
 
 /// Adds any program as a game. Title empty: a name from its folder.
@@ -481,6 +537,14 @@ pub fn run() {
         }
         return;
     }
+    if args.iter().any(|a| a == "--screenshot") {
+        match shots::grab("Test") { Ok(p) => println!("{}", p.display()), Err(e) => println!("failed: {e}") }
+        return;
+    }
+    if args.iter().any(|a| a == "--steam-play") {
+        for (id, secs, last) in sources::steam_play() { println!("{id:<16} {:>6} min  last {last}", secs / 60) }
+        return;
+    }
     if args.iter().any(|a| a == "--list-games") {
         for g in sources::scan_all("") {
             let how = launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" "))).unwrap_or_default();
@@ -508,7 +572,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

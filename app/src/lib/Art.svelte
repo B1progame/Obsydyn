@@ -29,6 +29,9 @@
   // a portrait Steam cover in a square tile: keep its upper part, where the title art usually is
   const realPos = $derived(!full && real?.includes('library_600x900') ? '50% 18%' : full ? pos : '50% 50%')
 
+  // no cover art (or every image failed): the program's own icon, on a soft blur of its own colours
+  const icon = $derived(!real ? g?.img?.icon : undefined)
+
   /** Marks the image shown when it has loaded, also when the browser already had it. */
   function loaded(img: HTMLImageElement) {
     const ok = () => { if (img.naturalWidth) shown = img.src }
@@ -41,6 +44,9 @@
 </script>
 
 <div class="art" style:background-image="url({url})" style:background-position={pos}>
+  {#if icon}
+    <div class="ico" class:full style:--i="url({icon})"><img src={icon} alt="" draggable="false" /></div>
+  {/if}
   {#if real}
     {#key real}
       <img src={real} alt="" class:on={shown === real} style:object-position={realPos} use:loaded draggable="false" />
@@ -54,4 +60,10 @@
   .art { position: absolute; inset: 0; background-size: cover; overflow: hidden; border-radius: inherit; }
   img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s ease; border-radius: inherit; }
   img.on { opacity: 1; }
+  .ico { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; overflow: hidden; background: #0b0d14; }
+  .ico::before { content: ''; position: absolute; inset: -20%; background: var(--i) center / cover; filter: blur(42px) saturate(1.6); opacity: 0.55; }
+  .ico::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, transparent 20%, rgba(6, 7, 12, 0.55)); }
+  .ico img { position: relative; z-index: 1; width: 46%; height: auto; max-height: 56%; object-fit: contain; opacity: 1; inset: auto; filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.5)); border-radius: 0; }
+  .ico.full { place-items: center end; padding-right: 14%; }
+  .ico.full img { width: 22vh; max-height: none; }
 </style>
