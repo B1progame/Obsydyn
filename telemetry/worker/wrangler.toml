@@ -1,0 +1,10 @@
+# Obsydyn anonymous reports. Deploy with your own Cloudflare account (free plan):
+#   npx wrangler login
+#   npx wrangler deploy
+name = "obsydyn-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[analytics_engine_datasets]]
+binding = "REPORTS"
+dataset = "obsydyn_reports"

@@ -29,6 +29,7 @@
   import Guide from './lib/Guide.svelte'
   import Startup from './lib/Startup.svelte'
   import Launch from './lib/Launch.svelte'
+  import Reports from './lib/Reports.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
@@ -51,8 +52,18 @@
   const wallScene = $derived((wall === 'theme' ? th.scene : wall) as import('./lib/types').Scene)
   const ac = $derived(accentColor())
 
+  // the anonymous-reports question: once, after the first start is done, when nothing else is open
+  let askReports = $state(false)
+  async function maybeAsk() {
+    if (!app.native || !gbool('guide_done') || gs('telemetry', '')) { api.telemetryTick().catch(() => {}); return }
+    if (!(await api.telemetryReady().catch(() => false))) return
+    if (app.ov.length) { setTimeout(maybeAsk, 20000); return }
+    askReports = true
+  }
+
   function afterStart() {
     app.intro = ''
+    setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length) openOv('guide')
     // like the console: open straight into the last profile unless auto login is off or that profile has a PIN
@@ -128,6 +139,7 @@
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
       <Hud />
+      {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
       {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}
     {/if}

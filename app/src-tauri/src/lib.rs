@@ -38,6 +38,7 @@ mod sources;
 mod icon;
 mod shots;
 mod configs;
+mod telemetry;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -277,6 +278,33 @@ fn launch_info(app: Shared, id: String) -> Result<String, String> {
     let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
     Ok(launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string()).unwrap_or_else(|| "Not known yet".into()))
 }
+
+/// The anonymous report exactly as it would be sent, for the person to read first.
+#[tauri::command]
+async fn telemetry_preview(app: Shared<'_>) -> Result<String, String> {
+    let (extra, added) = { let a = app.lock().map_err(err)?; (a.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default(), customs(&a).len()) };
+    let r = tauri::async_runtime::spawn_blocking(move || telemetry::build(&extra, added)).await.map_err(err)?;
+    serde_json::to_string_pretty(&r).map_err(err)
+}
+
+/// Sends the report when it is on and a week has passed. Ok(false): nothing was due or allowed.
+#[tauri::command]
+async fn telemetry_tick(app: Shared<'_>) -> Result<bool, String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let (on, last, extra, added) = {
+        let a = app.lock().map_err(err)?;
+        let get = |k: &str| a.store.get_setting(None, k).ok().flatten().unwrap_or_default();
+        (get("telemetry") == "on", get("telemetry_last").parse::<u64>().unwrap_or(0), get("scan_roots"), customs(&a).len())
+    };
+    if !on || telemetry::URL.is_none() || now.saturating_sub(last) < 7 * 86400 { return Ok(false) }
+    tauri::async_runtime::spawn_blocking(move || telemetry::send(&telemetry::build(&extra, added))).await.map_err(err)??;
+    app.lock().map_err(err)?.store.set_setting(None, "telemetry_last", &now.to_string()).map_err(err)?;
+    Ok(true)
+}
+
+/// Whether this build can send reports at all.
+#[tauri::command]
+fn telemetry_ready() -> bool { telemetry::URL.is_some() }
 
 /// Adds any program as a game. Title empty: a name from its folder.
 #[tauri::command]
@@ -624,7 +652,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

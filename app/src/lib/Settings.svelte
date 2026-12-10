@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
+  import Reports from './Reports.svelte'
+  import { SUPPORT_URL } from './catalog'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -35,6 +37,7 @@
   async function fullscreen(v: unknown) { await setG('fullscreen', String(v)); await api.setFullscreen(!!v) }
   async function lang(v: string) { await setG('lang', v); app.lang = v as 'en' | 'de' }
   let keyEdit = $state(false)
+  let reports = $state(false)
   let keyVal = $state('')
   let artBusy = $state(false)
   async function saveKey() {
@@ -240,10 +243,15 @@
         <Row label="Backend" value={app.native ? 'Obsydyn app' : 'Browser preview'} />
         <Row label="Games" value={String(app.games.length)} />
         <Row label="Profiles" value={String(app.profiles.length)} />
+        <Row label="Anonymous reports" desc="Once a week: which launchers were found and how many of their games can start. No names, titles, folders or IDs." kind="toggle" on={gs('telemetry', '') === 'on'} onchange={v => { setG('telemetry', v ? 'on' : 'off'); if (v) api.telemetryTick().catch(() => {}) }} />
+        <Row label="See what a report holds" kind="button" value="Show" onclick={() => (reports = true)} />
+        <Row label="License" desc="Source-available: free for personal use. Sharing builds or selling needs permission." value="Obsydyn License 1.0" />
+        {#if SUPPORT_URL}<Row label="Support Obsydyn" desc="If you like it, a coffee keeps it going" kind="button" value="Open" onclick={() => api.openUrl(SUPPORT_URL).catch(() => {})} />{/if}
       {/if}
     </div>
   </div>
 </div>
+{#if reports}<Reports onclose={() => (reports = false)} />{/if}
 
 <style>
   .keybox { width: 980px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }

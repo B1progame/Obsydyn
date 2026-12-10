@@ -221,7 +221,7 @@ pub struct Check {
 }
 
 /// Whether the program a game starts with is really there.
-fn startable(g: &Game) -> Result<(), String> {
+pub fn startable(g: &Game) -> Result<(), String> {
     let Some(spec) = launch_spec(g) else { return Err("no way to start it".into()) };
     let p = &spec.program;
     let ok = if p.components().count() > 1 { p.exists() } else { cfg!(windows) && p == Path::new("explorer.exe") || on_path(&p.to_string_lossy()).is_some() };

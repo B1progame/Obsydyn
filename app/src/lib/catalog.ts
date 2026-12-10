@@ -35,3 +35,6 @@ export const SYSTEMS = [
   { id: 'ps2', name: 'PlayStation 2', sub: 'PCSX2', pal: P[4] }, { id: 'psp', name: 'PSP', sub: 'PPSSPP', pal: P[5] }, { id: 'gc', name: 'GameCube and Wii', sub: 'Dolphin', pal: P[3] },
   { id: 'nds', name: 'Nintendo DS', sub: 'melonDS', pal: P[2] }, { id: 'md', name: 'Mega Drive', sub: 'BlastEm', pal: P[0] }, { id: 'arcade', name: 'Arcade', sub: 'MAME', pal: P[5] },
 ]
+
+/** Your support page (for example https://ko-fi.com/yourname). Empty: the Support row is hidden. */
+export const SUPPORT_URL = (import.meta.env.VITE_SUPPORT_URL as string | undefined) ?? ''

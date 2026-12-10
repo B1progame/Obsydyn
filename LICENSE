@@ -1,0 +1,51 @@
+Obsydyn Source-Available License, version 1.0
+
+Copyright (c) 2026 B1progame. All rights reserved except as stated below.
+
+"The Software" means the source code, builds, artwork, sounds and documentation in this
+repository and in any release of Obsydyn. "You" means the person or organisation using it.
+
+1. Looking and learning
+   You may read and study the source code of the Software.
+
+2. Personal use
+   You may download, build and run the Software, and change it, for your own personal,
+   non-commercial use on devices you own or control.
+
+3. Contributing
+   You may fork the repository on the platform where it is published, only to prepare
+   changes you offer back to the project. By offering a change (for example a pull request)
+   you give the copyright holder a perpetual, worldwide, royalty-free right to use, change,
+   relicense and distribute it as part of the Software, under any terms.
+
+4. What needs written permission
+   Without prior written permission from the copyright holder you may not:
+   a. publish, share, host or distribute the Software or a changed version of it, as source
+      code or as a build, other than the fork described in section 3;
+   b. sell the Software, charge for access to it, or bundle it with a product or service;
+   c. use the Software, or a significant part of its source code, in another product;
+   d. remove or change this license or the copyright notices.
+
+5. Name and look
+   This license does not give you any right to the name "Obsydyn", its logo or its look,
+   except to say truthfully that your use is based on it.
+
+6. Other people's work
+   Parts of the Software come from other projects and stay under their own licenses, which
+   are listed with those parts and in their package files. Nothing here limits your rights
+   under those licenses for those parts.
+
+7. Ending
+   If you break these terms, your rights under this license end at once. They come back
+   if you stop within 30 days of being told and have not broken them before.
+
+8. No warranty
+   The Software is provided "as is", without any warranty of any kind, express or implied,
+   including fitness for a particular purpose. To the extent the law allows, the copyright
+   holder is not liable for any claim, damage or other loss arising from the Software or
+   its use.
+
+For permission, a commercial license or questions, open an issue in the repository.
+
+Versions of Obsydyn obtained earlier under the GNU General Public License stay under that
+license for those copies only.

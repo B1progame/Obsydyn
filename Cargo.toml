@@ -5,7 +5,7 @@ members = ["crates/obsydyn-core", "crates/obsydyn-adapters", "app/src-tauri"]
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "GPL-3.0-or-later"
+license-file = "LICENSE"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

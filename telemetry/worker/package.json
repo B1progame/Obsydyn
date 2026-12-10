@@ -1,0 +1,7 @@
+{
+  "name": "obsydyn-telemetry",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "scripts": { "test": "node test.mjs", "deploy": "wrangler deploy" }
+}

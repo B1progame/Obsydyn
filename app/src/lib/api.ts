@@ -121,6 +121,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'steam_trailer': return null as T
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
+    case 'telemetry_ready': return false as T
+    case 'telemetry_tick': return false as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
@@ -206,6 +208,9 @@ export const api = {
   writeConfig: (path: string, text: string) => core<void>('write_config', { path, text }),
   restoreConfig: (path: string) => core<void>('restore_config', { path }),
   openGameFolder: (id: string) => core<void>('open_game_folder', { id }),
+  telemetryPreview: () => core<string>('telemetry_preview'),
+  telemetryTick: () => core<boolean>('telemetry_tick'),
+  telemetryReady: () => core<boolean>('telemetry_ready'),
   launchInfo: (id: string) => core<string>('launch_info', { id }),
   steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
   steamPlay: () => core<[string, number, number][]>('steam_play'),
