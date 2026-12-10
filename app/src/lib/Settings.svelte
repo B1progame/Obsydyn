@@ -130,6 +130,7 @@
         </div>
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
         <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={WALLS.map(w => ({ v: w, l: cap(w) }))} onchange={P('wall')} />
+        <Row label="Game background" desc="Behind the selected game on Home. Trailers come from the game's Steam page and start after a moment, muted." kind="cycle" value={pv('bg_motion', 'drift')} options={pairs([['still', 'Still'], ['drift', 'Slow motion'], ['trailer', 'Trailer'], ['scene', 'Living scene']])} onchange={P('bg_motion')} />
         <Row label="Effects" desc="Snow, petals, fireflies and more. They react to the mouse." kind="cycle" value={pv('fx', 'theme')} options={FX_MODES.map(w => ({ v: w, l: cap(w) }))} onchange={P('fx')} />
         <Row label="Snow settles on bars" desc="With snow, flakes land on the top edge of bars, tiles and cards and stay for a minute." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
         <div class="sub">Accent colour</div>

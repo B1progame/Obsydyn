@@ -1,11 +1,12 @@
 <script lang="ts">
   import Art from './Art.svelte'
+  import Backdrop from './Backdrop.svelte'
   import Library from './Library.svelte'
   import Hub from './Hub.svelte'
   import Logo from './Logo.svelte'
   let noLogo = $state<Record<string, boolean>>({})
   import Icon from './Icon.svelte'
-  import { app, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
+  import { app, pv, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
   import { t, duration } from './i18n'
   import { greeting } from './util'
   import { focusFirst, setTab } from './nav'
@@ -46,7 +47,7 @@
     </div>
   {:else}
     {#key sel?.id ?? 'home'}
-      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if sel}<div class="drift"><Art g={sel} pos="60% 45%" full /></div>{/if}</div>
+      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if sel}<Backdrop g={sel} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : pv('bg_motion', 'drift')} />{/if}</div>
     {/key}
     <div class="shade"></div>
 
@@ -143,8 +144,6 @@
 <style>
   .home { position: absolute; inset: 0; }
   .backdrop { position: absolute; inset: 0; overflow: hidden; }
-  .drift { position: absolute; inset: -3%; animation: drift 38s ease-in-out infinite alternate; }
-  @keyframes drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.1) translate(-1.2%, 0.8%); } }
   .logo { margin: 0; height: 150px; display: flex; align-items: flex-end; }
   .logo img { max-height: 150px; max-width: 620px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.6)); }
   .heroin { display: flex; flex-direction: column; gap: 18px; }

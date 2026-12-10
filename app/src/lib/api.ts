@@ -117,6 +117,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'suggestions': return [] as T
     case 'game_icon': return null as T
     case 'steam_play': return [] as T
+    case 'steam_trailer': return null as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
@@ -197,6 +198,7 @@ export const api = {
   screenshotImage: (path: string) => core<string>('screenshot_image', { path }),
   deleteScreenshot: (path: string) => core<void>('delete_screenshot', { path }),
   openScreenshots: () => core<void>('open_screenshots'),
+  steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
   steamPlay: () => core<[string, number, number][]>('steam_play'),
   gameIcon: (id: string) => core<string | null>('game_icon', { id }),
   addGame: (title: string, exe: string, args: string) => core<string>('add_game', { title, exe, args }),

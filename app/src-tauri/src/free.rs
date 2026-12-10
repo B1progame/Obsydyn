@@ -135,6 +135,21 @@ fn money(cents: i64, cur: &str) -> String {
     match cur { "EUR" => format!("{v} €"), "USD" => format!("${}", v.replace(',', ".")), "GBP" => format!("£{}", v.replace(',', ".")), c => format!("{v} {c}") }
 }
 
+/// A game's trailer from its Steam store page, for the moving background: a plain video file when
+/// Steam still has one, otherwise its HLS stream. The highlighted trailer first.
+pub fn steam_trailer(appid: &str) -> Result<Option<String>, String> {
+    if !appid.chars().all(|c| c.is_ascii_digit()) || appid.is_empty() { return Ok(None) }
+    let v = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}"))?;
+    Ok(pick_trailer(&v[appid]["data"]["movies"]))
+}
+
+fn pick_trailer(movies: &Value) -> Option<String> {
+    let mut list: Vec<&Value> = movies.as_array()?.iter().collect();
+    list.sort_by_key(|m| !m["highlight"].as_bool().unwrap_or(false));
+    let m = list.first()?;
+    ["mp4", "webm"].iter().find_map(|k| m[k]["max"].as_str().or(m[k]["480"].as_str())).or(m["hls_h264"].as_str()).map(|u| u.replace("http://", "https://"))
+}
+
 /// Steam's specials, top sellers, new releases and coming soon, as shown on its front page.
 pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
     let cc: String = cc.chars().filter(|c| c.is_ascii_alphabetic()).take(2).collect();
@@ -168,4 +183,17 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
         if !items.is_empty() { out.push(StoreSection { name: name.into(), items }) }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_highlighted_trailer_is_chosen_as_a_file_or_a_stream() {
+        let v: Value = serde_json::json!([{ "hls_h264": "https://v/a.m3u8" }, { "highlight": true, "hls_h264": "https://v/b.m3u8" }]);
+        assert_eq!(pick_trailer(&v).as_deref(), Some("https://v/b.m3u8"));
+        let old: Value = serde_json::json!([{ "mp4": { "480": "http://v/c480.mp4", "max": "http://v/c.mp4" } }]);
+        assert_eq!(pick_trailer(&old).as_deref(), Some("https://v/c.mp4"));
+    }
 }
