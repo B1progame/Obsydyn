@@ -102,8 +102,10 @@ pub fn install(url: &str) -> Result<(), String> {
     std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
     if cfg!(windows) {
         if !bytes.starts_with(b"MZ") { return Err("The download is not a Windows installer".into()) }
-        std::process::Command::new(&file).arg("/P").arg("/R").spawn().map_err(|e| e.to_string())?;
-        return Ok(());
+        // Obsydyn is installed for all accounts, so the installer needs administrator rights:
+        // started with "runas", Windows asks the person (a plain start fails with error 740).
+        #[cfg(windows)]
+        return run_as_admin(&file, "/P /R");
     }
     let Some(current) = std::env::var_os("APPIMAGE").map(PathBuf::from) else {
         return Err(format!("Saved to {}. Install it the way you installed Obsydyn.", file.display()));
@@ -119,6 +121,20 @@ pub fn install(url: &str) -> Result<(), String> {
 }
 
 use std::io::Read as _;
+
+#[cfg(windows)]
+fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
+    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let (f, a) = (HSTRING::from(file.as_os_str()), HSTRING::from(args));
+    let h = unsafe { ShellExecuteW(None, w!("runas"), &f, &a, PCWSTR::null(), SW_SHOWNORMAL) };
+    match h.0 as isize {
+        n if n > 32 => Ok(()),
+        5 => Err("The update needs permission to install. Try again and choose Yes.".into()),
+        n => Err(format!("The installer could not start (code {n})")),
+    }
+}
 
 #[cfg(test)]
 mod tests {
