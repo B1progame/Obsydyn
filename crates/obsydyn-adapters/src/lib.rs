@@ -2,6 +2,7 @@
 //! A scan never fails because a folder is missing or a file is odd. It returns what it can read.
 
 mod fake;
+mod heroic;
 mod legendary;
 mod pc;
 mod prism;
@@ -9,10 +10,11 @@ mod recomp;
 mod steam;
 
 pub use fake::FakeAdapter;
+pub use heroic::HeroicAdapter;
 pub use legendary::LegendaryAdapter;
-pub use pc::{AppsAdapter, EpicLauncherAdapter, XboxAdapter};
+pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
-pub use recomp::RecompAdapter;
+pub use recomp::{RecompAdapter, PORTS};
 pub use steam::SteamAdapter;
 
 use obsydyn_core::run::LaunchSpec;
@@ -39,6 +41,12 @@ fn open_link(url: String) -> LaunchSpec {
 pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
     let id = game.native_id.clone().unwrap_or_default();
     match game.source {
+        // installed through Heroic: its link starts the game with the right Wine/Proton and sign-in
+        _ if id.starts_with("heroic:") => {
+            let mut p = id[7..].splitn(2, ':');
+            let (runner, app) = (p.next().unwrap_or_default(), p.next().unwrap_or_default());
+            Some(open_link(format!("heroic://launch/{runner}/{app}")))
+        }
         Source::Steam => Some(open_link(format!("steam://rungameid/{id}"))),
         // installed by the Epic Games Launcher: start through it; otherwise through legendary
         Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {
@@ -47,7 +55,8 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
         },
         _ if id.starts_with("xbox:") => Some(LaunchSpec { program: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{}", &id[5..])], ..Default::default() }),
         Source::MinecraftJava => {
-            Some(LaunchSpec { program: "prismlauncher".into(), args: vec!["--launch".into(), id], ..Default::default() })
+            // exe: where Prism Launcher itself is (a flatpak on Bazzite), filled in by the app
+            Some(LaunchSpec { program: game.exe.clone().unwrap_or_else(|| "prismlauncher".into()), args: vec!["--launch".into(), id], ..Default::default() })
         }
         _ => game.exe.as_ref().map(|exe| LaunchSpec {
             program: exe.clone(),
@@ -83,6 +92,13 @@ mod tests {
         let mut g = Game::new(Source::Epic, "a1", "Fortnite");
         g.native_id = Some("egl:fn:i1:a1".into());
         assert_eq!(launch_spec(&g).unwrap().args, vec!["com.epicgames.launcher://apps/fn%3Ai1%3Aa1?action=launch&silent=true"]);
+    }
+
+    #[test]
+    fn heroic_games_start_through_the_heroic_link() {
+        let mut g = Game::new(Source::Epic, "Sugar", "Rocket League");
+        g.native_id = Some("heroic:legendary:Sugar".into());
+        assert_eq!(launch_spec(&g).unwrap().args, vec!["heroic://launch/legendary/Sugar"]);
     }
 
     #[test]

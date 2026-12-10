@@ -39,7 +39,27 @@ export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; use
 export type Mode = { w: number; h: number; hz: number }
 export type DisplayInfo = { current: Mode | null; modes: Mode[]; output: string }
 export type AudioInfo = { volume: number | null; muted: boolean; outputs: [string, string, boolean][] }
-const DISP: DisplayInfo = { output: 'HDMI-A-1', current: { w: 1920, h: 1080, hz: 60 }, modes: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 144], [2560, 1440, 120], [2560, 1440, 60], [1920, 1080, 144], [1920, 1080, 120], [1920, 1080, 60], [1280, 720, 60]].map(([w, h, hz]) => ({ w, h, hz })) }
+/** One line of Check this PC. status: ok, warn (found but cannot start), off (not installed), info */
+export type Check = { id: string; group: string; name: string; status: 'ok' | 'warn' | 'off' | 'info'; detail: string; how: string; games: number; install: string | null }
+// browser preview: what the check could say on a Bazzite PC with the usual launchers
+const FL = '/var/lib/flatpak/exports/bin/'
+const APP_HOW = 'Opens the app (flatpak or AppImage)'
+const CHECKS: Check[] = ([
+  ['tool:xdg-open', 'System', 'Link opener (xdg-open)', 'ok', '/usr/bin/xdg-open', '', 0, null],
+  ['tool:flatpak', 'System', 'Flatpak', 'ok', '/usr/bin/flatpak', '', 0, null],
+  ['tool:gamescope', 'System', 'gamescope', 'ok', '/usr/bin/gamescope', '', 0, null],
+  ['steam', 'Games', 'Steam', 'ok', '24 games found, all can start', 'Starts through Steam', 24, null],
+  ['heroic', 'Games', 'Heroic (Epic, GOG, Amazon)', 'ok', '6 games found, all can start', 'Starts through Heroic, with its Wine or Proton', 6, null],
+  ['recomp', 'Games', 'PC ports and recomps', 'warn', '1 of 2 cannot start: Starship (/home/benji/Games/Starship/Starship is missing)', "Starts the port's own program", 2, null],
+  ['app:heroic', 'Apps', 'Heroic Games Launcher', 'ok', FL + 'com.heroicgameslauncher.hgl', APP_HOW, 1, null],
+  ['app:modrinth', 'Apps', 'Modrinth App', 'ok', FL + 'com.modrinth.ModrinthApp', APP_HOW, 1, null],
+  ['app:curseforge', 'Apps', 'CurseForge', 'off', 'Not installed, or not where Obsydyn looks.', APP_HOW, 0, 'https://www.curseforge.com/download/app'],
+  ['app:lunar', 'Apps', 'Lunar Client', 'ok', '/home/benji/Applications/Lunar Client-3.3.6.AppImage', APP_HOW, 1, null],
+  ['app:prism', 'Apps', 'Prism Launcher', 'off', 'Not installed, or not where Obsydyn looks.', APP_HOW, 0, 'https://prismlauncher.org/download/'],
+  ['app:mcpelauncher', 'Apps', 'Minecraft Bedrock', 'ok', FL + 'io.mrarm.mcpelauncher', APP_HOW, 1, null],
+  ['emulators', 'Emulation', 'Emulators', 'ok', 'RetroArch, Dolphin, PCSX2', '', 0, null],
+] as [string, string, string, Check['status'], string, string, number, string | null][]).map(([id, group, name, status, detail, how, games, install]) => ({ id, group, name, status, detail, how, games, install }))
+const DISP: DisplayInfo ={ output: 'HDMI-A-1', current: { w: 1920, h: 1080, hz: 60 }, modes: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 144], [2560, 1440, 120], [2560, 1440, 60], [1920, 1080, 144], [1920, 1080, 120], [1920, 1080, 60], [1280, 720, 60]].map(([w, h, hz]) => ({ w, h, hz })) }
 const AUD: AudioInfo = { volume: 0.4, muted: false, outputs: [['47', 'TV (HDMI)', true], ['52', 'Headphones', false]] }
 // browser preview: a pretend Bazzite or Windows PC, depending on the browser's own system
 const winUA = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
@@ -97,6 +117,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       SYS.console_users = [a.user]; if (a.autologin) { SYS.autologin = a.user; SYS.session = a.mode === 'console' ? 'obsydyn' : a.mode === 'steam' ? 'gamescope-session-steam' : (a.session ?? 'plasma') }
       return undefined as T
     case 'open_os': return undefined as T
+    case 'analyze': return structuredClone(CHECKS) as T
     case 'sgdb_art': return { tile: null, hero: null, logo: null } as T
     case 'display_info': return structuredClone(DISP) as T
     case 'set_display_mode': DISP.current = { w: a.w, h: a.h, hz: a.hz }; return undefined as T
@@ -167,6 +188,8 @@ export const api = {
   /** mode: console, desktop, steam or off. Asks for administrator rights through the system. */
   setupPc: (user: string | null, mode: string, autologin: boolean, session: string | null) => core<void>('setup_pc', { user, mode, autologin, session }),
   sgdbArt: (key: string, title: string, steam: string | null) => core<{ tile: string | null; hero: string | null; logo: string | null }>('sgdb_art', { key, title, steam }),
+  /** Check this PC: every game source and launcher app, and whether its games can start */
+  analyze: () => core<Check[]>('analyze'),
   displayInfo: () => core<DisplayInfo>('display_info'),
   /** keep = false lasts until the next restart; keep = true saves it */
   setDisplayMode: (m: Mode, keep: boolean) => core<void>('set_display_mode', { ...m, keep }),

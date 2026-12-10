@@ -46,6 +46,18 @@ export const MEDIA: { id: string; name: string; sub: string; kind: 'native' | 'w
   { id: 'browser', name: 'Web browser', sub: 'Opens in a window', kind: 'native', icon: 'globe', installer: 'Install a browser', pal: P[0] },
 ]
 
+/** Recomps and PC ports Obsydyn recognises. Each needs the player's own copy of the original game. */
+export const PORTS = [
+  { name: 'Zelda 64: Recompiled', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[3] },
+  { name: 'Ship of Harkinian', sys: 'Ocarina of Time, Nintendo 64', need: 'needs your own Ocarina of Time ROM', pal: P[1] },
+  { name: '2 Ship 2 Harkinian', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[0] },
+  { name: 'Starship', sys: 'Star Fox 64, Nintendo 64', need: 'needs your own Star Fox 64 ROM', pal: P[0] },
+  { name: 'Super Mario 64 PC', sys: 'Super Mario 64, Nintendo 64', need: 'needs your own Super Mario 64 ROM', pal: P[2] },
+  { name: 'Spaghetti Kart', sys: 'Mario Kart 64, Nintendo 64', need: 'needs your own Mario Kart 64 ROM', pal: P[4] },
+  { name: 'Unleashed Recompiled', sys: 'Sonic Unleashed, Xbox 360', need: 'needs your own Xbox 360 copy of Sonic Unleashed', pal: P[5] },
+  { name: 'Perfect Dark', sys: 'Perfect Dark, Nintendo 64', need: 'needs your own Perfect Dark ROM', pal: P[2] },
+]
+
 export const SYSTEMS = [
   { id: 'nes', name: 'NES', sub: 'Mesen', pal: P[2] }, { id: 'snes', name: 'SNES', sub: 'bsnes', pal: P[3] }, { id: 'n64', name: 'Nintendo 64', sub: 'Mupen64Plus', pal: P[0] },
   { id: 'gb', name: 'Game Boy and Color', sub: 'SameBoy', pal: P[1] }, { id: 'gba', name: 'Game Boy Advance', sub: 'mGBA', pal: P[3] }, { id: 'ps1', name: 'PlayStation', sub: 'DuckStation', pal: P[0] },

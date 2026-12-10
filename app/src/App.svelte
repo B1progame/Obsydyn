@@ -22,6 +22,7 @@
   import Who from './lib/Who.svelte'
   import Find from './lib/Find.svelte'
   import Scan from './lib/Scan.svelte'
+  import Analyze from './lib/Analyze.svelte'
   import Approve from './lib/Approve.svelte'
   import ControlCenter from './lib/ControlCenter.svelte'
   import Settings from './lib/Settings.svelte'
@@ -120,6 +121,7 @@
       {#if hasOv('settings')}<Settings />{/if}
       {#if hasOv('find')}<Find />{/if}
       {#if hasOv('scan')}<Scan />{/if}
+      {#if hasOv('analyze')}<Analyze />{/if}
       {#if hasOv('storeitem')}<StoreItem />{/if}
       {#if hasOv('approve')}<Approve />{/if}
       {#if hasOv('who')}<Who />{/if}

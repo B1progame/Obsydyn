@@ -1,0 +1,258 @@
+//! Every place Obsydyn finds games, in one list, and the "Check this PC" analyser built on it.
+//! A source that is not installed costs nothing: its paths simply do not exist.
+
+use obsydyn_adapters::{launch_spec, Adapter, AppEntry, AppsAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
+use obsydyn_core::{Game, Source};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+pub fn home() -> PathBuf {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
+}
+
+fn env_dir(k: &str, or: PathBuf) -> PathBuf {
+    std::env::var_os(k).map(PathBuf::from).unwrap_or(or)
+}
+
+/// A flatpak's start script, system-wide (Bazzite's default) or per user.
+pub fn flatpak(id: &str) -> Vec<PathBuf> {
+    vec![PathBuf::from(format!("/var/lib/flatpak/exports/bin/{id}")), home().join(format!(".local/share/flatpak/exports/bin/{id}"))]
+}
+
+fn flatpak_dirs() -> Vec<PathBuf> {
+    vec![PathBuf::from("/var/lib/flatpak/exports/bin"), home().join(".local/share/flatpak/exports/bin")]
+}
+
+/// A program on PATH, as `which` would find it.
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    let exts: Vec<String> = if cfg!(windows) { vec![String::new(), ".exe".into(), ".cmd".into(), ".bat".into()] } else { vec![String::new()] };
+    std::env::split_paths(&std::env::var_os("PATH")?).find_map(|d| exts.iter().map(|e| d.join(format!("{name}{e}"))).find(|p| p.is_file()))
+}
+
+fn steam_roots() -> Vec<PathBuf> {
+    let h = home();
+    vec![h.join(".local/share/Steam"), h.join(".steam/steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), PathBuf::from("C:/Program Files (x86)/Steam"), PathBuf::from("C:/Program Files/Steam")]
+}
+
+/// Every Steam library, also on other drives, from libraryfolders.vdf.
+fn steam_libraries() -> Vec<PathBuf> {
+    let mut steam: Vec<PathBuf> = Vec::new();
+    for r in steam_roots().iter().filter(|r| r.exists()) {
+        steam.push(r.join("steamapps"));
+        let vdf = std::fs::read_to_string(r.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
+        for line in vdf.lines() {
+            if let Some(rest) = line.trim().strip_prefix("\"path\"") {
+                steam.push(PathBuf::from(rest.trim().trim_matches('"').replace("\\\\", "/")).join("steamapps"));
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    steam.retain(|p| seen.insert(p.to_string_lossy().to_lowercase().replace('\\', "/")));
+    steam
+}
+
+fn heroic_roots() -> Vec<PathBuf> {
+    let h = home();
+    vec![h.join(".config/heroic"), h.join(".var/app/com.heroicgameslauncher.hgl/config/heroic"), env_dir("APPDATA", h.join("AppData/Roaming")).join("heroic")]
+}
+
+/// Folders where people keep AppImages, portable launchers and downloads.
+pub fn search_dirs() -> Vec<PathBuf> {
+    let h = home();
+    let local = env_dir("LOCALAPPDATA", h.join("AppData/Local"));
+    let mut v = vec![h.join("Applications"), h.join("AppImages"), h.join(".local/bin"), h.join("Games"), h.join("Desktop"), h.join("Downloads")];
+    if cfg!(windows) {
+        v.extend([local.join("Programs"), env_dir("APPDATA", h.join("AppData/Roaming")), PathBuf::from("C:/Program Files"), PathBuf::from("C:/Program Files (x86)")]);
+    }
+    v
+}
+
+/// Launcher apps. Paths that do not exist are skipped; names are looked for in `search_dirs`.
+pub fn app_entries() -> Vec<AppEntry> {
+    let h = home();
+    let local = env_dir("LOCALAPPDATA", h.join("AppData/Local"));
+    let roaming = env_dir("APPDATA", h.join("AppData/Roaming"));
+    let pf = PathBuf::from("C:/Program Files");
+    let progs = local.join("Programs");
+    let with = |mut a: Vec<PathBuf>, b: Vec<PathBuf>| { a.extend(b); a };
+    vec![
+        AppEntry::new("heroic", "Heroic Games Launcher", Source::App, with(vec![progs.join("heroic/Heroic.exe"), PathBuf::from("/usr/bin/heroic")], flatpak("com.heroicgameslauncher.hgl")), &["heroic"]),
+        AppEntry::new("modrinth", "Modrinth App", Source::App, with(vec![local.join("Modrinth App/Modrinth App.exe"), pf.join("Modrinth App/Modrinth App.exe"), PathBuf::from("/usr/bin/ModrinthApp"), PathBuf::from("/usr/bin/modrinth-app")], flatpak("com.modrinth.ModrinthApp")), &["modrinth"]),
+        AppEntry::new("curseforge", "CurseForge", Source::App, vec![progs.join("CurseForge Windows/CurseForge.exe"), PathBuf::from("/opt/CurseForge/curseforge")], &["curseforge"]),
+        AppEntry::new("lunar", "Lunar Client", Source::App, with(vec![progs.join("Lunar Client/Lunar Client.exe")], flatpak("com.lunarclient.LunarClient")), &["lunar client", "lunarclient", "lunar-client"]),
+        AppEntry::new("badlion", "Badlion Client", Source::App, vec![progs.join("Badlion Client/Badlion Client.exe")], &["badlion"]),
+        AppEntry::new("prism", "Prism Launcher", Source::App, with(vec![progs.join("PrismLauncher/prismlauncher.exe"), PathBuf::from("/usr/bin/prismlauncher")], flatpak("org.prismlauncher.PrismLauncher")), &["prismlauncher"]),
+        // Bedrock: on Linux the mcpelauncher flatpak, on Windows the BedrockLauncher or MCLauncher version managers
+        AppEntry::new("mcpelauncher", "Minecraft Bedrock", Source::MinecraftBedrock, flatpak("io.mrarm.mcpelauncher"), &["mcpelauncher"]),
+        AppEntry::new("bedrocklauncher", "Bedrock Launcher", Source::MinecraftBedrock, vec![roaming.join(".minecraft_bedrock/launcher/BedrockLauncher.exe"), progs.join("BedrockLauncher/BedrockLauncher.exe")], &["bedrocklauncher.exe", "mclauncher.exe"]),
+    ]
+}
+
+/// Emulators worth knowing about, for the analyser (games from them come from game folders).
+const EMULATORS: &[(&str, &str, &str)] = &[
+    ("RetroArch", "org.libretro.RetroArch", "retroarch"), ("Dolphin", "org.DolphinEmu.dolphin-emu", "dolphin-emu"), ("PCSX2", "net.pcsx2.PCSX2", "pcsx2-qt"),
+    ("DuckStation", "org.duckstation.DuckStation", "duckstation-qt"), ("PPSSPP", "org.ppsspp.PPSSPP", "ppsspp"), ("melonDS", "net.kuribo64.melonDS", "melonds"),
+    ("mGBA", "io.mgba.mGBA", "mgba-qt"), ("Cemu", "info.cemu.Cemu", "cemu"), ("RPCS3", "net.rpcs3.RPCS3", "rpcs3"), ("Azahar", "org.azahar_emu.Azahar", "azahar"),
+    ("xemu", "app.xemu.xemu", "xemu"), ("Ryujinx", "io.github.ryubing.Ryujinx", "ryujinx"), ("EmuDeck", "", "emudeck"),
+];
+
+/// One place games come from. `present` says whether its launcher is installed, even with no games yet.
+pub struct Src {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub adapter: Box<dyn Adapter>,
+    pub present: bool,
+    pub install: Option<&'static str>,
+    pub how: &'static str,
+}
+
+pub fn all(extra: &str) -> Vec<Src> {
+    let h = home();
+    let win = cfg!(windows);
+    let local = env_dir("LOCALAPPDATA", h.join("AppData/Local"));
+    let roaming = env_dir("APPDATA", h.join(".local/share"));
+    let mut recomp: Vec<PathBuf> = extra.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect();
+    recomp.extend([h.join("Games"), h.join(".local/share/RecompLauncher"), h.join("Applications"), h.join("AppImages")]);
+    recomp.extend(flatpak_dirs());
+    let prism = if win { roaming.join("PrismLauncher/instances") } else { h.join(".local/share/PrismLauncher/instances") };
+    let prism_flat = h.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances");
+    let apps = app_entries();
+    let app_present = |k: &str| apps.iter().find(|a| a.key == k).and_then(|a| a.find(&search_dirs())).is_some();
+    let egl = PathBuf::from("C:/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat");
+    let xbox_app = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("Microsoft.GamingApp_"));
+    let mut v = vec![
+        Src { id: "steam", name: "Steam", present: steam_roots().iter().any(|r| r.exists()) || on_path("steam").is_some(), install: Some("https://store.steampowered.com/about/"), how: "Starts through Steam", adapter: Box::new(SteamAdapter::new(steam_libraries())) },
+        Src { id: "heroic", name: "Heroic (Epic, GOG, Amazon)", present: heroic_roots().iter().any(|r| r.is_dir()) || app_present("heroic"), install: Some("https://heroicgameslauncher.com/"), how: "Starts through Heroic, with its Wine or Proton", adapter: Box::new(HeroicAdapter::new(heroic_roots())) },
+        Src { id: "legendary", name: "Legendary (Epic)", present: h.join(".config/legendary").is_dir() || on_path("legendary").is_some(), install: None, how: "Starts with legendary", adapter: Box::new(LegendaryAdapter::new(h.join(".config/legendary"))) },
+        Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
+        Src { id: "recomp", name: "PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
+        Src { id: "apps", name: "Launcher apps", present: true, install: None, how: "Opens the app", adapter: Box::new(AppsAdapter::new(apps.clone(), search_dirs())) },
+    ];
+    if win {
+        v.push(Src { id: "epic", name: "Epic Games Launcher", present: egl.exists(), install: Some("https://store.epicgames.com/download"), how: "Starts through the Epic Games Launcher", adapter: Box::new(EpicLauncherAdapter::new(egl)) });
+        let drives = ["C", "D", "E", "F", "G"].iter().map(|d| PathBuf::from(format!("{d}:/XboxGames"))).collect();
+        v.push(Src { id: "xbox", name: "Xbox app and Game Pass", present: xbox_app, install: None, how: "Starts as a Windows app", adapter: Box::new(XboxAdapter::new(drives, local.join("Packages"))) });
+    }
+    v
+}
+
+/// What one source finds, with Prism instances pointed at wherever Prism Launcher is installed.
+pub fn scan(s: &Src) -> Vec<Game> {
+    let mut games = s.adapter.scan();
+    if games.iter().any(|g| g.source == Source::MinecraftJava) {
+        let prism = on_path("prismlauncher").or_else(|| app_entries().into_iter().find(|a| a.key == "prism").and_then(|a| a.find(&[])));
+        for g in games.iter_mut().filter(|g| g.source == Source::MinecraftJava) {
+            g.exe = prism.clone();
+        }
+    }
+    games
+}
+
+/// Every game every source finds. A game two sources list (an old Legendary setup and the
+/// Epic launcher) is kept once, from the source that can start it.
+pub fn scan_all(extra: &str) -> Vec<Game> {
+    let mut out: Vec<Game> = Vec::new();
+    for g in all(extra).iter().flat_map(scan) {
+        match out.iter().position(|o| o.id == g.id) {
+            Some(i) if startable(&out[i]).is_err() && startable(&g).is_ok() => out[i] = g,
+            Some(_) => {}
+            None => out.push(g),
+        }
+    }
+    out
+}
+
+// ---------- Check this PC ----------
+
+#[derive(Serialize, Clone)]
+pub struct Check {
+    pub id: String,
+    pub group: &'static str,
+    pub name: String,
+    /// ok, warn (found but something is wrong), off (not installed), info
+    pub status: &'static str,
+    pub detail: String,
+    pub how: String,
+    pub games: usize,
+    pub install: Option<String>,
+}
+
+/// Whether the program a game starts with is really there.
+fn startable(g: &Game) -> Result<(), String> {
+    let Some(spec) = launch_spec(g) else { return Err("no way to start it".into()) };
+    let p = &spec.program;
+    let ok = if p.components().count() > 1 { p.exists() } else { cfg!(windows) && p == Path::new("explorer.exe") || on_path(&p.to_string_lossy()).is_some() };
+    if ok { Ok(()) } else { Err(format!("{} is missing", p.display())) }
+}
+
+fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+pub fn analyze(extra: &str) -> Vec<Check> {
+    let mut out = Vec::new();
+    let win = cfg!(windows);
+    // what the system has to offer for starting things
+    if !win {
+        for (id, name, need) in [("xdg-open", "Link opener (xdg-open)", "Steam, Heroic and store links open with it"), ("flatpak", "Flatpak", "Most launchers on Bazzite are flatpaks"), ("gamescope", "gamescope", "Needed for the console session")] {
+            let have = on_path(id);
+            out.push(Check { id: format!("tool:{id}"), group: "System", name: name.into(), status: if have.is_some() { "ok" } else if id == "gamescope" { "info" } else { "warn" }, detail: have.map(|p| p.display().to_string()).unwrap_or_else(|| format!("Not found. {need}.")), how: String::new(), games: 0, install: None });
+        }
+    }
+    let srcs = all(extra);
+    // a game that another source can start is fine, even if this one cannot
+    let works: std::collections::HashSet<String> = srcs.iter().flat_map(scan).filter(|g| startable(g).is_ok()).map(|g| g.id.0).collect();
+    for s in &srcs {
+        let games = scan(s);
+        if s.id == "apps" {
+            // one row per launcher app, also the ones that are missing
+            for a in app_entries() {
+                if (a.key == "bedrocklauncher" && !win) || (a.key == "mcpelauncher" && win) || a.key == "badlion" && games.iter().all(|g| !g.id.0.ends_with(":badlion")) { continue }
+                let found = games.iter().find(|g| g.native_id.as_deref() == Some(&format!("app:{}", a.key)));
+                let (status, detail) = match found {
+                    Some(g) => match startable(g) { Ok(()) => ("ok", g.exe.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), Err(e) => ("warn", e) },
+                    None => ("off", "Not installed, or not where Obsydyn looks.".to_string()),
+                };
+                out.push(Check { id: format!("app:{}", a.key), group: "Apps", name: a.title.clone(), status, detail, how: if win { "Opens the app".into() } else { "Opens the app (flatpak or AppImage)".into() }, games: found.is_some() as usize, install: install_url(&a.key) });
+            }
+            continue;
+        }
+        let bad: Vec<(String, String)> = games.iter().filter(|g| !works.contains(&g.id.0)).filter_map(|g| startable(g).err().map(|e| (g.title.clone(), e))).collect();
+        let (status, detail) = if !games.is_empty() && bad.is_empty() {
+            ("ok", format!("{} found, all can start", plural(games.len(), "game")))
+        } else if !bad.is_empty() {
+            let names: Vec<String> = bad.iter().take(3).map(|(t, e)| format!("{t} ({e})")).collect();
+            ("warn", format!("{} of {} cannot start: {}", bad.len(), games.len(), names.join(", ")))
+        } else if s.id == "recomp" {
+            ("info", "None found. Put ports in your Games or Applications folder, or add their folder under Find games.".into())
+        } else if s.present {
+            ("info", "Installed, no games installed in it yet".into())
+        } else {
+            ("off", "Not installed".into())
+        };
+        if status == "off" && s.install.is_none() { continue }
+        out.push(Check { id: s.id.into(), group: "Games", name: s.name.into(), status, detail, how: s.how.into(), games: games.len(), install: s.install.map(String::from) });
+    }
+    // Minecraft Bedrock on Windows comes from the Xbox scan
+    if win {
+        let mc = srcs.iter().find(|s| s.id == "xbox").map(|s| scan(s).into_iter().any(|g| g.source == Source::MinecraftBedrock)).unwrap_or(false);
+        out.push(Check { id: "mcb".into(), group: "Apps", name: "Minecraft for Windows (Bedrock)".into(), status: if mc { "ok" } else { "off" }, detail: if mc { "Installed from the Microsoft Store".into() } else { "Not installed".into() }, how: "Starts as a Windows app".into(), games: mc as usize, install: None });
+    }
+    // emulators
+    let found: Vec<&str> = EMULATORS.iter().filter(|(_, flat, bin)| (!flat.is_empty() && flatpak(flat).iter().any(|p| p.is_file())) || on_path(bin).is_some()).map(|(n, _, _)| *n).collect();
+    out.push(Check { id: "emulators".into(), group: "Emulation", name: "Emulators".into(), status: if found.is_empty() { "info" } else { "ok" }, detail: if found.is_empty() { "None found. Install them from the software store (on Bazzite: EmuDeck or flatpaks).".into() } else { found.join(", ") }, how: String::new(), games: 0, install: None });
+    out
+}
+
+fn install_url(key: &str) -> Option<String> {
+    Some(match key {
+        "heroic" => "https://heroicgameslauncher.com/",
+        "modrinth" => "https://modrinth.com/app",
+        "curseforge" => "https://www.curseforge.com/download/app",
+        "lunar" => "https://www.lunarclient.com/download",
+        "prism" => "https://prismlauncher.org/download/",
+        "mcpelauncher" => "https://flathub.org/apps/io.mrarm.mcpelauncher",
+        "bedrocklauncher" => "https://github.com/BedrockLauncher/BedrockLauncher/releases",
+        _ => return None,
+    }.to_string())
+}

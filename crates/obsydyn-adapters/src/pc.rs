@@ -105,14 +105,55 @@ impl Adapter for XboxAdapter {
     }
 }
 
-/// Launcher apps that are games hubs of their own. Each entry: (key, title, candidate paths).
+/// A launcher app (Modrinth App, Heroic, Bedrock launcher, ...). Found at a known path first
+/// (installer folder, flatpak), else by file name in the folders people keep AppImages and downloads in.
+#[derive(Clone, Debug)]
+pub struct AppEntry {
+    pub key: String,
+    pub title: String,
+    pub source: Source,
+    pub paths: Vec<PathBuf>,
+    /// lowercase: an exact file name ("bedrocklauncher.exe"), or a part of an AppImage's name ("curseforge")
+    pub names: Vec<String>,
+}
+
+impl AppEntry {
+    pub fn new(key: &str, title: &str, source: Source, paths: Vec<PathBuf>, names: &[&str]) -> Self {
+        AppEntry { key: key.into(), title: title.into(), source, paths, names: names.iter().map(|n| n.to_string()).collect() }
+    }
+
+    /// Where this app is, if it is installed.
+    pub fn find(&self, search: &[PathBuf]) -> Option<PathBuf> {
+        if let Some(p) = self.paths.iter().find(|p| p.is_file()) {
+            return Some(p.clone());
+        }
+        if self.names.is_empty() {
+            return None;
+        }
+        for dir in search {
+            let mut dirs = vec![dir.clone()];
+            dirs.extend(fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+            for d in dirs {
+                for f in fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file()) {
+                    let n = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    if self.names.iter().any(|w| n == *w || (n.ends_with(".appimage") && n.contains(w.as_str()))) {
+                        return Some(f);
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
 pub struct AppsAdapter {
-    apps: Vec<(String, String, Vec<PathBuf>)>,
+    apps: Vec<AppEntry>,
+    search: Vec<PathBuf>,
 }
 
 impl AppsAdapter {
-    pub fn new(apps: Vec<(String, String, Vec<PathBuf>)>) -> Self {
-        AppsAdapter { apps }
+    pub fn new(apps: Vec<AppEntry>, search: Vec<PathBuf>) -> Self {
+        AppsAdapter { apps, search }
     }
 }
 
@@ -122,11 +163,11 @@ impl Adapter for AppsAdapter {
     }
     fn scan(&self) -> Vec<Game> {
         let mut out = Vec::new();
-        for (key, title, paths) in &self.apps {
-            let Some(exe) = paths.iter().find(|p| p.is_file()) else { continue };
-            let mut g = Game::new(Source::App, key, title);
-            g.native_id = Some(format!("app:{key}"));
-            g.exe = Some(exe.clone());
+        for a in &self.apps {
+            let Some(exe) = a.find(&self.search) else { continue };
+            let mut g = Game::new(a.source, &a.key, &a.title);
+            g.native_id = Some(format!("app:{}", a.key));
+            g.exe = Some(exe);
             out.push(g);
         }
         out
@@ -156,6 +197,29 @@ mod tests {
         assert_eq!(g.len(), 1);
         assert_eq!(g[0].title, "Fortnite");
         assert_eq!(g[0].native_id.as_deref(), Some("egl:fn:i1:a1"));
+    }
+
+    #[test]
+    fn apps_are_found_by_path_then_by_appimage_or_exe_name() {
+        let t = tempfile::tempdir().unwrap();
+        let apps = t.path().join("Applications");
+        fs::create_dir_all(apps.join("tools")).unwrap();
+        fs::write(apps.join("CurseForge-1.2.0-x86_64.AppImage"), "").unwrap();
+        fs::write(apps.join("tools/BedrockLauncher.exe"), "").unwrap();
+        fs::write(apps.join("curseforge-notes.txt"), "").unwrap();
+        let flat = t.path().join("com.modrinth.ModrinthApp");
+        fs::write(&flat, "").unwrap();
+        let list = vec![
+            AppEntry::new("modrinth", "Modrinth App", Source::App, vec!["/nope".into(), flat.clone()], &[]),
+            AppEntry::new("curseforge", "CurseForge", Source::App, vec![], &["curseforge"]),
+            AppEntry::new("bedrock", "Minecraft Bedrock", Source::MinecraftBedrock, vec![], &["bedrocklauncher.exe"]),
+            AppEntry::new("lunar", "Lunar Client", Source::App, vec![], &["lunar client"]),
+        ];
+        let g = AppsAdapter::new(list, vec![apps.clone()]).scan();
+        assert_eq!(g.len(), 3);
+        assert_eq!(g[0].exe.as_ref(), Some(&flat));
+        assert!(g[1].exe.as_ref().unwrap().to_string_lossy().ends_with(".AppImage"));
+        assert_eq!(g[2].id.0, "mcb:bedrock");
     }
 
     #[test]

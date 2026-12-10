@@ -187,6 +187,7 @@
         <Row label="RetroAchievements" desc="Achievements for emulated games" value={pv('ra_user', 'Not set')} kind="button" onclick={() => toast('Enter your RetroAchievements user in a later version.')} />
 
       {:else if cat === 'library'}
+        <Row label="Check this PC" desc="Which launchers and apps are installed, and whether every game can start" kind="button" value="Check" onclick={() => { closeOv('settings'); openOv('analyze') }} />
         <Row label="Find games now" kind="button" value="Scan" onclick={() => { closeOv('settings'); openOv('scan') }} />
         <Row label="Scan folders" desc={gs('scan_roots', '').split('\n').filter(Boolean).join(', ') || 'None added yet'} kind="button" value="Add" onclick={() => { closeOv('settings'); openOv('scan') }} />
         <Row label="Game artwork" desc={gs('sgdb_key') ? 'SteamGridDB covers, backgrounds and logos for every game' : 'Steam games use Steam artwork. Add a free SteamGridDB key for Epic, Xbox and apps too.'} kind="button" value={artBusy ? 'Fetching...' : gs('sgdb_key') ? 'Change key' : 'Add key'} onclick={() => { keyVal = gs('sgdb_key', ''); keyEdit = true }} />
