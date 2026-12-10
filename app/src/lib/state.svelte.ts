@@ -402,8 +402,8 @@ export async function installUpdate() {
   if (!r?.download) { if (r?.page) api.openUrl(r.page).catch(() => {}); return }
   if (app.running.length) { toast('Close the running game first'); return }
   app.upd = 'installing'
-  toast('Downloading the update. Obsydyn restarts when it is installed.', 6000)
-  try { await api.installUpdate(r.download) } catch (e) { app.upd = 'error'; toast(String(e)) }
+  await setG('upd_from', app.version)
+  try { await api.installUpdate(r.download) } catch (e) { app.upd = 'error'; await setG('upd_from', ''); toast(String(e)) }
 }
 
 /** Once a day, when automatic checks are on. */

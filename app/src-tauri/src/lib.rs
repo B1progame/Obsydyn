@@ -286,7 +286,11 @@ async fn check_update(beta: bool) -> Result<Option<update::Release>, String> {
 /// Downloads and starts the update; Obsydyn closes so the installer can replace it.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || update::install(&url)).await.map_err(err)??;
+    use tauri::Emitter;
+    let h = app.clone();
+    tauri::async_runtime::spawn_blocking(move || update::install(&url, |p| { let _ = h.emit("obs-upd", p); })).await.map_err(err)??;
+    // a moment for the "back in a moment" screen before the installer replaces the program
+    std::thread::sleep(std::time::Duration::from_millis(600));
     if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
     Ok(())
 }

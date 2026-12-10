@@ -87,13 +87,24 @@ fn from_github(url: &str) -> bool {
     url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
 }
 
-/// Downloads the installer and starts it. Windows: the NSIS installer in passive mode, which
-/// closes Obsydyn, updates it and starts it again. Linux AppImage: the file is replaced.
-pub fn install(url: &str) -> Result<(), String> {
+/// Downloads the installer and starts it, telling `progress` how far the download is (0 to 1).
+/// Windows: the NSIS installer runs silently and hidden (/S), then starts Obsydyn again (/R).
+/// Linux AppImage: the file is replaced.
+pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
     if !from_github(url) { return Err("Updates are only taken from the project's GitHub releases".into()) }
     let resp = ureq::get(url).set("User-Agent", "Obsydyn-updater").timeout(std::time::Duration::from_secs(600)).call().map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    resp.into_reader().take(400 * 1024 * 1024).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let total: usize = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(total);
+    let mut reader = resp.into_reader().take(400 * 1024 * 1024);
+    let mut buf = [0u8; 64 * 1024];
+    let mut last = 0usize;
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 { break }
+        bytes.extend_from_slice(&buf[..n]);
+        if total > 0 && bytes.len() - last > total / 100 { last = bytes.len(); progress(bytes.len() as f32 / total as f32) }
+    }
+    progress(1.0);
     if bytes.len() < 1024 * 1024 { return Err("The download is incomplete".into()) }
     let name = url.rsplit('/').next().unwrap_or("obsydyn-update");
     let dir: PathBuf = std::env::temp_dir().join("obsydyn-update");
@@ -105,7 +116,7 @@ pub fn install(url: &str) -> Result<(), String> {
         // Obsydyn is installed for all accounts, so the installer needs administrator rights:
         // started with "runas", Windows asks the person (a plain start fails with error 740).
         #[cfg(windows)]
-        return run_as_admin(&file, "/P /R");
+        return run_as_admin(&file, "/S /R");
     }
     let Some(current) = std::env::var_os("APPIMAGE").map(PathBuf::from) else {
         return Err(format!("Saved to {}. Install it the way you installed Obsydyn.", file.display()));
@@ -126,9 +137,9 @@ use std::io::Read as _;
 fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
     let (f, a) = (HSTRING::from(file.as_os_str()), HSTRING::from(args));
-    let h = unsafe { ShellExecuteW(None, w!("runas"), &f, &a, PCWSTR::null(), SW_SHOWNORMAL) };
+    let h = unsafe { ShellExecuteW(None, w!("runas"), &f, &a, PCWSTR::null(), SW_HIDE) };
     match h.0 as isize {
         n if n > 32 => Ok(()),
         5 => Err("The update needs permission to install. Try again and choose Yes.".into()),
@@ -155,6 +166,6 @@ mod tests {
     fn only_this_projects_github_downloads_are_installed() {
         assert!(from_github(&format!("https://github.com/{REPO}/releases/download/v0.2.0/Obsydyn_0.2.0_x64-setup.exe")));
         assert!(!from_github("https://example.com/Obsydyn_0.2.0_x64-setup.exe"));
-        assert!(install("https://example.com/x.exe").is_err());
+        assert!(install("https://example.com/x.exe", |_| {}).is_err());
     }
 }

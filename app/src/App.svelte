@@ -33,8 +33,9 @@
   import GameWiki from './lib/GameWiki.svelte'
   import StoreFind from './lib/StoreFind.svelte'
   import LookPicker from './lib/LookPicker.svelte'
+  import UpdateScreen from './lib/UpdateScreen.svelte'
   import News from './lib/News.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -65,6 +66,7 @@
     askReports = true
   }
 
+  let back = $state(false)
   function afterStart() {
     app.intro = ''
     api.appVersion().then(v => (app.version = v)).catch(() => {})
@@ -94,7 +96,9 @@
     boot().then(() => {
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')) }
       const m = gs('startup_anim', 'calm')
-      if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast'
+      // just updated: the update screen comes back instead of the start animation
+      if (gs('upd_from', '')) { back = true; setG('upd_from', '') }
+      else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast'
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
@@ -151,6 +155,8 @@
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
       {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}
+      {#if app.upd === 'installing'}<UpdateScreen mode="out" />{/if}
+      {#if back}<UpdateScreen mode="back" ondone={() => { back = false; afterStart() }} />{/if}
     {/if}
     <div class="grain"></div>
   </div>
