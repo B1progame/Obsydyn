@@ -19,6 +19,8 @@
   type Over = { exe: string; args: string; cwd: string; env: string }
   const over = $derived<Over>({ exe: '', args: '', cwd: '', env: '', ...(() => { try { return JSON.parse(gs('launch:' + g.id, '{}')) } catch { return {} } })() })
   const changed = $derived(!!(over.exe || over.args || over.cwd || over.env))
+  let pager = $state<HTMLDivElement | null>(null)
+  let scrolled = $state(0)
   let found = $state('')
   let files = $state<ConfigFile[] | null>(null)
   let open = $state<ConfigFile | null>(null)
@@ -54,7 +56,9 @@
   <div class="back"><Art {g} pos="62% 40%" full /></div>
   <div class="shade"></div>
 
-  <div class="head">
+  <div class="dim" style:opacity={Math.min(1, scrolled / 520)}></div>
+  <div class="pager scroll" bind:this={pager} onscroll={() => (scrolled = pager?.scrollTop ?? 0)}>
+  <div class="head" onfocusin={() => pager?.scrollTo({ top: 0, behavior: 'smooth' })}>
     <button class="btn round plain-ring" data-f onclick={leave} aria-label={t('back')}><Icon name="left" size={28} /></button>
     <div class="eyebrow">{g.sub}</div>
     <h1 class="h1">{g.title}</h1>
@@ -70,9 +74,10 @@
         {#if !g.installed}<span><b>{t('missing')}</b></span>{/if}
       </div>
     </div>
+    <div class="more" class:gone={scrolled > 40}><Icon name="down" size={22} />Game settings</div>
   </div>
 
-  <div class="grid scroll">
+  <div class="grid">
     <div class="col">
       <div class="sub">Start</div>
       <Row label="Program" desc={over.exe ? 'Your choice' : found ? 'As found: ' + found : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
@@ -101,6 +106,7 @@
       {#if g.id.startsWith('native:custom:')}<Row label="Remove from the library" desc="You added this game by hand" kind="button" danger value="Remove" onclick={removeAdded} />{/if}
     </div>
   </div>
+  </div>
 </section>
 {/if}
 
@@ -116,16 +122,23 @@
   @keyframes in { from { opacity: 0; transform: scale(1.015); } }
   .back { position: absolute; inset: 0; }
   .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 6, 10, 0.78) 0%, rgba(5, 6, 10, 0.3) 46%, rgba(5, 6, 10, 0) 72%), linear-gradient(0deg, rgba(5, 6, 10, 0.95) 0%, rgba(5, 6, 10, 0.4) 40%, rgba(5, 6, 10, 0) 62%), linear-gradient(180deg, rgba(5, 6, 10, 0.5) 0%, rgba(5, 6, 10, 0) 22%); }
-  .head { position: absolute; left: 150px; top: 150px; width: 1200px; display: flex; flex-direction: column; gap: 18px; }
+  .pager { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; }
+  .pager::-webkit-scrollbar { display: none; }
+  .dim { position: absolute; inset: 0; background: rgba(5, 6, 10, 0.82); pointer-events: none; }
+  /* the first screen: only the game, Play and the facts; settings start below it */
+  .head { position: relative; height: 1080px; box-sizing: border-box; padding: 0 0 120px 150px; width: 1350px; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; }
+  .more { position: absolute; left: 150px; bottom: 40px; display: flex; align-items: center; gap: 10px; font-size: 1.0625rem; font-weight: 650; color: var(--faint); transition: opacity 0.3s; animation: nudge 2.4s ease-in-out infinite; }
+  .more.gone { opacity: 0; }
+  @keyframes nudge { 50% { transform: translateY(5px); } }
   .head .h1 { font-size: 6rem; font-weight: 800; letter-spacing: -0.04em; line-height: 0.98; text-shadow: 0 8px 50px rgba(0, 0, 0, 0.5); }
-  .btn.round.plain-ring { position: absolute; left: -62px; top: 0; width: 56px; height: 56px; padding: 0; }
+  .btn.round.plain-ring { position: absolute; left: 82px; top: 150px; width: 56px; height: 56px; padding: 0; }
   .head .eyebrow { margin-left: 0; }
   .head h1 { margin-left: 0; }
   .acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
   .facts { display: flex; gap: 40px; margin-left: 24px; }
   .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
   .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }
-  .grid { position: absolute; left: 96px; right: 96px; top: 520px; bottom: 0; padding: 14px 20px 60px; margin: 0 -20px; overflow-y: auto; }
+  .grid { position: relative; padding: 0 96px 120px; }
   .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 18px 4px 2px; }
   .sub:first-child { margin-top: 0; }
   .col { display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }

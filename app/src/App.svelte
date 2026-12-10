@@ -85,7 +85,16 @@
   // calm background music: starts after the first key, click or button press, pauses while a game runs
   let gesture = $state(false)
   $effect(() => { const on = () => (gesture = true); for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, on, { once: true, capture: true }); const t = setInterval(() => { if ([...(navigator.getGamepads?.() ?? [])].some(p => p?.buttons.some(b => b.pressed))) { gesture = true; clearInterval(t) } }, 300); return () => clearInterval(t) })
-  $effect(() => { setMusic(pv('music_pack', 'aurora'), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && !app.running.length) })
+  // music only while Obsydyn is in front and no game runs (a game started through its own
+  // launcher is not always seen as running, but it always takes the front)
+  let front = $state(typeof document === 'undefined' || document.hasFocus())
+  $effect(() => {
+    const on = () => (front = true), off = () => (front = false)
+    const vis = () => (front = !document.hidden && document.hasFocus())
+    window.addEventListener('focus', on); window.addEventListener('blur', off); document.addEventListener('visibilitychange', vis)
+    return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); document.removeEventListener('visibilitychange', vis) }
+  })
+  $effect(() => { setMusic(pv('music_pack', 'aurora'), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
   $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
 
   onMount(() => {
