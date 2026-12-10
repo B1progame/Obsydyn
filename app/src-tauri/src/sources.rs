@@ -1,7 +1,7 @@
 //! Every place Obsydyn finds games, in one list, and the "Check this PC" analyser built on it.
 //! A source that is not installed costs nothing: its paths simply do not exist.
 
-use obsydyn_adapters::{launch_spec, Adapter, AppEntry, AppsAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
+use obsydyn_adapters::{catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
 use obsydyn_core::{Game, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,17 @@ fn heroic_roots() -> Vec<PathBuf> {
     vec![h.join(".config/heroic"), h.join(".var/app/com.heroicgameslauncher.hgl/config/heroic"), env_dir("APPDATA", h.join("AppData/Roaming")).join("heroic")]
 }
 
+/// RecompLauncher's data folders: its own, and the flatpak's.
+pub fn recomplauncher_data() -> Vec<PathBuf> {
+    let h = home();
+    vec![env_dir("APPDATA", h.join(".local/share")).join("com.recomplauncher.app"), h.join(".local/share/com.recomplauncher.app"), h.join(".var/app/com.recomplauncher.RecompLauncher/data/com.recomplauncher.app")]
+}
+
+/// Cover, background and logo for RecompLauncher's ports, by Obsydyn game id, from its cached catalog.
+pub fn local_art() -> Vec<(String, [Option<String>; 3])> {
+    catalog_art(&recomplauncher_data()).into_iter().map(|(id, a)| (format!("recomp:rl:{id}"), a)).collect()
+}
+
 /// Folders where people keep AppImages, portable launchers and downloads.
 pub fn search_dirs() -> Vec<PathBuf> {
     let h = home();
@@ -76,6 +87,7 @@ pub fn app_entries() -> Vec<AppEntry> {
     let progs = local.join("Programs");
     let with = |mut a: Vec<PathBuf>, b: Vec<PathBuf>| { a.extend(b); a };
     vec![
+        AppEntry::new("recomplauncher", "RecompLauncher", Source::App, with(vec![local.join("RecompLauncher/recomplauncher.exe"), local.join("RecompLauncher/RecompLauncher.exe"), progs.join("RecompLauncher/recomplauncher.exe"), PathBuf::from("/usr/bin/recomplauncher")], flatpak("com.recomplauncher.RecompLauncher")), &["recomplauncher"]),
         AppEntry::new("heroic", "Heroic Games Launcher", Source::App, with(vec![progs.join("heroic/Heroic.exe"), PathBuf::from("/usr/bin/heroic")], flatpak("com.heroicgameslauncher.hgl")), &["heroic"]),
         AppEntry::new("modrinth", "Modrinth App", Source::App, with(vec![local.join("Modrinth App/Modrinth App.exe"), pf.join("Modrinth App/Modrinth App.exe"), PathBuf::from("/usr/bin/ModrinthApp"), PathBuf::from("/usr/bin/modrinth-app")], flatpak("com.modrinth.ModrinthApp")), &["modrinth"]),
         AppEntry::new("curseforge", "CurseForge", Source::App, vec![progs.join("CurseForge Windows/CurseForge.exe"), PathBuf::from("/opt/CurseForge/curseforge")], &["curseforge"]),
@@ -125,7 +137,8 @@ pub fn all(extra: &str) -> Vec<Src> {
         Src { id: "heroic", name: "Heroic (Epic, GOG, Amazon)", present: heroic_roots().iter().any(|r| r.is_dir()) || app_present("heroic"), install: Some("https://heroicgameslauncher.com/"), how: "Starts through Heroic, with its Wine or Proton", adapter: Box::new(HeroicAdapter::new(heroic_roots())) },
         Src { id: "legendary", name: "Legendary (Epic)", present: h.join(".config/legendary").is_dir() || on_path("legendary").is_some(), install: None, how: "Starts with legendary", adapter: Box::new(LegendaryAdapter::new(h.join(".config/legendary"))) },
         Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
-        Src { id: "recomp", name: "PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
+        Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts through RecompLauncher, with its Easy Setup", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
+        Src { id: "recomp", name: "Other PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
         Src { id: "apps", name: "Launcher apps", present: true, install: None, how: "Opens the app", adapter: Box::new(AppsAdapter::new(apps.clone(), search_dirs())) },
     ];
     if win {
@@ -246,6 +259,7 @@ pub fn analyze(extra: &str) -> Vec<Check> {
 
 fn install_url(key: &str) -> Option<String> {
     Some(match key {
+        "recomplauncher" => "https://recomplauncher.com/",
         "heroic" => "https://heroicgameslauncher.com/",
         "modrinth" => "https://modrinth.com/app",
         "curseforge" => "https://www.curseforge.com/download/app",

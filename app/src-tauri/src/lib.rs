@@ -284,6 +284,12 @@ async fn sgdb_art(key: String, title: String, steam: Option<String>) -> Result<a
     tauri::async_runtime::spawn_blocking(move || art::sgdb(&key, &title, steam.as_deref())).await.map_err(err)?
 }
 
+/// Artwork other launchers on this PC already know (RecompLauncher's catalog), by game id: no network.
+#[tauri::command]
+async fn local_art() -> Vec<(String, [Option<String>; 3])> {
+    tauri::async_runtime::spawn_blocking(sources::local_art).await.unwrap_or_default()
+}
+
 /// Steam app id of a game with this exact name, for artwork without a key.
 #[tauri::command]
 async fn steam_find(title: String) -> Option<String> {
@@ -393,7 +399,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

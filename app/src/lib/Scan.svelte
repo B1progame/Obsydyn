@@ -7,7 +7,7 @@
   let busy = $state(false)
   let adding = $state(false)
   let path = $state('')
-  const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG and Amazon', ['epic', 'gog'], 'Through Heroic, the Epic Games Launcher or Legendary'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client and more'], ['PC ports and recomps', ['recomp'], 'Zelda 64: Recompiled, Ship of Harkinian and others'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
+  const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG and Amazon', ['epic', 'gog'], 'Through Heroic, the Epic Games Launcher or Legendary'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client and more'], ['PC ports and recomps', ['recomp'], 'From RecompLauncher, and ports like Ship of Harkinian'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
   const count = (k: string[]) => app.games.filter(g => k.includes(g.source) && !g.id.startsWith('demo:')).length
   async function run() {
     busy = true

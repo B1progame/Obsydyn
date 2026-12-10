@@ -197,6 +197,16 @@ export async function boot() {
 export async function enrichArt(force = false) {
   const key = gs('sgdb_key', '')
   let n = 0
+  // artwork launchers on this PC already have (RecompLauncher's catalog): no lookup, no key
+  try {
+    for (const [id, [tile, hero, logo]] of await api.localArt()) {
+      const g = byId(id)
+      if (!g || (!force && gs('art:' + id, ''))) continue
+      const keep = Object.fromEntries(Object.entries({ tile, hero, logo }).filter(([, v]) => v)) as NonNullable<Game['img']>
+      if (!keep.tile) continue
+      await setG('art:' + id, JSON.stringify(keep)); g.img = { ...g.img, ...keep }; n++
+    }
+  } catch {}
   for (const g of app.games) {
     if (g.id.startsWith('demo:') || (g.source === 'steam' && !key)) continue
     if (!force && gs('art:' + g.id, '')) continue

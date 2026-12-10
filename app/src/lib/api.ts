@@ -118,6 +118,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       return undefined as T
     case 'open_os': return undefined as T
     case 'steam_find': return null as T
+    case 'local_art': return [] as T
     case 'analyze': return structuredClone(CHECKS) as T
     case 'sgdb_art': return { tile: null, hero: null, logo: null } as T
     case 'display_info': return structuredClone(DISP) as T
@@ -192,6 +193,8 @@ export const api = {
   /** Check this PC: every game source and launcher app, and whether its games can start */
   analyze: () => core<Check[]>('analyze'),
   /** Steam app id of a game with exactly this name (for artwork without a SteamGridDB key) */
+  /** [game id, [cover, background, logo]] that launchers on this PC already know (RecompLauncher) */
+  localArt: () => core<[string, [string | null, string | null, string | null]][]>('local_art'),
   steamFind: (title: string) => core<string | null>('steam_find', { title }),
   displayInfo: () => core<DisplayInfo>('display_info'),
   /** keep = false lasts until the next restart; keep = true saves it */

@@ -7,6 +7,7 @@ mod legendary;
 mod pc;
 mod prism;
 mod recomp;
+mod recomplauncher;
 mod steam;
 
 pub use fake::FakeAdapter;
@@ -15,6 +16,7 @@ pub use legendary::LegendaryAdapter;
 pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
 pub use recomp::{RecompAdapter, PORTS};
+pub use recomplauncher::{catalog_art, RecompLauncherAdapter};
 pub use steam::SteamAdapter;
 
 use obsydyn_core::run::LaunchSpec;
