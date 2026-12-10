@@ -22,7 +22,8 @@
   const sel = $derived(byId(app.sel))
   const hubOn = $derived(!!sel && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
-  const ach = $derived.by(() => { const s = sel?.seed ?? 7; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
+  // achievements are only known for the demo library so far: real games show no made-up numbers
+  const ach = $derived.by(() => { if (!sel?.id.startsWith('demo:')) return null; const s = sel.seed; const u = 4 + (s % 28); return { u, n: u + 8 + (s % 19) } })
   let busy = $state(false)
 
   async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; setTimeout(() => focusFirst(), 80) }
@@ -95,16 +96,20 @@
 
     <div class="cards" class:two={!!sel} class:away={hubOn}>
       {#if sel}
-        <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
-          <span class="eyebrow">{t('stats')}</span>
-          <span class="big">{ach.u}<small> / {ach.n}</small></span>
-          <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
-        </button>
-        <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
-          <span class="eyebrow">{t('news')}</span>
-          <span class="head">{sel.news ?? 'No news for this game yet.'}</span>
-          <span class="muted small">{srcLabel(sel.source)}</span>
-        </button>
+        {#if ach}
+          <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
+            <span class="eyebrow">{t('stats')}</span>
+            <span class="big">{ach.u}<small> / {ach.n}</small></span>
+            <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
+          </button>
+        {/if}
+        {#if sel.news}
+          <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
+            <span class="eyebrow">{t('news')}</span>
+            <span class="head">{sel.news}</span>
+            <span class="muted small">{srcLabel(sel.source)}</span>
+          </button>
+        {/if}
       {:else}
         <button class="card glass plain enter-card" data-f onclick={() => openGame(recent)}>
           <span class="eyebrow">{t('stats')}</span>
@@ -161,7 +166,9 @@
   .tiles.away { transform: translateY(-230px) !important; opacity: 0 !important; pointer-events: none; animation: none; }
   .libwrap { position: absolute; inset: 0; z-index: 4; }
   .tile.home, .tile.lib { background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)), rgba(10, 12, 22, 0.42); backdrop-filter: blur(24px) saturate(1.8); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
-  .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 14px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 44px 16px 16px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(4, 5, 9, 0.86), rgba(4, 5, 9, 0.5) 55%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6); }
+  /* real cover art already carries the game's name (and the hero below repeats it): no label on top */
+  .tile:has(:global(.art img.on)) .name { display: none; }
   .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
 
   .hero { position: absolute; left: 96px; top: 352px; width: 1200px; z-index: 5; }

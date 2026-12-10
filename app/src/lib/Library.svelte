@@ -39,7 +39,7 @@
   {#each shelves as s}
     <div class="shelf">
       <div class="h2">{s.name}</div>
-      <div class="strip">{#each s.items as g (g.id)}{@render cover(g)}{/each}</div>
+      <div class="grid">{#each s.items.slice(0, 6) as g (g.id)}{@render cover(g)}{/each}</div>
     </div>
   {/each}
 
@@ -59,28 +59,30 @@
     <span class="cs"></span>
     {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
     {#if !g.installed}<i class="badge lock"><Icon name="lock" size={18} /></i>{/if}
-    <span class="ct">{g.title}<small>{srcLabel(g.source)}</small></span>
+    <span class="ct"><b>{g.title}</b><small>{srcLabel(g.source)}</small></span>
   </button>
 {/snippet}
 
 <style>
-  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
+  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; mask-image: linear-gradient(180deg, #000 calc(100% - 48px), transparent); }
   .lib.emb { transition: top 0.5s var(--ease); }
   .lib.emb.full { top: 120px; }
-  .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; mask-image: linear-gradient(180deg, transparent 0, #000 22px); }
+  .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; mask-image: linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 48px), transparent); }
   .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
   .chip.end { margin-left: auto; }
   .shelf { margin-bottom: 38px; }
   .h2 { margin: 0 0 18px 6px; }
-  .strip { display: flex; gap: 24px; padding: 12px 6px 22px; margin: -12px -6px; overflow: hidden; }
-  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; padding: 8px 6px; }
-  .cover { position: relative; flex: none; width: 272px; aspect-ratio: 3/4; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); text-align: left; }
-  .grid .cover { width: auto; }
+  /* shelves use the same six columns as All games, so every tile has one size and one left edge, and
+     nothing is cut off at the right or under a clipping strip */
+  .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px; padding: 8px 6px; }
+  .cover { position: relative; aspect-ratio: 3/4; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); text-align: left; isolation: isolate; }
   .cover.gone { opacity: 0.5; filter: grayscale(0.7); }
-  .cs { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0) 58%); }
-  .ct { position: absolute; left: 20px; right: 20px; bottom: 18px; font-size: 1.4375rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; display: flex; flex-direction: column; gap: 6px; }
-  .ct small { font-size: 0.9375rem; font-weight: 550; color: rgba(255, 255, 255, 0.66); }
+  .cs { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: linear-gradient(0deg, rgba(4, 5, 9, 0.94) 0%, rgba(4, 5, 9, 0.72) 24%, rgba(4, 5, 9, 0.2) 46%, rgba(4, 5, 9, 0) 60%); }
+  .ct { position: absolute; z-index: 2; left: 20px; right: 20px; bottom: 18px; font-size: 1.4375rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; display: flex; flex-direction: column; gap: 6px; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7); }
+  .ct b { font: inherit; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ct small { font-size: 0.9375rem; font-weight: 550; color: rgba(255, 255, 255, 0.72); }
+  .cover:focus::after { z-index: 3; }
   .cover:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--ac) 35%, transparent); }
-  .badge { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .badge { position: absolute; z-index: 2; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
   .empty { padding: 80px 0; text-align: center; font-size: 1.5rem; }
 </style>

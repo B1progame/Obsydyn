@@ -49,7 +49,9 @@
 </div>
 
 <style>
-  .art { position: absolute; inset: 0; background-size: cover; overflow: hidden; }
-  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s ease; }
+  /* the radius is repeated on the image itself: a fading (composited) image is not always clipped by a
+     rounded parent, which left square corners poking out of tiles */
+  .art { position: absolute; inset: 0; background-size: cover; overflow: hidden; border-radius: inherit; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s ease; border-radius: inherit; }
   img.on { opacity: 1; }
 </style>

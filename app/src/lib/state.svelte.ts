@@ -197,18 +197,23 @@ export async function boot() {
 export async function enrichArt(force = false) {
   const key = gs('sgdb_key', '')
   let n = 0
-  // artwork launchers on this PC already have (RecompLauncher's catalog): no lookup, no key
+  const own = new Set<string>()
+  // artwork launchers on this PC already have (RecompLauncher's catalog): no lookup, no key. It is
+  // made for that exact port, so it wins over a name search, which can find another game
+  // ("Racing 8 DX Recomp" is Mario Kart 8 Deluxe, but SteamGridDB matched a different racing game).
   try {
     for (const [id, [tile, hero, logo]] of await api.localArt()) {
       const g = byId(id)
-      if (!g || (!force && gs('art:' + id, ''))) continue
       const keep = Object.fromEntries(Object.entries({ tile, hero, logo }).filter(([, v]) => v)) as NonNullable<Game['img']>
-      if (!keep.tile) continue
-      await setG('art:' + id, JSON.stringify(keep)); g.img = { ...g.img, ...keep }; n++
+      if (!g || !keep.tile) continue
+      own.add(id)
+      const json = JSON.stringify(keep)
+      if (gs('art:' + id, '') === json) continue
+      await setG('art:' + id, json); g.img = keep; n++
     }
   } catch {}
   for (const g of app.games) {
-    if (g.id.startsWith('demo:') || (g.source === 'steam' && !key)) continue
+    if (g.id.startsWith('demo:') || own.has(g.id) || (g.source === 'steam' && !key)) continue
     if (!force && gs('art:' + g.id, '')) continue
     let keep: NonNullable<Game['img']> = {}
     if (key) {

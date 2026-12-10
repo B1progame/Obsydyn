@@ -12,7 +12,11 @@
   const g = $derived(app.detailFor!)
   const run = $derived(app.running.find(r => r.game === g.id))
   const h = $derived(hash(g.id))
-  const ach = $derived({ u: 4 + (g.seed % 28), n: 12 + (g.seed % 28) + 8 })
+  // the demo library carries sample achievements, per-port settings, mods and worlds; real games show
+  // only what Obsydyn actually knows, and emulator rows only for games that run in an emulator
+  const demo = $derived(g.id.startsWith('demo:'))
+  const ach = $derived(demo ? { u: 4 + (g.seed % 28), n: 12 + (g.seed % 28) + 8 } : null)
+  const view = $derived(demo || g.page === 'emulator' ? g.page : 'standard')
   const week = $derived(Array.from({ length: 7 }, (_, i) => 14 + ((h >> (i * 3)) % 76)))
   const k = (key: string, d: string) => pv(`${g.id}:${key}`, d)
   const set = (key: string, v: string | boolean | number) => setP(`${g.id}:${key}`, String(v))
@@ -49,8 +53,10 @@
     </div>
   </div>
 
-  <div class="grid scroll">
+  <div class="grid scroll" class:one={!ach && !g.news}>
+    {#if ach || g.news}
     <div class="col" data-col="l">
+      {#if ach}
       <div class="card glass">
         <div class="eyebrow">{t('stats')}</div>
         <div class="big">{ach.u}<small> / {ach.n}</small></div>
@@ -58,15 +64,15 @@
         <div class="week">{#each week as v}<i style:height="{v}%"></i>{/each}</div>
         <div class="muted small">Per profile. Steam and RetroAchievements are read, others come later.</div>
       </div>
+      {/if}
       {#if g.news}
         <div class="card glass"><div class="eyebrow">{t('news')}</div><div class="head2">{g.news}</div></div>
-      {:else}
-        <div class="card glass"><div class="eyebrow">{t('news')}</div><div class="head2">No news for this game yet.</div><div class="muted small">News, patch notes and DLC show up here when the store has them.</div></div>
       {/if}
     </div>
+    {/if}
 
     <div class="col wide" data-col="r">
-      {#if g.page === 'minecraft'}
+      {#if view === 'minecraft'}
         <Row label="Mod loader" value={g.title.includes('Lunar') ? 'Lunar Client' : g.title.includes('Vanilla') ? 'Vanilla' : 'Fabric'} />
         <Row label="Mods" value="{mods} installed, 12 updates" kind="button" onclick={() => { app.tab = 'modrinth'; leave() }} />
         <Row label="Memory" kind="cycle" value={k('ram', '4 GB')} options={opts('2 GB', '4 GB', '6 GB', '8 GB', '12 GB')} onchange={v => set('ram', v)} desc="Per modpack. More memory helps big packs." />
@@ -75,14 +81,14 @@
           <div class="eyebrow">Worlds</div>
           {#each worlds as w}<div class="w"><span>{w[0]}</span><span class="muted">{w[1]}</span></div>{/each}
         </div>
-      {:else if g.page === 'recomp'}
+      {:else if view === 'recomp'}
         <Row label="Resolution scale" kind="cycle" value={k('scale', '2x')} options={opts('1x', '2x', '3x', '4x')} onchange={v => set('scale', v)} />
         <Row label="Widescreen" kind="toggle" on={k('wide', 'true') === 'true'} onchange={v => set('wide', v)} />
         <Row label="High resolution textures" kind="toggle" on={k('tex', 'false') === 'true'} onchange={v => set('tex', v)} />
         <Row label="Mods" value="Open folder" kind="button" onclick={() => toast('Opens the mods folder for this port')} />
         <Row label="Saves" value="Per profile, backed up" desc="Each profile has its own save. A dated backup is taken before every switch." />
         <Row label="Version" value="Update available" kind="button" desc="Updates are installed with RecompLauncher." onclick={() => toast('Open RecompLauncher to update this port')} />
-      {:else if g.page === 'emulator'}
+      {:else if view === 'emulator'}
         <Row label="Emulator" value={g.sub.split(', ')[1] ?? 'RetroArch'} />
         <Row label="Internal resolution" kind="cycle" value={k('res', '2x')} options={opts('Native', '2x', '3x', '4x', '6x')} onchange={v => set('res', v)} />
         <Row label="Shader" kind="cycle" value={k('shader', 'None')} options={opts('None', 'CRT soft', 'Sharp bilinear', 'Smooth')} onchange={v => set('shader', v)} />
@@ -97,7 +103,7 @@
         <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />
         <Row label="Guests" value={g.guestFriendly === null ? 'Not known' : g.guestFriendly ? 'Split screen works with a guest' : 'Second player needs an account'} />
       {/if}
-      {#if g.page !== 'standard'}
+      {#if view !== 'standard' && view !== 'launcher'}
         <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} />
       {/if}
     </div>
@@ -120,6 +126,7 @@
   .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
   .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }
   .grid { position: absolute; left: 96px; right: 96px; top: 520px; bottom: 56px; display: grid; grid-template-columns: 560px 1fr; gap: 28px; padding: 14px 20px 30px; margin: 0 -20px; align-content: start; }
+  .grid.one { grid-template-columns: minmax(0, 1100px); }
   .col { display: flex; flex-direction: column; gap: 16px; }
   .card { border-radius: 32px; padding: 26px 30px; display: flex; flex-direction: column; gap: 12px; }
   .big { font-size: 3.2rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }

@@ -7,7 +7,8 @@
   import { setTab } from './nav'
   import { duration } from './i18n'
   import type { Game } from './types'
-  let { g, on = false, ach }: { g: Game; on?: boolean; ach: { u: number; n: number } } = $props()
+  let { g, on = false, ach = null }: { g: Game; on?: boolean; ach?: { u: number; n: number } | null } = $props()
+  const demo = $derived(g.id.startsWith('demo:'))
 
   const q = (s: string) => encodeURIComponent(s)
   const store = $derived(
@@ -67,15 +68,15 @@
     <div class="st glass"><span class="eyebrow">Played</span><b>{duration(secs)}</b></div>
     <div class="st glass"><span class="eyebrow">Sessions</span><b>{sessions}</b></div>
     <div class="st glass"><span class="eyebrow">Last played</span><b>{lastPlayedText(g) || 'Never'}</b></div>
-    <div class="st glass"><span class="eyebrow">Achievements</span><b>{ach.u}<small> / {ach.n}</small></b><span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span></div>
+    {#if ach}<div class="st glass"><span class="eyebrow">Achievements</span><b>{ach.u}<small> / {ach.n}</small></b><span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span></div>{/if}
   </div>
 
   <div class="h2">Details</div>
   <div class="stats">
     <div class="st glass"><span class="eyebrow">Store</span><b>{srcLabel(g.source)}</b></div>
     <div class="st glass"><span class="eyebrow">Status</span><b>{g.installed ? 'Installed' : 'Not found on disk'}</b></div>
-    <div class="st glass"><span class="eyebrow">Genre</span><b>{g.sub.split(',')[0]}</b></div>
-    <div class="st glass"><span class="eyebrow">Players</span><b>{g.coop ? 'Co-op, ' + (g.guestFriendly ? 'guests welcome' : 'account needed') : 'Single player'}</b></div>
+    {#if demo}<div class="st glass"><span class="eyebrow">Genre</span><b>{g.sub.split(',')[0]}</b></div>{/if}
+    {#if demo || g.coop}<div class="st glass"><span class="eyebrow">Players</span><b>{g.coop ? 'Co-op, ' + (g.guestFriendly ? 'guests welcome' : 'account needed') : 'Single player'}</b></div>{/if}
   </div>
 </section>
 
@@ -106,7 +107,7 @@
   .more small { color: var(--dim); font-weight: 500; }
   .empty { text-align: left; color: var(--dim); padding: 26px 32px; border-radius: 26px; color: var(--dim); font-size: 1.15rem; max-width: 900px; }
   .empty:focus { box-shadow: 0 0 0 3px #fff; outline: none; }
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .st { padding: 20px 26px; border-radius: 26px; display: flex; flex-direction: column; gap: 6px; }
   .st b { font-size: 1.6rem; font-weight: 750; }
   .st small { font-size: 1rem; color: var(--dim); }

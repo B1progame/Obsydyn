@@ -47,15 +47,16 @@ export const MEDIA: { id: string; name: string; sub: string; kind: 'native' | 'w
 ]
 
 /** Recomps and PC ports Obsydyn recognises. Each needs the player's own copy of the original game. */
-export const PORTS = [
-  { name: 'Zelda 64: Recompiled', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[3] },
-  { name: 'Ship of Harkinian', sys: 'Ocarina of Time, Nintendo 64', need: 'needs your own Ocarina of Time ROM', pal: P[1] },
-  { name: '2 Ship 2 Harkinian', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[0] },
-  { name: 'Starship', sys: 'Star Fox 64, Nintendo 64', need: 'needs your own Star Fox 64 ROM', pal: P[0] },
+// icon: the port project's own icon from its repository; without one the drawn wand stays
+export const PORTS: { name: string; sys: string; need: string; pal: Pal; icon?: string }[] = [
+  { name: 'Zelda 64: Recompiled', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[3], icon: 'https://raw.githubusercontent.com/Zelda64Recomp/Zelda64Recomp/dev/icons/512.png' },
+  { name: 'Ship of Harkinian', sys: 'Ocarina of Time, Nintendo 64', need: 'needs your own Ocarina of Time ROM', pal: P[1], icon: 'https://raw.githubusercontent.com/HarbourMasters/Shipwright/develop/soh/macosx/sohIcon.png' },
+  { name: '2 Ship 2 Harkinian', sys: "Majora's Mask, Nintendo 64", need: 'needs your own Majora\'s Mask ROM', pal: P[0], icon: 'https://raw.githubusercontent.com/2ship2harkinian/2ship2harkinian/develop/mm/assets/custom/textures/icons/g2ShipIcon.png' },
+  { name: 'Starship', sys: 'Star Fox 64, Nintendo 64', need: 'needs your own Star Fox 64 ROM', pal: P[0], icon: 'https://raw.githubusercontent.com/HarbourMasters/Starship/main/logo.png' },
   { name: 'Super Mario 64 PC', sys: 'Super Mario 64, Nintendo 64', need: 'needs your own Super Mario 64 ROM', pal: P[2] },
-  { name: 'Spaghetti Kart', sys: 'Mario Kart 64, Nintendo 64', need: 'needs your own Mario Kart 64 ROM', pal: P[4] },
+  { name: 'Spaghetti Kart', sys: 'Mario Kart 64, Nintendo 64', need: 'needs your own Mario Kart 64 ROM', pal: P[4], icon: 'https://raw.githubusercontent.com/HarbourMasters/SpaghettiKart/main/icon.png' },
   { name: 'Unleashed Recompiled', sys: 'Sonic Unleashed, Xbox 360', need: 'needs your own Xbox 360 copy of Sonic Unleashed', pal: P[5] },
-  { name: 'Perfect Dark', sys: 'Perfect Dark, Nintendo 64', need: 'needs your own Perfect Dark ROM', pal: P[2] },
+  { name: 'Perfect Dark', sys: 'Perfect Dark, Nintendo 64', need: 'needs your own Perfect Dark ROM', pal: P[2], icon: 'https://raw.githubusercontent.com/perfect-dark-pc-port/perfect_dark/port/dist/linux/io.github.perfect_dark_pc_port.perfect_dark.png' },
 ]
 
 export const SYSTEMS = [
