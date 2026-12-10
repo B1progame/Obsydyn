@@ -111,7 +111,6 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    use std::process::Command;
 
     fn out(cmd: &str, args: &[&str]) -> Option<String> {
         let o = obsydyn_core::host::command(cmd).args(args).output().ok()?;

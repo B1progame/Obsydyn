@@ -477,6 +477,7 @@ fn top_row(app: Shared, profile: i64) -> Result<Vec<String>, String> {
 /// Power actions for the Power tile: sleep, restart, shut down, or leave Obsydyn.
 #[tauri::command]
 fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
+    #[cfg(windows)]
     use std::process::Command;
     #[cfg(windows)]
     let r = match what.as_str() {
@@ -526,7 +527,7 @@ fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let home = std::env::var("HOME").map_err(err)?;
-        let dir = PathBuf::from(home).join(".config/autostart");
+        let dir = std::path::PathBuf::from(home).join(".config/autostart");
         let file = dir.join("obsydyn.desktop");
         if on {
             std::fs::create_dir_all(&dir).map_err(err)?;
