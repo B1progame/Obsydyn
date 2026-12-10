@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
   import Row from './Row.svelte'
+  import ProgressBar from './ProgressBar.svelte'
   import { app, closeOv, openOv, rescan, gs, setG, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { api, type Suggestion } from './api'
@@ -13,7 +14,8 @@
   const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
   const count = (k: string[]) => app.games.filter(g => k.includes(g.source)).length
   async function run() {
-    busy = true
+    if (busy) return
+    busy = true; app.progress = null
     const n = await rescan()
     busy = false
     toast(app.native ? (n ? `Found ${n} games` : 'No games found. Add the folder where your games are.') : 'Scanning needs the Obsydyn app. This browser view has no access to your disk.')
@@ -36,6 +38,7 @@
   <div class="panel glass">
     {#if mode === 'list'}
       <div class="h2">Find games</div>
+      {#if busy}{@const p = app.progress?.task === 'scan' ? app.progress : null}<ProgressBar value={p && p.total ? p.done / p.total : null} label={p?.label ? 'Looking in ' + p.label : 'Looking for games'} detail={p && p.done < p.total ? `${p.done + 1} of ${p.total}` : ''} />{/if}
       <div class="list src">
         {#each sources as s}<Row label={s[0]} desc={s[2]} value="{count(s[1])} found" />{/each}
       </div>

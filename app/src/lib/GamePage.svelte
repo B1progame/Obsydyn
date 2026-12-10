@@ -48,6 +48,9 @@
     await setG('launch:' + g.id, empty ? '' : JSON.stringify(next))
     refreshFound()
   }
+  const learned = $derived(found.startsWith('learned|'))
+  const shown = $derived(found.replace(/^learned\|/, ''))
+  async function forgetLearned() { await setG('learned:' + g.id, ''); toast('Starts as found again'); refreshFound() }
   function refreshFound() { const id = g.id; api.launchInfo(id).then(v => { if (id === g.id) found = v }).catch(() => {}) }
   async function removeAdded() { await api.removeGame(g.id); app.detailFor = null; await rescan(); toast(g.title + ' was removed') }
   $effect(() => {
@@ -88,9 +91,10 @@
   <div class="grid">
     <div class="col">
       <div class="sub">Start</div>
-      <Row label="Program" desc={over.exe ? 'Your choice' : found ? 'As found: ' + found : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
+      <Row label="Program" desc={over.exe ? 'Your choice' : learned ? 'Learned from your last play: ' + shown : found ? 'As found: ' + shown : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
+      {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />

@@ -291,7 +291,7 @@
   .pane :global(.sw) { transform: scale(1.12); }
       .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 40px 6px 14px; }
   .note { font-size: 1.0625rem; color: var(--dim); padding: 0 6px 6px; }
-  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
   .th { height: 112px; border-radius: 26px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); border: 1px solid var(--line); text-align: left; }
   .th i { position: absolute; right: -20px; top: -20px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(var(--c), var(--b) 60%, transparent 70%); opacity: 0.8; }
   .th.on { box-shadow: inset 0 0 0 3px var(--ink); }

@@ -189,12 +189,26 @@ pub fn scan(s: &Src) -> Vec<Game> {
 /// Every game every source finds. A game two sources list (an old Legendary setup and the
 /// Epic launcher) is kept once, from the source that can start it.
 pub fn scan_all(extra: &str) -> Vec<Game> {
+    scan_all_with(extra, &|_, _, _| {})
+}
+
+/// `scan_all`, telling `progress` (done, total, source name) as each source is looked at.
+pub fn scan_all_with(extra: &str, progress: &dyn Fn(usize, usize, &str)) -> Vec<Game> {
+    let srcs = all(extra);
+    let n = srcs.len();
+    let found: Vec<Game> = srcs.iter().enumerate().flat_map(|(i, s)| { progress(i, n, s.name); scan(s) }).collect();
+    progress(n, n, "");
+    merge(found)
+}
+
+/// One tile per game across sources (see `scan_all`).
+fn merge(found: Vec<Game>) -> Vec<Game> {
     let mut out: Vec<Game> = Vec::new();
     // the same game bought in two stores (Among Us on Steam and Epic) is one tile: the first store
     // in the list (Steam) keeps it, as long as that copy can start
     let key = |g: &Game| g.title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
     let store = |g: &Game| matches!(g.source, Source::Steam | Source::Epic | Source::Xbox | Source::Gog | Source::Lutris | Source::Ubisoft | Source::Native);
-    for g in all(extra).iter().flat_map(scan) {
+    for g in found {
         let same = |o: &Game| o.id == g.id || (store(o) && store(&g) && key(o) == key(&g));
         match out.iter().position(same) {
             Some(i) if startable(&out[i]).is_err() && startable(&g).is_ok() => out[i] = g,
@@ -233,6 +247,11 @@ fn plural(n: usize, one: &str) -> String {
 }
 
 pub fn analyze(extra: &str) -> Vec<Check> {
+    analyze_with(extra, &|_, _, _| {})
+}
+
+/// `analyze`, telling `progress` (done, total, what) as it goes. Each source is scanned once.
+pub fn analyze_with(extra: &str, progress: &dyn Fn(usize, usize, &str)) -> Vec<Check> {
     let mut out = Vec::new();
     let win = cfg!(windows);
     // what the system has to offer for starting things
@@ -243,10 +262,13 @@ pub fn analyze(extra: &str) -> Vec<Check> {
         }
     }
     let srcs = all(extra);
+    let n = srcs.len() + 1;
+    let scanned: Vec<Vec<Game>> = srcs.iter().enumerate().map(|(i, s)| { progress(i, n, s.name); scan(s) }).collect();
+    progress(n - 1, n, "Emulators");
     // a game that another source can start is fine, even if this one cannot
-    let works: std::collections::HashSet<String> = srcs.iter().flat_map(scan).filter(|g| startable(g).is_ok()).map(|g| g.id.0).collect();
-    for s in &srcs {
-        let games = scan(s);
+    let works: std::collections::HashSet<String> = scanned.iter().flatten().filter(|g| startable(g).is_ok()).map(|g| g.id.0.clone()).collect();
+    for (s, games) in srcs.iter().zip(scanned.iter()) {
+        let games = games.clone();
         if s.id == "apps" {
             // one row per launcher app, also the ones that are missing
             for a in app_entries() {
@@ -278,11 +300,12 @@ pub fn analyze(extra: &str) -> Vec<Check> {
     }
     // Minecraft Bedrock on Windows comes from the Xbox scan
     if win {
-        let mc = srcs.iter().find(|s| s.id == "xbox").map(|s| scan(s).into_iter().any(|g| g.source == Source::MinecraftBedrock)).unwrap_or(false);
+        let mc = srcs.iter().zip(scanned.iter()).find(|(s, _)| s.id == "xbox").map(|(_, g)| g.iter().any(|g| g.source == Source::MinecraftBedrock)).unwrap_or(false);
         out.push(Check { id: "mcb".into(), group: "Apps", name: "Minecraft for Windows (Bedrock)".into(), status: if mc { "ok" } else { "off" }, detail: if mc { "Installed from the Microsoft Store".into() } else { "Not installed".into() }, how: "Starts as a Windows app".into(), games: mc as usize, install: None });
     }
     // emulators
     let found: Vec<&str> = EMULATORS.iter().filter(|(_, flat, bin)| (!flat.is_empty() && flatpak(flat).iter().any(|p| p.is_file())) || on_path(bin).is_some()).map(|(n, _, _)| *n).collect();
+    progress(n, n, "");
     out.push(Check { id: "emulators".into(), group: "Emulation", name: "Emulators".into(), status: if found.is_empty() { "info" } else { "ok" }, detail: if found.is_empty() { "None found. Install them from the software store (on Bazzite: EmuDeck or flatpaks).".into() } else { found.join(", ") }, how: String::new(), games: 0, install: None });
     out
 }

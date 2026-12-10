@@ -13,6 +13,10 @@ use tauri::{Manager, State};
 struct Running {
     handle: RunHandle,
     profile: ProfileId,
+    /// started the way an earlier play showed it really runs (see `learned:<game>`)
+    from_learned: bool,
+    /// what was learned during this run is saved
+    kept: bool,
 }
 
 struct App {
@@ -64,10 +68,22 @@ fn custom_game(c: &Custom) -> Game {
     g
 }
 
-fn do_scan(app: &App) -> Result<usize, String> {
-    let extra = app.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
-    // several scanners can share a source (Heroic and the Epic launcher), so compare with everything found
-    let mut all: Vec<Game> = sources::scan_all(&extra);
+/// Progress of a longer task, sent to the screen as `obs-progress`.
+#[derive(Serialize, Clone)]
+struct Progress<'a> {
+    task: &'a str,
+    done: usize,
+    total: usize,
+    label: &'a str,
+}
+
+fn progress_to<'a>(h: &'a tauri::AppHandle, task: &'a str) -> impl Fn(usize, usize, &str) + 'a {
+    use tauri::Emitter;
+    move |done, total, label| { let _ = h.emit("obs-progress", Progress { task, done, total, label }); }
+}
+
+/// Saves what a scan found: new and changed games, and which ones are gone.
+fn store_scan(app: &App, mut all: Vec<Game>) -> Result<usize, String> {
     all.extend(customs(app).iter().map(custom_game));
     let existing = app.store.list_games().map_err(err)?;
     for g in &all {
@@ -95,15 +111,19 @@ fn bootstrap(app: Shared) -> Result<Bootstrap, String> {
 
 /// Check this PC: every source, whether it is installed, and whether its games can start.
 #[tauri::command]
-async fn analyze(app: Shared<'_>) -> Result<Vec<sources::Check>, String> {
+async fn analyze(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<sources::Check>, String> {
     let extra = app.lock().map_err(err)?.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || sources::analyze(&extra)).await.map_err(err)
+    tauri::async_runtime::spawn_blocking(move || sources::analyze_with(&extra, &progress_to(&h, "analyze"))).await.map_err(err)
 }
 
+/// Looks for games everywhere, without holding the app while it looks, so the screen keeps moving
+/// and shows how far it is.
 #[tauri::command]
-fn scan(app: Shared) -> Result<Vec<Game>, String> {
+async fn scan(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<Game>, String> {
+    let extra = app.lock().map_err(err)?.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
+    let found = tauri::async_runtime::spawn_blocking(move || sources::scan_all_with(&extra, &progress_to(&h, "scan"))).await.map_err(err)?;
     let a = app.lock().map_err(err)?;
-    do_scan(&a)?;
+    store_scan(&a, found)?;
     a.store.list_games().map_err(err)
 }
 
@@ -362,7 +382,12 @@ fn launch_info(app: Shared, id: String) -> Result<String, String> {
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
     // as found: without the person's own program or options, but with the launcher choice
     let over: Option<Override> = a.store.get_setting(None, &format!("launch:{}", g.id.0)).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
-    Ok(launch_spec_with(&g, !over.map(|o| o.keep_launcher).unwrap_or(false)).map(|l| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string()).unwrap_or_else(|| "Not known yet".into()))
+    let line = |l: &run::LaunchSpec| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string();
+    // a learned start (and nothing chosen by hand) says so: "learned|<program and options>"
+    if over.as_ref().map(|o| o.exe.trim().is_empty() && !o.keep_launcher).unwrap_or(true) {
+        if let Some((s, true)) = spec_for(&a, &g)? { return Ok(format!("learned|{}", line(&s))) }
+    }
+    Ok(launch_spec_with(&g, !over.map(|o| o.keep_launcher).unwrap_or(false)).map(|l| line(&l)).unwrap_or_else(|| "Not known yet".into()))
 }
 
 /// The anonymous report exactly as it would be sent, for the person to read first.
@@ -433,7 +458,7 @@ fn refuse(status: &'static str, message: &str) -> LaunchResult {
 
 #[tauri::command]
 async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
-    let spec = match plan_launch(&app, &game, profile, approved)? { Ok(s) => s, Err(r) => return Ok(r) };
+    let (spec, from_learned) = match plan_launch(&app, &game, profile, approved)? { Ok(s) => s, Err(r) => return Ok(r) };
     // a Steam game started directly (its own launcher skipped) needs Steam running; waiting for it
     // happens without holding the app, so the screen keeps moving
     if spec.env.iter().any(|(k, _)| k == "SteamAppId") {
@@ -442,7 +467,7 @@ async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> 
     let mut a = app.lock().map_err(err)?;
     match run::start(&spec) {
         Ok(handle) => {
-            a.runs.insert(game, Running { handle, profile: ProfileId(profile) });
+            a.runs.insert(game, Running { handle, profile: ProfileId(profile), from_learned, kept: false });
             Ok(LaunchResult { ok: true, status: "started", message: "Started".into() })
         }
         Err(e) => Ok(refuse("error", &format!("Could not start: {e}"))),
@@ -450,7 +475,7 @@ async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> 
 }
 
 /// Whether this profile may start the game, and how it starts.
-fn plan_launch(app: &Shared, game: &str, profile: i64, approved: bool) -> Result<Result<run::LaunchSpec, LaunchResult>, String> {
+fn plan_launch(app: &Shared, game: &str, profile: i64, approved: bool) -> Result<Result<(run::LaunchSpec, bool), LaunchResult>, String> {
     let a = app.lock().map_err(err)?;
     let game = game.to_string();
     let gid = GameId(game.clone());
@@ -473,12 +498,43 @@ fn plan_launch(app: &Shared, game: &str, profile: i64, approved: bool) -> Result
     }
 }
 
-/// How a game starts, with the person's changes from its game page.
-fn spec_for(a: &App, g: &Game) -> Result<Option<run::LaunchSpec>, String> {
+/// What an earlier play showed about how a game really runs (saved as `learned:<game>`).
+#[derive(Serialize, serde::Deserialize)]
+struct LearnedStart {
+    program: String,
+    #[serde(default)]
+    args: Vec<String>,
+}
+
+/// Games whose real start can be learned: programs started from their folder, and Steam games on
+/// Windows that turn out to have a launcher (Linux runs them through Proton).
+fn learnable(g: &Game) -> bool {
+    matches!(g.source, obsydyn_core::Source::Recomp | obsydyn_core::Source::Native | obsydyn_core::Source::Gog) || (g.source == obsydyn_core::Source::Steam && cfg!(windows))
+}
+
+/// How a game starts, with the person's changes from its game page, and whether it is a learned start.
+fn spec_for(a: &App, g: &Game) -> Result<Option<(run::LaunchSpec, bool)>, String> {
     let over: Option<Override> = a.store.get_setting(None, &format!("launch:{}", g.id.0)).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
     let skip = !over.as_ref().map(|o| o.keep_launcher).unwrap_or(false);
-    let base = launch_spec_with(g, skip);
-    Ok(match over { Some(o) => o.apply(base), None => base })
+    let own_program = over.as_ref().map(|o| !o.exe.trim().is_empty()).unwrap_or(false);
+    let learned: Option<LearnedStart> = if skip && !own_program && learnable(g) {
+        a.store.get_setting(None, &format!("learned:{}", g.id.0)).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok()).filter(|l: &LearnedStart| std::path::Path::new(&l.program).is_file())
+    } else { None };
+    let from_learned = learned.is_some();
+    let base = match learned {
+        Some(l) => {
+            let p = std::path::PathBuf::from(&l.program);
+            let mut s = run::LaunchSpec { cwd: p.parent().map(|d| d.to_path_buf()), program: p, args: l.args, ..Default::default() };
+            if g.source == obsydyn_core::Source::Steam {
+                let id = g.native_id.clone().unwrap_or_default();
+                s.env = vec![("SteamAppId".into(), id.clone()), ("SteamGameId".into(), id)];
+                s.watch = g.exe.clone().filter(|e| e.is_dir());
+            }
+            Some(s)
+        }
+        None => launch_spec_with(g, skip).map(|mut s| { s.learn = skip && !own_program && learnable(g); s }),
+    };
+    Ok(match over { Some(o) => o.apply(base), None => base }.map(|s| (s, from_learned)))
 }
 
 #[derive(Serialize)]
@@ -496,13 +552,27 @@ struct RunInfo {
 fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let mut a = app.lock().map_err(err)?;
     let mut ended = Vec::new();
+    let mut learned_now: Vec<(String, LearnedStart)> = Vec::new();
     for (k, r) in a.runs.iter_mut() {
         if r.handle.try_wait().is_some() {
             ended.push(k.clone());
+        } else if !r.kept && !r.from_learned {
+            let steam = k.starts_with("steam:");
+            if let Some(l) = r.handle.learned(steam) {
+                r.kept = true;
+                learned_now.push((k.clone(), LearnedStart { program: l.program.to_string_lossy().to_string(), args: l.args }));
+            }
         }
+    }
+    for (k, l) in learned_now {
+        a.store.set_setting(None, &format!("learned:{k}"), &serde_json::to_string(&l).map_err(err)?).map_err(err)?;
     }
     for k in &ended {
         if let Some(r) = a.runs.remove(k) {
+            // a learned start that ended at once did not work: back to the usual start next time
+            if r.from_learned && r.handle.elapsed().as_secs() < 20 {
+                a.store.set_setting(None, &format!("learned:{k}"), "").map_err(err)?;
+            }
             a.store.record_play(&r.profile, &GameId(k.clone()), r.handle.elapsed().as_secs()).map_err(err)?;
         }
     }

@@ -34,6 +34,7 @@
   import StoreFind from './lib/StoreFind.svelte'
   import LookPicker from './lib/LookPicker.svelte'
   import UpdateScreen from './lib/UpdateScreen.svelte'
+  import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG } from './lib/state.svelte'
   import { api } from './lib/api'
@@ -111,6 +112,7 @@
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
+    api.onProgress(p => (app.progress = p))
     const poll = setInterval(pollNow, 1000)
     return () => { unHome(); window.removeEventListener('resize', fit); clearInterval(poll) }
   })
@@ -163,6 +165,7 @@
       <Hud />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
+      <ScanBar />
       {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}
       {#if app.upd === 'installing'}<UpdateScreen mode="out" />{/if}
       {#if back}<UpdateScreen mode="back" ondone={() => { back = false; afterStart() }} />{/if}

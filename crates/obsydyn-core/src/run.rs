@@ -24,6 +24,9 @@ pub fn ensure_steam(game_dir: &Path) {
     std::thread::sleep(Duration::from_secs(6));
 }
 
+/// How long the real game has to run before its start is learned.
+const LEARN_AFTER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(40) };
+
 /// After this long without the game quitting, the UI offers Force close.
 pub const FORCE_AFTER: Duration = Duration::from_secs(10);
 /// A store started through its link may first update or sign in: this long, the game counts as starting.
@@ -38,6 +41,30 @@ pub struct LaunchSpec {
     /// Started through a store link or helper that exits at once: the game is whatever runs from
     /// this folder, so play time, quit and crash checks follow the real game.
     pub watch: Option<PathBuf>,
+    /// Watch which program from the game's folder really runs, so the next start can go straight
+    /// to it (see `RunHandle::learned`).
+    pub learn: bool,
+}
+
+/// How a game really runs, seen while it ran: its program and options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Learned {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+/// Programs that run beside a game but are not the game.
+fn helper(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["launcher", "crash", "report", "helper", "easyanticheat", "eac", "battleye", "anticheat", "setup", "redist", "prereq",
+     "update", "unins", "install", "steam", "webhelper", "cefprocess", "dxsetup", "dowser", "protocolselector", "build"]
+        .iter().any(|w| n.contains(w))
+}
+
+/// Options that look like a sign-in or session: never kept.
+fn secret(arg: &str) -> bool {
+    let a = arg.to_lowercase();
+    ["auth", "token", "password", "passwd", "ticket", "session", "secret", "epicusername", "epicuserid"].iter().any(|w| a.contains(w))
 }
 
 pub struct RunHandle {
@@ -50,22 +77,57 @@ pub struct RunHandle {
     /// when the game's own process was last seen
     seen: Option<Instant>,
     pids: Vec<u32>,
+    /// the started program, when learning (see LaunchSpec::learn)
+    learn: Option<PathBuf>,
+    /// other programs from the folder: since when each runs, and its options
+    others: Vec<(PathBuf, Vec<String>, Instant)>,
+    /// a program named like a launcher ran from the game's folder
+    launcher_seen: bool,
+    /// what was started has ended (a launcher handing over does that)
+    handed_over: bool,
+}
+
+/// A path in its full form (no short 8.3 names, no `\\?\` prefix), as running programs report theirs.
+fn full(p: &Path) -> PathBuf {
+    match p.canonicalize() {
+        Ok(c) => { let s = c.to_string_lossy().to_string(); PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s)) }
+        Err(_) => p.to_path_buf(),
+    }
 }
 
 /// Processes whose program lives in `dir` (case-insensitive on Windows).
 fn pids_in(sys: &mut System, dir: &Path) -> Vec<u32> {
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-    let norm = |p: &Path| { let s = p.to_string_lossy().replace('\\', "/"); if cfg!(windows) { s.to_lowercase() } else { s } };
-    let want = format!("{}/", norm(dir).trim_end_matches('/'));
-    sys.processes().iter().filter(|(_, pr)| pr.exe().map(|e| norm(e).starts_with(&want)).unwrap_or(false)).map(|(pid, _)| pid.as_u32()).collect()
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_cmd(UpdateKind::OnlyIfNotSet));
+    let wants: Vec<String> = [norm(dir), norm(&full(dir))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect();
+    sys.processes().iter().filter(|(_, pr)| pr.exe().map(|e| inside(e, &wants)).unwrap_or(false)).map(|(pid, _)| pid.as_u32()).collect()
+}
+
+/// A path to compare: forward slashes, lowercase on Windows.
+fn norm(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    if cfg!(windows) { s.to_lowercase() } else { s }
+}
+
+/// Whether a program lives in one of `wants` (folders as given by `norm`, ending in `/`). A short
+/// 8.3 path (with `~`) is compared in its full form too, both ways round.
+fn inside(exe: &Path, wants: &[String]) -> bool {
+    let e = norm(exe);
+    wants.iter().any(|w| e.starts_with(w)) || (e.contains('~') && { let f = norm(&full(exe)); wants.iter().any(|w| f.starts_with(w)) })
+}
+
+/// Whether two programs are the same file, short or full spelling.
+fn same(a: &Path, b: &Path) -> bool {
+    norm(a) == norm(b) || norm(&full(a)) == norm(&full(b))
 }
 
 pub fn start(spec: &LaunchSpec) -> Result<RunHandle> {
     let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &spec.env);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let watch = spec.watch.clone().filter(|d| d.is_dir());
+    // learning follows the game's folder too, so a launcher handing over to the game keeps it running
+    let watch = spec.watch.clone().or_else(|| spec.learn.then(|| spec.program.parent().map(|p| p.to_path_buf())).flatten()).filter(|d| d.is_dir());
     let sys = watch.as_ref().and_then(|_| System::new().ok());
-    Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, sys, seen: None, pids: Vec::new() })
+    let learn = spec.learn.then(|| spec.program.clone());
+    Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, sys, seen: None, pids: Vec::new(), launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false })
 }
 
 impl RunHandle {
@@ -81,8 +143,22 @@ impl RunHandle {
     /// (or never came within START_GRACE), not when the store's link helper exits.
     pub fn try_wait(&mut self) -> Option<ExitStatus> {
         let exited = self.child.try_wait().ok().flatten();
+        if exited.is_some() { self.handed_over = true }
         let (Some(dir), Some(sys)) = (self.watch.clone(), self.sys.as_mut()) else { return exited };
         self.pids = pids_in(sys, &dir);
+        if let Some(started) = self.learn.clone() {
+            let mut now: Vec<(PathBuf, Vec<String>)> = Vec::new();
+            for pid in &self.pids {
+                let Some(p) = sys.process(Pid::from_u32(*pid)) else { continue };
+                let Some(exe) = p.exe() else { continue };
+                if exe.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false) { self.launcher_seen = true }
+                if same(exe, &started) || helper(&exe.file_stem().unwrap_or_default().to_string_lossy()) { continue }
+                let args: Vec<String> = p.cmd().iter().skip(1).map(|a| a.to_string_lossy().to_string()).collect();
+                now.push((exe.to_path_buf(), args));
+            }
+            self.others.retain(|(e, _, _)| now.iter().any(|(n, _)| n == e));
+            for (e, a) in now { if !self.others.iter().any(|(o, _, _)| o == &e) { self.others.push((e, a, Instant::now())) } }
+        }
         if !self.pids.is_empty() {
             self.seen = Some(Instant::now());
             return None;
@@ -92,6 +168,16 @@ impl RunHandle {
             (Some(st), Some(_)) => Some(st),
             (Some(st), None) => (self.started.elapsed() >= START_GRACE || self.quit_asked.is_some()).then_some(st),
         }
+    }
+
+    /// The game program behind what was started, once it has run for 40 seconds: another program from
+    /// the game's folder (not a launcher or helper), with its options unless they look like a sign-in.
+    /// `need_launcher`: only when a launcher was seen (a Steam game: others keep starting through Steam).
+    pub fn learned(&self, need_launcher: bool) -> Option<Learned> {
+        if !self.handed_over || (need_launcher && !self.launcher_seen) { return None }
+        let (p, a, _) = self.others.iter().filter(|(_, _, t)| t.elapsed() >= LEARN_AFTER).min_by_key(|(_, _, t)| *t)?;
+        if a.iter().any(|x| secret(x)) { return Some(Learned { program: p.clone(), args: Vec::new() }) }
+        Some(Learned { program: p.clone(), args: a.clone() })
     }
 
     /// True while a store-started game hasn't shown its own process yet.
@@ -146,6 +232,43 @@ impl RunHandle {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn a_launcher_handing_over_teaches_the_real_start() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        let sys32 = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32");
+        std::fs::copy(sys32.join("cmd.exe"), d.join("fake-launcher.exe")).unwrap();
+        std::fs::copy(sys32.join("PING.EXE"), d.join("game.exe")).unwrap();
+        let game = d.join("game.exe");
+        let spec = LaunchSpec {
+            program: d.join("fake-launcher.exe"),
+            args: vec!["/c".into(), "start".into(), "/b".into(), game.to_string_lossy().to_string(), "-n".into(), "30".into(), "127.0.0.1".into()],
+            cwd: Some(d.to_path_buf()),
+            learn: true,
+            ..Default::default()
+        };
+        let mut h = start(&spec).unwrap();
+        let mut got = None;
+        for _ in 0..40 {
+            assert!(h.try_wait().is_none(), "the game still runs after the launcher left");
+            if let Some(l) = h.learned(true) { got = Some(l); break }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let l = got.expect("learned the game");
+        assert!(l.program.to_string_lossy().to_lowercase().ends_with("game.exe"));
+        assert_eq!(l.args, vec!["-n", "30", "127.0.0.1"]);
+        h.force_kill().unwrap();
+    }
+
+    #[test]
+    fn helpers_and_secrets_are_told_apart() {
+        for n in ["TmForeverLauncher", "UnityCrashHandler64", "DivineKnockoutEAC", "vc_redist.x64", "steamwebhelper", "kartrecomp-setup"] { assert!(super::helper(n), "{n}") }
+        for n in ["TmForever", "Cities", "wonder", "KSP_x64"] { assert!(!super::helper(n), "{n}") }
+        assert!(super::secret("-AUTH_PASSWORD=abc") && super::secret("--session=1"));
+        assert!(!super::secret("--play") && !super::secret("-dx11"));
+    }
+
     use super::*;
     use std::thread::sleep;
 

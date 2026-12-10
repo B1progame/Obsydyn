@@ -23,6 +23,8 @@ export const app = $state({
   launching: null as Game | null,
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
+  /** a longer task's progress, from the app (scan, Check this PC) */
+  progress: null as { task: string; done: number; total: number; label: string } | null,
   /** Look picker: which game and which picture */
   pic: null as { g: Game; kind: 'tile' | 'hero' | 'logo' } | null,
   /** step the guide opens at, e.g. 'pc' from Settings */
