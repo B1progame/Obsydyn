@@ -1,0 +1,21 @@
+<template>
+  <style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #05060c; font-family: Inter, sans-serif; color: #f2f5ff; }
+  .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  .cam { position: absolute; inset: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(140px); }
+  .band { position: absolute; left: 0; right: 0; height: 360px; }
+  .kick { position: absolute; font-weight: 700; font-size: 30px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa3bf; }
+  .title { position: absolute; font-weight: 900; font-size: 120px; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 6px 40px rgba(0,0,0,.55); }</style>
+  <div id="root" data-composition-id="who" data-width="1920" data-height="1080" data-start="0" data-duration="2.4">
+    <div id="who-cam" class="cam"><img class="shot" src="assets/shots/who.png" alt="" /></div>
+    <div id="who-kick" class="kick" style="left:96px;top:96px">Friday, 8 pm</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#who-cam", { scale: 1, transformOrigin: "960px 540px" }, { scale: 1.06, duration: 2.4, ease: "none" }, 0);
+    tl.fromTo("#who-kick", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.35, ease: "expo.out" }, 0.1);
+    window.__timelines["who"] = tl;
+  </script>
+</template>

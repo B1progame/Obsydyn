@@ -10,21 +10,26 @@ const rnd = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
 
 type V = [number, number]
 type F = { p: V[]; hue: [string, string]; from: V; rot: number; d: number; tone: number }
-// crown (5), girdle (1), pavilion (4). tone = how much light it catches facing the top-left lamp.
+// The logo's nine facets (same as the app icon), in 0..100 logo space, centred on the stone.
+// tone = how much light a facet catches from the top-left lamp.
+const S = 4.2, CX = 50, CY = 52
+const L = (pts: string): V[] => pts.split(' ').map(p => { const [x, y] = p.split(',').map(Number); return [(x - CX) * S, (y - CY) * S] as V })
 const FACETS: F[] = [
-  { p: [[-150, -45], [-80, -125], [-40, -45]], hue: ['#6f8dff', '#2b3fa8'], from: [-520, -260], rot: -50, d: 0, tone: 0.55 },
-  { p: [[-80, -125], [0, -45], [-40, -45]], hue: ['#b4c6ff', '#4e6dff'], from: [-260, -420], rot: -30, d: 2, tone: 0.85 },
-  { p: [[-80, -125], [80, -125], [0, -45]], hue: ['#e4ebff', '#8fa8ff'], from: [0, -480], rot: 14, d: 4, tone: 1 },
-  { p: [[80, -125], [40, -45], [0, -45]], hue: ['#d9b8ff', '#7d54e8'], from: [260, -420], rot: 30, d: 6, tone: 0.7 },
-  { p: [[80, -125], [150, -45], [40, -45]], hue: ['#c18bff', '#5a2fc2'], from: [520, -260], rot: 50, d: 8, tone: 0.5 },
-  { p: [[-150, -45], [150, -45], [150, -28], [-150, -28]], hue: ['#7fa0ff', '#3a2f9c'], from: [0, 60], rot: 0, d: 10, tone: 0.6 },
-  { p: [[-150, -28], [-52, -28], [0, 178]], hue: ['#28b6ea', '#16358f'], from: [-560, 220], rot: 40, d: 12, tone: 0.45 },
-  { p: [[-52, -28], [0, -28], [0, 178]], hue: ['#7ad8ff', '#3b6cf0'], from: [-300, 460], rot: 22, d: 14, tone: 0.9 },
-  { p: [[0, -28], [52, -28], [0, 178]], hue: ['#9d8cff', '#4a35c9'], from: [300, 460], rot: -22, d: 16, tone: 0.65 },
-  { p: [[52, -28], [150, -28], [0, 178]], hue: ['#e08cff', '#7a2ec0'], from: [560, 220], rot: -40, d: 18, tone: 0.5 },
+  { p: L('10,40 30,22 38,40'), hue: ['#6f8dff', '#2b3fa8'], from: [-520, -260], rot: -50, d: 0, tone: 0.55 },
+  { p: L('30,22 50,40 38,40'), hue: ['#b4c6ff', '#4e6dff'], from: [-260, -420], rot: -30, d: 2, tone: 0.85 },
+  { p: L('30,22 70,22 50,40'), hue: ['#eef2ff', '#9fb3ff'], from: [0, -480], rot: 14, d: 4, tone: 1 },
+  { p: L('70,22 62,40 50,40'), hue: ['#d9b8ff', '#7d54e8'], from: [260, -420], rot: 30, d: 6, tone: 0.7 },
+  { p: L('70,22 90,40 62,40'), hue: ['#c18bff', '#5a2fc2'], from: [520, -260], rot: 50, d: 8, tone: 0.5 },
+  { p: L('10,40 34,40 50,86'), hue: ['#28b6ea', '#16358f'], from: [-560, 220], rot: 40, d: 11, tone: 0.45 },
+  { p: L('34,40 50,40 50,86'), hue: ['#7ad8ff', '#3b6cf0'], from: [-300, 460], rot: 22, d: 13, tone: 0.9 },
+  { p: L('50,40 66,40 50,86'), hue: ['#9d8cff', '#4a35c9'], from: [300, 460], rot: -22, d: 15, tone: 0.65 },
+  { p: L('66,40 90,40 50,86'), hue: ['#e08cff', '#7a2ec0'], from: [560, 220], rot: -40, d: 17, tone: 0.5 },
 ]
-const OUTLINE = 'M-80 -125H80L150 -45V-28L0 178L-150 -28V-45Z'
-const EDGES = `${OUTLINE} M-150 -45H150 M-150 -28H150 M-80 -125L-40 -45L0 -45L40 -45L80 -125 M-80 -125L0 -45 M0 -45L80 -125 M-52 -28L0 178L52 -28 M0 -28V178`
+const P = (x: number, y: number) => `${((x - CX) * S).toFixed(1)} ${((y - CY) * S).toFixed(1)}`
+const OUTLINE = `M${P(30, 22)}L${P(70, 22)}L${P(90, 40)}L${P(50, 86)}L${P(10, 40)}Z`
+const EDGES = `${OUTLINE} M${P(10, 40)}L${P(90, 40)} M${P(30, 22)}L${P(38, 40)} M${P(30, 22)}L${P(50, 40)}L${P(70, 22)} M${P(70, 22)}L${P(62, 40)} M${P(34, 40)}L${P(50, 86)}L${P(66, 40)} M${P(50, 40)}L${P(50, 86)}`
+const TIP = (86 - CY) * S // lowest point of the stone
+const TOP = (22 - CY) * S
 const LETTERS = 'OBSYDYN'.split('')
 const POS = (f: F, i: number) => [f.p.reduce((s, v) => s + v[0], 0) / f.p.length, f.p.reduce((s, v) => s + v[1], 0) / f.p.length] as V
 
@@ -38,7 +43,7 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
   const bob = Math.sin(f / 15) * 5 * t(f, 40, 60)
   const rotY = (1 - t(f, 18, 54)) * 78 + Math.sin(turn * Math.PI * 2) * 10 * Math.sin(turn * Math.PI)
   const zoom = 1 + t(f, 0, 120, 0, 0.07, Easing.linear)
-  const gy = 350 // diamond centre line
+  const gy = 340 // diamond centre line
 
   const aurora: [string, number, number, number, number, number][] = [
     ['#3b6bff', 700, 470, 600, 80, -40], ['#8b5cf6', 1200, 520, 540, -70, 30], ['#ec4899', 960, 740, 460, 30, -60], ['#22d3ee', 860, 340, 360, -30, 40],
@@ -82,17 +87,21 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
               <filter id="soft"><feGaussianBlur stdDeviation="10" /></filter>
               <filter id="soft2"><feGaussianBlur stdDeviation="3" /></filter>
               <linearGradient id="mir" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.7" /><stop offset="0.75" stopColor="#fff" stopOpacity="0" /></linearGradient>
-              <mask id="mirm"><rect x="-260" y="-10" width="520" height="330" fill="url(#mir)" /></mask>
+              <mask id="mirm" maskUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><rect x="0" y={gy + TIP + 34} width="1920" height={(TIP - TOP) * 0.6} fill="url(#mir)" /></mask>
+              <linearGradient id="floor" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#9fb4ff" stopOpacity="0" /><stop offset="0.5" stopColor="#dfe6ff" /><stop offset="1" stopColor="#e3a8ff" stopOpacity="0" /></linearGradient>
               <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="0.45" stopColor="#bcd0ff" /><stop offset="1" stopColor="#f0b4ff" /></linearGradient>
             </defs>
 
             {/* mirror floor */}
-            <g transform={`translate(960 ${gy + 178 + 70 + bob}) scale(1 -1)`} opacity={0.6 * t(f, 44, 70)} mask="url(#mirm)" style={{ filter: 'blur(3px)' }}>
-              <g transform="translate(0 -178)">
+            <g mask="url(#mirm)" opacity={0.42 * t(f, 44, 70)}>
+              <g transform={`translate(960 ${gy + 2 * TIP + 34 + bob}) scale(1 -1)`} style={{ filter: 'blur(1.5px)' }}>
                 {FACETS.map((fc, i) => <polygon key={i} points={fc.p.map(v => v.join(',')).join(' ')} fill={`url(#g${i})`} />)}
+                <path d={EDGES} fill="none" stroke="#fff" strokeOpacity={0.4} strokeWidth={1.2} />
               </g>
             </g>
-            <ellipse cx="960" cy={gy + 178 + 72} rx={190 * t(f, 40, 72)} ry="14" fill="#8aa4ff" opacity={0.32 * t(f, 40, 72)} filter="url(#soft)" />
+            {/* the floor line where stone and reflection meet */}
+            <rect x={960 - 420} y={gy + TIP + 33} width="840" height="1.5" fill="url(#floor)" opacity={0.7 * t(f, 44, 76)} />
+            <ellipse cx="960" cy={gy + TIP + 34} rx={200 * t(f, 40, 72)} ry="12" fill="#8aa4ff" opacity={0.28 * t(f, 40, 72)} filter="url(#soft)" />
 
             <g transform={`translate(960 ${gy + bob})`}>
               {FACETS.map((fc, i) => {
@@ -116,7 +125,7 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
               <path d={OUTLINE} fill="none" stroke="#cfe0ff" strokeWidth={16} opacity={flash * 0.55 + 0.12 * t(f, 60, 80)} filter="url(#soft)" />
               <path d={OUTLINE} fill="none" stroke="#fff" strokeWidth={3} opacity={flash * 0.9} filter="url(#soft2)" />
               {/* table glint + anamorphic streak */}
-              <g transform="translate(-52 -108)" opacity={Math.max(0, Math.sin(Math.PI * t(f, 60, 88)))}>
+              <g transform={`translate(${P(36, 25)})`} opacity={Math.max(0, Math.sin(Math.PI * t(f, 60, 88)))}>
                 <rect x="-420" y="-1.6" width="840" height="3.2" fill="url(#rim)" opacity="0.8" style={{ filter: 'blur(1.4px)' }} />
                 <rect x="-1.6" y="-80" width="3.2" height="160" fill="#fff" />
                 <circle r="11" fill="#fff" />
@@ -127,7 +136,7 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
         </div>
 
         {/* name */}
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 810, display: 'flex', justifyContent: 'center', gap: `${0.12 + 0.42 * (1 - out5(t(f, 62, 110)))}em`, fontSize: 96, fontWeight: 500 }}>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 830, display: 'flex', justifyContent: 'center', gap: `${0.16 + 0.42 * (1 - out5(t(f, 62, 110)))}em`, fontSize: 92, fontWeight: 600 }}>
           {LETTERS.map((ch, i) => {
             const p = t(f, 66 + i * 2.6, 90 + i * 2.6)
             // a light sweep brightens each letter as it passes; plain colour, no background-clip (it renders as boxes in video)
@@ -135,12 +144,9 @@ export const Startup: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
             const hit = Math.max(0, 1 - Math.abs(i / (LETTERS.length - 1) - sh) / 0.22)
             const mix = (a: number, b: number) => Math.round(a + (b - a) * hit)
             return (
-              <span key={i} style={{ opacity: p, filter: p < 0.995 ? `blur(${(1 - p) * 18}px)` : undefined, transform: `translateY(${(1 - p) * 34}px)`, color: `rgb(${mix(207, 255)}, ${mix(219, 255)}, 255)`, textShadow: `0 0 ${14 + hit * 30}px rgba(150, 175, 255, ${0.25 + hit * 0.6})` }}>{ch}</span>
+              <span key={i} style={{ opacity: p, filter: p < 0.995 ? `blur(${(1 - p) * 18}px)` : undefined, transform: `translateY(${(1 - p) * 34}px)`, color: `rgb(${mix(232, 255)}, ${mix(238, 255)}, 255)`, textShadow: `0 0 ${14 + hit * 30}px rgba(150, 175, 255, ${0.25 + hit * 0.6})` }}>{ch}</span>
             )
           })}
-        </div>
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 820, display: 'flex', justifyContent: 'center', gap: `${0.12 + 0.42 * (1 - out5(t(f, 62, 110)))}em`, fontSize: 96, fontWeight: 500, transform: 'scaleY(-1) translateY(-100%)', transformOrigin: 'top', opacity: 0.16 * t(f, 80, 100), WebkitMaskImage: 'linear-gradient(0deg, #000, transparent 70%)', maskImage: 'linear-gradient(180deg, transparent 20%, #000)', color: '#cfdbff', filter: 'blur(2px)' }} aria-hidden>
-          {LETTERS.map((ch, i) => <span key={i}>{ch}</span>)}
         </div>
       </AbsoluteFill>
 

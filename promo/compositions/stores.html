@@ -1,0 +1,48 @@
+<template>
+  <style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #05060c; font-family: Inter, sans-serif; color: #f2f5ff; }
+  .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  .cam { position: absolute; inset: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(140px); }
+  .band { position: absolute; left: 0; right: 0; height: 360px; }
+  .kick { position: absolute; font-weight: 700; font-size: 30px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa3bf; }
+  .title { position: absolute; font-weight: 900; font-size: 120px; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 6px 40px rgba(0,0,0,.55); }
+  .w { position: absolute; font-weight: 900; font-size: 104px; letter-spacing: -0.04em; white-space: nowrap; color: #e8ecff; }</style>
+  <div id="root" data-composition-id="stores" data-width="1920" data-height="1080" data-start="0" data-duration="2.4">
+    
+    <div class="blob" style="left:380px;top:200px;width:700px;height:700px;background:#3b6bff;opacity:.45"></div>
+    <div class="blob" style="left:980px;top:260px;width:640px;height:640px;background:#8b5cf6;opacity:.42"></div>
+    <div class="blob" style="left:700px;top:640px;width:560px;height:560px;background:#ec4899;opacity:.3"></div>
+    <div id="st-kick" class="kick" style="left:96px;top:96px">Every game lives somewhere else</div>
+    <div id="st-w0" class="w" style="left:300px;top:300px">Steam</div>
+    <div id="st-w1" class="w" style="left:1300px;top:250px">Epic Games</div>
+    <div id="st-w2" class="w" style="left:520px;top:760px">Xbox</div>
+    <div id="st-w3" class="w" style="left:1420px;top:640px">Modrinth</div>
+    <div id="st-w4" class="w" style="left:860px;top:460px">Lunar Client</div>
+    <div id="st-w5" class="w" style="left:300px;top:560px">CurseForge</div>
+    <div id="st-w6" class="w" style="left:1180px;top:860px">Minecraft</div>
+    <div id="st-one" class="title" style="left:0;right:0;top:480px;text-align:center">One home.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#st-kick", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+    tl.fromTo("#st-w0", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 1.00, duration: 0.22, ease: "expo.out" }, 0.10);
+    tl.to("#st-w0", { x: 660, y: 240, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.45);
+    tl.fromTo("#st-w1", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.93, duration: 0.22, ease: "expo.out" }, 0.27);
+    tl.to("#st-w1", { x: -340, y: 290, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.47);
+    tl.fromTo("#st-w2", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.86, duration: 0.22, ease: "expo.out" }, 0.44);
+    tl.to("#st-w2", { x: 440, y: -220, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.49);
+    tl.fromTo("#st-w3", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.79, duration: 0.22, ease: "expo.out" }, 0.61);
+    tl.to("#st-w3", { x: -460, y: -100, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.51);
+    tl.fromTo("#st-w4", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.72, duration: 0.22, ease: "expo.out" }, 0.78);
+    tl.to("#st-w4", { x: 100, y: 80, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.53);
+    tl.fromTo("#st-w5", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.65, duration: 0.22, ease: "expo.out" }, 0.95);
+    tl.to("#st-w5", { x: 660, y: -20, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.55);
+    tl.fromTo("#st-w6", { xPercent: -50, yPercent: -50, scale: 1.3, opacity: 0 }, { scale: 1, opacity: 0.58, duration: 0.22, ease: "expo.out" }, 1.12);
+    tl.to("#st-w6", { x: -220, y: -320, scale: 0.05, opacity: 0, duration: 0.4, ease: "power3.in" }, 1.57);
+    tl.to("#st-kick", { opacity: 0, duration: 0.2 }, 1.6);
+    tl.fromTo("#st-one", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "expo.out" }, 1.85);
+    window.__timelines["stores"] = tl;
+  </script>
+</template>

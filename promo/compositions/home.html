@@ -1,0 +1,32 @@
+<template>
+  <style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #05060c; font-family: Inter, sans-serif; color: #f2f5ff; }
+  .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  .cam { position: absolute; inset: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(140px); }
+  .band { position: absolute; left: 0; right: 0; height: 360px; }
+  .kick { position: absolute; font-weight: 700; font-size: 30px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa3bf; }
+  .title { position: absolute; font-weight: 900; font-size: 120px; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 6px 40px rgba(0,0,0,.55); }</style>
+  <div id="root" data-composition-id="home" data-width="1920" data-height="1080" data-start="0" data-duration="4.2">
+    
+    <div class="blob" style="left:380px;top:200px;width:700px;height:700px;background:#3b6bff;opacity:.45"></div>
+    <div class="blob" style="left:980px;top:260px;width:640px;height:640px;background:#8b5cf6;opacity:.42"></div>
+    <div class="blob" style="left:700px;top:640px;width:560px;height:560px;background:#ec4899;opacity:.3"></div>
+    <div id="home-cam" class="cam"><img id="home-img" class="shot" src="assets/shots/home.png" alt="" /></div>
+    <div id="home-band" class="band" style="bottom:0;height:440px;background:linear-gradient(0deg, rgba(5,6,12,.98) 58%, rgba(5,6,12,0))"></div>
+    <div id="home-k" class="kick" style="left:96px;top:820px">Steam, Epic, Xbox and Minecraft</div>
+    <div id="home-t" class="title" style="left:90px;top:866px;font-size:104px">Every game. One row.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#home-img", { clipPath: "circle(0px at 960px 540px)" }, { clipPath: "circle(1200px at 960px 540px)", duration: 0.7, ease: "power3.inOut" }, 0);
+    tl.fromTo("#home-cam", { scale: 1, transformOrigin: "96px 120px" }, { scale: 1.4, duration: 0.55, ease: "power3.inOut" }, 1.1);
+    tl.to("#home-cam", { scale: 1, duration: 0.55, ease: "power3.inOut" }, 3.4);
+    tl.fromTo("#home-band", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.4);
+    tl.fromTo("#home-k", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.5);
+    tl.fromTo("#home-t", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.35, ease: "expo.out" }, 1.58);
+    tl.to(["#home-band", "#home-k", "#home-t"], { opacity: 0, duration: 0.3 }, 3.3);
+    window.__timelines["home"] = tl;
+  </script>
+</template>
