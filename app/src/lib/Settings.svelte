@@ -267,10 +267,10 @@
   .pinov { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(30px); }
   .st { position: absolute; inset: 0; z-index: 62; background: radial-gradient(120% 90% at 20% 0%, #151a33 0%, #080a14 60%, #04050a 100%); animation: in 0.45s var(--ease); overflow: hidden; }
   @keyframes in { from { opacity: 0; transform: scale(1.03); } }
-  .blob { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.5; pointer-events: none; animation: bl 24s ease-in-out infinite alternate; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.5; pointer-events: none; animation: blobdrift 24s ease-in-out infinite alternate; }
   .b1 { width: 760px; height: 760px; left: -180px; top: 300px; background: color-mix(in srgb, var(--ac) 60%, transparent); }
   .b2 { width: 640px; height: 640px; right: -120px; top: -160px; background: color-mix(in srgb, var(--ac2) 50%, transparent); animation-delay: -9s; }
-  @keyframes bl { to { transform: translate(90px, -60px) scale(1.15); } }
+  @keyframes blobdrift { to { transform: translate(90px, -60px) scale(1.15); } }
   .shell { position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1fr; }
   .cats { padding: 48px 40px 32px 96px; display: flex; flex-direction: column; gap: 4px; }
   .big { font-size: 4rem; font-weight: 800; letter-spacing: -0.04em; margin: 0 0 18px 4px; }
