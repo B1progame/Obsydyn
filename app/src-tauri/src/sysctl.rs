@@ -114,7 +114,7 @@ mod imp {
     use std::process::Command;
 
     fn out(cmd: &str, args: &[&str]) -> Option<String> {
-        let o = Command::new(cmd).args(args).output().ok()?;
+        let o = obsydyn_core::host::command(cmd).args(args).output().ok()?;
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
     }
 

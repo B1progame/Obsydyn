@@ -110,7 +110,7 @@ pub fn info() -> SysInfo {
 #[cfg(not(windows))]
 fn as_root(script: &str) -> Result<(), String> {
     use std::io::Write;
-    let mut child = Command::new("pkexec").args(["sh", "-s"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("pkexec not available: {e}"))?;
+    let mut child = obsydyn_core::host::command("pkexec").args(["sh", "-s"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("pkexec not available: {e}"))?;
     child.stdin.take().ok_or("no stdin")?.write_all(script.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     match out.status.code() {
@@ -165,7 +165,7 @@ pub fn apply(user: Option<&str>, mode: &str, autologin: bool, desktop_session: O
 pub fn open_os(what: &str) -> Result<(), String> {
     let target = match what { "accounts" => "systemsettings kcm_users", "login" => "systemsettings kcm_sddm", "sound" => "systemsettings kcm_pulseaudio", "display" | "hdr" => "systemsettings kcm_kscreen", _ => return Err("unknown".into()) };
     let mut it = target.split(' ');
-    Command::new(it.next().unwrap()).args(it).spawn().map(|_| ()).map_err(|e| e.to_string())
+    obsydyn_core::host::command(it.next().unwrap()).args(it).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- Windows

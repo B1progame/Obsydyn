@@ -1,0 +1,105 @@
+# Builds Obsydyn for every system and attaches the files to the GitHub release of the tag.
+# A tag with a dash (v0.3.0-beta.1) becomes a pre-release, which only Beta updates offers.
+# Release notes come from docs/releases/<tag>.md when that file exists.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build, for example v0.2.0-beta.2'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - name: Create the release if it does not exist
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
+          notes="docs/releases/$TAG.md"
+          if [ -f "$notes" ]; then n="--notes-file $notes"; else n="--generate-notes"; fi
+          gh release create "$TAG" $pre --verify-tag --title "Obsydyn ${TAG#v}" $n
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: app
+      - run: npx tauri build --bundles nsis
+        working-directory: app
+        env:
+          OBSYDYN_TELEMETRY_URL: ${{ vars.OBSYDYN_TELEMETRY_URL }}
+          VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
+      - shell: bash
+        run: gh release upload "$TAG" target/release/bundle/nsis/*-setup.exe --clobber
+
+  linux:
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file \
+            libssl-dev libxdo-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: app
+      - run: npx tauri build --bundles appimage,deb,rpm
+        working-directory: app
+        env:
+          OBSYDYN_TELEMETRY_URL: ${{ vars.OBSYDYN_TELEMETRY_URL }}
+          VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
+      - run: gh release upload "$TAG" target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm --clobber
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: target/release/bundle/deb/*.deb }
+
+  flatpak:
+    needs: linux
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-47
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: deb, path: packaging/flatpak/deb }
+      - run: mv packaging/flatpak/deb/*.deb packaging/flatpak/obsydyn.deb
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with:
+          bundle: Obsydyn_${{ env.TAG }}_x86_64.flatpak
+          manifest-path: packaging/flatpak/dev.obsydyn.app.yml
+          cache: false
+          upload-artifact: false
+      - name: Attach to the release
+        run: |
+          (command -v gh >/dev/null) || (dnf install -y gh || (curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar -xz && cp gh_*/bin/gh /usr/local/bin/))
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          f="Obsydyn_${TAG}_x86_64.flatpak"; mv "$f" "Obsydyn_${TAG#v}_x86_64.flatpak"
+          gh release upload "$TAG" "Obsydyn_${TAG#v}_x86_64.flatpak" --clobber

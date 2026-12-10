@@ -43,14 +43,8 @@ fn pids_in(sys: &mut System, dir: &Path) -> Vec<u32> {
 }
 
 pub fn start(spec: &LaunchSpec) -> Result<RunHandle> {
-    let mut cmd = Command::new(&spec.program);
-    cmd.args(&spec.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(cwd) = &spec.cwd {
-        cmd.current_dir(cwd);
-    }
-    for (k, v) in &spec.env {
-        cmd.env(k, v);
-    }
+    let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &spec.env);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let watch = spec.watch.clone().filter(|d| d.is_dir());
     let sys = watch.as_ref().and_then(|_| System::new().ok());
     Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, sys, seen: None, pids: Vec::new() })
@@ -104,7 +98,7 @@ impl RunHandle {
             };
             #[cfg(not(windows))]
             let mut c = {
-                let mut c = Command::new("kill");
+                let mut c = crate::host::command("kill");
                 c.args(["-TERM", &pid]);
                 c
             };

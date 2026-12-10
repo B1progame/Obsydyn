@@ -112,7 +112,7 @@ pub fn grab(title: &str) -> Result<PathBuf, String> {
     let t = tmp.to_string_lossy().to_string();
     let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
     for (prog, args) in tries {
-        if std::process::Command::new(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
+        if obsydyn_core::host::command(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
     }
     let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
     let mut dec = png::Decoder::new(std::io::BufReader::new(file));

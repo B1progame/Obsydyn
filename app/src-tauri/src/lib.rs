@@ -488,9 +488,9 @@ fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
     };
     #[cfg(not(windows))]
     let r = match what.as_str() {
-        "sleep" => Command::new("systemctl").arg("suspend").spawn(),
-        "restart" => Command::new("systemctl").arg("reboot").spawn(),
-        "shutdown" => Command::new("systemctl").arg("poweroff").spawn(),
+        "sleep" => obsydyn_core::host::command("systemctl").arg("suspend").spawn(),
+        "restart" => obsydyn_core::host::command("systemctl").arg("reboot").spawn(),
+        "shutdown" => obsydyn_core::host::command("systemctl").arg("poweroff").spawn(),
         "exit" => { app_handle.exit(0); return Ok(()) }
         _ => return Err("unknown power action".into()),
     };

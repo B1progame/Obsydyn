@@ -1,0 +1,35 @@
+# Obsydyn as a Flatpak, made from the .deb the release workflow builds (packaging/flatpak/obsydyn.deb).
+# Obsydyn is a launcher: it reads game libraries anywhere on the PC and starts games on the host
+# (through flatpak-spawn --host), so it needs host files and the Flatpak host talk name.
+id: dev.obsydyn.app
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: obsydyn-app
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=host
+  - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: obsydyn
+    buildsystem: simple
+    sources:
+      - type: file
+        path: obsydyn.deb
+      - type: file
+        path: dev.obsydyn.app.metainfo.xml
+    build-commands:
+      - ar -x obsydyn.deb
+      - tar -xf data.tar.*
+      - install -Dm755 usr/bin/obsydyn-app /app/bin/obsydyn-app
+      - cp -r usr/lib/. /app/lib/ 2>/dev/null || true
+      - desktop=$(ls usr/share/applications/*.desktop | head -n1); sed -e 's/^Icon=.*/Icon=dev.obsydyn.app/' -e 's/^Exec=.*/Exec=obsydyn-app/' "$desktop" > dev.obsydyn.app.desktop
+      - install -Dm644 dev.obsydyn.app.desktop /app/share/applications/dev.obsydyn.app.desktop
+      - for s in 32x32 128x128 256x256@2; do f=$(ls usr/share/icons/hicolor/$s/apps/*.png 2>/dev/null | head -n1); [ -n "$f" ] && install -Dm644 "$f" /app/share/icons/hicolor/${s%@2}/apps/dev.obsydyn.app.png; done; true
+      - install -Dm644 dev.obsydyn.app.metainfo.xml /app/share/metainfo/dev.obsydyn.app.metainfo.xml
