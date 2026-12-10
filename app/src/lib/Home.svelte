@@ -28,6 +28,9 @@
   async function demo() { await setG('demo', 'true'); await loadGames([]); app.sel = app.games[0]?.id ?? ''; setTimeout(() => focusFirst(), 80) }
   async function find() { busy = true; const n = await rescan(); busy = false; toast(n ? `Found ${n} games` : 'No games found yet. Add a folder in Settings, Library.') }
   function open(id: string) { openGame(byId(id)) }
+  // with a mouse the first click selects a tile and the second opens it; Enter and the A button open at once
+  let selAtPress = ''
+  function tileClick(e: MouseEvent, id: string) { if (e.detail > 0 && selAtPress !== id) return; open(id) }
 </script>
 
 <section class="home">
@@ -47,11 +50,11 @@
     {/key}
     <div class="shade"></div>
 
-    <div class="tiles enter-tiles" class:away={full || hubOn}>
+    <div class="tiles enter-tiles" class:away={full || hubOn} role="group" aria-label="Your games" data-nohover onpointerdown={() => (selAtPress = app.sel)}>
       <span class="cap">Your games</span>
       <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Logo size={54} glow /></button>
       {#each row as g (g.id)}
-        <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={() => open(g.id)}>
+        <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={e => tileClick(e, g.id)} title={g.title}>
           <Art {g} />
           {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
           {#if sel?.id === g.id}<span class="name">{g.title}</span>{/if}
@@ -147,6 +150,7 @@
   .tiles { position: absolute; left: 96px; top: 142px; display: flex; align-items: flex-start; gap: 14px; height: 176px; z-index: 5; max-width: 1800px; }
   .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
+  .tile:not(.sel):not(:focus):hover { transform: translateY(-4px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 20px 44px rgba(0, 0, 0, 0.5); }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   .tile.lib { flex-direction: column; gap: 8px; }
   .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }

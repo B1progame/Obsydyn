@@ -41,3 +41,31 @@ pub fn sgdb(key: &str, title: &str, steam: Option<&str>) -> Result<Art, String> 
         logo: first(format!("/logos/game/{id}")),
     })
 }
+
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// The Steam app id of a game with exactly this name, from Steam's public store search (no key).
+/// Gives Steam's covers to Epic, GOG and Xbox games that are also sold on Steam.
+pub fn steam_find(title: &str) -> Option<String> {
+    let want = norm(title);
+    if want.len() < 3 { return None }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
+    for cc in ["US", "DE"] {
+        let v: Value = agent.get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={cc}", enc(title))).call().ok()?.into_json().ok()?;
+        if let Some(id) = v["items"].as_array().into_iter().flatten().find(|i| i["type"] == "app" && i["name"].as_str().map(norm).as_deref() == Some(want.as_str())).and_then(|i| i["id"].as_u64()) {
+            return Some(id.to_string());
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_compare_without_marks_and_case() {
+        assert_eq!(super::norm("Rocket League®"), super::norm("rocket league"));
+        assert_ne!(super::norm("Portal"), super::norm("Portal 2"));
+    }
+}

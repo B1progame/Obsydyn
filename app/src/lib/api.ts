@@ -117,6 +117,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       SYS.console_users = [a.user]; if (a.autologin) { SYS.autologin = a.user; SYS.session = a.mode === 'console' ? 'obsydyn' : a.mode === 'steam' ? 'gamescope-session-steam' : (a.session ?? 'plasma') }
       return undefined as T
     case 'open_os': return undefined as T
+    case 'steam_find': return null as T
     case 'analyze': return structuredClone(CHECKS) as T
     case 'sgdb_art': return { tile: null, hero: null, logo: null } as T
     case 'display_info': return structuredClone(DISP) as T
@@ -190,6 +191,8 @@ export const api = {
   sgdbArt: (key: string, title: string, steam: string | null) => core<{ tile: string | null; hero: string | null; logo: string | null }>('sgdb_art', { key, title, steam }),
   /** Check this PC: every game source and launcher app, and whether its games can start */
   analyze: () => core<Check[]>('analyze'),
+  /** Steam app id of a game with exactly this name (for artwork without a SteamGridDB key) */
+  steamFind: (title: string) => core<string | null>('steam_find', { title }),
   displayInfo: () => core<DisplayInfo>('display_info'),
   /** keep = false lasts until the next restart; keep = true saves it */
   setDisplayMode: (m: Mode, keep: boolean) => core<void>('set_display_mode', { ...m, keep }),

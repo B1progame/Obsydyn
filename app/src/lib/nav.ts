@@ -178,9 +178,32 @@ export function initNav() {
   window.addEventListener('pointermove', e => {
     if (Math.abs(e.clientX - lastPointer.x) + Math.abs(e.clientY - lastPointer.y) < 3) return
     lastPointer = { x: e.clientX, y: e.clientY }
+    app.input = 'mouse'
     const el = (e.target as HTMLElement | null)?.closest?.('[data-f]') as HTMLElement | null
+    // rows whose focused item grows (Home's game row) only highlight on hover: focusing there would
+    // push the other tiles away under the pointer, and the selection would jump from tile to tile
+    if (el?.closest('[data-nohover]')) return
     if (el && el !== document.activeElement && scope().contains(el) && !(document.activeElement instanceof HTMLInputElement)) el.focus({ preventScroll: true })
   })
+  // mouse wheel: scrolls a list that can scroll; where nothing scrolls it steps like the D-pad
+  // (Home's row down to the game page), one step per notch, not a burst
+  let wheelAt = 0
+  window.addEventListener('wheel', e => {
+    if (e.ctrlKey || document.body.dataset.noKeys) return
+    const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : 0, dx = dy ? 0 : e.deltaX
+    if (!dy && !dx) return
+    for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el)
+      if (dy && /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return
+      if (dx && /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) return
+    }
+    e.preventDefault()
+    const now = performance.now()
+    if (now - wheelAt < 220) return
+    wheelAt = now
+    app.input = 'mouse'
+    move(dy > 0 ? 'down' : dy < 0 ? 'up' : dx > 0 ? 'right' : 'left')
+  }, { passive: false })
   // gamepad
   const held: Record<string, { t: number; n: number }> = {}
   let stickOn = false, last = performance.now()

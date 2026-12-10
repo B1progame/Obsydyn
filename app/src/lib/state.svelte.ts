@@ -31,7 +31,7 @@ export const app = $state({
   secs: {} as Record<string, number>,     // seconds per game for the active profile
   settingsCat: 'look',
   findText: '',
-  input: 'kbd' as 'kbd' | 'pad',
+  input: 'kbd' as 'kbd' | 'pad' | 'mouse',
   offline: false,
   dl: 62,
   cc: { edit: false },
@@ -192,19 +192,29 @@ export async function boot() {
   else enrichArt()
 }
 
-/** SteamGridDB artwork for real games that have none yet, with the person's own key. Cached per game. */
+/** Artwork for real games that have none yet, cached per game. Without a key: Steam's covers for
+ * games that are also sold on Steam (found by exact name). With the person's SteamGridDB key: that first. */
 export async function enrichArt(force = false) {
-  const key = gs('sgdb_key', ''); if (!key) return 0
+  const key = gs('sgdb_key', '')
   let n = 0
   for (const g of app.games) {
-    if (g.id.startsWith('demo:')) continue
+    if (g.id.startsWith('demo:') || (g.source === 'steam' && !key)) continue
     if (!force && gs('art:' + g.id, '')) continue
-    try {
-      const a = await api.sgdbArt(key, g.title, g.source === 'steam' ? g.native_id : null)
-      const keep = Object.fromEntries(Object.entries(a).filter(([, v]) => v)) as Game['img']
-      await setG('art:' + g.id, JSON.stringify(keep))
-      g.img = { ...g.img, ...keep }; n++
-    } catch (e) { if (String(e).includes('not accepted')) { toast('The SteamGridDB key was not accepted'); return n } await setG('art:' + g.id, '{}') }
+    let keep: NonNullable<Game['img']> = {}
+    if (key) {
+      try {
+        const a = await api.sgdbArt(key, g.title, g.source === 'steam' ? g.native_id : null)
+        keep = Object.fromEntries(Object.entries(a).filter(([, v]) => v))
+      } catch (e) { if (String(e).includes('not accepted')) { toast('The SteamGridDB key was not accepted'); return n } }
+    }
+    if (!keep.tile && g.source !== 'steam') {
+      try {
+        const id = await api.steamFind(g.title)
+        if (id) { const st = `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/`; keep = { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png', ...keep } }
+      } catch {}
+    }
+    await setG('art:' + g.id, JSON.stringify(keep))
+    if (Object.keys(keep).length) { g.img = { ...g.img, ...keep }; n++ }
   }
   return n
 }
