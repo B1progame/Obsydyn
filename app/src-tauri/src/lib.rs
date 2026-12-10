@@ -45,6 +45,7 @@ mod configs;
 mod telemetry;
 mod update;
 mod wiki;
+mod trophies;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -219,6 +220,25 @@ async fn game_icon(app: Shared<'_>, id: String) -> Result<Option<String>, String
         let prog = if exe.is_dir() { icon::main_exe(&exe)? } else { exe };
         icon::exe_icon(&prog)
     }).await.map_err(err)
+}
+
+/// Achievements of the Steam games played on this PC, read from Steam's own files.
+#[tauri::command]
+async fn trophies(lang: String) -> Result<Vec<trophies::GameTrophies>, String> {
+    let lang = if lang == "de" { "german".to_string() } else { "english".to_string() };
+    tauri::async_runtime::spawn_blocking(move || trophies::steam_all(&sources::steam_roots(), &lang)).await.map_err(err)
+}
+
+/// How rare each achievement of a Steam game is (percent of players who have it).
+#[tauri::command]
+async fn trophy_rarity(appid: String) -> Result<BTreeMap<String, f32>, String> {
+    tauri::async_runtime::spawn_blocking(move || trophies::steam_rarity(&appid)).await.map_err(err)?
+}
+
+/// Every play of a profile: (game, seconds, ended at Unix time or 0).
+#[tauri::command]
+fn play_sessions(app: Shared, profile: i64) -> Result<Vec<(String, u64, u64)>, String> {
+    app.lock().map_err(err)?.store.play_sessions(&ProfileId(profile)).map_err(err)
 }
 
 /// Play time Steam itself counted, per Steam game: (game id, seconds, last played Unix time).
@@ -806,6 +826,13 @@ pub fn run() {
         }
         return;
     }
+    if args.iter().any(|a| a == "--trophies") {
+        for g in trophies::steam_all(&sources::steam_roots(), "english") {
+            let got = g.list.iter().filter(|t| t.earned.is_some()).count();
+            println!("{:<14} {got:>3} / {:<3} {}", g.game, g.list.len(), g.list.iter().find(|t| t.earned.is_some()).map(|t| t.name.as_str()).unwrap_or(""));
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--steam-play") {
         for (id, secs, last) in sources::steam_play() { println!("{id:<16} {:>6} min  last {last}", secs / 60) }
         return;
@@ -837,7 +864,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, play_sessions
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

@@ -39,6 +39,9 @@ impl Store {
                  profile INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
                  PRIMARY KEY (profile, key));",
         )?;
+        // when each play ended (Unix time), for the weekly stats; older plays have none
+        let has_at: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = 'at'")?.exists([])?;
+        if !has_at { db.execute("ALTER TABLE plays ADD COLUMN at INTEGER NOT NULL DEFAULT 0", [])?; }
         Ok(Store { db })
     }
 
@@ -136,8 +139,8 @@ impl Store {
 
     pub fn record_play(&self, profile: &ProfileId, game: &GameId, secs: u64) -> Result<()> {
         self.db.execute(
-            "INSERT INTO plays (profile, game, secs) VALUES (?1, ?2, ?3)",
-            params![profile.0, game.0, secs as i64],
+            "INSERT INTO plays (profile, game, secs, at) VALUES (?1, ?2, ?3, ?4)",
+            params![profile.0, game.0, secs as i64, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)],
         )?;
         Ok(())
     }
@@ -161,6 +164,13 @@ impl Store {
             out.insert(g, n as u64);
         }
         Ok(out)
+    }
+
+    /// Every play of one profile, oldest first: (game, seconds, ended at Unix time or 0).
+    pub fn play_sessions(&self, profile: &ProfileId) -> Result<Vec<(String, u64, u64)>> {
+        let mut st = self.db.prepare("SELECT game, secs, at FROM plays WHERE profile = ?1 ORDER BY id")?;
+        let rows = st.query_map(params![profile.0], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64, r.get::<_, i64>(2)?.max(0) as u64)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     pub fn total_play_time(&self, profile: &ProfileId) -> Result<u64> {

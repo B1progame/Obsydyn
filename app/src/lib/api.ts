@@ -23,7 +23,7 @@ type Mock = {
   profiles: Profile[]
   next: number
   settings: Record<string, Record<string, string>>
-  plays: { p: number; g: string; s: number }[]
+  plays: { p: number; g: string; s: number; a?: number }[]
 }
 
 const KEY = 'obsydyn.mock.v1'
@@ -178,13 +178,25 @@ function pollDemo(): [RunInfo[], string[]] {
   for (const [g, r] of demoRuns) {
     // a demo game closes 1.2 seconds after it was asked to quit, or at once when forced
     if (r.quitAsked !== null && (r.quitAsked === 1 || now - r.quitAsked > 1200)) {
-      M.plays.push({ p: r.p, g, s: Math.max(60, Math.round((now - r.t0) / 1000) * 60) })
+      M.plays.push({ p: r.p, g, s: Math.max(60, Math.round((now - r.t0) / 1000) * 60), a: Math.round(now / 1000) })
       demoRuns.delete(g); ended.push(g)
     }
   }
   persist()
   const info = [...demoRuns].map(([g, r]) => ({ game: g, profile: r.p, elapsed_secs: Math.round((now - r.t0) / 1000), force_offered: r.quitAsked !== null && r.quitAsked !== 1 && now - r.quitAsked > 10000 }))
   return [info, ended]
+}
+
+export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null }
+export type GameTrophies = { game: string; appid: string; list: Trophy[] }
+
+// in the browser preview: made-up achievements for a few games, so the trophy room has something to show
+function demoTrophies(ids: string[]): GameTrophies[] {
+  const words = ['First Steps', 'Getting Warm', 'No Looking Back', 'Sharpshooter', 'Collector', 'Night Owl', 'Untouchable', 'Speed Demon', 'Explorer', 'Perfectionist', 'Team Player', 'Lucky Break', 'Old Hand', 'Marathon', 'Secret Keeper', 'Champion']
+  return ids.slice(0, 7).map((g, gi) => {
+    const n = 10 + ((gi * 7) % 9), got = gi === 1 ? n : Math.round(n * [0.6, 1, 0.3, 0.8, 0.1, 0.45, 0][gi])
+    return { game: g, appid: g.replace('steam:', ''), list: Array.from({ length: n }, (_, i) => ({ id: 'A' + i, name: words[(i + gi * 3) % words.length], desc: 'Do the thing that earns ' + words[(i + gi * 3) % words.length].toLowerCase() + '.', hidden: i === n - 1, icon: '', icon_gray: '', earned: i < got ? Math.round(Date.now() / 1000 - (gi * 9 + i) * 86400 * 1.7) : null })) }
+  })
 }
 
 // ---- public API ----
@@ -200,6 +212,12 @@ export const api = {
   async playTimes(profile: number) {
     const real = native ? await core<Record<string, number>>('play_times', { profile }) : {}
     return { ...real, ...(mock<Record<string, number>>('play_times', { profile })) }
+  },
+  trophies: (lang: string, ids: string[]) => (native ? core<GameTrophies[]>('trophies', { lang }) : Promise.resolve(demoTrophies(ids))),
+  trophyRarity: (appid: string) => (native ? core<Record<string, number>>('trophy_rarity', { appid }) : Promise.resolve({} as Record<string, number>)),
+  async playSessions(profile: number) {
+    const real = native ? await core<[string, number, number][]>('play_sessions', { profile }) : []
+    return [...real, ...M.plays.filter(x => x.p === profile).map(x => [x.g, x.s, x.a ?? 0] as [string, number, number])]
   },
   async topRow(profile: number) {
     const real = native ? await core<string[]>('top_row', { profile }) : []

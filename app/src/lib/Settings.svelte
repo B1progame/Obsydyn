@@ -160,7 +160,7 @@
         <Row label="Obsydyn volume" desc="Music and interface sounds" kind="slider" pct={num('vol_main', 0.8)} onchange={P('vol_main')} />
         <Row label="Interface sounds" desc="Moving, selecting and opening. Never random pitch." kind="slider" pct={num('vol_ui', 0.6)} onchange={P('vol_ui')} />
         <Row label="Notification sounds" kind="slider" pct={num('vol_note', 0.5)} onchange={P('vol_note')} />
-        <Row label="Background music" desc="Calm music made live. It pauses while a game is running." kind="cycle" value={pv('music_pack', 'aurora')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={P('music_pack')} />
+        <Row label="Background music" desc="Calm music made live. It pauses while a game is running." kind="cycle" value={pv('music_pack', 'theme')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={P('music_pack')} />
         <Row label="Music volume" kind="slider" pct={num('vol_music', 0.35)} onchange={P('vol_music')} />
         <Row label="Sound pack" desc="Interface sound style." kind="cycle" value={pv('sound_pack', 'soft')} options={pairs([['soft', 'Soft'], ['crisp', 'Crisp'], ['off', 'Off']])} onchange={P('sound_pack')} />
 

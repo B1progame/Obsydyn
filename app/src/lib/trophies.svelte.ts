@@ -1,0 +1,93 @@
+// Trophies and play stats. Achievements come from the stores (Steam, read on this PC); each one
+// gets a trophy tier from how rare it is among all players, the way consoles grade them.
+import { api, type GameTrophies, type Trophy } from './api'
+import { app, byId, gs, pid, pv, setG } from './state.svelte'
+
+export type Tier = 'platinum' | 'gold' | 'silver' | 'bronze'
+export const TIERS: Tier[] = ['platinum', 'gold', 'silver', 'bronze']
+export const TIER_NAME: Record<Tier, string> = { platinum: 'Platinum', gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
+const POINTS: Record<Tier, number> = { platinum: 300, gold: 90, silver: 30, bronze: 15 }
+
+export const tro = $state({
+  list: null as GameTrophies[] | null,
+  loading: false,
+  /** percent of players per achievement, by game id */
+  rarity: {} as Record<string, Record<string, number>>,
+  /** play sessions: game, seconds, ended at */
+  sessions: [] as [string, number, number][],
+  /** the game open in the trophy room */
+  open: '' as string,
+})
+
+let loadedFor = -1
+/** Reads achievements once, and again when the library changes. */
+export async function loadTrophies(force = false) {
+  if (tro.loading || (tro.list && !force && loadedFor === app.games.length)) return
+  tro.loading = true
+  loadedFor = app.games.length
+  try {
+    const ids = app.games.filter(g => g.source === 'steam').map(g => g.id)
+    tro.list = (await api.trophies(app.lang, ids)).filter(g => g.list.length)
+    for (const g of tro.list) { try { const c = JSON.parse(gs('rar:' + g.appid, 'null')); if (c) tro.rarity[g.game] = c.p } catch {} }
+    loadRarity()
+  } catch { tro.list = [] }
+  tro.loading = false
+}
+
+// rarity from Steam, a few games at a time, kept for a week
+async function loadRarity() {
+  if (app.offline || !tro.list) return
+  const old = (g: GameTrophies) => { try { const c = JSON.parse(gs('rar:' + g.appid, 'null')); return !c || Date.now() - c.t > 7 * 86400000 } catch { return true } }
+  const todo = tro.list.filter(old)
+  const next = async () => {
+    const g = todo.shift(); if (!g) return
+    try { const p = await api.trophyRarity(g.appid); if (Object.keys(p).length) { tro.rarity[g.game] = p; setG('rar:' + g.appid, JSON.stringify({ t: Date.now(), p })) } } catch {}
+    await next()
+  }
+  await Promise.all([next(), next(), next()])
+}
+
+export async function loadSessions() {
+  try { tro.sessions = await api.playSessions(pid()) } catch {}
+}
+
+export const rarityOf = (game: string, t: Trophy) => tro.rarity[game]?.[t.id] ?? null
+export function tierOf(game: string, t: Trophy): Tier {
+  const p = rarityOf(game, t)
+  return p === null ? 'bronze' : p <= 10 ? 'gold' : p <= 35 ? 'silver' : 'bronze'
+}
+export const done = (g: GameTrophies) => g.list.filter(t => t.earned !== null).length
+export const full = (g: GameTrophies) => g.list.length > 0 && done(g) === g.list.length
+export const lastEarned = (g: GameTrophies) => Math.max(0, ...g.list.map(t => t.earned ?? 0))
+export const titleOf = (g: GameTrophies) => byId(g.game)?.title ?? 'Steam game ' + g.appid
+
+/** Earned trophies per tier, platinum being a game with every achievement. */
+export function counts(list: GameTrophies[] | null): Record<Tier, number> {
+  const c: Record<Tier, number> = { platinum: 0, gold: 0, silver: 0, bronze: 0 }
+  for (const g of list ?? []) {
+    if (full(g)) c.platinum++
+    for (const t of g.list) if (t.earned !== null) c[tierOf(g.game, t)]++
+  }
+  return c
+}
+
+/** A trophy level from points: each level needs a little more than the one before. */
+export function level(c: Record<Tier, number>) {
+  const pts = TIERS.reduce((n, t) => n + c[t] * POINTS[t], 0)
+  let lv = 1, need = 60, left = pts
+  while (left >= need) { left -= need; lv++; need = Math.round(60 + lv * 25) }
+  return { lv, pct: left / need, pts }
+}
+
+export function recentTrophies(n: number) {
+  const all: { g: GameTrophies; t: Trophy }[] = []
+  for (const g of tro.list ?? []) for (const t of g.list) if (t.earned) all.push({ g, t })
+  return all.sort((a, b) => (b.t.earned ?? 0) - (a.t.earned ?? 0)).slice(0, n)
+}
+
+/** Games marked as completed by the person, plus every game with all its achievements. */
+export function completed(): string[] {
+  const marked = app.games.filter(g => pv('done:' + g.id) === 'true').map(g => g.id)
+  const all = (tro.list ?? []).filter(full).map(g => g.game)
+  return [...new Set([...marked, ...all])]
+}

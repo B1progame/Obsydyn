@@ -1,0 +1,208 @@
+//! Achievements, read from what Steam keeps on this PC: the achievement list of each game
+//! (appcache/stats/UserGameStatsSchema_<app>.bin) and which ones you earned, with the time
+//! (appcache/stats/UserGameStats_<account>_<app>.bin). Both are Valve's binary key-value files.
+//! Nothing is sent anywhere; only the shared rarity numbers come from Steam's public web API.
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Kv {
+    Map(Vec<(String, Kv)>),
+    Str(String),
+    Int(i64),
+    Float(f32),
+}
+
+impl Kv {
+    fn get(&self, key: &str) -> Option<&Kv> {
+        match self { Kv::Map(v) => v.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v), _ => None }
+    }
+    fn entries(&self) -> &[(String, Kv)] {
+        match self { Kv::Map(v) => v, _ => &[] }
+    }
+    fn text(&self) -> Option<String> {
+        match self { Kv::Str(s) => Some(s.clone()), Kv::Int(n) => Some(n.to_string()), Kv::Float(f) => Some(f.to_string()), Kv::Map(_) => None }
+    }
+    fn int(&self) -> Option<i64> {
+        match self { Kv::Int(n) => Some(*n), Kv::Str(s) => s.trim().parse().ok(), Kv::Float(f) => Some(*f as i64), Kv::Map(_) => None }
+    }
+}
+
+fn cstr(b: &[u8], i: &mut usize) -> Option<String> {
+    let s = *i;
+    while *i < b.len() && b[*i] != 0 { *i += 1 }
+    if *i >= b.len() { return None }
+    let out = String::from_utf8_lossy(&b[s..*i]).into_owned();
+    *i += 1;
+    Some(out)
+}
+
+fn take<const N: usize>(b: &[u8], i: &mut usize) -> Option<[u8; N]> {
+    let v: [u8; N] = b.get(*i..*i + N)?.try_into().ok()?;
+    *i += N;
+    Some(v)
+}
+
+fn entries(b: &[u8], i: &mut usize, depth: u32) -> Option<Vec<(String, Kv)>> {
+    if depth > 32 { return None }
+    let mut out = Vec::new();
+    loop {
+        let Some(&t) = b.get(*i) else { return Some(out) };
+        *i += 1;
+        if t == 8 { return Some(out) }
+        let k = cstr(b, i)?;
+        let v = match t {
+            0 => Kv::Map(entries(b, i, depth + 1)?),
+            1 => Kv::Str(cstr(b, i)?),
+            2 | 4 | 6 => Kv::Int(i32::from_le_bytes(take::<4>(b, i)?) as i64),
+            3 => Kv::Float(f32::from_le_bytes(take::<4>(b, i)?)),
+            7 | 10 => Kv::Int(i64::from_le_bytes(take::<8>(b, i)?)),
+            5 => {
+                let mut w = Vec::new();
+                loop { let c = u16::from_le_bytes(take::<2>(b, i)?); if c == 0 { break } w.push(c) }
+                Kv::Str(String::from_utf16_lossy(&w))
+            }
+            _ => return None,
+        };
+        out.push((k, v));
+    }
+}
+
+fn parse(b: &[u8]) -> Option<Kv> {
+    let mut i = 0;
+    entries(b, &mut i, 0).map(Kv::Map)
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Trophy {
+    /// Steam's name for it, the same in every language
+    pub id: String,
+    pub name: String,
+    pub desc: String,
+    pub hidden: bool,
+    pub icon: String,
+    pub icon_gray: String,
+    /// when it was earned (Unix time); 0 when earned but the time is unknown
+    pub earned: Option<u64>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct GameTrophies {
+    pub game: String,
+    pub appid: String,
+    pub list: Vec<Trophy>,
+}
+
+fn localized(v: Option<&Kv>, lang: &str) -> String {
+    let Some(v) = v else { return String::new() };
+    if let Some(t) = v.text() { return t }
+    v.get(lang).or_else(|| v.get("english")).and_then(Kv::text).or_else(|| v.entries().iter().find_map(|(_, x)| x.text())).unwrap_or_default()
+}
+
+/// The achievements of one game from its schema, marked with what the user file says was earned.
+fn build(appid: &str, schema: &Kv, user: Option<&Kv>, lang: &str) -> Vec<Trophy> {
+    let root = schema.get(appid).or_else(|| schema.entries().first().map(|(_, v)| v));
+    let Some(stats) = root.and_then(|r| r.get("stats")) else { return vec![] };
+    let cache = user.and_then(|u| u.get("cache"));
+    let mut out = Vec::new();
+    for (sid, st) in stats.entries() {
+        let Some(bits) = st.get("bits") else { continue };
+        let mine = cache.and_then(|c| c.get(sid));
+        let data = mine.and_then(|m| m.get("data")).and_then(Kv::int).unwrap_or(0);
+        let times = mine.and_then(|m| m.get("AchievementTimes"));
+        for (bit, a) in bits.entries() {
+            let Ok(n) = bit.parse::<u32>() else { continue };
+            let d = a.get("display");
+            let icon = |k: &str| d.and_then(|d| d.get(k)).and_then(Kv::text).filter(|s| !s.is_empty()).map(|f| format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{appid}/{f}")).unwrap_or_default();
+            let got = n < 64 && (data >> n) & 1 == 1;
+            out.push(Trophy {
+                id: a.get("name").and_then(Kv::text).unwrap_or_else(|| format!("{sid}.{bit}")),
+                name: localized(d.and_then(|d| d.get("name")), lang),
+                desc: localized(d.and_then(|d| d.get("desc")), lang),
+                hidden: d.and_then(|d| d.get("hidden")).and_then(Kv::int).unwrap_or(0) != 0,
+                icon: icon("icon"),
+                icon_gray: icon("icon_gray"),
+                earned: got.then(|| times.and_then(|t| t.get(bit)).and_then(Kv::int).unwrap_or(0).max(0) as u64),
+            });
+        }
+    }
+    out
+}
+
+/// Every Steam game on this PC that has achievements and was played here, with its achievements.
+pub fn steam_all(roots: &[PathBuf], lang: &str) -> Vec<GameTrophies> {
+    // newest user file per game (several Steam accounts may have played it)
+    let mut users: BTreeMap<String, (PathBuf, std::time::SystemTime)> = BTreeMap::new();
+    let mut dirs = Vec::new();
+    for r in roots {
+        let d = r.join("appcache/stats");
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        dirs.push(d);
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let Some(rest) = name.strip_prefix("UserGameStats_").and_then(|s| s.strip_suffix(".bin")) else { continue };
+            let Some((_, app)) = rest.rsplit_once('_') else { continue };
+            let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            if users.get(app).map(|(_, old)| t > *old).unwrap_or(true) { users.insert(app.to_string(), (e.path(), t)); }
+        }
+    }
+    let mut out = Vec::new();
+    for (app, (path, _)) in users {
+        let Some(schema) = dirs.iter().find_map(|d| std::fs::read(d.join(format!("UserGameStatsSchema_{app}.bin"))).ok()).and_then(|b| parse(&b)) else { continue };
+        let user = std::fs::read(&path).ok().and_then(|b| parse(&b));
+        let list = build(&app, &schema, user.as_ref(), lang);
+        if !list.is_empty() { out.push(GameTrophies { game: format!("steam:{app}"), appid: app, list }) }
+    }
+    out
+}
+
+/// How many Steam players earned each achievement of a game, in percent, by Steam's name for it.
+pub fn steam_rarity(appid: &str) -> Result<BTreeMap<String, f32>, String> {
+    if !appid.chars().all(|c| c.is_ascii_digit()) { return Err("not a Steam game".into()) }
+    let v: serde_json::Value = ureq::get(&format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid={appid}"))
+        .timeout(std::time::Duration::from_secs(8)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
+    let mut out = BTreeMap::new();
+    for a in v["achievementpercentages"]["achievements"].as_array().into_iter().flatten() {
+        let p = a["percent"].as_f64().or_else(|| a["percent"].as_str().and_then(|s| s.parse().ok()));
+        if let (Some(n), Some(p)) = (a["name"].as_str(), p) { out.insert(n.to_string(), p as f32); }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kv(out: &mut Vec<u8>, t: u8, k: &str) { out.push(t); out.extend(k.as_bytes()); out.push(0) }
+
+    #[test]
+    fn reads_steam_achievements_and_which_were_earned() {
+        // schema: 1062160 > stats > 1 > bits > { 3: first, 4: second (hidden) }
+        let mut s = Vec::new();
+        kv(&mut s, 0, "1062160"); kv(&mut s, 0, "stats"); kv(&mut s, 0, "1"); kv(&mut s, 0, "bits");
+        for (bit, name, en, hidden) in [("3", "TUTORIAL", "Tutorial Complete!", 0), ("4", "SECRET", "Secret", 1)] {
+            kv(&mut s, 0, bit);
+            kv(&mut s, 1, "name"); s.extend(name.as_bytes()); s.push(0);
+            kv(&mut s, 0, "display");
+            kv(&mut s, 0, "name"); kv(&mut s, 1, "english"); s.extend(en.as_bytes()); s.push(0); s.push(8);
+            kv(&mut s, 1, "hidden"); s.extend(hidden.to_string().as_bytes()); s.push(0);
+            kv(&mut s, 1, "icon"); s.extend(b"abc.jpg"); s.push(0);
+            s.push(8); s.push(8);
+        }
+        s.extend([8, 8, 8, 8, 8]);
+        // user: cache > 1 > { data: bit 4 set, AchievementTimes > 4: 1700000000 }
+        let mut u = Vec::new();
+        kv(&mut u, 0, "cache"); kv(&mut u, 2, "crc"); u.extend(7i32.to_le_bytes()); kv(&mut u, 0, "1");
+        kv(&mut u, 2, "data"); u.extend(16i32.to_le_bytes());
+        kv(&mut u, 0, "AchievementTimes"); kv(&mut u, 2, "4"); u.extend(1_700_000_000i32.to_le_bytes()); u.push(8);
+        u.extend([8, 8, 8]);
+        let list = build("1062160", &parse(&s).unwrap(), parse(&u).as_ref(), "english");
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "Tutorial Complete!");
+        assert_eq!(list[0].earned, None);
+        assert!(list[1].hidden);
+        assert_eq!(list[1].earned, Some(1_700_000_000));
+        assert!(list[0].icon.ends_with("/1062160/abc.jpg"));
+    }
+}

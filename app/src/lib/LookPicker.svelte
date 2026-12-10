@@ -17,6 +17,7 @@
   let file = $state<HTMLInputElement | null>(null)
   const current = $derived(g.img?.[kind])
   const own = $derived(!!lookOf(g.id)[kind])
+  const none = $derived(lookOf(g.id)[kind] === 'none')
   const list = $derived(choices?.[kind] ?? [])
 
   onMount(async () => {
@@ -28,7 +29,7 @@
   $effect(() => { kind; setTimeout(() => focusFirst('.lp .grid [data-f]'), 80) })
   $effect(() => { backHandlers.look = () => closeOv('look'); return () => { delete backHandlers.look } })
 
-  async function pick(url: string) { await setLook(g, kind, url); toast(url ? 'Picture changed' : 'Back to the automatic picture') }
+  async function pick(url: string) { await setLook(g, kind, url); toast(url === 'none' ? 'Picture removed' : url ? 'Picture changed' : 'Back to the automatic picture') }
 
   // a picture from this PC, cut to the shape it is shown in and kept small
   const SIZE: Record<Kind, [number, number] | null> = { tile: [600, 900], hero: [1920, 620], logo: null }
@@ -68,7 +69,8 @@
       </div>
     </div>
     <div class="grid scroll {kind}">
-      {#if current}<button class="pic plain cur" data-f onclick={() => toast('This is the picture in use')}><img src={current} alt="" referrerpolicy="no-referrer" /><i>In use</i></button>{/if}
+      {#if current}<button class="pic plain cur" data-f onclick={() => pick('none')} title="Remove this picture"><img src={current} alt="" referrerpolicy="no-referrer" /><i>In use</i><span class="rm"><Icon name="x" size={18} />Remove</span></button>{/if}
+      <button class="pic plain nopic" class:on={none} data-f onclick={() => pick(none ? '' : 'none')}><Icon name={none ? 'refresh' : 'x'} size={34} /><b>{none ? 'Use the automatic picture' : 'No picture'}</b><small>{none ? 'Removed. Press to bring it back.' : kind === 'logo' ? 'Show the name as text' : 'Use the drawn artwork'}</small></button>
       {#if status === 'loading'}<div class="lead">Looking for pictures…</div>
       {:else if status === 'nokey'}
         <div class="note glass"><div class="h3">Hundreds of pictures to choose from</div><div class="muted">Add a free SteamGridDB key in Settings, Library, Game artwork. Until then: a picture from this PC.</div>
@@ -107,6 +109,11 @@
   .pic.on { box-shadow: 0 0 0 4px var(--ac); }
   .pic:focus { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 20px 50px rgba(0, 0, 0, 0.5); z-index: 2; }
   .pic i { position: absolute; left: 10px; bottom: 10px; font-style: normal; font-size: 0.875rem; font-weight: 750; padding: 4px 12px; border-radius: 12px; background: #fff; color: #0a0c14; }
+  .nopic { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: var(--dim); background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0 12px, rgba(255, 255, 255, 0.015) 12px 24px); }
+  .nopic b { color: var(--ink); font-size: 1rem; }
+  .nopic small { font-size: 0.85rem; }
+  .rm { position: absolute; right: 10px; top: 10px; display: none; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.7); font-size: 0.85rem; font-weight: 700; }
+  .cur:focus .rm, .cur:hover .rm { display: flex; }
   .note { grid-column: 1 / -1; padding: 26px 30px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .h3 { font-size: 1.375rem; font-weight: 700; }
 </style>

@@ -95,6 +95,7 @@
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
       {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
+      <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />

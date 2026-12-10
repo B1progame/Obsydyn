@@ -139,6 +139,8 @@ export function decorate(c: CoreGame): Game {
   const icon = gs('icon:' + c.id, '')
   // the person's own choice (Game page, Look) wins over everything found automatically
   const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}), ...lookOf(c.id) }
+  // 'none': the person took the picture away, so the drawn artwork shows instead
+  for (const k of ['tile', 'hero', 'logo'] as const) if ((img as Record<string, string>)[k] === 'none') delete (img as Record<string, string>)[k]
   return {
     ...c,
     sub: srcLabel(c.source),

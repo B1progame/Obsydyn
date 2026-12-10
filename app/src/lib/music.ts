@@ -1,13 +1,20 @@
 // Calm background music, generated live with Web Audio so no tracks are bundled.
 // Slow pad chords that crossfade into each other, a soft reverb, and a few sparse bell notes.
+// The season packs carry a light hint of their time of year (a cold wind, waves, birds far away), nothing festive.
 export const MUSIC_PACKS = [
+  ['theme', 'Matches the theme'], ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'],
   ['aurora', 'Aurora'], ['deep', 'Deep'], ['glass', 'Glass'], ['off', 'Off'],
 ] as const
-type Pack = { chords: number[][]; wave: OscillatorType; cutoff: number; len: number; bells: number[]; bellEvery: number; padGain: number }
+type Amb = 'wind' | 'surf' | 'birds' | 'none'
+type Pack = { chords: number[][]; wave: OscillatorType; cutoff: number; len: number; bells: number[]; bellEvery: number; padGain: number; amb?: Amb; ambGain?: number; melody?: number[]; melEvery?: number }
 const n = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
 const PACKS: Record<string, Pack> = {
   aurora: { chords: [[48, 55, 59, 64, 67], [45, 52, 59, 64, 67], [41, 48, 57, 64, 69], [43, 50, 59, 62, 66]].map(c => c.map(n)), wave: 'triangle', cutoff: 1100, len: 14, bells: [72, 74, 76, 79, 81, 84].map(n), bellEvery: 6, padGain: 0.2 },
   deep: { chords: [[38, 45, 50, 53], [34, 41, 46, 50], [36, 43, 48, 52], [31, 38, 43, 46]].map(c => c.map(n)), wave: 'sawtooth', cutoff: 420, len: 18, bells: [62, 65, 69].map(n), bellEvery: 14, padGain: 0.13 },
+  winter: { chords: [[52, 59, 63, 66, 71], [49, 56, 61, 64, 68], [45, 52, 59, 64, 66], [47, 54, 59, 63, 68]].map(c => c.map(n)), wave: 'sine', cutoff: 1900, len: 15, bells: [76, 78, 80, 83, 85, 88].map(n), bellEvery: 5, padGain: 0.16, amb: 'wind', ambGain: 0.05, melody: [71, 73, 75, 78, 80, 83].map(n), melEvery: 22 },
+  spring: { chords: [[53, 60, 64, 67, 71], [50, 57, 62, 65, 69], [55, 62, 67, 71, 74], [48, 55, 64, 67, 72]].map(c => c.map(n)), wave: 'triangle', cutoff: 1500, len: 13, bells: [72, 74, 76, 79, 81].map(n), bellEvery: 7, padGain: 0.16, amb: 'birds', ambGain: 0.025, melody: [65, 67, 69, 71, 72, 74, 76].map(n), melEvery: 16 },
+  summer: { chords: [[50, 57, 62, 66, 69], [47, 54, 59, 62, 66], [43, 50, 59, 62, 67], [45, 52, 57, 61, 64]].map(c => c.map(n)), wave: 'triangle', cutoff: 1250, len: 16, bells: [74, 76, 78, 81, 83].map(n), bellEvery: 9, padGain: 0.17, amb: 'surf', ambGain: 0.06, melody: [62, 64, 66, 69, 71, 74].map(n), melEvery: 20 },
+  autumn: { chords: [[45, 52, 57, 60, 64], [43, 50, 55, 59, 62], [41, 48, 53, 57, 64], [40, 47, 52, 55, 62]].map(c => c.map(n)), wave: 'sawtooth', cutoff: 620, len: 17, bells: [69, 72, 74, 76].map(n), bellEvery: 11, padGain: 0.12, amb: 'wind', ambGain: 0.035, melody: [57, 60, 62, 64, 67, 69].map(n), melEvery: 24 },
   glass: { chords: [[52, 59, 64, 71], [50, 57, 64, 69], [48, 55, 62, 67], [47, 54, 61, 66]].map(c => c.map(n)), wave: 'sine', cutoff: 2400, len: 12, bells: [76, 79, 81, 83, 86, 88].map(n), bellEvery: 2.6, padGain: 0.14 },
 }
 
@@ -15,7 +22,14 @@ let ctx: AudioContext | null = null
 let master: GainNode, verb: ConvolverNode, dry: GainNode
 let timer: ReturnType<typeof setInterval> | undefined
 let packName = 'off', want = 0, playing = false
-let nextChord = 0, nextBell = 0, chordIdx = 0
+let nextChord = 0, nextBell = 0, chordIdx = 0, nextMel = 0, nextBird = 0
+let amb: { stop(): void } | null = null, noise: AudioBuffer | null = null
+
+/** The pack to play for a setting: "theme" picks the one that suits the theme. */
+export function resolvePack(pack: string, theme: string): string {
+  if (pack !== 'theme') return pack
+  return ({ winter: 'winter', spring: 'spring', summer: 'summer', autumn: 'autumn', aurora: 'aurora', neon: 'glass', obsidian: 'deep' } as Record<string, string>)[theme] ?? 'aurora'
+}
 
 function impulse(c: AudioContext, secs = 4.2) {
   const len = c.sampleRate * secs, b = c.createBuffer(2, len, c.sampleRate)
@@ -56,24 +70,67 @@ function bell(p: Pack, at: number) {
     const og = c.createGain(); og.gain.value = a; o.connect(og); og.connect(g); o.start(at); o.stop(at + 5.2)
   }
 }
+// soft noise shaped into wind or waves, under the music
+function startAmb(p: Pack) {
+  amb?.stop(); amb = null
+  const c = ctx!
+  if (!p.amb || p.amb === 'none' || p.amb === 'birds') return
+  if (!noise) { noise = c.createBuffer(2, c.sampleRate * 6, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = noise.getChannelData(ch); let last = 0; for (let i = 0; i < d.length; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6 } } }
+  const src = c.createBufferSource(); src.buffer = noise; src.loop = true
+  const f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(), lfo2 = c.createOscillator(), lg2 = c.createGain()
+  const base = p.ambGain ?? 0.04
+  if (p.amb === 'wind') { f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.7; lfo.frequency.value = 0.06; lg.gain.value = 260; lfo.connect(lg); lg.connect(f.frequency) }
+  else { f.type = 'lowpass'; f.frequency.value = 900; lfo.frequency.value = 0.09; lg.gain.value = 500; lfo.connect(lg); lg.connect(f.frequency) }
+  // the level breathes: gusts, or waves coming in
+  g.gain.value = base * 0.6; lfo2.frequency.value = p.amb === 'surf' ? 0.1 : 0.035; lg2.gain.value = base * 0.5; lfo2.connect(lg2); lg2.connect(g.gain)
+  g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(base * 0.6, c.currentTime + 4)
+  src.connect(f); f.connect(g); g.connect(dry); g.connect(verb)
+  src.start(); lfo.start(); lfo2.start()
+  amb = { stop() { const t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.6); setTimeout(() => { try { src.stop(); lfo.stop(); lfo2.stop() } catch {} }, 3000) } }
+}
+function bird(at: number, gain: number) {
+  const c = ctx!, notes = 2 + Math.floor(Math.random() * 3), base = 2600 + Math.random() * 1400
+  for (let i = 0; i < notes; i++) {
+    const t = at + i * (0.11 + Math.random() * 0.05), o = c.createOscillator(), g = c.createGain()
+    o.type = 'sine'; o.frequency.setValueAtTime(base, t); o.frequency.exponentialRampToValueAtTime(base * (1.15 + Math.random() * 0.25), t + 0.07)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.09)
+    o.connect(g); g.connect(verb); o.start(t); o.stop(t + 0.1)
+  }
+}
+// a short, quiet phrase on a soft plucked voice
+function phrase(p: Pack, at: number) {
+  const c = ctx!, sc = p.melody!, len = 3 + Math.floor(Math.random() * 3)
+  let k = Math.floor(Math.random() * sc.length), t = at
+  for (let i = 0; i < len; i++) {
+    k = Math.max(0, Math.min(sc.length - 1, k + [-2, -1, 1, 1, 2][Math.floor(Math.random() * 5)]))
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.055, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0006, t + 3)
+    g.connect(dry); g.connect(verb)
+    for (const [m, w, a] of [[1, 'triangle', 1], [2, 'sine', 0.2]] as [number, OscillatorType, number][]) { const o = c.createOscillator(); o.type = w; o.frequency.value = sc[k] * m; const og = c.createGain(); og.gain.value = a; o.connect(og); og.connect(g); o.start(t); o.stop(t + 3.1) }
+    t += 0.5 + Math.random() * 0.6
+  }
+}
 function tick() {
   if (!ctx || !playing) return
   const p = PACKS[packName]; if (!p) return
   const now = ctx.currentTime
   while (nextChord < now + 2) { chord(p, nextChord); nextChord += p.len * 0.72 }
   while (nextBell < now + 2) { bell(p, nextBell); nextBell += p.bellEvery * (0.6 + Math.random() * 0.9) }
+  if (p.melody) while (nextMel < now + 2) { phrase(p, nextMel); nextMel += (p.melEvery ?? 20) * (0.7 + Math.random() * 0.7) }
+  if (p.amb === 'birds') while (nextBird < now + 2) { bird(nextBird, p.ambGain ?? 0.02); nextBird += 6 + Math.random() * 12 }
 }
 
 /** Set what should be heard. `volume` is 0..1. Starts the audio on the first call after a user gesture. */
 export function setMusic(pack: string, volume: number, allowed: boolean) {
   want = allowed && pack !== 'off' && PACKS[pack] ? volume : 0
   if (want <= 0) {
-    if (ctx && playing) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => { if (want <= 0) { playing = false; clearInterval(timer) } }, 2500) }
+    if (ctx && playing) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => { if (want <= 0) { playing = false; clearInterval(timer); amb?.stop(); amb = null } }, 2500) }
     return
   }
   const c = boot()
   if (c.state === 'suspended') c.resume().catch(() => {})
-  if (pack !== packName) { packName = pack; chordIdx = 0; nextChord = c.currentTime + 0.1; nextBell = c.currentTime + 3 }
+  const changed = pack !== packName || !playing
+  if (pack !== packName) { packName = pack; chordIdx = 0; nextChord = c.currentTime + 0.1; nextBell = c.currentTime + 3; nextMel = c.currentTime + 8; nextBird = c.currentTime + 5 }
+  if (changed) startAmb(PACKS[pack])
   if (!playing) { playing = true; nextChord = Math.max(nextChord, c.currentTime + 0.1); nextBell = Math.max(nextBell, c.currentTime + 3); clearInterval(timer); timer = setInterval(tick, 400); tick() }
   master.gain.cancelScheduledValues(c.currentTime)
   master.gain.setTargetAtTime(want * 0.9, c.currentTime, 1.2)

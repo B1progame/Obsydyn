@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { setMusic } from './lib/music'
+  import { setMusic, resolvePack } from './lib/music'
   import { initSfx, sfx } from './lib/sfx'
-  import Art from './lib/Art.svelte'
   import Fx from './lib/Fx.svelte'
+  import Wallpaper from './lib/Wallpaper.svelte'
+  import TrophyRoom from './lib/TrophyRoom.svelte'
   import TopBar from './lib/TopBar.svelte'
   import Home from './lib/Home.svelte'
   import Toasts from './lib/Toasts.svelte'
@@ -95,7 +96,7 @@
     window.addEventListener('focus', on); window.addEventListener('blur', off); document.addEventListener('visibilitychange', vis)
     return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); document.removeEventListener('visibilitychange', vis) }
   })
-  $effect(() => { setMusic(pv('music_pack', 'aurora'), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'theme'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
   $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
 
   onMount(() => {
@@ -121,7 +122,7 @@
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
   <div class="stage" data-theme={theme} data-glass={pv('glass', 'clear')} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} style:--ac={ac || undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall">
-      {#if wall !== 'plain'}<Art scene={wallScene} pal={th.pal} seed={21} full />{/if}
+      {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0} />{/key}{/if}
       <div class="wallshade"></div>
     </div>
     <div class="blobs"><i></i><i></i><i></i></div>
@@ -162,6 +163,7 @@
       {#if hasOv('crash')}<Notices kind="crash" />{/if}
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
+      {#if hasOv('trophies')}<TrophyRoom />{/if}
       <Hud />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />

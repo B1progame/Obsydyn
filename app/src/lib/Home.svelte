@@ -3,6 +3,8 @@
   import Backdrop from './Backdrop.svelte'
   import Library from './Library.svelte'
   import Hub from './Hub.svelte'
+  import MyHub from './MyHub.svelte'
+  import { tro, loadTrophies, done as trDone } from './trophies.svelte'
   import Logo from './Logo.svelte'
   let noLogo = $state<Record<string, boolean>>({})
   import Icon from './Icon.svelte'
@@ -24,10 +26,12 @@
   $effect(() => { const h = (e: Event) => track((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
   function track(el: HTMLElement | null) { if (!el?.closest) return; libFull = !!el.closest('.libwrap'); inHub = !!el.closest('.hub') }
   const sel = $derived(byId(app.sel))
-  const hubOn = $derived(!!sel && inHub)
+  const hubOn = $derived((!!sel || !inLib) && inHub)
+  const meOn = $derived(!sel && !inLib && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   // no made-up numbers: achievements show only once a store reports them
-  const ach = $derived<{ u: number; n: number } | null>(null)
+  $effect(() => { app.games.length; loadTrophies() })
+  const ach = $derived.by<{ u: number; n: number } | null>(() => { const t = sel && tro.list?.find(x => x.game === sel.id); return t ? { u: trDone(t), n: t.list.length } : null })
   let busy = $state(false)
 
   // real news of the selected game (or the last played one), opened in the news page
@@ -124,8 +128,8 @@
     <div class="cards" class:two={!!sel} class:away={hubOn}>
       {#if sel}
         {#if ach}
-          <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
-            <span class="eyebrow">{t('stats')}</span>
+          <button class="card glass plain enter-card" data-f onclick={() => { tro.open = sel.id; openOv('trophies') }}>
+            <span class="eyebrow">Trophies</span>
             <span class="big">{ach.u}<small> / {ach.n}</small></span>
             <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
           </button>
@@ -138,7 +142,7 @@
           </button>
         {/if}
       {:else}
-        <button class="card glass plain enter-card" data-f onclick={() => openGame(recent)}>
+        <button class="card glass plain enter-card" data-f onclick={() => (document.querySelector('.hub.me [data-f]') as HTMLElement | null)?.focus()}>
           <span class="eyebrow">{t('stats')}</span>
           <span class="big">{app.games.length}<small> games</small></span>
           <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>
@@ -157,7 +161,7 @@
         </button>
       {/if}
     </div>
-    {#if sel}{#key sel.id}<Hub g={sel} on={hubOn} {ach} />{/key}{/if}
+    {#if sel}{#key sel.id}<Hub g={sel} on={hubOn} {ach} />{/key}{:else}<MyHub on={meOn} />{/if}
     {/if}
   {/if}
 </section>
