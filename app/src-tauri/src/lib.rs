@@ -1,6 +1,6 @@
 //! Thin Tauri layer. All rules live in obsydyn-core; this only wires them to the UI.
 
-use obsydyn_adapters::launch_spec;
+use obsydyn_adapters::{launch_spec, launch_spec_with};
 use obsydyn_core::policy::{can_launch, can_switch_profile, LaunchDecision};
 use obsydyn_core::run::{self, RunHandle};
 use obsydyn_core::store::Store;
@@ -146,6 +146,9 @@ struct Override {
     /// a program to start instead (the game's own exe, a script, another launcher)
     #[serde(default)]
     exe: String,
+    /// start the game's own launcher, as found, instead of the real game behind it
+    #[serde(default)]
+    keep_launcher: bool,
     #[serde(default)]
     args: String,
     #[serde(default)]
@@ -355,8 +358,11 @@ fn open_game_folder(app: Shared, id: String) -> Result<(), String> {
 /// How a game starts now, in words, for the Start settings.
 #[tauri::command]
 fn launch_info(app: Shared, id: String) -> Result<String, String> {
-    let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
-    Ok(launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string()).unwrap_or_else(|| "Not known yet".into()))
+    let a = app.lock().map_err(err)?;
+    let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
+    // as found: without the person's own program or options, but with the launcher choice
+    let over: Option<Override> = a.store.get_setting(None, &format!("launch:{}", g.id.0)).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
+    Ok(launch_spec_with(&g, !over.map(|o| o.keep_launcher).unwrap_or(false)).map(|l| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string()).unwrap_or_else(|| "Not known yet".into()))
 }
 
 /// The anonymous report exactly as it would be sent, for the person to read first.
@@ -426,31 +432,53 @@ fn refuse(status: &'static str, message: &str) -> LaunchResult {
 }
 
 #[tauri::command]
-fn launch(app: Shared, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
+async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
+    let spec = match plan_launch(&app, &game, profile, approved)? { Ok(s) => s, Err(r) => return Ok(r) };
+    // a Steam game started directly (its own launcher skipped) needs Steam running; waiting for it
+    // happens without holding the app, so the screen keeps moving
+    if spec.env.iter().any(|(k, _)| k == "SteamAppId") {
+        if let Some(dir) = spec.watch.clone() { tauri::async_runtime::spawn_blocking(move || run::ensure_steam(&dir)).await.map_err(err)? }
+    }
     let mut a = app.lock().map_err(err)?;
-    let gid = GameId(game.clone());
-    let pid = ProfileId(profile);
-    let Some(g) = a.store.get_game(&gid).map_err(err)? else { return Ok(refuse("error", "Unknown game")) };
-    let other_running = a.runs.iter().any(|(k, r)| k != &game && r.profile != pid);
-    let allow_switch = a.store.get_setting(None, "allow_switch").map_err(err)?.as_deref() == Some("true");
-    if !can_switch_profile(other_running, allow_switch) {
-        return Ok(refuse("switch_blocked", "Close the running game before another profile starts one."));
-    }
-    let is_owner = g.owner.as_ref().map(|o| o == &pid).unwrap_or(true);
-    match can_launch(g.share, is_owner, approved) {
-        LaunchDecision::Allow => {}
-        LaunchDecision::NeedApproval => return Ok(refuse("need_approval", "The owner has to approve this game.")),
-        LaunchDecision::Denied(_) => return Ok(refuse("blocked", "The owner does not share this game.")),
-    }
-    let over: Option<Override> = a.store.get_setting(None, &format!("launch:{game}")).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
-    let Some(spec) = over.map(|o| o.apply(launch_spec(&g))).unwrap_or_else(|| launch_spec(&g)) else { return Ok(refuse("no_launcher", "Obsydyn does not know how to start this game yet. Set its program on the game page.")) };
     match run::start(&spec) {
         Ok(handle) => {
-            a.runs.insert(game, Running { handle, profile: pid });
+            a.runs.insert(game, Running { handle, profile: ProfileId(profile) });
             Ok(LaunchResult { ok: true, status: "started", message: "Started".into() })
         }
         Err(e) => Ok(refuse("error", &format!("Could not start: {e}"))),
     }
+}
+
+/// Whether this profile may start the game, and how it starts.
+fn plan_launch(app: &Shared, game: &str, profile: i64, approved: bool) -> Result<Result<run::LaunchSpec, LaunchResult>, String> {
+    let a = app.lock().map_err(err)?;
+    let game = game.to_string();
+    let gid = GameId(game.clone());
+    let pid = ProfileId(profile);
+    let Some(g) = a.store.get_game(&gid).map_err(err)? else { return Ok(Err(refuse("error", "Unknown game"))) };
+    let other_running = a.runs.iter().any(|(k, r)| k != &game && r.profile != pid);
+    let allow_switch = a.store.get_setting(None, "allow_switch").map_err(err)?.as_deref() == Some("true");
+    if !can_switch_profile(other_running, allow_switch) {
+        return Ok(Err(refuse("switch_blocked", "Close the running game before another profile starts one.")));
+    }
+    let is_owner = g.owner.as_ref().map(|o| o == &pid).unwrap_or(true);
+    match can_launch(g.share, is_owner, approved) {
+        LaunchDecision::Allow => {}
+        LaunchDecision::NeedApproval => return Ok(Err(refuse("need_approval", "The owner has to approve this game."))),
+        LaunchDecision::Denied(_) => return Ok(Err(refuse("blocked", "The owner does not share this game."))),
+    }
+    match spec_for(&a, &g)? {
+        Some(s) => Ok(Ok(s)),
+        None => Ok(Err(refuse("no_launcher", "Obsydyn does not know how to start this game yet. Set its program on the game page."))),
+    }
+}
+
+/// How a game starts, with the person's changes from its game page.
+fn spec_for(a: &App, g: &Game) -> Result<Option<run::LaunchSpec>, String> {
+    let over: Option<Override> = a.store.get_setting(None, &format!("launch:{}", g.id.0)).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
+    let skip = !over.as_ref().map(|o| o.keep_launcher).unwrap_or(false);
+    let base = launch_spec_with(g, skip);
+    Ok(match over { Some(o) => o.apply(base), None => base })
 }
 
 #[derive(Serialize)]

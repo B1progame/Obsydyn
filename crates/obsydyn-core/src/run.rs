@@ -6,6 +6,24 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
+/// Steam running, for a Steam game started directly from its folder (`…/steamapps/common/<game>`):
+/// when it isn't, Steam starts in the background and this waits until it is up (at most ~40 s).
+pub fn ensure_steam(game_dir: &Path) {
+    let running = || {
+        let Ok(mut s) = System::new() else { return true };
+        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        s.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(if cfg!(windows) { "steam.exe" } else { "steam" }))
+    };
+    if running() { return }
+    let exe = game_dir.ancestors().nth(3).map(|r| r.join(if cfg!(windows) { "steam.exe" } else { "steam.sh" }));
+    let Some(exe) = exe.filter(|e| e.is_file()) else { return };
+    if crate::host::command(&exe).arg("-silent").spawn().is_err() { return }
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(40) && !running() { std::thread::sleep(Duration::from_millis(700)) }
+    // signed in and ready takes a little longer than the process appearing
+    std::thread::sleep(Duration::from_secs(6));
+}
+
 /// After this long without the game quitting, the UI offers Force close.
 pub const FORCE_AFTER: Duration = Duration::from_secs(10);
 /// A store started through its link may first update or sign in: this long, the game counts as starting.

@@ -61,9 +61,71 @@ pub fn port_start(dir: &std::path::Path) -> Option<LaunchSpec> {
     Some(LaunchSpec { program, args, cwd: Some(dir.to_path_buf()), env, ..Default::default() })
 }
 
+/// A Paradox-style `launcher-settings.json` (in the game folder or its `launcher` folder): the game
+/// program it names, so Play skips the Paradox launcher.
+fn paradox_start(dir: &std::path::Path) -> Option<LaunchSpec> {
+    let (j, at) = [dir.to_path_buf(), dir.join("launcher")].into_iter().find_map(|d| {
+        let t = std::fs::read_to_string(d.join("launcher-settings.json")).ok()?;
+        Some((serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok()?, d))
+    })?;
+    let exe = j["exePath"].as_str()?;
+    let program = [dir.join(exe), at.join(exe)].into_iter().find(|p| p.is_file())?;
+    let args = j["exeArgs"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(String::from).collect();
+    Some(LaunchSpec { program, args, cwd: Some(dir.to_path_buf()), ..Default::default() })
+}
+
+/// A launcher program beside the real game, named after it: `TmForeverLauncher.exe` next to
+/// `TmForever.exe`, `wonder-launcher.exe` next to `wonder.exe`, `Fallout4Launcher.exe` next to
+/// `Fallout4.exe`. `only`: the launcher to look at (a program found by the scan); none: any in the folder.
+fn beside_launcher(dir: &std::path::Path, only: Option<&std::path::Path>) -> Option<LaunchSpec> {
+    let exes: Vec<std::path::PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().map(|x| x.eq_ignore_ascii_case("exe")).unwrap_or(false)).collect();
+    let stem = |p: &std::path::Path| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    for l in exes.iter().filter(|p| only.map(|o| o == p.as_path()).unwrap_or(true) && stem(p).contains("launcher")) {
+        let base = stem(l).replace("launcher", "");
+        let base = base.trim_matches(|c: char| c == '-' || c == '_' || c == ' ' || c == '.');
+        if base.len() < 2 { continue }
+        if let Some(real) = exes.iter().find(|p| stem(p) == base) {
+            return Some(LaunchSpec { program: real.clone(), cwd: Some(dir.to_path_buf()), ..Default::default() });
+        }
+    }
+    None
+}
+
+/// The real game program behind a game's own launcher, when it can be told: a port's
+/// recomplauncher.json, a Paradox launcher-settings.json, or a `…Launcher.exe` beside the game.
+/// Steam games (Windows only: on Linux they run through Proton) start directly with Steam running
+/// in the background; other stores keep their own start, which they need for sign-in and ownership.
+/// Launcher apps (Modrinth, CurseForge, …) are wanted as they are.
+fn direct(game: &Game) -> Option<LaunchSpec> {
+    let exe = game.exe.as_ref()?;
+    let (dir, found) = if exe.is_dir() { (exe.clone(), None) } else { (exe.parent()?.to_path_buf(), Some(exe.as_path())) };
+    let steam = game.source == Source::Steam;
+    if steam && !cfg!(windows) { return None }
+    if !steam && !matches!(game.source, Source::Recomp | Source::Native | Source::Gog) { return None }
+    let mut s = port_start(&dir).or_else(|| paradox_start(&dir)).or_else(|| beside_launcher(&dir, if steam { None } else { found }))?;
+    if steam {
+        let id = game.native_id.clone().unwrap_or_default();
+        // the game talks to the running Steam directly instead of restarting itself through Steam
+        s.env.push(("SteamAppId".into(), id.clone()));
+        s.env.push(("SteamGameId".into(), id));
+        s.watch = Some(dir);
+    }
+    Some(s)
+}
+
+/// How to start a game, skipping the game's own launcher where the real program can be told.
+pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
+    launch_spec_with(game, true)
+}
+
 /// How to start a game. Programs start directly; stores whose games need them running (Steam,
 /// Epic, Xbox, Heroic) start them through their link, hidden, and Obsydyn follows the game itself.
-pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
+/// `skip_launcher`: start the real game behind a game's own launcher (see `direct`).
+pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> {
+    if skip_launcher {
+        if let Some(s) = direct(game) { return Some(s) }
+    }
     let id = game.native_id.clone().unwrap_or_default();
     match game.source {
         // installed through Heroic: its link starts the game with the right Wine/Proton and sign-in
@@ -84,9 +146,6 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
             // exe: where Prism Launcher itself is (a flatpak on Bazzite), filled in by the app
             Some(LaunchSpec { program: game.exe.clone().unwrap_or_else(|| "prismlauncher".into()), args: vec!["--launch".into(), id], ..Default::default() })
         }
-        // a port that describes how it starts (recomplauncher.json): its game program directly,
-        // never the port's own launcher window
-        _ if game.exe.as_ref().and_then(|e| port_start(e.parent()?)).is_some() => game.exe.as_ref().and_then(|e| port_start(e.parent()?)),
         _ => game.exe.as_ref().filter(|e| !e.is_dir()).map(|exe| LaunchSpec {
             program: exe.clone(),
             args: game.args.clone(),
@@ -113,9 +172,33 @@ mod tests {
         assert!(s.program.ends_with("wonder.exe"));
         assert_eq!(s.args, vec!["--play"]);
         assert_eq!(s.env, vec![("NX_DATA_ROOT".to_string(), format!("{}/data", d.display()))]);
-        // without the file: the program as found
+        // without the file the launcher beside the game is still skipped by its name
         std::fs::remove_file(d.join("recomplauncher.json")).unwrap();
-        assert!(launch_spec(&g).unwrap().program.ends_with("wonder-launcher.exe"));
+        assert!(launch_spec(&g).unwrap().program.ends_with("wonder.exe"));
+        // and switched off: the program as found
+        assert!(launch_spec_with(&g, false).unwrap().program.ends_with("wonder-launcher.exe"));
+    }
+
+    #[test]
+    fn steam_games_skip_known_launchers_on_windows() {
+        let t = tempfile::tempdir().unwrap();
+        let (tm, cs, plain) = (t.path().join("tm"), t.path().join("cs"), t.path().join("plain"));
+        for d in [&tm, &cs, &plain] { std::fs::create_dir_all(d).unwrap() }
+        for f in ["TmForeverLauncher.exe", "TmForever.exe"] { std::fs::write(tm.join(f), "").unwrap() }
+        for f in ["Cities.exe", "dowser.exe"] { std::fs::write(cs.join(f), "").unwrap() }
+        std::fs::write(cs.join("launcher-settings.json"), "\u{feff}{\"exePath\":\"Cities.exe\"}").unwrap();
+        std::fs::write(plain.join("Game.exe"), "").unwrap();
+        let mk = |d: &std::path::Path, id: &str| { let mut g = Game::new(Source::Steam, id, id); g.exe = Some(d.into()); g.native_id = Some(id.into()); g };
+        let (a, b, c) = (launch_spec(&mk(&tm, "11020")).unwrap(), launch_spec(&mk(&cs, "255710")).unwrap(), launch_spec(&mk(&plain, "1")).unwrap());
+        if cfg!(windows) {
+            assert!(a.program.ends_with("TmForever.exe"));
+            assert!(a.env.contains(&("SteamAppId".into(), "11020".into())));
+            assert!(b.program.ends_with("Cities.exe"));
+        } else {
+            assert!(a.args[0].starts_with("steam://"));
+        }
+        // nothing to skip: through Steam as always
+        assert!(c.args[0].starts_with("steam://"));
     }
 
     #[test]

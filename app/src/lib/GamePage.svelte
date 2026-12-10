@@ -16,15 +16,15 @@
   const set = (key: string, v: string | boolean | number) => setP(`${g.id}:${key}`, String(v))
 
   // how this game starts: what the scan found, and what the person changed (applied by the app on Play)
-  type Over = { exe: string; args: string; cwd: string; env: string }
-  const over = $derived<Over>({ exe: '', args: '', cwd: '', env: '', ...(() => { try { return JSON.parse(gs('launch:' + g.id, '{}')) } catch { return {} } })() })
-  const changed = $derived(!!(over.exe || over.args || over.cwd || over.env))
+  type Over = { exe: string; args: string; cwd: string; env: string; keep_launcher: boolean }
+  const over = $derived<Over>({ exe: '', args: '', cwd: '', env: '', keep_launcher: false, ...(() => { try { return JSON.parse(gs('launch:' + g.id, '{}')) } catch { return {} } })() })
+  const changed = $derived(!!(over.exe || over.args || over.cwd || over.env || over.keep_launcher))
   let pager = $state<HTMLDivElement | null>(null)
   let scrolled = $state(0)
   let found = $state('')
   let files = $state<ConfigFile[] | null>(null)
   let open = $state<ConfigFile | null>(null)
-  let edit = $state<{ key: keyof Over; title: string; hint: string } | null>(null)
+  let edit = $state<{ key: Exclude<keyof Over, 'keep_launcher'>; title: string; hint: string } | null>(null)
 
   $effect(() => {
     const id = g.id
@@ -33,14 +33,22 @@
     api.gameConfigs(id).then(v => (files = v)).catch(() => (files = []))
     setTimeout(() => focusFirst('[data-default]'), 80)
   })
-  async function saveOver(key: keyof Over, v: string) {
+  async function saveOver(key: Exclude<keyof Over, 'keep_launcher'>, v: string) {
     const next = { ...over, [key]: key === 'env' ? v.split(';').map(x => x.trim()).filter(Boolean).join('\n') : v.trim() }
-    const empty = !next.exe && !next.args && !next.cwd && !next.env
+    const empty = !next.exe && !next.args && !next.cwd && !next.env && !next.keep_launcher
     await setG('launch:' + g.id, empty ? '' : JSON.stringify(next))
     edit = null
     toast(empty ? 'Starts as found again' : 'Saved. Used the next time you press Play.')
   }
-  async function resetOver() { await setG('launch:' + g.id, ''); toast('Starts as found again') }
+  async function resetOver() { await setG('launch:' + g.id, ''); toast('Starts as found again'); refreshFound() }
+  // whether Play opens the game's own launcher window or the real game behind it
+  async function setSkip(skip: boolean) {
+    const next = { ...over, keep_launcher: !skip }
+    const empty = !next.exe && !next.args && !next.cwd && !next.env && !next.keep_launcher
+    await setG('launch:' + g.id, empty ? '' : JSON.stringify(next))
+    refreshFound()
+  }
+  function refreshFound() { const id = g.id; api.launchInfo(id).then(v => { if (id === g.id) found = v }).catch(() => {}) }
   async function removeAdded() { await api.removeGame(g.id); app.detailFor = null; await rescan(); toast(g.title + ' was removed') }
   $effect(() => {
     if (!edit) return
@@ -83,6 +91,7 @@
       <Row label="Program" desc={over.exe ? 'Your choice' : found ? 'As found: ' + found : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
+      <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
 
