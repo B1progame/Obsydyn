@@ -1,3 +1,4 @@
+export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
@@ -118,6 +119,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'game_icon': return null as T
     case 'steam_play': return [] as T
     case 'steam_trailer': return null as T
+    case 'game_configs': return [] as T
+    case 'launch_info': return '' as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
@@ -198,6 +201,12 @@ export const api = {
   screenshotImage: (path: string) => core<string>('screenshot_image', { path }),
   deleteScreenshot: (path: string) => core<void>('delete_screenshot', { path }),
   openScreenshots: () => core<void>('open_screenshots'),
+  gameConfigs: (id: string) => core<ConfigFile[]>('game_configs', { id }),
+  readConfig: (path: string) => core<string>('read_config', { path }),
+  writeConfig: (path: string, text: string) => core<void>('write_config', { path, text }),
+  restoreConfig: (path: string) => core<void>('restore_config', { path }),
+  openGameFolder: (id: string) => core<void>('open_game_folder', { id }),
+  launchInfo: (id: string) => core<string>('launch_info', { id }),
   steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
   steamPlay: () => core<[string, number, number][]>('steam_play'),
   gameIcon: (id: string) => core<string | null>('game_icon', { id }),

@@ -2,30 +2,49 @@
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
-  import { app, playSecs, lastPlayedText, playGame, pv, setP, srcLabel, openOv, toast, profile } from './state.svelte'
+  import Entry from './Entry.svelte'
+  import ConfigEditor from './ConfigEditor.svelte'
+  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan } from './state.svelte'
   import { t, duration } from './i18n'
-  import { opts, pairs } from './Opt'
-  import { api } from './api'
-  import { hash } from './util'
-  import { focusFirst } from './nav'
+  import { opts } from './Opt'
+  import { api, type ConfigFile } from './api'
+  import { focusFirst, backHandlers } from './nav'
 
   const g = $derived(app.detailFor!)
   const run = $derived(app.running.find(r => r.game === g.id))
-  const h = $derived(hash(g.id))
-  // the demo library carries sample achievements, per-port settings, mods and worlds; real games show
-  // only what Obsydyn actually knows, and emulator rows only for games that run in an emulator
-  const demo = $derived(g.id.startsWith('demo:'))
-  const ach = $derived(demo ? { u: 4 + (g.seed % 28), n: 12 + (g.seed % 28) + 8 } : null)
-  const view = $derived(demo || g.page === 'emulator' ? g.page : 'standard')
-  const week = $derived(Array.from({ length: 7 }, (_, i) => 14 + ((h >> (i * 3)) % 76)))
   const k = (key: string, d: string) => pv(`${g.id}:${key}`, d)
   const set = (key: string, v: string | boolean | number) => setP(`${g.id}:${key}`, String(v))
 
-  const mods = $derived(g.page === 'minecraft' ? 40 + (g.seed % 120) : 0)
-  const worlds = $derived([['Survival, day 214', 'Today'], ['Creative builds', 'Last week'], ['Hardcore', '2 months ago']])
-  const slots = [0, 1, 2, 3]
+  // how this game starts: what the scan found, and what the person changed (applied by the app on Play)
+  type Over = { exe: string; args: string; cwd: string; env: string }
+  const over = $derived<Over>({ exe: '', args: '', cwd: '', env: '', ...(() => { try { return JSON.parse(gs('launch:' + g.id, '{}')) } catch { return {} } })() })
+  const changed = $derived(!!(over.exe || over.args || over.cwd || over.env))
+  let found = $state('')
+  let files = $state<ConfigFile[] | null>(null)
+  let open = $state<ConfigFile | null>(null)
+  let edit = $state<{ key: keyof Over; title: string; hint: string } | null>(null)
 
-  $effect(() => { g.id; setTimeout(() => focusFirst('[data-default]'), 80) })
+  $effect(() => {
+    const id = g.id
+    found = ''; files = null
+    api.launchInfo(id).then(v => (found = v)).catch(() => {})
+    api.gameConfigs(id).then(v => (files = v)).catch(() => (files = []))
+    setTimeout(() => focusFirst('[data-default]'), 80)
+  })
+  async function saveOver(key: keyof Over, v: string) {
+    const next = { ...over, [key]: key === 'env' ? v.split(';').map(x => x.trim()).filter(Boolean).join('\n') : v.trim() }
+    const empty = !next.exe && !next.args && !next.cwd && !next.env
+    await setG('launch:' + g.id, empty ? '' : JSON.stringify(next))
+    edit = null
+    toast(empty ? 'Starts as found again' : 'Saved. Used the next time you press Play.')
+  }
+  async function resetOver() { await setG('launch:' + g.id, ''); toast('Starts as found again') }
+  async function removeAdded() { await api.removeGame(g.id); app.detailFor = null; await rescan(); toast(g.title + ' was removed') }
+  $effect(() => {
+    if (!edit) return
+    backHandlers._page = () => (edit = null)
+    return () => { delete backHandlers._page }
+  })
   function leave() { app.detailFor = null }
   function close() { api.quitGame(g.id).then(() => toast('Asked the game to close…')) }
 </script>
@@ -53,62 +72,37 @@
     </div>
   </div>
 
-  <div class="grid scroll" class:one={!ach && !g.news}>
-    {#if ach || g.news}
-    <div class="col" data-col="l">
-      {#if ach}
-      <div class="card glass">
-        <div class="eyebrow">{t('stats')}</div>
-        <div class="big">{ach.u}<small> / {ach.n}</small></div>
-        <div class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></div>
-        <div class="week">{#each week as v}<i style:height="{v}%"></i>{/each}</div>
-        <div class="muted small">Per profile. Steam and RetroAchievements are read, others come later.</div>
-      </div>
-      {/if}
-      {#if g.news}
-        <div class="card glass"><div class="eyebrow">{t('news')}</div><div class="head2">{g.news}</div></div>
-      {/if}
-    </div>
-    {/if}
+  <div class="grid scroll">
+    <div class="col">
+      <div class="sub">Start</div>
+      <Row label="Program" desc={over.exe ? 'Your choice' : found ? 'As found: ' + found : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
+      <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
+      <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
+      {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
+      <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
 
-    <div class="col wide" data-col="r">
-      {#if view === 'minecraft'}
-        <Row label="Mod loader" value={g.title.includes('Lunar') ? 'Lunar Client' : g.title.includes('Vanilla') ? 'Vanilla' : 'Fabric'} />
-        <Row label="Mods" value="{mods} installed, 12 updates" kind="button" onclick={() => { app.tab = 'modrinth'; leave() }} />
-        <Row label="Memory" kind="cycle" value={k('ram', '4 GB')} options={opts('2 GB', '4 GB', '6 GB', '8 GB', '12 GB')} onchange={v => set('ram', v)} desc="Per modpack. More memory helps big packs." />
-        <Row label="Java" kind="cycle" value={k('java', '21')} options={opts('17', '21', '25')} onchange={v => set('java', v)} />
-        <div class="worlds glass">
-          <div class="eyebrow">Worlds</div>
-          {#each worlds as w}<div class="w"><span>{w[0]}</span><span class="muted">{w[1]}</span></div>{/each}
-        </div>
-      {:else if view === 'recomp'}
-        <Row label="Resolution scale" kind="cycle" value={k('scale', '2x')} options={opts('1x', '2x', '3x', '4x')} onchange={v => set('scale', v)} />
-        <Row label="Widescreen" kind="toggle" on={k('wide', 'true') === 'true'} onchange={v => set('wide', v)} />
-        <Row label="High resolution textures" kind="toggle" on={k('tex', 'false') === 'true'} onchange={v => set('tex', v)} />
-        <Row label="Mods" value="Open folder" kind="button" onclick={() => toast('Opens the mods folder for this port')} />
-        <Row label="Saves" value="Per profile, backed up" desc="Each profile has its own save. A dated backup is taken before every switch." />
-        <Row label="Version" value="Update available" kind="button" desc="Updates are installed with RecompLauncher." onclick={() => toast('Open RecompLauncher to update this port')} />
-      {:else if view === 'emulator'}
-        <Row label="Emulator" value={g.sub.split(', ')[1] ?? 'RetroArch'} />
-        <Row label="Internal resolution" kind="cycle" value={k('res', '2x')} options={opts('Native', '2x', '3x', '4x', '6x')} onchange={v => set('res', v)} />
-        <Row label="Shader" kind="cycle" value={k('shader', 'None')} options={opts('None', 'CRT soft', 'Sharp bilinear', 'Smooth')} onchange={v => set('shader', v)} />
-        <Row label="BIOS and files" value="Found" desc="You provide game files and BIOS. Obsydyn never downloads them." />
-        <div class="worlds glass">
-          <div class="eyebrow">Save states</div>
-          <div class="slots">{#each slots as s}<button class="slot plain" data-f onclick={() => toast('Load state ' + (s + 1))}><Art {g} pos="{20 + s * 20}% 50%" /><span>{s < 3 ? `Slot ${s + 1}` : 'Empty'}</span></button>{/each}</div>
-        </div>
+      <div class="sub">Settings files</div>
+      {#if files === null}<div class="lead">Looking for settings files…</div>
+      {:else if !files.length}<div class="lead">No settings files found. Many games keep settings inside the game, in the registry or in the cloud.</div>
       {:else}
-        <Row label="Upscaling" kind="cycle" value={k('up', 'Default')} options={opts('Default', 'Off', 'FSR', 'Lossless Scaling')} onchange={v => set('up', v)} desc="Only options this machine supports are offered. Frame generation depends on the game and driver." />
-        <Row label="FPS counter" kind="toggle" on={k('fps', 'false') === 'true'} onchange={v => set('fps', v)} />
-        <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />
-        <Row label="Guests" value={g.guestFriendly === null ? 'Not known' : g.guestFriendly ? 'Split screen works with a guest' : 'Second player needs an account'} />
+        {#each files as f (f.path)}
+          <Row label={f.name} desc="{f.place} · {f.path}" kind="button" value={f.backed_up ? 'Changed' : 'Edit'} onclick={() => (open = f)} />
+        {/each}
       {/if}
-      {#if view !== 'standard' && view !== 'launcher'}
-        <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} />
-      {/if}
+
+      <div class="sub">Profiles</div>
+      <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />
+      {#if g.id.startsWith('native:custom:')}<Row label="Remove from the library" desc="You added this game by hand" kind="button" danger value="Remove" onclick={removeAdded} />{/if}
     </div>
   </div>
 </section>
+{/if}
+
+{#if edit}
+  <Entry title={edit.title} hint={edit.hint} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
+{/if}
+{#if open}
+  <ConfigEditor file={open} onclose={() => { open = null; api.gameConfigs(g.id).then(v => (files = v)).catch(() => {}) }} />
 {/if}
 
 <style>
@@ -125,21 +119,8 @@
   .facts { display: flex; gap: 40px; margin-left: 24px; }
   .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
   .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }
-  .grid { position: absolute; left: 96px; right: 96px; top: 520px; bottom: 56px; display: grid; grid-template-columns: 560px 1fr; gap: 28px; padding: 14px 20px 30px; margin: 0 -20px; align-content: start; }
-  .grid.one { grid-template-columns: minmax(0, 1100px); }
-  .col { display: flex; flex-direction: column; gap: 16px; }
-  .card { border-radius: 32px; padding: 26px 30px; display: flex; flex-direction: column; gap: 12px; }
-  .big { font-size: 3.2rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
-  .big small { font-size: 1.4rem; color: var(--faint); font-weight: 600; }
-  .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 4px; }
-  .week { display: flex; align-items: flex-end; gap: 6px; height: 34px; }
-  .week i { flex: 1; background: rgba(255, 255, 255, 0.22); border-radius: 3px; }
-  .head2 { font-size: 1.375rem; font-weight: 650; line-height: 1.3; }
-  .small { font-size: 0.9375rem; }
-  .worlds { border-radius: 28px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; }
-  .w { display: flex; justify-content: space-between; font-size: 1.1875rem; font-weight: 600; padding: 4px 2px; }
-  .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .slot { position: relative; aspect-ratio: 16/10; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
-  .slot span { position: absolute; left: 10px; bottom: 8px; font-size: 0.9375rem; font-weight: 650; text-shadow: 0 1px 8px #000; }
+  .grid { position: absolute; left: 96px; right: 96px; top: 520px; bottom: 0; padding: 14px 20px 60px; margin: 0 -20px; overflow-y: auto; }
+  .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 18px 4px 2px; }
+  .sub:first-child { margin-top: 0; }
+  .col { display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
 </style>

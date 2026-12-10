@@ -37,6 +37,7 @@ struct Bootstrap {
 mod sources;
 mod icon;
 mod shots;
+mod configs;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -238,6 +239,43 @@ fn open_screenshots() -> Result<(), String> {
 #[tauri::command]
 async fn steam_trailer(appid: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || free::steam_trailer(&appid)).await.map_err(err)?
+}
+
+/// The folder a game lives in (its program's folder, or the folder itself).
+fn game_folder(g: &Game) -> Option<std::path::PathBuf> {
+    let e = g.exe.as_ref()?;
+    if e.is_dir() { Some(e.clone()) } else { e.parent().map(|p| p.to_path_buf()).filter(|p| p.is_dir()) }
+}
+
+/// A game's real settings files.
+#[tauri::command]
+async fn game_configs(app: Shared<'_>, id: String) -> Result<Vec<configs::ConfigFile>, String> {
+    let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
+    tauri::async_runtime::spawn_blocking(move || configs::find(&g.title, game_folder(&g).as_deref())).await.map_err(err)
+}
+
+#[tauri::command]
+fn read_config(path: String) -> Result<String, String> { configs::read(&path) }
+
+#[tauri::command]
+fn write_config(path: String, text: String) -> Result<(), String> { configs::write(&path, &text) }
+
+#[tauri::command]
+fn restore_config(path: String) -> Result<(), String> { configs::restore(&path) }
+
+/// Opens a game's folder in the file manager.
+#[tauri::command]
+fn open_game_folder(app: Shared, id: String) -> Result<(), String> {
+    let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
+    let dir = game_folder(&g).ok_or("This game has no folder on this PC (it is started through its store)")?;
+    std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(dir).spawn().map(|_| ()).map_err(err)
+}
+
+/// How a game starts now, in words, for the Start settings.
+#[tauri::command]
+fn launch_info(app: Shared, id: String) -> Result<String, String> {
+    let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
+    Ok(launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" ")).trim().to_string()).unwrap_or_else(|| "Not known yet".into()))
 }
 
 /// Adds any program as a game. Title empty: a name from its folder.
@@ -547,6 +585,14 @@ pub fn run() {
         match shots::grab("Test") { Ok(p) => println!("{}", p.display()), Err(e) => println!("failed: {e}") }
         return;
     }
+    if args.iter().any(|a| a == "--configs") {
+        for g in sources::scan_all("") {
+            let c = configs::find(&g.title, game_folder(&g).as_deref());
+            let names: Vec<String> = c.iter().take(4).map(|f| format!("{} ({})", f.name, f.place)).collect();
+            println!("{:<36} {:>3}  {}", g.title, c.len(), names.join(", "));
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--steam-play") {
         for (id, secs, last) in sources::steam_play() { println!("{id:<16} {:>6} min  last {last}", secs / 60) }
         return;
@@ -578,7 +624,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");
