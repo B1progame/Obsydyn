@@ -1,3 +1,4 @@
+export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; hero: string; url: string; price: string; was: string; tag: string }
 export interface StoreSection { name: string; items: StoreItem[] }
 export interface FreeGame { id: string; title: string; sub: string; store: string; img: string; url: string; when: string }
@@ -112,6 +113,9 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
     case 'store_feed': return [] as T
+    case 'suggestions': return [] as T
+    case 'add_game': throw new Error('Adding games needs the Obsydyn app')
+    case 'remove_game': return undefined as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
     case 'system_info': return structuredClone(SYS) as T
     case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
@@ -183,6 +187,9 @@ export const api = {
   },
   setFullscreen: (on: boolean) => core<void>('set_fullscreen', { on }),
   freeGames: () => core<FreeGame[]>('free_games'),
+  suggestions: () => core<Suggestion[]>('suggestions'),
+  addGame: (title: string, exe: string, args: string) => core<string>('add_game', { title, exe, args }),
+  removeGame: (id: string) => core<void>('remove_game', { id }),
   storeFeed: (cc: string) => core<StoreSection[]>('store_feed', { cc }),
   openUrl: (url: string) => core<void>('open_url', { url }),
   power: (what: string) => core<void>('power', { what }),

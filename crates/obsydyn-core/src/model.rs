@@ -21,6 +21,8 @@ pub enum Source {
     /// A launcher app such as the Modrinth App or Lunar Client
     App,
     Native,
+    /// Ubisoft Connect
+    Ubisoft,
 }
 
 impl Source {
@@ -37,6 +39,7 @@ impl Source {
             Source::Xbox => "xbox",
             Source::App => "app",
             Source::Native => "native",
+            Source::Ubisoft => "ubisoft",
         }
     }
 }

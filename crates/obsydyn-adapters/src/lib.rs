@@ -4,6 +4,7 @@
 mod fake;
 mod heroic;
 mod legendary;
+mod others;
 mod pc;
 mod prism;
 mod recomp;
@@ -13,6 +14,7 @@ mod steam;
 pub use fake::FakeAdapter;
 pub use heroic::HeroicAdapter;
 pub use legendary::LegendaryAdapter;
+pub use others::{exec_parts, split_args, title_for, windows_suggestions, DesktopAdapter, GogGalaxyAdapter, Suggestion, UbisoftAdapter};
 pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
 pub use recomp::{RecompAdapter, PORTS};
@@ -52,6 +54,7 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
             Some(open_link(format!("heroic://launch/{runner}/{app}"), game))
         }
         Source::Steam => Some(open_link(format!("steam://rungameid/{id}"), game)),
+        _ if id.starts_with("ubisoft:") => Some(open_link(format!("uplay://launch/{}/0", &id[8..]), game)),
         // installed by the Epic Games Launcher: start through it; otherwise through legendary
         Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {
             Some(p) if p.len() == 3 => Some(open_link(format!("com.epicgames.launcher://apps/{}%3A{}%3A{}?action=launch&silent=true", p[0], p[1], p[2]), game)),

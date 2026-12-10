@@ -36,10 +36,33 @@ struct Bootstrap {
 
 mod sources;
 
+/// A game the person added by hand (any program, from any launcher).
+#[derive(Serialize, serde::Deserialize, Clone)]
+struct Custom {
+    key: String,
+    title: String,
+    exe: String,
+    #[serde(default)]
+    args: String,
+}
+
+fn customs(app: &App) -> Vec<Custom> {
+    app.store.get_setting(None, "custom_games").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+}
+
+fn custom_game(c: &Custom) -> Game {
+    let mut g = Game::new(obsydyn_core::Source::Native, &format!("custom:{}", c.key), &c.title);
+    g.native_id = Some(format!("custom:{}", c.key));
+    g.exe = Some(c.exe.clone().into());
+    g.args = obsydyn_adapters::split_args(&c.args);
+    g
+}
+
 fn do_scan(app: &App) -> Result<usize, String> {
     let extra = app.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
     // several scanners can share a source (Heroic and the Epic launcher), so compare with everything found
-    let all: Vec<Game> = sources::scan_all(&extra);
+    let mut all: Vec<Game> = sources::scan_all(&extra);
+    all.extend(customs(app).iter().map(custom_game));
     let existing = app.store.list_games().map_err(err)?;
     for g in &all {
         app.store.upsert_game(g).map_err(err)?;
@@ -111,6 +134,77 @@ fn settings_set(app: Shared, profile: Option<i64>, key: String, value: String) -
     app.lock().map_err(err)?.store.set_setting(profile.map(ProfileId).as_ref(), &key, &value).map_err(err)
 }
 
+/// How the person set a game to start (game page, Start settings). Empty fields keep what the scan found.
+#[derive(Serialize, serde::Deserialize, Default, Clone)]
+struct Override {
+    /// a program to start instead (the game's own exe, a script, another launcher)
+    #[serde(default)]
+    exe: String,
+    #[serde(default)]
+    args: String,
+    #[serde(default)]
+    cwd: String,
+    /// NAME=value per line
+    #[serde(default)]
+    env: String,
+}
+
+impl Override {
+    fn apply(&self, spec: Option<run::LaunchSpec>) -> Option<run::LaunchSpec> {
+        let mut s = match (self.exe.trim(), spec) {
+            ("", s) => s?,
+            (exe, _) => { let p = std::path::PathBuf::from(exe); run::LaunchSpec { cwd: p.parent().map(|d| d.to_path_buf()), program: p, ..Default::default() } }
+        };
+        if !self.args.trim().is_empty() { s.args.extend(obsydyn_adapters::split_args(&self.args)) }
+        if !self.cwd.trim().is_empty() { s.cwd = Some(self.cwd.trim().into()) }
+        s.env.extend(self.env.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, _)| !k.is_empty()));
+        Some(s)
+    }
+}
+
+/// A path in lowercase with forward slashes, to compare paths across Windows spellings.
+fn slash(p: &std::path::Path) -> String {
+    p.to_string_lossy().to_lowercase().replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+/// Games Windows recognised that aren't in the library yet, to add with one press.
+#[tauri::command]
+async fn suggestions(app: Shared<'_>) -> Result<Vec<obsydyn_adapters::Suggestion>, String> {
+    let known: Vec<String> = {
+        let a = app.lock().map_err(err)?;
+        a.store.list_games().map_err(err)?.iter().filter_map(|g| g.exe.as_ref()).map(|p| { let p = if p.is_file() { p.parent().map(|d| d.to_path_buf()).unwrap_or_default() } else { p.clone() }; slash(&p) }).filter(|p| p.len() > 3).collect()
+    };
+    let all = tauri::async_runtime::spawn_blocking(obsydyn_adapters::windows_suggestions).await.map_err(err)?;
+    Ok(all.into_iter().filter(|s| { let e = slash(&s.exe); !known.iter().any(|k| e.starts_with(k.as_str())) }).collect())
+}
+
+/// Adds any program as a game. Title empty: a name from its folder.
+#[tauri::command]
+fn add_game(app: Shared, title: String, exe: String, args: String) -> Result<String, String> {
+    let a = app.lock().map_err(err)?;
+    let path = std::path::PathBuf::from(exe.trim().trim_matches('"'));
+    if !path.exists() && path.components().count() > 1 { return Err(format!("{} was not found", path.display())) }
+    let title = if title.trim().is_empty() { obsydyn_adapters::title_for(&path) } else { title.trim().to_string() };
+    let mut list = customs(&a);
+    let key: String = format!("{}-{}", title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).take(24).collect::<String>(), list.len() + 1);
+    let c = Custom { key, title, exe: path.to_string_lossy().into(), args };
+    let g = custom_game(&c);
+    list.push(c);
+    a.store.set_setting(None, "custom_games", &serde_json::to_string(&list).map_err(err)?).map_err(err)?;
+    a.store.upsert_game(&g).map_err(err)?;
+    Ok(g.id.0)
+}
+
+/// Removes a game the person added by hand.
+#[tauri::command]
+fn remove_game(app: Shared, id: String) -> Result<(), String> {
+    let a = app.lock().map_err(err)?;
+    let list: Vec<Custom> = customs(&a).into_iter().filter(|c| format!("native:custom:{}", c.key) != id).collect();
+    a.store.set_setting(None, "custom_games", &serde_json::to_string(&list).map_err(err)?).map_err(err)?;
+    a.store.mark_missing(&GameId(id), true).map_err(err)?;
+    Ok(())
+}
+
 #[derive(Serialize)]
 struct LaunchResult {
     ok: bool,
@@ -140,7 +234,8 @@ fn launch(app: Shared, game: String, profile: i64, approved: bool) -> Result<Lau
         LaunchDecision::NeedApproval => return Ok(refuse("need_approval", "The owner has to approve this game.")),
         LaunchDecision::Denied(_) => return Ok(refuse("blocked", "The owner does not share this game.")),
     }
-    let Some(spec) = launch_spec(&g) else { return Ok(refuse("no_launcher", "Obsydyn does not know how to start this game yet.")) };
+    let over: Option<Override> = a.store.get_setting(None, &format!("launch:{game}")).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
+    let Some(spec) = over.map(|o| o.apply(launch_spec(&g))).unwrap_or_else(|| launch_spec(&g)) else { return Ok(refuse("no_launcher", "Obsydyn does not know how to start this game yet. Set its program on the game page.")) };
     match run::start(&spec) {
         Ok(handle) => {
             a.runs.insert(game, Running { handle, profile: pid });
@@ -380,6 +475,12 @@ pub fn run() {
         return;
     }
     // troubleshooting: print what a scan finds and how each game would start, then quit
+    if args.iter().any(|a| a == "--suggestions") {
+        for x in obsydyn_adapters::windows_suggestions() {
+            println!("{:<34} {}", x.title, x.exe.display());
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--list-games") {
         for g in sources::scan_all("") {
             let how = launch_spec(&g).map(|l| format!("{} {}", l.program.display(), l.args.join(" "))).unwrap_or_default();
@@ -407,7 +508,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

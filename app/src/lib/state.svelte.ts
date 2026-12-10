@@ -99,7 +99,7 @@ function hash(s: string) { let h = 2166136261; for (const c of s) { h ^= c.charC
 const SRC_LABEL: Record<string, string> = {
   xbox: 'Xbox', app: 'App',
   steam: 'Steam', epic: 'Epic Games', gog: 'GOG', minecraft_java: 'Minecraft Java', minecraft_bedrock: 'Minecraft Bedrock',
-  recomp: 'PC port', emulator: 'Emulator', lutris: 'Lutris', native: 'Native',
+  recomp: 'PC port', emulator: 'Emulator', lutris: 'Lutris', native: 'PC', ubisoft: 'Ubisoft',
 }
 export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 

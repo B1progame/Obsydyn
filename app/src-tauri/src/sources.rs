@@ -1,7 +1,7 @@
 //! Every place Obsydyn finds games, in one list, and the "Check this PC" analyser built on it.
 //! A source that is not installed costs nothing: its paths simply do not exist.
 
-use obsydyn_adapters::{catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
+use obsydyn_adapters::{DesktopAdapter, GogGalaxyAdapter, UbisoftAdapter, catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
 use obsydyn_core::{Game, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -137,11 +137,19 @@ pub fn all(extra: &str) -> Vec<Src> {
         Src { id: "heroic", name: "Heroic (Epic, GOG, Amazon)", present: heroic_roots().iter().any(|r| r.is_dir()) || app_present("heroic"), install: Some("https://heroicgameslauncher.com/"), how: "Starts through Heroic, with its Wine or Proton", adapter: Box::new(HeroicAdapter::new(heroic_roots())) },
         Src { id: "legendary", name: "Legendary (Epic)", present: h.join(".config/legendary").is_dir() || on_path("legendary").is_some(), install: None, how: "Starts with legendary", adapter: Box::new(LegendaryAdapter::new(h.join(".config/legendary"))) },
         Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
-        Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts through RecompLauncher, with its Easy Setup", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
+        Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts the port's own program; RecompLauncher only sets it up", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
         Src { id: "recomp", name: "Other PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
         Src { id: "apps", name: "Launcher apps", present: true, install: None, how: "Opens the app", adapter: Box::new(AppsAdapter::new(apps.clone(), search_dirs())) },
     ];
+    if !win {
+        // every game the system menu knows (Lutris, Bottles, itch, emulators, ...), minus launchers listed above
+        let skip = ["steam", "heroic", "prism", "modrinth", "curseforge", "lunar", "recomplauncher", "lutris", "bottles", "itch", "minecraft launcher"].map(String::from).to_vec();
+        let dirs = vec![h.join(".local/share/applications"), PathBuf::from("/usr/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications"), h.join(".local/share/flatpak/exports/share/applications")];
+        v.push(Src { id: "desktop", name: "Games in the system menu", present: true, install: None, how: "Starts the menu entry's command", adapter: Box::new(DesktopAdapter::new(dirs, skip)) });
+    }
     if win {
+        v.push(Src { id: "ubisoft", name: "Ubisoft Connect", present: PathBuf::from("C:/Program Files (x86)/Ubisoft/Ubisoft Game Launcher").is_dir(), install: Some("https://ubisoftconnect.com/"), how: "Starts through Ubisoft Connect", adapter: Box::new(UbisoftAdapter) });
+        v.push(Src { id: "gog", name: "GOG Galaxy", present: PathBuf::from("C:/Program Files (x86)/GOG Galaxy").is_dir(), install: Some("https://www.gog.com/galaxy"), how: "Starts the game's own program (DRM-free)", adapter: Box::new(GogGalaxyAdapter) });
         v.push(Src { id: "epic", name: "Epic Games Launcher", present: egl.exists(), install: Some("https://store.epicgames.com/download"), how: "Starts through the Epic Games Launcher", adapter: Box::new(EpicLauncherAdapter::new(egl)) });
         let drives = ["C", "D", "E", "F", "G"].iter().map(|d| PathBuf::from(format!("{d}:/XboxGames"))).collect();
         v.push(Src { id: "xbox", name: "Xbox app and Game Pass", present: xbox_app, install: None, how: "Starts as a Windows app", adapter: Box::new(XboxAdapter::new(drives, local.join("Packages"))) });
@@ -168,7 +176,7 @@ pub fn scan_all(extra: &str) -> Vec<Game> {
     // the same game bought in two stores (Among Us on Steam and Epic) is one tile: the first store
     // in the list (Steam) keeps it, as long as that copy can start
     let key = |g: &Game| g.title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
-    let store = |g: &Game| matches!(g.source, Source::Steam | Source::Epic | Source::Xbox | Source::Gog | Source::Lutris);
+    let store = |g: &Game| matches!(g.source, Source::Steam | Source::Epic | Source::Xbox | Source::Gog | Source::Lutris | Source::Ubisoft | Source::Native);
     for g in all(extra).iter().flat_map(scan) {
         let same = |o: &Game| o.id == g.id || (store(o) && store(&g) && key(o) == key(&g));
         match out.iter().position(same) {
