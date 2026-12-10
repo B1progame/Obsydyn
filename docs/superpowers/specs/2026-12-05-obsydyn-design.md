@@ -222,7 +222,7 @@ Modelled on the PS5 home screen structure, with an original identity (own icons,
 **Bazzite users and boot.** Bazzite has OS users, which are not the same thing as Obsydyn profiles. Autologin is a single user plus a session, set in an SDDM config file under `/etc/sddm.conf.d/`, and the exact file differs between image versions (Bazzite issues and forum threads, unverified). Proposal: one shared OS user for the family that autologins into the Obsydyn gamescope session, and Obsydyn asks "who is playing". The owner's own OS user stays for the desktop. This must be verified on the user's machine.
 
 **Decided by the user (2026-12-06):**
-- Bazzite: the Family OS user autologins into Obsydyn, Obsydyn asks who is playing, the Benji OS user stays for the desktop.
+- Bazzite: the Family OS user autologins into Obsydyn, Obsydyn asks who is playing, your own OS user stays for the desktop.
 - Epic: Legendary run directly with one config folder per profile (to verify on Bazzite).
 - Guests that need a second login (like Fortnite): show a clear note and offer a sign-in. Games are marked as guest-friendly or not.
 - Saves and settings are per profile, shaders and caches shared.

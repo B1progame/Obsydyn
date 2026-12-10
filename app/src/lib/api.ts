@@ -57,11 +57,11 @@ const CHECKS: Check[] = ([
   ['tool:gamescope', 'System', 'gamescope', 'ok', '/usr/bin/gamescope', '', 0, null],
   ['steam', 'Games', 'Steam', 'ok', '24 games found, all can start', 'Starts through Steam', 24, null],
   ['heroic', 'Games', 'Heroic (Epic, GOG, Amazon)', 'ok', '6 games found, all can start', 'Starts through Heroic, with its Wine or Proton', 6, null],
-  ['recomp', 'Games', 'PC ports and recomps', 'warn', '1 of 2 cannot start: Starship (/home/benji/Games/Starship/Starship is missing)', "Starts the port's own program", 2, null],
+  ['recomp', 'Games', 'PC ports and recomps', 'warn', '1 of 2 cannot start: Starship (/home/player/Games/Starship/Starship is missing)', "Starts the port's own program", 2, null],
   ['app:heroic', 'Apps', 'Heroic Games Launcher', 'ok', FL + 'com.heroicgameslauncher.hgl', APP_HOW, 1, null],
   ['app:modrinth', 'Apps', 'Modrinth App', 'ok', FL + 'com.modrinth.ModrinthApp', APP_HOW, 1, null],
   ['app:curseforge', 'Apps', 'CurseForge', 'off', 'Not installed, or not where Obsydyn looks.', APP_HOW, 0, 'https://www.curseforge.com/download/app'],
-  ['app:lunar', 'Apps', 'Lunar Client', 'ok', '/home/benji/Applications/Lunar Client-3.3.6.AppImage', APP_HOW, 1, null],
+  ['app:lunar', 'Apps', 'Lunar Client', 'ok', '/home/player/Applications/Lunar Client-3.3.6.AppImage', APP_HOW, 1, null],
   ['app:prism', 'Apps', 'Prism Launcher', 'off', 'Not installed, or not where Obsydyn looks.', APP_HOW, 0, 'https://prismlauncher.org/download/'],
   ['app:mcpelauncher', 'Apps', 'Minecraft Bedrock', 'ok', FL + 'io.mrarm.mcpelauncher', APP_HOW, 1, null],
   ['emulators', 'Emulation', 'Emulators', 'ok', 'RetroArch, Dolphin, PCSX2', '', 0, null],
@@ -71,8 +71,8 @@ const AUD: AudioInfo = { volume: 0.4, muted: false, outputs: [['47', 'TV (HDMI)'
 // browser preview: a pretend Bazzite or Windows PC, depending on the browser's own system
 const winUA = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
 const SYS: SysInfo = winUA
-  ? { os: 'windows', distro: 'Windows 11 Pro', me: 'Benji', users: ['Benji'], autologin: null, session: null, sessions: [], console_users: [] }
-  : { os: 'linux', distro: 'Bazzite 41', me: 'benji', users: ['benji'], autologin: 'benji', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [] }
+  ? { os: 'windows', distro: 'Windows 11 Pro', me: 'Player', users: ['Player'], autologin: null, session: null, sessions: [], console_users: [] }
+  : { os: 'linux', distro: 'Bazzite 41', me: 'player', users: ['player'], autologin: 'player', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [] }
 
 function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
