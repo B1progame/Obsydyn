@@ -47,5 +47,5 @@ export interface Bootstrap {
 }
 
 export interface LaunchResult { ok: boolean; status: string; message: string }
-export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean }
+export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean; starting?: boolean }
 export type TabId = 'home' | 'library' | 'minecraft' | 'modrinth' | 'emulation' | 'media' | 'store' | 'captures'

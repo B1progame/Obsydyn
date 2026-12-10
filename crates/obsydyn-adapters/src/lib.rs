@@ -28,18 +28,20 @@ pub trait Adapter {
 }
 
 /// A store link: Windows opens it with the store's app, Linux with xdg-open (Steam handles steam:// itself).
-fn open_link(url: String) -> LaunchSpec {
-    if cfg!(windows) {
-        LaunchSpec { program: "explorer.exe".into(), args: vec![url], ..Default::default() }
-    } else if url.starts_with("steam://") {
-        LaunchSpec { program: "steam".into(), args: vec![url], ..Default::default() }
-    } else {
-        LaunchSpec { program: "xdg-open".into(), args: vec![url], ..Default::default() }
-    }
+/// These helpers exit at once, so the game's folder (when known) is watched for its own process.
+fn open_link(url: String, game: &Game) -> LaunchSpec {
+    let program = if cfg!(windows) { "explorer.exe" } else if url.starts_with("steam://") { "steam" } else { "xdg-open" };
+    LaunchSpec { program: program.into(), args: vec![url], watch: folder(game), ..Default::default() }
 }
 
-/// How to start a game. Obsydyn starts games itself. Exceptions are Minecraft (own launcher)
-/// and protected Steam games, which only run through Steam.
+/// The game's install folder: Steam, Epic, Heroic and Xbox games keep it in `exe`.
+fn folder(game: &Game) -> Option<std::path::PathBuf> {
+    let p = game.exe.as_ref()?;
+    if p.is_dir() { Some(p.clone()) } else { p.parent().filter(|d| d.is_dir()).map(|d| d.to_path_buf()) }
+}
+
+/// How to start a game. Programs start directly; stores whose games need them running (Steam,
+/// Epic, Xbox, Heroic) start them through their link, hidden, and Obsydyn follows the game itself.
 pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
     let id = game.native_id.clone().unwrap_or_default();
     match game.source {
@@ -47,24 +49,24 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
         _ if id.starts_with("heroic:") => {
             let mut p = id[7..].splitn(2, ':');
             let (runner, app) = (p.next().unwrap_or_default(), p.next().unwrap_or_default());
-            Some(open_link(format!("heroic://launch/{runner}/{app}")))
+            Some(open_link(format!("heroic://launch/{runner}/{app}"), game))
         }
-        Source::Steam => Some(open_link(format!("steam://rungameid/{id}"))),
+        Source::Steam => Some(open_link(format!("steam://rungameid/{id}"), game)),
         // installed by the Epic Games Launcher: start through it; otherwise through legendary
         Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {
-            Some(p) if p.len() == 3 => Some(open_link(format!("com.epicgames.launcher://apps/{}%3A{}%3A{}?action=launch&silent=true", p[0], p[1], p[2]))),
-            _ => Some(LaunchSpec { program: "legendary".into(), args: vec!["launch".into(), id], ..Default::default() }),
+            Some(p) if p.len() == 3 => Some(open_link(format!("com.epicgames.launcher://apps/{}%3A{}%3A{}?action=launch&silent=true", p[0], p[1], p[2]), game)),
+            _ => Some(LaunchSpec { program: "legendary".into(), args: vec!["launch".into(), id], watch: folder(game), ..Default::default() }),
         },
-        _ if id.starts_with("xbox:") => Some(LaunchSpec { program: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{}", &id[5..])], ..Default::default() }),
+        _ if id.starts_with("xbox:") => Some(LaunchSpec { program: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{}", &id[5..])], watch: folder(game), ..Default::default() }),
         Source::MinecraftJava => {
             // exe: where Prism Launcher itself is (a flatpak on Bazzite), filled in by the app
             Some(LaunchSpec { program: game.exe.clone().unwrap_or_else(|| "prismlauncher".into()), args: vec!["--launch".into(), id], ..Default::default() })
         }
-        _ => game.exe.as_ref().map(|exe| LaunchSpec {
+        _ => game.exe.as_ref().filter(|e| !e.is_dir()).map(|exe| LaunchSpec {
             program: exe.clone(),
             args: game.args.clone(),
             cwd: exe.parent().map(|p| p.to_path_buf()),
-            env: Vec::new(),
+            ..Default::default()
         }),
     }
 }

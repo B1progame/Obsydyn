@@ -104,6 +104,8 @@ impl Adapter for XboxAdapter {
                 let source = if ident == "Microsoft.MinecraftUWP" { Source::MinecraftBedrock } else { Source::Xbox };
                 let mut g = Game::new(source, &ident, &title);
                 g.native_id = Some(format!("xbox:{pfn}!{app_id}"));
+                // its folder, to watch the game's own process once Windows has started it
+                g.exe = Some(content.clone());
                 out.push(g);
             }
         }

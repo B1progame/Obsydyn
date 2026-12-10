@@ -57,6 +57,8 @@ impl Adapter for SteamAdapter {
                 }
                 let mut g = Game::new(Source::Steam, &appid, &title);
                 g.native_id = Some(appid);
+                // its folder: Steam starts it, Obsydyn watches the game's own process in there
+                if let Some(dir) = acf_value(&text, "installdir") { g.exe = Some(lib.join("common").join(dir)) }
                 out.push(g);
             }
         }

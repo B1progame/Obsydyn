@@ -156,6 +156,8 @@ struct RunInfo {
     profile: i64,
     elapsed_secs: u64,
     force_offered: bool,
+    /// started through its store, which hasn't opened the game yet
+    starting: bool,
 }
 
 /// Called about once a second by the UI. Records play time for games that ended.
@@ -176,7 +178,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let info = a
         .runs
         .iter()
-        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered() })
+        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() })
         .collect();
     Ok((info, ended))
 }
