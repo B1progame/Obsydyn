@@ -42,6 +42,25 @@ fn folder(game: &Game) -> Option<std::path::PathBuf> {
     if p.is_dir() { Some(p.clone()) } else { p.parent().filter(|d| d.is_dir()).map(|d| d.to_path_buf()) }
 }
 
+/// The `start` of a port's `recomplauncher.json`: the game program (the first listed one that is
+/// there), its options and environment, with `{install}` standing for the port's folder.
+pub fn port_start(dir: &std::path::Path) -> Option<LaunchSpec> {
+    let txt = std::fs::read_to_string(dir.join("recomplauncher.json")).ok()?;
+    let j: serde_json::Value = serde_json::from_str(&txt).ok()?;
+    let st = &j["start"];
+    let install = dir.to_string_lossy().to_string();
+    let fill = |s: &str| s.replace("{install}", &install);
+    let progs: Vec<&str> = match &st["program"] {
+        serde_json::Value::String(s) => vec![s.as_str()],
+        serde_json::Value::Array(a) => a.iter().filter_map(|v| v.as_str()).collect(),
+        _ => vec![],
+    };
+    let program = progs.iter().map(|p| { let p = std::path::PathBuf::from(fill(p)); if p.is_absolute() { p } else { dir.join(p) } }).find(|p| p.is_file())?;
+    let args = st["args"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(fill).collect();
+    let env = st["env"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), fill(v.as_str()?)))).collect();
+    Some(LaunchSpec { program, args, cwd: Some(dir.to_path_buf()), env, ..Default::default() })
+}
+
 /// How to start a game. Programs start directly; stores whose games need them running (Steam,
 /// Epic, Xbox, Heroic) start them through their link, hidden, and Obsydyn follows the game itself.
 pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
@@ -65,6 +84,9 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
             // exe: where Prism Launcher itself is (a flatpak on Bazzite), filled in by the app
             Some(LaunchSpec { program: game.exe.clone().unwrap_or_else(|| "prismlauncher".into()), args: vec!["--launch".into(), id], ..Default::default() })
         }
+        // a port that describes how it starts (recomplauncher.json): its game program directly,
+        // never the port's own launcher window
+        _ if game.exe.as_ref().and_then(|e| port_start(e.parent()?)).is_some() => game.exe.as_ref().and_then(|e| port_start(e.parent()?)),
         _ => game.exe.as_ref().filter(|e| !e.is_dir()).map(|exe| LaunchSpec {
             program: exe.clone(),
             args: game.args.clone(),
@@ -77,6 +99,24 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_port_starts_its_game_not_its_launcher() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        std::fs::write(d.join("wonder-launcher.exe"), "").unwrap();
+        std::fs::write(d.join("wonder.exe"), "").unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{"start":{"program":["wonder.exe"],"args":["--play"],"env":{"NX_DATA_ROOT":"{install}/data"}}}"#).unwrap();
+        let mut g = Game::new(Source::Recomp, "superwonders", "SuperWonders");
+        g.exe = Some(d.join("wonder-launcher.exe"));
+        let s = launch_spec(&g).unwrap();
+        assert!(s.program.ends_with("wonder.exe"));
+        assert_eq!(s.args, vec!["--play"]);
+        assert_eq!(s.env, vec![("NX_DATA_ROOT".to_string(), format!("{}/data", d.display()))]);
+        // without the file: the program as found
+        std::fs::remove_file(d.join("recomplauncher.json")).unwrap();
+        assert!(launch_spec(&g).unwrap().program.ends_with("wonder-launcher.exe"));
+    }
 
     #[test]
     fn recomp_games_start_their_own_executable_in_their_folder() {
