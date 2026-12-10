@@ -41,6 +41,9 @@ export const app = $state({
   signin: '' as string,
   intro: '' as '' | 'calm' | 'fast',
   upd: 'idle' as string,
+  /** a newer release found on GitHub */
+  updRel: null as import('./api').Release | null,
+  version: '',
   storeSel: null as import('./catalog').Card | null,
 })
 
@@ -339,4 +342,38 @@ export async function capture() {
     await loadShots()
     toast('Screenshot saved to Pictures/Obsydyn', 3200, 'cap')
   } catch (e) { toast('Screenshot failed: ' + String(e)) }
+}
+
+// ---- updates ----
+/** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
+export async function checkUpdates(quiet = false) {
+  if (!app.native) { if (!quiet) toast('Updates need the Obsydyn app'); return }
+  app.upd = 'checking'
+  try {
+    const r = await api.checkUpdate(gbool('upd_beta'))
+    app.updRel = r
+    app.upd = r ? 'available' : 'current'
+    await setG('upd_last', String(Date.now()))
+    if (r) toast(`Obsydyn ${r.version}${r.prerelease ? ' (beta)' : ''} is ready to install. Settings, Updates.`, 5000)
+    else if (!quiet) toast('Obsydyn is up to date')
+  } catch (e) {
+    app.upd = 'error'
+    if (!quiet) toast(String(e))
+  }
+}
+
+export async function installUpdate() {
+  const r = app.updRel
+  if (!r?.download) { if (r?.page) api.openUrl(r.page).catch(() => {}); return }
+  if (app.running.length) { toast('Close the running game first'); return }
+  app.upd = 'installing'
+  toast('Downloading the update. Obsydyn restarts when it is installed.', 6000)
+  try { await api.installUpdate(r.download) } catch (e) { app.upd = 'error'; toast(String(e)) }
+}
+
+/** Once a day, when automatic checks are on. */
+export function autoUpdates() {
+  const tick = () => { if (gbool('upd_auto', true) && Date.now() - Number(gs('upd_last', '0')) > 20 * 3600 * 1000) checkUpdates(true) }
+  setTimeout(tick, 15000)
+  setInterval(tick, 3600 * 1000)
 }

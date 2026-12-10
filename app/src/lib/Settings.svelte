@@ -3,6 +3,7 @@
   import Row from './Row.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
+  import { checkUpdates, installUpdate } from './state.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -91,7 +92,9 @@
   let volT: ReturnType<typeof setTimeout> | undefined
   function sysVol(v: number) { if (!aud) return; aud.volume = v; clearTimeout(volT); volT = setTimeout(() => api.setVolume(v).catch(() => {}), 60) }
   async function output(id: string) { await api.setAudioOutput(id).catch(e => toast(String(e))); aud = await api.audioInfo() }
-  function checkUpdate() { app.upd = 'checking'; setTimeout(() => { app.upd = 'current'; toast('Obsydyn is up to date') }, 1400) }
+  /** The first lines of release notes, without Markdown marks. */
+  const notesLine = (n: string) => n.replace(/[#*_`>]/g, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 2).join(' · ').slice(0, 160) || 'A newer version is ready'
+  const updText = $derived(app.upd === 'checking' ? 'Checking…' : app.upd === 'installing' ? 'Downloading…' : app.upd === 'current' ? 'Up to date' : app.upd === 'error' ? 'Could not check' : '')
   let first = true
   $effect(() => { cat; if (first) { first = false; return } })
 </script>
@@ -232,13 +235,15 @@
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
 
       {:else if cat === 'updates'}
-        <Row label="Obsydyn" desc={app.upd === 'checking' ? 'Checking…' : 'Version 0.1.0 · stable channel'} kind="button" value="Check now" onclick={checkUpdate} />
-        <Row label="Ask before updating" kind="toggle" on={gbool('upd_ask', true)} onchange={G('upd_ask')} />
-        <Row label="Update at night" desc="Only when no game is running" kind="toggle" on={gbool('upd_night')} onchange={G('upd_night')} />
-        <Row label="System, ports and mods" desc="Bazzite, PC ports and Minecraft mods are listed here too once connected" value="Nothing to update" />
+        <Row label="Obsydyn {app.version}" desc="{gbool('upd_beta') ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
+        {#if app.updRel}
+          <Row label="Install {app.updRel.version}{app.updRel.prerelease ? ' (beta)' : ''}" desc={notesLine(app.updRel.notes)} kind="button" value={app.updRel.download ? 'Install' : 'Open'} onclick={installUpdate} />
+        {/if}
+        <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={gbool('upd_beta')} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
+        <Row label="Check every day" desc="Only looks; installing always waits for you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
 
       {:else if cat === 'about'}
-        <Row label="Obsydyn" value="0.1.0" />
+        <Row label="Obsydyn" value={app.version} />
         <Row label="System" value={app.platform === 'linux' ? 'Linux' : 'Windows'} />
         <Row label="Backend" value={app.native ? 'Obsydyn app' : 'Browser preview'} />
         <Row label="Games" value={String(app.games.length)} />

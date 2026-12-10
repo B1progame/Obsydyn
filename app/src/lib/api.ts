@@ -1,3 +1,4 @@
+export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number }
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
@@ -125,6 +126,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'telemetry_ready': return false as T
     case 'steam_news': return [] as T
     case 'disk_space': return [0, 0] as T
+    case 'app_version': return '0.0.0-preview' as T
+    case 'check_update': return null as T
     case 'telemetry_tick': return false as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
@@ -211,6 +214,9 @@ export const api = {
   writeConfig: (path: string, text: string) => core<void>('write_config', { path, text }),
   restoreConfig: (path: string) => core<void>('restore_config', { path }),
   openGameFolder: (id: string) => core<void>('open_game_folder', { id }),
+  appVersion: () => core<string>('app_version'),
+  checkUpdate: (beta: boolean) => core<Release | null>('check_update', { beta }),
+  installUpdate: (url: string) => core<void>('install_update', { url }),
   steamNews: (appid: string, count: number) => core<NewsItem[]>('steam_news', { appid, count }),
   minecraftLatest: () => core<NewsItem>('minecraft_latest'),
   diskSpace: () => core<[number, number]>('disk_space'),

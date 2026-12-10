@@ -39,6 +39,7 @@ mod icon;
 mod shots;
 mod configs;
 mod telemetry;
+mod update;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -234,6 +235,24 @@ fn open_screenshots() -> Result<(), String> {
     let _ = std::fs::create_dir_all(&dir);
     let prog = if cfg!(windows) { "explorer" } else { "xdg-open" };
     std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(err)
+}
+
+/// This version, and whether this build was made as a pre-release.
+#[tauri::command]
+fn app_version() -> String { update::VERSION.to_string() }
+
+/// The newest release on GitHub that is newer than this one (pre-releases too when beta is on).
+#[tauri::command]
+async fn check_update(beta: bool) -> Result<Option<update::Release>, String> {
+    tauri::async_runtime::spawn_blocking(move || update::check(beta)).await.map_err(err)?
+}
+
+/// Downloads and starts the update; Obsydyn closes so the installer can replace it.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || update::install(&url)).await.map_err(err)??;
+    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
+    Ok(())
 }
 
 /// A Steam game's latest news.
@@ -673,7 +692,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

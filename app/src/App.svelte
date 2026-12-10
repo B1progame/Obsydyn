@@ -31,7 +31,7 @@
   import Launch from './lib/Launch.svelte'
   import Reports from './lib/Reports.svelte'
   import News from './lib/News.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -64,6 +64,8 @@
 
   function afterStart() {
     app.intro = ''
+    api.appVersion().then(v => (app.version = v)).catch(() => {})
+    autoUpdates()
     setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length) openOv('guide')
