@@ -149,7 +149,7 @@
   .cc { position: absolute; inset: 0; z-index: 60; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .scrim { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 100%, rgba(6, 8, 16, 0.96), rgba(6, 8, 16, 0.7) 50%, rgba(6, 8, 16, 0.35)); backdrop-filter: blur(14px) saturate(1.3); border: 0; cursor: default; }
-  .dock { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+  .dock { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   .dock > * { pointer-events: auto; }
   .bar-dock { display: flex; gap: 22px; align-items: flex-start; animation: up 0.5s var(--ease); padding-bottom: 38px; }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
@@ -158,6 +158,10 @@
   .tile span { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%) translateY(-4px); white-space: nowrap; font-size: 1.05rem; font-weight: 650; opacity: 0; transition: opacity 0.2s, transform 0.3s var(--ease); pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
   .tile:focus { background: rgba(255, 255, 255, 0.24); transform: scale(1.22); box-shadow: 0 0 0 4px #fff, 0 18px 44px rgba(0, 0, 0, 0.5); z-index: 3; }
   .tile:focus span { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.82); }
+  @media (hover: hover) {
+    .tile:hover:not(:focus) { background: rgba(255, 255, 255, 0.18); transform: translateY(-6px) scale(1.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 14px 34px rgba(0, 0, 0, 0.45); z-index: 2; }
+    .tile:hover span { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.9); }
+  }
   .tile.on { background: rgba(255, 255, 255, 0.22); }
   .tile.on::after { content: ''; position: absolute; bottom: -20px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
   .tile.off { opacity: 0.4; }
@@ -167,7 +171,7 @@
   .mb { width: 52px; height: 36px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
   .mb:focus { background: #fff; color: #0a0c14; }
   .eye { font-size: 0.8125rem; color: var(--dim); font-weight: 650; }
-  .pane { position: absolute; bottom: 168px; left: clamp(var(--hw), var(--ax), calc(100% - var(--hw))); transform: translateX(-50%); width: 760px; border-radius: 34px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; animation: pop 0.4s var(--ease); background: rgba(24, 28, 46, 0.62); backdrop-filter: blur(48px) saturate(1.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+  .pane { position: absolute; bottom: 118px; left: clamp(var(--hw), var(--ax), calc(100% - var(--hw))); transform: translateX(-50%); width: 760px; border-radius: 34px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; animation: pop 0.4s var(--ease); background: rgba(24, 28, 46, 0.62); backdrop-filter: blur(48px) saturate(1.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
   .pane.slim { width: 440px; padding: 14px; }
   @keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } }
   .h3 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
