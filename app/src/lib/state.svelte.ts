@@ -344,13 +344,24 @@ export async function capture() {
   } catch (e) { toast('Screenshot failed: ' + String(e)) }
 }
 
+// ---- desktop mode ----
+/** Obsydyn steps aside so the desktop can be used; Guide (or the Windows key) brings it back. */
+export async function toDesktop() {
+  if (!app.native) { toast('Desktop mode works in the Obsydyn app, not in this browser view'); return }
+  for (const o of [...app.ov]) closeOv(o)
+  toast('Press the Guide button to come back', 2500)
+  setTimeout(() => api.toDesktop().catch(e => toast(String(e))), 400)
+}
+
 // ---- updates ----
+/** Beta updates: on by default for someone already running a beta. */
+export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
 export async function checkUpdates(quiet = false) {
   if (!app.native) { if (!quiet) toast('Updates need the Obsydyn app'); return }
   app.upd = 'checking'
   try {
-    const r = await api.checkUpdate(gbool('upd_beta'))
+    const r = await api.checkUpdate(betaOn())
     app.updRel = r
     app.upd = r ? 'available' : 'current'
     await setG('upd_last', String(Date.now()))

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
-  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit } from './state.svelte'
+  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop } from './state.svelte'
   import { api } from './api'
   import { backHandlers } from './nav'
   import { t } from './i18n'
@@ -47,7 +47,7 @@
   async function sys(what: string, label: string) {
     if (armed !== what) { armed = what; clearTimeout(armT); armT = setTimeout(() => (armed = ''), 4000); toast('Press ' + label + ' again to confirm.', 2500); return }
     armed = ''
-    if (what === 'desktop') { await api.setFullscreen(false); closeOv('control'); return }
+    if (what === 'desktop') { toDesktop(); return }
     if (!app.native) { toast(label + ' works in the Obsydyn app, not in this browser view'); return }
     await api.power(what)
   }
@@ -139,6 +139,7 @@
         </div>
       {/each}
       <i class="sep"></i>
+      {#if !app.cc.edit}<button class="tile" data-f onclick={toDesktop}><Icon name="desktop" size={34} /><span>{t('desktop')}</span></button>{/if}
       <button class="tile" data-f onclick={() => { app.cc.edit = !app.cc.edit; open = '' }}><Icon name="sliders" size={34} /><span>{app.cc.edit ? t('done') : 'Edit'}</span></button>
     </div>
   </div>

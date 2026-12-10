@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
-  import { app, profile, openOv } from './state.svelte'
+  import { app, profile, openOv, toDesktop } from './state.svelte'
   import { TABS } from './tabs'
   import { t } from './i18n'
   import { setTab, openFind } from './nav'
@@ -35,6 +35,7 @@
     <button class="rb plain" data-tour="settings" data-f aria-label={t('settings')} onclick={() => openOv('settings')}><Icon name="gear" size={26} /></button>
     <button class="rb plain" data-f aria-label="Captures" onclick={() => setTab('captures')}><Icon name="camera" size={26} /></button>
     <button class="rb plain" data-f aria-label={t('scan')} onclick={() => openOv('scan')}><Icon name="plus" size={26} /></button>
+    <button class="rb plain" data-f aria-label={t('desktop')} title={t('desktop')} onclick={toDesktop}><Icon name="desktop" size={26} /></button>
     {#if app.offline}<span class="off">{t('offline')}</span>{/if}
     <span class="clock">{clock}</span>
     <button class="av plain" data-tour="avatar" data-f aria-label={t('who')} onclick={() => openOv('who')}><Avatar id={profile()?.id} name={profile()?.name ?? ''} /></button>

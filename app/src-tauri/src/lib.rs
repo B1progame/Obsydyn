@@ -497,6 +497,12 @@ fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
     r.map(|_| ()).map_err(err)
 }
 
+/// Desktop mode: Obsydyn is minimized; the Guide button or the Windows key brings it back.
+#[tauri::command]
+fn to_desktop(window: tauri::WebviewWindow) -> Result<(), String> {
+    homekey::to_desktop(&window).map_err(err)
+}
+
 #[tauri::command]
 fn set_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     window.set_fullscreen(on).map_err(err)
@@ -692,7 +698,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

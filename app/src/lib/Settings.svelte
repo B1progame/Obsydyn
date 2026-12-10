@@ -3,7 +3,7 @@
   import Row from './Row.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
-  import { checkUpdates, installUpdate } from './state.svelte'
+  import { checkUpdates, installUpdate, betaOn } from './state.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -235,11 +235,11 @@
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
 
       {:else if cat === 'updates'}
-        <Row label="Obsydyn {app.version}" desc="{gbool('upd_beta') ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
+        <Row label="Obsydyn {app.version}" desc="{betaOn() ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
         {#if app.updRel}
           <Row label="Install {app.updRel.version}{app.updRel.prerelease ? ' (beta)' : ''}" desc={notesLine(app.updRel.notes)} kind="button" value={app.updRel.download ? 'Install' : 'Open'} onclick={installUpdate} />
         {/if}
-        <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={gbool('upd_beta')} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
+        <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={betaOn()} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
         <Row label="Check every day" desc="Only looks; installing always waits for you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
 
       {:else if cat === 'about'}

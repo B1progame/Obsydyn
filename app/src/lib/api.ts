@@ -215,6 +215,7 @@ export const api = {
   restoreConfig: (path: string) => core<void>('restore_config', { path }),
   openGameFolder: (id: string) => core<void>('open_game_folder', { id }),
   appVersion: () => core<string>('app_version'),
+  toDesktop: () => core<void>('to_desktop'),
   checkUpdate: (beta: boolean) => core<Release | null>('check_update', { beta }),
   installUpdate: (url: string) => core<void>('install_update', { url }),
   steamNews: (appid: string, count: number) => core<NewsItem[]>('steam_news', { appid, count }),
