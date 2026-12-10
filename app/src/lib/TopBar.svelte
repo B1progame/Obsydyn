@@ -4,7 +4,7 @@
   import { TABS } from './tabs'
   import { t } from './i18n'
   import { setTab, openFind } from './nav'
-  import { avatarGradient } from './util'
+  import Avatar from './Avatar.svelte'
 
   let clock = $state('')
   $effect(() => {
@@ -37,7 +37,7 @@
     <button class="rb plain" data-f aria-label={t('scan')} onclick={() => openOv('scan')}><Icon name="plus" size={26} /></button>
     {#if app.offline}<span class="off">{t('offline')}</span>{/if}
     <span class="clock">{clock}</span>
-    <button class="av plain" data-tour="avatar" data-f aria-label={t('who')} onclick={() => openOv('who')} style:background={avatarGradient(profile()?.name ?? 'x')}>{(profile()?.name ?? '?')[0]}</button>
+    <button class="av plain" data-tour="avatar" data-f aria-label={t('who')} onclick={() => openOv('who')}><Avatar id={profile()?.id} name={profile()?.name ?? ''} /></button>
   </div>
 </header>
 
@@ -54,6 +54,6 @@
   .rb:focus { background: #fff; color: #0a0c14; transform: scale(1.06); }
   .clock { font-size: 1.5rem; font-weight: 560; letter-spacing: 0.02em; padding: 0 20px 0 12px; font-variant-numeric: tabular-nums; }
   .off { font-size: 0.9rem; font-weight: 650; padding: 5px 12px; border-radius: 14px; background: rgba(255, 180, 80, 0.2); color: #ffd08a; margin-right: 6px; }
-  .av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 750; font-size: 1.3rem; color: #0a0c14; border: 2px solid rgba(255, 255, 255, 0.3); }
+  .av { position: relative; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 750; font-size: 1.3rem; color: #0a0c14; border: 2px solid rgba(255, 255, 255, 0.3); }
   .av:focus { box-shadow: 0 0 0 3px #fff, 0 0 30px color-mix(in srgb, var(--ac) 50%, transparent); transform: scale(1.08); }
 </style>

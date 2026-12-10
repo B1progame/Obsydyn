@@ -7,6 +7,7 @@
   import { app, addProfile, setG, toast } from './state.svelte'
   import { api } from './api'
   import { avatarGradient } from './util'
+  import Avatar from './Avatar.svelte'
   import { pairs } from './Opt'
   import { focusFirst } from './nav'
   import { onMount } from 'svelte'
@@ -54,13 +55,13 @@
   <div class="list">
     {#if manager}
       <div class="mem">
-        <span class="av" style:background={avatarGradient(manager.name)}>{manager.name[0]}</span>
+        <span class="av"><Avatar id={manager.id} name={manager.name} /></span>
         <Row label="{manager.name}, family manager" desc={manager.pin ? 'Settings, approvals and extra time need the PIN.' : 'Add a PIN so only you can change settings and approve games.'} kind="button" value={manager.pin ? 'Change PIN' : 'Add a PIN'} onclick={() => go('pin')} />
       </div>
     {/if}
     {#each members.slice(1) as p (p.id)}
       <div class="mem">
-        <span class="av" style:background={avatarGradient(p.name)}>{p.name[0]}</span>
+        <span class="av"><Avatar id={p.id} name={p.name} /></span>
         <Row label={p.name} kind="cycle" value={role[p.id!] ?? 'adult'} options={ROLES} onchange={(v) => setRole(p.id!, String(v))} />
       </div>
     {/each}
@@ -85,7 +86,7 @@
   .list { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow: auto; }
   .mem { display: flex; align-items: center; gap: 16px; }
   .mem :global(.srow) { flex: 1; }
-  .av { width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; }
+  .av { position: relative; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; }
   .acts { display: flex; gap: 14px; }
   .field { height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.75rem; font-weight: 600; }
   .avm { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 1.375rem; font-weight: 750; color: #0a0c14; margin: 0 16px 0 -14px; flex: none; }
