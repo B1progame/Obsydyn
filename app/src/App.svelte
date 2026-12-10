@@ -30,6 +30,7 @@
   import Startup from './lib/Startup.svelte'
   import Launch from './lib/Launch.svelte'
   import Reports from './lib/Reports.svelte'
+  import News from './lib/News.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
@@ -93,8 +94,7 @@
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
     const poll = setInterval(pollNow, 1000)
-    const dl = setInterval(() => { if (app.dl < 100) app.dl = Math.min(100, app.dl + 0.4) }, 1000)
-    return () => { unHome(); window.removeEventListener('resize', fit); clearInterval(poll); clearInterval(dl) }
+    return () => { unHome(); window.removeEventListener('resize', fit); clearInterval(poll) }
   })
 </script>
 
@@ -126,6 +126,7 @@
       <TopBar />
       {#if hasOv('control')}<ControlCenter />{/if}
       {#if hasOv('settings')}<Settings />{/if}
+      {#if hasOv('news')}<News />{/if}
       {#if hasOv('find')}<Find />{/if}
       {#if hasOv('scan')}<Scan />{/if}
       {#if hasOv('analyze')}<Analyze />{/if}

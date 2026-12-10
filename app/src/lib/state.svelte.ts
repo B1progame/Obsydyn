@@ -31,7 +31,6 @@ export const app = $state({
   findText: '',
   input: 'kbd' as 'kbd' | 'pad' | 'mouse',
   offline: false,
-  dl: 62,
   cc: { edit: false },
   warn: null as null | { minutes: number },
   crash: null as null | { id: string; title: string },

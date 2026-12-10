@@ -236,6 +236,27 @@ fn open_screenshots() -> Result<(), String> {
     std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(err)
 }
 
+/// A Steam game's latest news.
+#[tauri::command]
+async fn steam_news(appid: String, count: u32) -> Result<Vec<free::NewsItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || free::steam_news(&appid, count)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn minecraft_latest() -> Result<free::NewsItem, String> {
+    tauri::async_runtime::spawn_blocking(free::minecraft_latest).await.map_err(err)?
+}
+
+/// Free and total space of the drive the home folder is on, in bytes.
+#[tauri::command]
+async fn disk_space() -> (u64, u64) {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = sources::home();
+        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return (0, 0) };
+        (&disks).into_iter().filter(|d| home.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(|d| (d.available_space(), d.total_space())).unwrap_or((0, 0))
+    }).await.unwrap_or((0, 0))
+}
+
 /// A Steam game's trailer address (video file or HLS stream), for the moving background.
 #[tauri::command]
 async fn steam_trailer(appid: String) -> Result<Option<String>, String> {
@@ -652,7 +673,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

@@ -209,9 +209,29 @@ export function initNav() {
   // gamepad
   const held: Record<string, { t: number; n: number }> = {}
   let stickOn = false, last = performance.now()
+  // The pad in use is the one whose buttons were pressed last: virtual or extra devices (wheels,
+  // Steam Input or DS4Windows copies, pads without the standard layout) never take over by sitting there.
+  let active = -1
+  // each pad's sticks at rest, so an axis that rests off centre (a trigger, a hat, a worn stick) is not
+  // read as a direction; measured again when a direction stays held with nothing else happening
+  const rest: Record<number, number[]> = {}
+  let driftSince = 0
+  window.addEventListener('gamepadconnected', e => { delete rest[(e as GamepadEvent).gamepad.index] })
+  window.addEventListener('gamepaddisconnected', e => { const i = (e as GamepadEvent).gamepad.index; delete rest[i]; if (active === i) active = -1 })
   const pick = () => {
     const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
-    return l.find(p => p.mapping === 'standard') ?? l[0]
+    for (const p of l) {
+      if (!rest[p.index]) rest[p.index] = [...p.axes]
+      if (p.buttons.some(x => x.pressed)) active = p.index
+    }
+    return l.find(p => p.index === active) ?? l.find(p => p.mapping === 'standard') ?? l[0]
+  }
+  /** An axis as movement from its rest; axes that rest near an end count as no axis. */
+  const axis = (pad: Gamepad, i: number) => {
+    const v = pad.axes[i] ?? 0, r = rest[pad.index]?.[i] ?? 0
+    if (Math.abs(r) > 0.5) return 0
+    const d = v - r
+    return Math.abs(d) < 0.15 ? 0 : d
   }
   const acts: Record<string, () => void> = {
     left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
@@ -223,8 +243,7 @@ export function initNav() {
     const pad = pick()
     if (pad && !app.padTest && !app.intro) {
       const b = (i: number) => !!pad.buttons[i]?.pressed
-      const ax = pad.axes
-      const x = ax[0] ?? 0, y = ax[1] ?? 0
+      const x = axis(pad, 0), y = axis(pad, 1)
       const mag = Math.hypot(x, y)
       let sd = ''
       if (mag > (stickOn ? 0.35 : 0.62)) { stickOn = true; sd = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down') } else stickOn = false
@@ -232,6 +251,9 @@ export function initNav() {
         left: b(14) || sd === 'left', right: b(15) || sd === 'right', up: b(12) || sd === 'up', down: b(13) || sd === 'down',
         a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
+      // a stick direction held 8 s with no button: drift, so take the current position as rest
+      const pressed = pad.buttons.some(x => x.pressed)
+      if (sd && !pressed) { driftSince ||= t; if (t - driftSince > 8000) { rest[pad.index] = [...pad.axes]; driftSince = 0; stickOn = false; for (const k of Object.keys(held)) delete held[k] } } else driftSince = 0
       if (Object.values(st).some(Boolean)) app.input = 'pad'
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
@@ -240,8 +262,8 @@ export function initNav() {
         if (['left', 'right', 'up', 'down'].includes(k) && t - h.t > (h.n === 0 ? 420 : Math.max(70, 150 - h.n * 12))) { h.t = t; h.n++; acts[k]?.() }
       }
       // right stick scrolls the list under the focus
-      const ry = ax[3] ?? 0
-      if (Math.abs(ry) > 0.25) {
+      const ry = axis(pad, 3)
+      if (Math.abs(ry) > 0.3) {
         const sc = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.scroll') ?? document.querySelector<HTMLElement>('.scroll')
         sc?.scrollBy({ top: ry * dt * 1.4 })
         app.input = 'pad'

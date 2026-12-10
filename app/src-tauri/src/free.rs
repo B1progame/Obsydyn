@@ -96,7 +96,7 @@ pub fn steam() -> Result<Vec<FreeGame>, String> {
 /// Open a store page in the system browser. Only the known stores are allowed.
 pub fn open_url(url: &str) -> Result<(), String> {
     let pack = url.strip_prefix("modrinth://modpack/").map_or(false, |s| !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
-    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://ubisoftconnect.com/", "https://www.gog.com/galaxy", "https://recomplauncher.com/", "https://modrinth.com/", "https://www.youtube.com/tv", "https://www.twitch.tv/", "https://www.netflix.com/", "https://www.disneyplus.com/", "https://open.spotify.com/", "https://kodi.tv/download/", "https://ko-fi.com/", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
+    let ok = pack || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://ubisoftconnect.com/", "https://www.gog.com/galaxy", "https://recomplauncher.com/", "https://modrinth.com/", "https://www.youtube.com/tv", "https://www.twitch.tv/", "https://www.netflix.com/", "https://www.disneyplus.com/", "https://open.spotify.com/", "https://kodi.tv/download/", "https://ko-fi.com/", "https://steamstore-a.akamaihd.net/news/", "https://store.steampowered.com/news/", "https://www.minecraft.net/", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
     if !ok {
         return Err("not an allowed address".into());
     }
@@ -133,6 +133,60 @@ fn money(cents: i64, cur: &str) -> String {
     if cents == 0 { return "Free".into() }
     let v = format!("{},{:02}", cents / 100, cents % 100);
     match cur { "EUR" => format!("{v} €"), "USD" => format!("${}", v.replace(',', ".")), "GBP" => format!("£{}", v.replace(',', ".")), c => format!("{v} {c}") }
+}
+
+#[derive(Serialize, Clone)]
+pub struct NewsItem {
+    pub title: String,
+    /// the article as BBCode or HTML, as Steam has it (turned into text and pictures by the UI)
+    pub body: String,
+    pub url: String,
+    pub author: String,
+    pub feed: String,
+    /// Unix seconds
+    pub date: u64,
+}
+
+/// The latest announcements and patch notes of a Steam game (Steam's public news, no key).
+pub fn steam_news(appid: &str, count: u32) -> Result<Vec<NewsItem>, String> {
+    if appid.is_empty() || !appid.chars().all(|c| c.is_ascii_digit()) { return Ok(vec![]) }
+    let v = get(&format!("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appid}&count={}&maxlength=0&format=json", count.min(20)))?;
+    Ok(v["appnews"]["newsitems"].as_array().into_iter().flatten()
+        // the game's own posts first: press articles are often only a link
+        .filter(|i| i["feedname"].as_str().map_or(true, |f| f.starts_with("steam_community") || f == "steam_updates" || !i["is_external_url"].as_bool().unwrap_or(false)))
+        .map(|i| NewsItem {
+            title: i["title"].as_str().unwrap_or_default().into(),
+            body: i["contents"].as_str().unwrap_or_default().into(),
+            url: i["url"].as_str().unwrap_or_default().into(),
+            author: i["author"].as_str().unwrap_or_default().into(),
+            feed: i["feedlabel"].as_str().unwrap_or_default().into(),
+            date: i["date"].as_u64().unwrap_or(0),
+        }).collect())
+}
+
+/// The newest Minecraft Java release and snapshot, from Mojang's version list.
+pub fn minecraft_latest() -> Result<NewsItem, String> {
+    let v = get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")?;
+    let id = v["latest"]["release"].as_str().unwrap_or_default().to_string();
+    let when = v["versions"].as_array().into_iter().flatten().find(|x| x["id"] == id.as_str()).and_then(|x| x["releaseTime"].as_str()).unwrap_or_default().to_string();
+    let snap = v["latest"]["snapshot"].as_str().unwrap_or_default();
+    let body = if snap != id { format!("The newest snapshot is {snap}.") } else { String::new() };
+    Ok(NewsItem { title: format!("Minecraft Java {id} is out"), body, url: "https://www.minecraft.net/en-us/articles".into(), author: "Mojang".into(), feed: "Minecraft releases".into(), date: iso_secs(&when) })
+}
+
+/// Seconds since 1970 for an ISO time like 2026-12-08T09:55:40+00:00 (UTC date and time only).
+fn iso_secs(iso: &str) -> u64 {
+    let n = |a: usize, b: usize| iso.get(a..b).and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
+    let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
+    if y == 0 { return 0 }
+    // days from civil (Howard Hinnant)
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    (days * 86400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19)).max(0) as u64
 }
 
 /// A game's trailer from its Steam store page, for the moving background: a plain video file when
@@ -188,6 +242,12 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_times_become_unix_seconds() {
+        assert_eq!(iso_secs("2026-12-08T09:55:40+00:00"), 1796723740);
+        assert_eq!(iso_secs("1970-01-01T00:00:00+00:00"), 0);
+    }
 
     #[test]
     fn the_highlighted_trailer_is_chosen_as_a_file_or_a_stream() {

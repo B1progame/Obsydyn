@@ -12,6 +12,9 @@
   import { focusFirst, setTab } from './nav'
   import { fade, fly } from 'svelte/transition'
   import { hash } from './util'
+  import { api, type NewsItem } from './api'
+  import { news, newsFor } from './newsdata.svelte'
+  import { since } from './state.svelte'
 
   const row = $derived(topRow())
   const inLib = $derived(app.sel === '__lib')
@@ -26,6 +29,30 @@
   // no made-up numbers: achievements show only once a store reports them
   const ach = $derived<{ u: number; n: number } | null>(null)
   let busy = $state(false)
+
+  // real news of the selected game (or the last played one), opened in the news page
+  let latest = $state<NewsItem[]>([])
+  const newsGame = $derived(sel ?? recent)
+  $effect(() => {
+    const g = newsGame
+    latest = []
+    if (!g || app.offline) return
+    let gone = false
+    newsFor(g).then(v => { if (!gone) latest = v })
+    return () => { gone = true }
+  })
+  function openNews() { if (!newsGame || !latest.length) return; news.title = newsGame.title; news.items = latest; news.at = 0; openOv('news') }
+  // this PC, as it is: free space where your games and files live, the controller, the network
+  let disk = $state<[number, number]>([0, 0])
+  let pad = $state('')
+  $effect(() => {
+    api.diskSpace().then(d => (disk = d)).catch(() => {})
+    const look = () => { const p = [...(navigator.getGamepads?.() ?? [])].find(x => x?.connected); pad = p ? p.id.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) : '' }
+    look()
+    const t = setInterval(look, 3000)
+    return () => clearInterval(t)
+  })
+  const gb = (b: number) => b >= 1e12 ? (b / 1e12).toFixed(1).replace(/\.0$/, '') + ' TB' : Math.round(b / 1e9) + ' GB'
 
   async function find() { busy = true; const n = await rescan(); busy = false; toast(n ? `Found ${n} games` : 'No games found yet. Add a folder in Settings, Library.') }
   function open(id: string) { openGame(byId(id)) }
@@ -103,11 +130,11 @@
             <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
           </button>
         {/if}
-        {#if sel.news}
-          <button class="card glass plain enter-card" data-f onclick={() => open(sel.id)}>
+        {#if latest[0]}
+          <button class="card glass plain enter-card" data-f onclick={openNews}>
             <span class="eyebrow">{t('news')}</span>
-            <span class="head">{sel.news}</span>
-            <span class="muted small">{srcLabel(sel.source)}</span>
+            <span class="head">{latest[0].title}</span>
+            <span class="muted small">{latest[0].feed} · {since(latest[0].date)}</span>
           </button>
         {/if}
       {:else}
@@ -116,21 +143,17 @@
           <span class="big">{app.games.length}<small> games</small></span>
           <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>
         </button>
-        <button class="card glass plain enter-card" data-f onclick={() => setTab('modrinth')}>
-          <span class="eyebrow">{t('news')}</span>
-          <span class="head">Minecraft Java 1.21.4 is out. 6 of your modpacks are compatible.</span>
-          <span class="muted small">Modrinth, 3 hours ago</span>
-        </button>
-        <button class="card glass plain enter-card" data-f onclick={() => openOv('control')}>
-          <span class="eyebrow">{t('status').split(' and ')[0]}</span>
-          <span class="head">Better Adventures update</span>
-          <span class="bar"><i style:width="{app.dl}%"></i></span>
-          <span class="muted small">{Math.round(app.dl)} percent, 12 mod updates ready</span>
-        </button>
+        {#if latest[0] && recent}
+          <button class="card glass plain enter-card" data-f onclick={openNews}>
+            <span class="eyebrow">{t('news')} · {recent.title}</span>
+            <span class="head">{latest[0].title}</span>
+            <span class="muted small">{latest[0].feed} · {since(latest[0].date)}</span>
+          </button>
+        {/if}
         <button class="card glass plain enter-card" data-f onclick={() => openOv('settings')}>
           <span class="eyebrow">System</span>
-          <span class="head">412 GB free of 1 TB</span>
-          <span class="muted small">Controller 82 percent  ·  Network connected</span>
+          <span class="head">{disk[1] ? `${gb(disk[0])} free of ${gb(disk[1])}` : 'This PC'}</span>
+          <span class="muted small">{pad || 'No controller'}  ·  {app.offline ? 'Offline' : 'Online'}</span>
         </button>
       {/if}
     </div>

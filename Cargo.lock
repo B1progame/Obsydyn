@@ -2246,6 +2246,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tempfile",

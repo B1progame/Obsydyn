@@ -1,3 +1,4 @@
+export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
@@ -122,6 +123,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
     case 'telemetry_ready': return false as T
+    case 'steam_news': return [] as T
+    case 'disk_space': return [0, 0] as T
     case 'telemetry_tick': return false as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
@@ -208,6 +211,9 @@ export const api = {
   writeConfig: (path: string, text: string) => core<void>('write_config', { path, text }),
   restoreConfig: (path: string) => core<void>('restore_config', { path }),
   openGameFolder: (id: string) => core<void>('open_game_folder', { id }),
+  steamNews: (appid: string, count: number) => core<NewsItem[]>('steam_news', { appid, count }),
+  minecraftLatest: () => core<NewsItem>('minecraft_latest'),
+  diskSpace: () => core<[number, number]>('disk_space'),
   telemetryPreview: () => core<string>('telemetry_preview'),
   telemetryTick: () => core<boolean>('telemetry_tick'),
   telemetryReady: () => core<boolean>('telemetry_ready'),
