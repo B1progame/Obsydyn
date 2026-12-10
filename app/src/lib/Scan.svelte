@@ -35,7 +35,7 @@
   <div class="panel glass">
     {#if mode === 'list'}
       <div class="h2">Find games</div>
-      <div class="list">
+      <div class="list src">
         {#each sources as s}<Row label={s[0]} desc={s[2]} value="{count(s[1])} found" />{/each}
       </div>
       <div class="acts">
@@ -68,10 +68,11 @@
 <style>
   .sc { position: absolute; inset: 0; z-index: 65; background: rgba(4, 5, 9, 0.7); backdrop-filter: blur(24px); display: grid; place-items: center; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1180px; max-height: 960px; border-radius: 44px; padding: 40px 44px; display: flex; flex-direction: column; gap: 22px; }
+  .panel { width: 1400px; max-height: 980px; border-radius: 44px; padding: 40px 44px; display: flex; flex-direction: column; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
+  .src { max-height: 690px; overflow-y: auto; padding: 4px; margin: -4px; }
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
-  .acts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+  .acts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; flex: none; }
   .field { min-height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.375rem; word-break: break-all; }
   .caret { width: 3px; height: 34px; background: var(--ac); margin-left: 4px; animation: bl 1s steps(2) infinite; flex: none; }
   @keyframes bl { 50% { opacity: 0; } }
