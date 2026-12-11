@@ -1324,5 +1324,17 @@
  "Downloading {0} of {1}": "Lade {0} von {1}",
  "Downloading, {0} so far": "Lade, bisher {0}",
  "Installing. Some installers take a few minutes.": "Wird installiert. Manche Installer brauchen ein paar Minuten.",
- "Checking the new version": "Prüfe die neue Version"
+ "Checking the new version": "Prüfe die neue Version",
+ "Reinstall": "Neu installieren",
+ "{0} updates itself, so it is off the list": "{0} aktualisiert sich selbst und ist nicht mehr in der Liste",
+ "This app updates itself. Obsydyn leaves it to its own updater.": "Diese App aktualisiert sich selbst. Obsydyn überlässt das ihrem eigenen Updater.",
+ "There is no newer version for this PC.": "Für diesen PC gibt es keine neuere Version.",
+ "The new version installs differently, so the old one has to go first. Reinstall does both; your settings stay.": "Die neue Version installiert sich anders, deshalb muss die alte zuerst weg. Neu installieren erledigt beides, deine Einstellungen bleiben.",
+ "The download did not match what the publisher announced. Try again later.": "Der Download passte nicht zu dem, was der Herausgeber angibt. Versuch es später nochmal.",
+ "Another installer was running. Try again.": "Ein anderer Installer lief gerade. Versuch es nochmal.",
+ "The app is open. Close it, then try again.": "Die App ist geöffnet. Schließ sie und versuch es nochmal.",
+ "Not enough space on the drive.": "Nicht genug Platz auf dem Laufwerk.",
+ "The update was refused by Windows or by an app that is open. Close the app and try again.": "Windows oder eine geöffnete App hat das Update abgelehnt. Schließ die App und versuch es nochmal.",
+ "The update needs a restart of the PC to finish.": "Das Update braucht einen Neustart des PCs.",
+ "Windows refused access. Close the app and try again.": "Windows hat den Zugriff verweigert. Schließ die App und versuch es nochmal."
 }

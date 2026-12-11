@@ -117,6 +117,67 @@ fn safe_id(id: &str) -> bool {
     id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && id.len() < 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c))
 }
 
+/// Why an update did not happen, in plain words. Some answers start with a word the app acts on:
+/// "SELF|" the app updates itself, "NONE|" there is no newer version for this PC, "REINSTALL|"
+/// the new version needs the old one removed first. winget's own text is in the system's language
+/// and often only points to a log, so the log is read for the real reason.
+pub fn reason(code: u32, said: &str) -> String {
+    match code {
+        0x8A15_0114 => return "SELF|This app updates itself. Obsydyn leaves it to its own updater.".into(),
+        0x8A15_002B => return "NONE|There is no newer version for this PC.".into(),
+        0x8A15_008E => return "REINSTALL|The new version installs differently, so the old one has to go first. Reinstall does both; your settings stay.".into(),
+        0x8A15_0011 => return "The download did not match what the publisher announced. Try again later.".into(),
+        0x8A15_0109 | 1618 => return "Another installer was running. Try again.".into(),
+        0x8A15_0101 | 0x8A15_0102 => return "The app is open. Close it, then try again.".into(),
+        0x8A15_0107 | 0x8A15_010D => return "Not enough space on the drive.".into(),
+        0x8A15_010A | 0x8A15_0106 => return "The update was refused by Windows or by an app that is open. Close the app and try again.".into(),
+        0x8A15_0108 => return "The update needs a restart of the PC to finish.".into(),
+        _ => {}
+    }
+    // a line pointing to the installer's log: the log says what went wrong
+    if let Some(log) = log_path(said) {
+        if let Some(why) = std::fs::read(&log).ok().and_then(|b| from_log(&String::from_utf8_lossy(&b))) { return why }
+    }
+    let plain = log_path(said).map(|_| String::new()).unwrap_or_else(|| said.trim().to_string());
+    if plain.is_empty() { format!("The installer stopped (code {code:X}).") } else { plain }
+}
+
+/// A Windows path to a .log file in a line of text.
+fn log_path(line: &str) -> Option<std::path::PathBuf> {
+    let end = line.to_ascii_lowercase().rfind(".log")? + 4;
+    let start = line[..end].char_indices().rev().find(|(i, c)| *c == ':' && *i > 0 && line.as_bytes()[i - 1].is_ascii_alphabetic()).map(|(i, _)| i - 1)?;
+    Some(std::path::PathBuf::from(&line[start..end]))
+}
+
+/// The reason in an installer's log: programs that keep files in use, most often.
+pub fn from_log(log: &str) -> Option<String> {
+    let mut names: Vec<String> = log.lines().filter_map(|l| { let l = l.trim(); let i = l.find("(PID")?; Some(l[..i].trim().rsplit(['\\', ' ']).next()?.to_string()) }).filter(|n| !n.is_empty()).collect();
+    names.sort(); names.dedup();
+    if !names.is_empty() { return Some(format!("In use by {}. Close {}, then try again.", names.join(", "), if names.len() == 1 { "it" } else { "them" })) }
+    let low = log.to_lowercase();
+    if low.contains("1618") || low.contains("another installation is in progress") { return Some("Another installer was running. Try again.".into()) }
+    if low.contains("reboot") && low.contains("required") || low.contains("restart is required") { return Some("The update needs a restart of the PC to finish.".into()) }
+    if low.contains("access is denied") || low.contains("zugriff verweigert") { return Some("Windows refused access. Close the app and try again.".into()) }
+    None
+}
+
+/// Removes an app and installs its newest version, for updates that can't replace the old one.
+pub fn reinstall(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
+    if !safe_id(id) { return Err("not a package id".into()) }
+    tell(Step { phase: "install", got: 0, total: 0 });
+    #[cfg(windows)]
+    {
+        let run = |args: &[&str]| quiet(Command::new(winget()).args(args)).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string());
+        let st = run(&["uninstall", "--id", id, "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity"])?;
+        if !st.success() { return Err(reason(st.code().unwrap_or(-1) as u32, "")) }
+        let st = run(&["install", "--id", id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"])?;
+        if !st.success() { return Err(format!("The old version is removed, but the new one did not install: {}", reason(st.code().unwrap_or(-1) as u32, "").trim_start_matches("REINSTALL|"))) }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    { update(id, tell) }
+}
+
 /// How far an update is: its step, and while downloading the bytes so far and in all (0 when unknown).
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 pub struct Step { pub phase: &'static str, pub got: u64, pub total: u64 }
@@ -218,9 +279,7 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     let _ = reader.join();
     tell(Step { phase: "check", got: 0, total: 0 });
     let said = last.lock().unwrap().clone();
-    if !status.success() {
-        return Err(if said.is_empty() { format!("the update did not finish (code {})", status.code().unwrap_or(-1)) } else { said });
-    }
+    if !status.success() { return Err(reason(status.code().unwrap_or(-1) as u32, &said)) }
     // the installer said yes: is the new version really there?
     #[cfg(windows)]
     if list().map(|l| l.iter().any(|a| a.id.eq_ignore_ascii_case(id) && !a.version.eq_ignore_ascii_case("unknown"))).unwrap_or(false) {
@@ -288,5 +347,16 @@ Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28     
         let t = size_of("https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe");
         println!("server size {t}, winget folder {}", downloaded("Python.Python.3.11"));
         assert!(t > 10_000_000);
+    }
+
+    #[test]
+    fn explains_why_an_update_failed() {
+        assert!(reason(0x8A15_0114, "").starts_with("SELF|"));
+        assert!(reason(0x8A15_008E, "").starts_with("REINSTALL|"));
+        let log = "x\nDefaulting to Cancel for suppressed message box (Retry/Cancel):\n   The following process(es) use Git for Windows:\n\n   bash.exe (PID 34864)\n   bash.exe (PID 68360)\n   Please terminate those processes and retry.\n";
+        assert_eq!(from_log(log).unwrap(), "In use by bash.exe. Close it, then try again.");
+        assert_eq!(log_path("Das Protokoll ist verfügbar unter: C:\\Temp\\Git.Git-26.log").unwrap(), std::path::PathBuf::from("C:\\Temp\\Git.Git-26.log"));
+        // a line that only points to a missing log says no path
+        assert!(!reason(0x8A15_0006, "Log: C:\\nowhere\\x.log").contains("nowhere"));
     }
 }

@@ -307,6 +307,7 @@ export const api = {
   updateDownload: (url: string) => core<[string, number]>('update_download', { url }),
   updateApply: (file: string) => core<void>('update_apply', { file }),
   appUpdates: () => core<AppUpdate[]>('app_updates'),
+  appReinstall: (id: string) => core<void>('app_reinstall', { id }),
   appUpdate: (id: string) => core<void>('app_update', { id }),
   webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0) => (native ? core<void>('web_open', { url, title, mode, accent, profile }) : Promise.resolve(void window.open(url, '_blank'))),
   webClose: () => (native ? core<boolean>('web_close') : Promise.resolve(false)),

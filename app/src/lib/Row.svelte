@@ -59,7 +59,8 @@
   .srow:focus .bar { background: rgba(10, 12, 20, 0.12); }
   @keyframes bar-slide { from { left: -30%; } to { left: 100%; } }
   .l { font-size: 1.3125rem; font-weight: 600; }
-  .d { font-size: 1rem; color: var(--dim); line-height: 1.35; max-width: 760px; }
+  /* long words (a path, an address) wrap instead of running under the button */
+  .d { font-size: 1rem; color: var(--dim); line-height: 1.35; max-width: 760px; overflow-wrap: anywhere; }
   .ctl { display: flex; align-items: center; gap: 16px; flex: none; }
   .cy { display: flex; align-items: center; gap: 14px; font-size: 1.1875rem; font-weight: 650; padding: 8px 14px; border-radius: 22px; background: rgba(255, 255, 255, 0.09); min-width: 170px; justify-content: space-between; }
   .bt { display: flex; align-items: center; gap: 10px; font-size: 1.1875rem; font-weight: 650; color: var(--dim); }

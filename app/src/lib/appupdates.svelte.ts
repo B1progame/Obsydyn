@@ -12,6 +12,8 @@ export const appUpd = $state({
   step: {} as Record<string, AppStep>,
   /** why an app was not updated, shown on its row until it is tried again */
   failed: {} as Record<string, string>,
+  /** apps whose new version needs the old one removed first: their row offers Reinstall */
+  reinstall: {} as Record<string, boolean>,
   checking: false, err: '',
 })
 const mb = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(0.1, b / 1e6).toFixed(b >= 1e8 ? 0 : 1) + ' MB')
@@ -49,19 +51,27 @@ export const appMode = () => gs('appupd_mode', 'games')
 export async function checkApps() {
   if (!app.native || appUpd.checking) return
   appUpd.checking = true; appUpd.err = ''
-  try { appUpd.list = await api.appUpdates() } catch (e) { appUpd.err = String(e); appUpd.list = [] }
+  try { const skip = skipped(); appUpd.list = (await api.appUpdates()).filter(a => !skip.includes(a.id)) } catch (e) { appUpd.err = String(e); appUpd.list = [] }
   appUpd.checking = false
 }
 
+// apps that update themselves (winget may not touch them): left off the list from then on
+const skipped = (): string[] => { try { return JSON.parse(gs('appupd_skip', '[]')) } catch { return [] } }
 const tried = (): Record<string, string> => { try { return JSON.parse(gs('appupd_tried', '{}')) } catch { return {} } }
 
-async function run(a: AppUpdate) {
+async function run(a: AppUpdate, fresh = false) {
   listen()
   appUpd.busy = [...appUpd.busy, a.id]
   delete appUpd.failed[a.id]
   let ok = false
-  try { await api.appUpdate(a.id); ok = true; appUpd.list = (appUpd.list ?? []).filter(x => x.id !== a.id) }
-  catch (e) { appUpd.failed[a.id] = String(e) }
+  const drop = () => { appUpd.list = (appUpd.list ?? []).filter(x => x.id !== a.id) }
+  try { await (fresh ? api.appReinstall(a.id) : api.appUpdate(a.id)); ok = true; drop(); delete appUpd.reinstall[a.id] }
+  catch (e) {
+    const [kind, text] = String(e).includes('|') ? String(e).split('|', 2) : ['', String(e)]
+    if (kind === 'SELF') { await setG('appupd_skip', JSON.stringify([...skipped(), a.id])); drop(); toast(`${a.name} updates itself, so it is off the list`) }
+    else if (kind === 'NONE') drop()
+    else { appUpd.failed[a.id] = text; if (kind === 'REINSTALL') appUpd.reinstall[a.id] = true }
+  }
   // tried once for this version: the daily run leaves it alone until a newer one is out, so an
   // app whose version Windows can't read is not installed again every day
   await setG('appupd_tried', JSON.stringify({ ...tried(), [a.id]: a.available }))
@@ -72,7 +82,7 @@ async function run(a: AppUpdate) {
 
 export async function updateApp(a: AppUpdate, quiet = false) {
   if (appUpd.busy.includes(a.id)) return false
-  const ok = await run(a)
+  const ok = await run(a, !!appUpd.reinstall[a.id])
   if (!quiet) toast(ok ? `${a.name} is updated to ${a.available}` : `${a.name}: ${appUpd.failed[a.id]}`)
   return ok
 }
@@ -96,12 +106,12 @@ export async function updateAll(which: AppUpdate[]) {
       if (!id || app.running.length) return
       appUpd.queued = appUpd.queued.slice(1)
       const a = byId.get(id)
-      if (a) { if (await run(a)) n++; else again.push(a) }
+      if (a) { if (await run(a)) n++; else if (appUpd.failed[a.id] && !appUpd.reinstall[a.id]) again.push(a) }
       return next()
     }
     await Promise.all(Array.from({ length: AT_ONCE }, next))
     for (const a of again) { if (app.running.length) break; if (await run(a)) n++ }
-    const failed = again.filter(a => appUpd.failed[a.id]).map(a => a.name)
+    const failed = [...byId.values()].filter(a => appUpd.failed[a.id]).map(a => a.name)
     appUpd.queued = []
     toast([n ? (n === 1 ? 'One app updated' : `${n} apps updated`) : '', failed.length === 1 ? `${failed[0]} was not updated. The reason is on its row in Settings, Updates.` : failed.length ? `${failed.length} apps were not updated. The reason is on their rows in Settings, Updates.` : ''].filter(Boolean).join('. ') || 'Nothing to update', 7000)
     return n
