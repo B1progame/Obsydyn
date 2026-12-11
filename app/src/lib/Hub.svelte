@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from './lang.svelte'
   // Everything about one game, below its Home hero: links out, your captures, your stats and details.
   import Icon from './Icon.svelte'
 
@@ -31,7 +32,7 @@
     if (app.offline) { toast('Offline. ' + l + ' needs the internet.'); return }
     try { await api.openUrl(url); toast('Opening ' + l + ' in your browser') } catch { toast('Could not open ' + l) }
   }
-  const when = (ts: number) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' })
+  const when = (ts: number) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 </script>
 
 <section class="hub scroll" class:on>

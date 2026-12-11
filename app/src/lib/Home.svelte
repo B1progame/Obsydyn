@@ -17,6 +17,19 @@
   import { api, type NewsItem } from './api'
   import { news, newsFor } from './newsdata.svelte'
   import { since, gs } from './state.svelte'
+  import { locale } from './lang.svelte'
+  import { wx, city, deg, sky, loadWeather, weatherOn } from './weather.svelte'
+  import { sentence } from './sentences'
+
+  // the time, the weather and the sentence of the day
+  let now = $state(new Date())
+  const town = $derived(city())
+  const says = $derived(pv('sentence', 'day') === 'off' ? '' : sentence(pv('sentence', 'day'), now))
+  $effect(() => {
+    loadWeather()
+    const t = setInterval(() => { now = new Date(); if (!app.running.length) loadWeather() }, 10000)
+    return () => clearInterval(t)
+  })
 
   const row = $derived(topRow())
   const inLib = $derived(app.sel === '__lib')
@@ -115,9 +128,18 @@
           {#if sel.coop}<span class="chipf glass"><Icon name="users" size={20} /><b>{sel.guestFriendly ? 'Guests welcome' : 'Needs an account'}</b></span>{/if}
         </div>
       {:else}
-        <div class="eyebrow">{greeting(new Date(), app.lang)}</div>
+        <div class="eyebrow">{greeting(now)}</div>
         <h1 class="h1 title">{profile()?.name}</h1>
-        <div class="clock">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}<small>{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</small></div>
+        {#if says}<p class="says">{says}</p>{/if}
+        <div class="clock">
+          <div>{now.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}<small>{now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</small></div>
+          {#if weatherOn()}
+            <button class="wx plain" data-f onclick={() => openOv('weather')}>
+              {#if wx.now}{@const s = sky(wx.now.code, wx.now.day)}<Icon name={s.icon} size={54} sw={1.3} /><span class="wt"><span data-raw>{deg(wx.now.temp)}</span><small><span>{s.text}</span><span data-raw>{town?.name}</span></small></span>
+              {:else}<Icon name="suncloud" size={54} sw={1.3} /><span class="wt"><small>{town ? (wx.failed ? 'Weather not available' : 'Looking at the sky…') : 'Add your weather'}</small></span>{/if}
+            </button>
+          {/if}
+        </div>
         {#if recent}
           <div class="acts"><button class="btn primary" data-f onclick={() => playGame(recent)}><Icon name="play" size={26} />{t('continue')}: {recent.title}</button></div>
         {/if}
@@ -131,7 +153,7 @@
         {#if ach}
           <button class="card glass plain enter-card" data-f onclick={() => { tro.open = sel.id; openOv('trophies') }}>
             <span class="eyebrow">Trophies</span>
-            <span class="big">{ach.u}<small> / {ach.n}</small></span>
+            <span class="big">{ach.u}<small>of {ach.n}</small></span>
             <span class="bar"><i style:width="{(ach.u / ach.n) * 100}%"></i></span>
           </button>
         {/if}
@@ -145,7 +167,7 @@
       {:else}
         <button class="card glass plain enter-card" data-f onclick={() => (document.querySelector('.hub.me [data-f]') as HTMLElement | null)?.focus()}>
           <span class="eyebrow">{t('stats')}</span>
-          <span class="big">{app.games.length}<small> games</small></span>
+          <span class="big">{app.games.length}<small>games</small></span>
           <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>
         </button>
         {#if latest[0] && recent}
@@ -203,15 +225,20 @@
   .facts { display: flex; gap: 12px; margin-top: 2px; }
   .chipf { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px 0 16px; border-radius: 23px; font-size: 1rem; font-weight: 550; color: var(--dim); }
   .chipf b { color: var(--ink); font-weight: 650; }
-  .clock { font-size: 2.6rem; font-weight: 300; letter-spacing: -0.02em; display: flex; flex-direction: column; gap: 4px; } .clock small { font-size: 1.1rem; font-weight: 500; color: var(--dim); letter-spacing: 0; }
+  .says { font-size: 1.5rem; font-weight: 480; color: rgba(244, 246, 251, 0.86); max-width: 900px; margin-top: -2px; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+  .clock { font-size: 2.6rem; font-weight: 300; letter-spacing: -0.02em; display: flex; align-items: center; gap: 22px; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45); }
+  .clock > div { display: flex; flex-direction: column; gap: 4px; } .clock small { font-size: 1.125rem; font-weight: 520; color: rgba(244, 246, 251, 0.76); letter-spacing: 0; }
+  .wx { display: flex; align-items: center; gap: 18px; padding: 10px 24px 10px 20px; border-radius: 28px; text-align: left; font-weight: inherit; letter-spacing: inherit; }
+  .wx:focus { background: #f3f5fc; color: #0a0c14; text-shadow: none; } .wx:focus small { color: rgba(10, 12, 20, 0.66); }
+  .wt { display: flex; flex-direction: column; gap: 4px; line-height: 1.18; } .wt small { display: flex; gap: 10px; }
 
   .cards { position: absolute; left: 96px; right: 96px; bottom: 56px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; z-index: 5; }
   .cards.two { grid-template-columns: repeat(2, minmax(0, 520px)); }
-  .card { height: 140px; border-radius: 34px; padding: 20px 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; overflow: hidden; }
+  .card { height: 140px; border-radius: 34px; padding: 24px 30px 22px; justify-content: space-between; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; overflow: hidden; }
   .card:focus { transform: translateY(-6px) scale(1.02); box-shadow: 0 0 0 3px #fff, 0 30px 70px rgba(0, 0, 0, 0.5); }
   .card .eyebrow { font-size: 0.8125rem; }
   .big { font-size: 2.2rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
-  .big small { font-size: 1.1rem; color: var(--faint); font-weight: 600; }
+  .big small { font-size: 1.1875rem; color: var(--dim); font-weight: 600; letter-spacing: 0; margin-left: 10px; }
   .head { font-size: 1.1875rem; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .small { font-size: 0.9375rem; }
   .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }

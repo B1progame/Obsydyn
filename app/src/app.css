@@ -154,3 +154,6 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 .blobs i:nth-child(2) { width: 700px; height: 700px; right: -160px; top: -120px; background: color-mix(in srgb, var(--ac2) 45%, transparent); animation-duration: 32s; animation-delay: -8s; }
 .blobs i:nth-child(3) { width: 560px; height: 560px; left: 46%; bottom: -260px; background: color-mix(in srgb, var(--ac) 35%, #ff7ac6); animation-duration: 38s; animation-delay: -15s; }
 @keyframes blob { from { transform: translate(0, 0) scale(1); } to { transform: translate(120px, -70px) scale(1.18); } }
+
+/* only the selected button is white: the main one steps back while its neighbour is selected */
+:has(> .btn:focus) > .btn.primary:not(:focus) { background: rgba(255, 255, 255, 0.14); color: var(--ink); }

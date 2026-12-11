@@ -1,3 +1,4 @@
+import { tr, locale, systemLang, setLanguage } from './lang.svelte'
 import { api, type Shot, native } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 
@@ -5,7 +6,7 @@ export type Toast = { id: number; text: string; kind?: string }
 
 export const app = $state({
   ready: false,
-  lang: 'en' as 'en' | 'de',
+  lang: 'en',
   platform: 'windows' as 'windows' | 'linux',
   native,
   profiles: [] as Profile[],
@@ -75,6 +76,7 @@ export async function setP(k: string, v: string) {
 
 let tid = 0
 export function toast(text: string, ms = 3600, kind = '') {
+  text = tr(text)
   const id = ++tid
   // one message per topic: a newer "Resolution ..." replaces the older one, and at most two stay on screen
   const topic = text.split(/[ d]/)[0]
@@ -219,7 +221,7 @@ export function since(unix: number) {
   if (days < 2) return 'Yesterday'
   if (days < 14) return `${days} days ago`
   if (days < 60) return `${Math.floor(days / 7)} weeks ago`
-  return new Date(unix * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(unix * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function lastPlayedText(g: Game) {
@@ -234,7 +236,10 @@ export async function boot() {
   const b = await api.bootstrap()
   app.g = b.settings
   app.platform = b.platform
-  app.lang = gs('lang', 'en') as 'en' | 'de'
+  // a new install speaks the PC's language; one that was already set up keeps what it had
+  const lang = gs('lang') || (gbool('guide_done') ? 'en' : systemLang())
+  await setLanguage(lang)
+  app.lang = lang
   app.profiles = b.profiles
   if (b.profiles.length) {
     const want = parseInt(gs('last_profile', '-1'))
@@ -440,7 +445,9 @@ export async function toDesktop() {
 export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
 /** The headings of release notes ("**Favorites**"), for the update notice and screen. */
-export const notesHeads = (n: string) => [...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).slice(0, 6)
+export const notesHeads = (n: string) => [...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).filter(h => !/^(if|note|known)\b/i.test(h)).slice(0, 5)
+/** '0.2.0-beta.15' as people say it: '0.2 beta 15' */
+export const niceVer = (v = '') => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0(?=-|$)/, '$1').replace(/-beta\.?/, ' beta ')
 
 /** When updates install by themselves: 'ask' (tell me), 'start' (when Obsydyn starts), 'play' (download
  *  while a long enough game runs, install when it closes), 'both'. */

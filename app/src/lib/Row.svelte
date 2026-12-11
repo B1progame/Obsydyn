@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang.svelte'
   import Icon from './Icon.svelte'
   type Opt = { v: string; l: string }
   let {
@@ -33,8 +34,8 @@
     {#if kind === 'toggle'}<span class="sw" class:on></span>
     {:else if kind === 'cycle'}<span class="cy"><Icon name="left" size={20} />{cur}<Icon name="right" size={20} /></span>
     {:else if kind === 'slider'}<span class="sl" style:--p="{pct * 100}%"><i style:width="{pct * 100}%"></i></span><span class="pc">{Math.round(pct * 100)}</span>
-    {:else if kind === 'button'}<span class="bt">{value}<Icon name="right" size={20} /></span>
-    {:else}<span class="val">{value}</span>{/if}
+    {:else if kind === 'button'}<span class="bt">{tr(value)}<Icon name="right" size={20} /></span>
+    {:else}<span class="val">{tr(value)}</span>{/if}
   </span>
 </button>
 

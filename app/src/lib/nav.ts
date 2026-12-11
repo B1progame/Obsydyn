@@ -126,7 +126,7 @@ export function goBack() {
 /** Esc: back where there is somewhere to go back to; on the Home screen itself it opens the control center */
 function escape() {
   const atHome = !topOv() && !backHandlers._page && !app.detailFor && app.tab === 'home'
-  if (atHome || topOv() === 'control') { sfx('back'); toggleControl() } else goBack()
+  if (atHome) { sfx('back'); toggleControl() } else goBack()
 }
 
 export function setTab(id: (typeof TABS)[number]['id']) {
@@ -223,7 +223,7 @@ export function initNav() {
   }, { passive: false })
   // gamepad
   const held: Record<string, { t: number; n: number }> = {}
-  let stickOn = false, last = performance.now()
+  let stickOn = false, flicked = false, last = performance.now()
   // The pad in use is the one whose buttons were pressed last: virtual or extra devices (wheels,
   // Steam Input or DS4Windows copies, pads without the standard layout) never take over by sitting there.
   let active = -1
@@ -285,6 +285,10 @@ export function initNav() {
         if (!h) { held[k] = { t, n: 0 }; acts[k]?.(); continue }
         if (['left', 'right', 'up', 'down'].includes(k) && t - h.t > (h.n === 0 ? 420 : Math.max(70, 150 - h.n * 12))) { h.t = t; h.n++; acts[k]?.() }
       }
+      // a flick of the right stick to the side shakes the snow off
+      const rx = axis(pad, 2)
+      if (Math.abs(rx) > 0.75 && !flicked) { flicked = true; window.dispatchEvent(new CustomEvent('obs-shake', { detail: Math.sign(rx) })) }
+      else if (Math.abs(rx) < 0.3) flicked = false
       // right stick scrolls the list under the focus
       const ry = axis(pad, 3)
       if (Math.abs(ry) > 0.3) {

@@ -335,7 +335,9 @@ mod tests {
         let args = vec!["-n".to_string(), "30".into(), "127.0.0.1".into()];
         #[cfg(not(windows))]
         let args = vec!["30".to_string()];
-        let mut game = start(&LaunchSpec { program: exe, args, ..Default::default() }).unwrap();
+        // Linux calls a fresh copy "busy" while a test running alongside is just starting a process
+        let spec = LaunchSpec { program: exe, args, ..Default::default() };
+        let mut game = (0..40).find_map(|_| start(&spec).map_err(|_| sleep(Duration::from_millis(50))).ok()).expect("the copied program starts");
         let mut h = start(&LaunchSpec { watch: Some(t.path().into()), ..quick() }).unwrap();
         sleep(Duration::from_millis(800));
         assert!(h.try_wait().is_none(), "the helper exited but the game still runs");

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from './lang.svelte'
   import Icon from './Icon.svelte'
   import { app, profile, openOv, toDesktop } from './state.svelte'
   import { TABS } from './tabs'
@@ -8,7 +9,7 @@
 
   let clock = $state('')
   $effect(() => {
-    const f = () => (clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+    const f = () => (clock = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))
     f(); const i = setInterval(f, 15000); return () => clearInterval(i)
   })
 

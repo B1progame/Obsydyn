@@ -1,9 +1,10 @@
 // Once a day, quietly: new free games on Epic and Steam, and wishlist games that got cheaper.
 import { api } from './api'
 import { app, gs, pv, setG, toast, storeCc } from './state.svelte'
+import { tr } from './lang.svelte'
 import { notice } from './playing.svelte'
 
-const say = (title: string, desc: string) => { toast(title + '. ' + desc, 9000); if (app.running.length) notice(title, desc) }
+const say = (title: string, desc: string) => { toast(tr(title) + '. ' + tr(desc), 9000); if (app.running.length) notice(title, desc) }
 
 async function freeCheck() {
   if (gs('free_alert', 'true') !== 'true') return

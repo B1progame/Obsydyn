@@ -348,7 +348,7 @@ export const api = {
   audioInfo: () => core<AudioInfo>('audio_info'),
   setVolume: (v: number) => core<void>('set_volume', { v }),
   setAudioOutput: (id: string) => core<void>('set_audio_output', { id }),
-  openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr') => core<void>('open_os', { what }),
+  openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr' | 'network' | 'bluetooth') => core<void>('open_os', { what }),
 
   /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
   async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {

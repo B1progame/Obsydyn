@@ -1,48 +1,111 @@
 <script lang="ts">
+  // The control center: plain grey icons lying along the bottom edge, and one light that moves
+  // between them. Where the light stands, the icon is lit and its name shows above. Order and
+  // behaviour follow what console players know: A opens, B goes back, Options rearranges.
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
-  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop } from './state.svelte'
-  import { api } from './api'
-  import { backHandlers } from './nav'
+  import Art from './Art.svelte'
+  import Avatar from './Avatar.svelte'
+  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText } from './state.svelte'
+  import { api, type AudioInfo, type Reading, type Friend } from './api'
+  import { backHandlers, focusEl } from './nav'
   import { t } from './i18n'
   import { MUSIC_PACKS } from './music'
   import { pairs } from './Opt'
-  import { onDestroy } from 'svelte'
-  import type { Reading, Friend } from './api'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { party } from './playing.svelte'
+  import { pads, net, watchDevices } from './devices.svelte'
+  import { appUpd, updStep } from './appupdates.svelte'
 
-  const ALL = [
-    { id: 'switcher', icon: 'library', l: 'Switcher' }, { id: 'notes', icon: 'bell', l: 'Notifications' }, { id: 'downloads', icon: 'download', l: 'Downloads' },
-    { id: 'music', icon: 'note', l: 'Music' }, { id: 'sound', icon: 'volume', l: 'Sound', fixed: true }, { id: 'network', icon: 'wifi', l: 'Network' },
-    { id: 'bluetooth', icon: 'bluetooth', l: 'Bluetooth' }, { id: 'controller', icon: 'pad', l: 'Controller' }, { id: 'perf', icon: 'gauge', l: 'Performance' },
-    { id: 'access', icon: 'eye', l: 'Accessibility' }, { id: 'friends', icon: 'users', l: 'Friends' }, { id: 'party', icon: 'sofa', l: 'Party' }, { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
+  type Item = { id: string; icon: string; l: string; fixed?: boolean }
+  const ALL: Item[] = [
+    { id: 'home', icon: 'home', l: 'Home', fixed: true }, { id: 'switcher', icon: 'library', l: 'Switcher' }, { id: 'notes', icon: 'bell', l: 'Notifications' },
+    { id: 'friends', icon: 'users', l: 'Friends' }, { id: 'music', icon: 'note', l: 'Music' }, { id: 'downloads', icon: 'download', l: 'Downloads' },
+    { id: 'network', icon: 'wifi', l: 'Network' }, { id: 'sound', icon: 'volume', l: 'Sound', fixed: true }, { id: 'controller', icon: 'pad', l: 'Controllers' },
+    { id: 'perf', icon: 'gauge', l: 'Performance' }, { id: 'party', icon: 'sofa', l: 'Party mode' }, { id: 'access', icon: 'eye', l: 'Accessibility' },
+    { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
   ]
-  const hidden = $derived((gs('cc_hidden', 'access').split(',').filter(Boolean)))
-  const order = $derived((gs('cc_order', '').split(',').filter(Boolean)))
-  const tiles = $derived(
-    [...ALL].sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) })
-      .filter(x => app.cc.edit || x.fixed || !hidden.includes(x.id)),
-  )
+  const hidden = $derived(gs('cc_hidden', 'access').split(',').filter(Boolean))
+  const order = $derived(gs('cc_order2', '').split(',').filter(Boolean))
+  // an icon the saved order does not know yet keeps its usual place
+  const place = (id: string) => { const i = order.indexOf(id); return i < 0 ? ALL.findIndex(a => a.id === id) : i }
+  const sorted = $derived([...ALL].sort((a, b) => place(a.id) - place(b.id)))
+  const tiles = $derived(sorted.filter(i => i.fixed || !hidden.includes(i.id)))
+  const off = $derived(sorted.filter(i => !i.fixed && hidden.includes(i.id)))
+  const item = (id: string) => ALL.find(a => a.id === id)
+
   let open = $state('')
+  let cur = $state('home')
+  let held = $state('')
+  const edit = $derived(app.cc.edit)
   const running = $derived(app.running[0])
   const rg = $derived(running ? app.games.find(g => g.id === running.game) : undefined)
+  const last = $derived(running ? undefined : topRow().find(g => lastPlayedText(g)))
+  const news = $derived(app.notes.filter(n => n.at > app.notesSeen).length)
 
-  function saveOrder(ids: string[]) { setG('cc_order', ids.join(',')) }
-  function move(id: string, d: number) {
-    const ids = tiles.map(x => x.id); const i = ids.indexOf(id); const j = i + d
-    if (j < 0 || j >= ids.length) return
-    ;[ids[i], ids[j]] = [ids[j], ids[i]]; saveOrder(ids)
+  // ---- the light ----
+  let rail: HTMLElement | undefined = $state()
+  let x = $state(960)
+  let lit = $state(false)
+  let inRail = $state(true)
+  const at = $derived(tiles.findIndex(i => i.id === cur))
+  const btn = (id: string) => rail?.querySelector<HTMLElement>(`[data-cc="${id}"]`)
+  function shine() { const b = btn(cur); if (b && rail) x = 960 - rail.offsetWidth / 2 + b.offsetLeft + b.offsetWidth / 2 }
+  $effect(() => { tiles; cur; tick().then(shine) })
+  onMount(() => {
+    cur = running && tiles.some(i => i.id === 'switcher') ? 'switcher' : 'home'
+    shine(); requestAnimationFrame(() => (lit = true))
+    return watchDevices()
+  })
+  function lightTo(id: string) {
+    cur = id; inRail = true
+    // with keys or a controller, walking on puts the open panel away; the mouse only passes by
+    if (open && open !== id && app.input !== 'mouse') open = ''
   }
-  function toggleHide(id: string) { const h = new Set(hidden); h.has(id) ? h.delete(id) : h.add(id); setG('cc_hidden', [...h].join(',')) }
-  let dockEl: HTMLElement | undefined = $state()
-  let anchor = $state(0)
-  function tile(id: string, e?: Event) {
-    if (open === id) { open = ''; return }
-    open = id
-    const b = (e?.currentTarget as HTMLElement | null)?.getBoundingClientRect(), d = dockEl?.getBoundingClientRect()
-    if (b && d) anchor = (b.left + b.width / 2 - d.left) / (d.width / dockEl!.offsetWidth)
+  // a window without the system's focus gets no focus events, but a controller still moves there
+  function follow(el: HTMLElement) { if (el.dataset?.cc) lightTo(el.dataset.cc); else if (el.closest?.('.cc')) inRail = false }
+  $effect(() => { const h = (e: Event) => follow((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
+  /** How much of the light reaches an icon: full where it stands, fading with distance. */
+  const glow = (i: number) => [1, 0.66, 0.52, 0.46][Math.min(3, Math.abs(i - at))]
+
+  async function press(i: Item) {
+    if (edit) { pick(i.id); return }
+    if (i.id === 'home') { closeOv('control'); app.detailFor = null; app.tab = 'home'; return }
+    if (open === i.id) { open = ''; return }
+    open = i.id; cur = i.id
+    if (i.id === 'notes') app.notesSeen = Date.now()
+    if (app.input === 'mouse') return
+    await tick()
+    const first = document.querySelector<HTMLElement>('.cc .pane [data-default]') ?? document.querySelector<HTMLElement>('.cc .pane [data-f]')
+    if (first) focusEl(first)
   }
-  function options() { if (app.cc.edit) return; app.cc.edit = true; open = '' }
+  function shut() { const id = open; open = ''; tick().then(() => focusEl(btn(id))) }
+
+  // ---- rearranging: A picks an icon up, left and right carry it, A puts it down ----
+  const save = (ids: string[]) => setG('cc_order2', [...ids, ...sorted.map(a => a.id).filter(id => !ids.includes(id))].join(','))
+  async function pick(id: string) {
+    if (held && held !== id) {
+      const ids = tiles.map(i => i.id), to = ids.indexOf(id), put = held
+      ids.splice(ids.indexOf(put), 1); ids.splice(to, 0, put)
+      held = ''; save(ids); id = put
+    } else held = held === id ? '' : id
+    await tick(); focusEl(btn(id)); shine()
+  }
+  async function carry(d: number) {
+    const id = held, ids = tiles.map(i => i.id), i = ids.indexOf(id), j = i + d
+    if (i < 0 || j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]; save(ids)
+    await tick(); focusEl(btn(id)); shine()
+  }
+  async function hide(id: string) {
+    const n = tiles[Math.max(0, tiles.findIndex(i => i.id === id) - 1)]
+    const next = n.id === id ? tiles[1].id : n.id
+    held = ''; setG('cc_hidden', [...hidden, id].join(',')); cur = next
+    await tick(); focusEl(btn(next))
+  }
+  async function show(id: string) { setG('cc_hidden', hidden.filter(h => h !== id).join(',')); await tick(); focusEl(btn(id)) }
+  function setEdit(on: boolean) { app.cc.edit = on; open = ''; held = ''; tick().then(() => focusEl(btn(cur))) }
+
   async function closeGame() { if (!running) return; markQuit(running.game); closeOv('control'); await api.quitGame(running.game); toast('Asked the game to close. It is forced after about 10 seconds if it does not.') }
   let armed = $state('')
   let armT: ReturnType<typeof setTimeout> | undefined
@@ -55,6 +118,12 @@
     await api.power(what)
   }
   const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago' }
+  // the system's own volume, the same one as in the taskbar
+  let aud = $state<AudioInfo | null>(null)
+  let volT: ReturnType<typeof setTimeout> | undefined
+  $effect(() => { if (open === 'sound') api.audioInfo().then(a => (aud = a)).catch(() => {}) })
+  function sysVol(v: number) { if (!aud) return; aud.volume = v; clearTimeout(volT); volT = setTimeout(() => api.setVolume(v).catch(() => {}), 60) }
+  function output(id: string) { if (!aud) return; aud.outputs = aud.outputs.map(o => [o[0], o[1], o[0] === id]); api.setAudioOutput(id).catch(e => toast(String(e))) }
   // live readings while the Performance panel is open
   let rd = $state<Reading | null>(null)
   let rdT: ReturnType<typeof setInterval> | undefined
@@ -74,46 +143,81 @@
   })
   async function recordThat() { try { await api.recordThat(); toast('Saved the last moments as a clip (Windows Game Bar). Background recording must be on in Windows settings, Gaming, Captures.', 7000) } catch (e) { toast(String(e)) } }
   function vol(k: string, d: number) { return parseFloat(pv(k, String(d))) }
-  function back() { if (open) open = ''; else if (app.cc.edit) app.cc.edit = false; else closeOv('control') }
+  const pack = $derived(MUSIC_PACKS.find(p => p[0] === pv('music_pack', 'theme'))?.[1] ?? '')
+  /** The one thing worth knowing about an icon, shown next to its name. */
+  const info = (id: string) => id === 'network' ? (app.offline ? 'Offline mode' : net.online ? 'Connected' : 'No connection')
+    : id === 'controller' ? (pads.list.length ? `${pads.list.length} connected` : 'None connected')
+    : id === 'music' ? pack
+    : id === 'notes' ? (news ? `${news} new` : '')
+    : id === 'downloads' ? (appUpd.busy ? updStep().replace('…', '') : '')
+    : id === 'switcher' ? (rg?.title ?? '')
+    : id === 'party' ? (party() ? 'On' : 'Off')
+    : id === 'profile' ? (profile()?.name ?? '') : ''
+  function settings(cat: string) { closeOv('control'); app.settingsCat = cat; openOv('settings') }
+  function back() { if (held) held = ''; else if (open) shut(); else if (app.cc.edit) setEdit(false); else closeOv('control') }
   $effect(() => { backHandlers.control = back; return () => { delete backHandlers.control } })
-  $effect(() => { if (!app.ov.includes('control')) { app.cc.edit = false } })
+  onDestroy(() => { app.cc.edit = false })
 </script>
 
-<div class="cc" data-ov>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="cc" data-ov onoptions={() => { if (!held) setEdit(!edit) }} onfocusin={e => follow(e.target as HTMLElement)}>
   <button class="scrim" tabindex="-1" aria-label="Close" onclick={() => closeOv('control')}></button>
-  <div class="dock" bind:this={dockEl}>
-    {#if open && !app.cc.edit}
-      <div class="pane glass" class:slim={open === 'power'} style:--ax="{anchor}px" style:--hw="{open === 'power' ? 220 : 380}px">
+
+  {#if edit}
+    <div class="edit">
+      <div class="et">{held ? `Moving ${item(held)?.l}` : 'Arrange your control center'}</div>
+      <div class="es">{held ? 'Left and right to move it, select to put it down.' : 'Select an icon below to move or hide it.'}</div>
+      <div class="eacts">
+        {#if held}
+          {#if !item(held)?.fixed}<button class="btn sm" data-f onclick={() => hide(held)}>Hide {item(held)?.l}</button>{/if}
+        {:else}
+          {#each off as i (i.id)}<button class="btn sm" data-f onclick={() => show(i.id)}><Icon name={i.icon} size={22} />Show {i.l}</button>{/each}
+          <button class="btn sm primary" data-f onclick={() => setEdit(false)}>{t('done')}</button>
+        {/if}
+      </div>
+    </div>
+  {:else if open}
+    {#key open}
+      <div class="pane" class:slim={open === 'power'} style:left="clamp({open === 'power' ? 260 : 390}px, {x}px, {open === 'power' ? 1660 : 1530}px)">
         {#if open === 'switcher'}
-          <div class="h3">Open games and apps</div>
+          <div class="h3">Switcher</div>
           {#if running && rg}
-            <div class="item"><span class="mini"><Icon name="play" size={22} /></span><span class="tx">{rg.title}<small>Running · {Math.floor(running.elapsed_secs / 60)} min</small></span><button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button></div>
-          {:else}<div class="muted">Nothing is running.</div>{/if}
+            <div class="now"><div class="cover"><Art g={rg} /></div><div class="tx"><b>{rg.title}</b><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small></div></div>
+            <button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button>
+          {:else}
+            <div class="muted">Nothing is running. Start one of your games:</div>
+            {#each topRow().slice(0, 4) as g (g.id)}
+              <button class="lrow" data-f onclick={() => { closeOv('control'); playGame(g) }}><span class="cover s"><Art {g} /></span><span class="lt">{g.title}{#if lastPlayedText(g)}<small>{lastPlayedText(g)}</small>{/if}</span></button>
+            {/each}
+          {/if}
         {:else if open === 'notes'}
           <div class="h3">Notifications</div>
-          {#each app.notes.slice(0, 6) as n}<div class="item"><span class="mini"><Icon name="bell" size={22} /></span><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
+          {#each app.notes.slice(0, 6) as n}<div class="item"><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
         {:else if open === 'downloads'}
-          <div class="h3">Downloads</div><div class="muted">No downloads. Games install and update through their own store, Steam, Epic or GOG.</div>
+          <div class="h3">Downloads</div>
+          {#if appUpd.busy}
+            <div class="item"><span class="tx">{appUpd.list?.find(i => i.id === appUpd.busy)?.name ?? appUpd.busy}<small>{updStep()}{appUpd.queued.length ? ` ${appUpd.queued.length} more waiting` : ''}</small></span></div>
+          {:else}<div class="muted">Nothing is downloading. Games install and update through their own store.</div>{/if}
+          <Row label="Updates" desc="Obsydyn and your other apps" kind="button" onclick={() => settings('updates')} />
         {:else if open === 'music'}
           <div class="h3">Music</div>
           <Row label="Background music" kind="cycle" value={pv('music_pack', 'theme')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={v => setP('music_pack', String(v))} />
           <Row label="Music volume" kind="slider" pct={vol('vol_music', 0.35)} onchange={v => setP('vol_music', String(v))} />
         {:else if open === 'sound'}
           <div class="h3">Sound</div>
-          <Row label="Main volume" kind="slider" pct={vol('vol_main', 0.8)} onchange={v => setP('vol_main', String(v))} />
+          {#if aud && aud.volume !== null}<Row label="Volume" kind="slider" pct={aud.volume} onchange={v => sysVol(Number(v))} />{/if}
+          {#if aud && aud.outputs.length > 1}<Row label="Output" kind="cycle" value={aud.outputs.find(o => o[2])?.[0] ?? ''} options={pairs(aud.outputs.map(o => [o[0], o[1]]))} onchange={v => output(String(v))} />{/if}
+          <Row label="Obsydyn" desc="Music and interface sounds" kind="slider" pct={vol('vol_main', 0.8)} onchange={v => setP('vol_main', String(v))} />
           <Row label="Interface sounds" kind="slider" pct={vol('vol_ui', 0.6)} onchange={v => setP('vol_ui', String(v))} />
         {:else if open === 'network'}
           <div class="h3">Network</div>
-          <Row label="Wi-Fi" desc={app.native ? 'Managed by your system' : 'Preview'} kind="toggle" on={pbool('wifi', true)} onchange={v => setP('wifi', String(v))} />
+          <Row label="Connection" desc="Wi-Fi and cable, in your system's settings" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => api.openOs('network').catch(e => toast(String(e)))} />
           <Row label="Offline mode" desc="Hide things that need the internet" kind="toggle" on={app.offline} onchange={v => (app.offline = !!v)} />
-        {:else if open === 'bluetooth'}
-          <div class="h3">Bluetooth</div>
-          <Row label="Bluetooth" kind="toggle" on={pbool('bt', true)} onchange={v => setP('bt', String(v))} />
-          <div class="item"><span class="mini"><Icon name="pad" size={22} /></span><span class="tx">Wireless Controller<small>Connected · 82%</small></span></div>
         {:else if open === 'controller'}
-          <div class="h3">Controller</div>
-          <div class="item"><span class="mini"><Icon name="pad" size={22} /></span><span class="tx">Player 1<small>{profile()?.name} · 82%</small></span></div>
-          <button class="btn sm" data-f onclick={() => { closeOv('control'); app.settingsCat = 'controllers'; openOv('settings') }}>Controller settings</button>
+          <div class="h3">Controllers</div>
+          {#each pads.list as p, i (p.index)}<div class="item"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>Player {i + 1}</small></span></div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
+          <Row label="Bluetooth" desc="Pair a controller or headphones" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
+          <Row label="Controller settings" kind="button" value="Open" onclick={() => settings('controllers')} />
         {:else if open === 'perf'}
           <div class="h3">Performance</div>
           <Row label="FPS counter" kind="toggle" on={pbool('fps', false)} onchange={v => setP('fps', String(v))} />
@@ -150,106 +254,151 @@
           <Row label="High contrast" kind="toggle" on={pv('contrast', 'normal') === 'high'} onchange={v => setP('contrast', v ? 'high' : 'normal')} />
           <Row label="Reduce motion" kind="toggle" on={pbool('reduce_motion')} onchange={v => setP('reduce_motion', String(v))} />
         {:else if open === 'profile'}
-          <div class="h3">{profile()?.name}</div>
-          <div class="acts">
-            <button class="btn" data-f onclick={() => { closeOv('control'); openOv('who') }}><Icon name="users" size={22} />Switch profile</button>
-            <button class="btn" data-f onclick={() => { closeOv('control'); app.settingsCat = 'profiles'; openOv('settings') }}>Profile settings</button>
-          </div>
+          <div class="now"><div class="face"><Avatar id={profile()?.id} name={profile()?.name ?? ''} /></div><div class="tx"><b>{profile()?.name}</b></div></div>
+          <Row label="Switch profile" kind="button" onclick={() => { closeOv('control'); openOv('who') }} />
+          <Row label="Manage my profile" kind="button" onclick={() => settings('profiles')} />
         {:else if open === 'power'}
-          <div class="plist">
-            {#each [['desktop', 'desktop', 'Switch to desktop'], ['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ['exit', 'left', 'Exit Obsydyn'], ['shutdown', 'power', 'Turn off']] as p, i}
-              <button class="lrow" class:armed={armed === p[0]} class:danger={p[0] === 'shutdown'} data-f data-default={i === 1 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
-                <span class="li"><Icon name={p[1]} size={26} /></span>
-                <span class="lt">{p[2]}{#if armed === p[0]}<small>Press again to confirm</small>{/if}</span>
-              </button>
-            {/each}
-          </div>
+          {#each [['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ['shutdown', 'power', 'Turn off'], ['desktop', 'desktop', 'Switch to desktop'], ['exit', 'left', 'Exit Obsydyn']] as p, i}
+            <button class="lrow" class:armed={armed === p[0]} data-f data-default={i === 0 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
+              <Icon name={p[1]} size={28} /><span class="lt">{p[2]}{#if armed === p[0]}<small>Press again to confirm</small>{/if}</span>
+            </button>
+          {/each}
         {/if}
       </div>
-    {/if}
-
-    <div class="bar-dock">
-      {#if running && rg && !app.cc.edit}
-        <button class="tile close" data-f onclick={closeGame}><Icon name="x" size={34} /><span>{t('quit')}</span></button>
-        <button class="tile" data-f onclick={() => capture()}><Icon name="camera" size={34} /><span>Screenshot</span></button>
-        {#if app.platform !== 'linux'}<button class="tile" data-f onclick={recordThat}><Icon name="rec" size={34} /><span>Record that</span></button>{/if}
-        <i class="sep"></i>
-      {/if}
-      {#each tiles as x (x.id)}
-        <div class="slot">
-          <button class="tile" class:on={open === x.id} class:off={app.cc.edit && hidden.includes(x.id)} data-f data-default={x.id === 'sound' ? '' : undefined} onclick={e => (app.cc.edit ? (x.fixed ? 0 : toggleHide(x.id)) : tile(x.id, e))} onoptions={() => options()}>
-            <Icon name={x.icon} size={34} /><span>{x.l}</span>
-          </button>
-          {#if app.cc.edit}
-            <div class="mv"><button data-f class="mb" aria-label={t('cc.left')} onclick={() => move(x.id, -1)}><Icon name="left" size={18} /></button><button data-f class="mb" aria-label={t('cc.right')} onclick={() => move(x.id, 1)}><Icon name="right" size={18} /></button></div>
-            {#if !x.fixed}<span class="eye">{hidden.includes(x.id) ? 'Hidden' : 'Shown'}</span>{/if}
-          {/if}
+    {/key}
+  {:else}
+    <div class="cards">
+      {#if running && rg}
+        <div class="card wide">
+          <div class="bg"><Art g={rg} full /></div>
+          <div class="ct"><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small><b>{rg.title}</b></div>
+          <div class="acts">
+            <button class="btn sm" data-f onclick={() => capture()}><Icon name="camera" size={22} />Screenshot</button>
+            {#if app.platform !== 'linux'}<button class="btn sm" data-f onclick={recordThat}><Icon name="rec" size={22} />Record that</button>{/if}
+            <button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button>
+          </div>
         </div>
-      {/each}
-      <i class="sep"></i>
-      {#if !app.cc.edit}<button class="tile" data-f onclick={toDesktop}><Icon name="desktop" size={34} /><span>{t('desktop')}</span></button>{/if}
-      <button class="tile" data-f onclick={() => { app.cc.edit = !app.cc.edit; open = '' }}><Icon name="sliders" size={34} /><span>{app.cc.edit ? t('done') : 'Edit'}</span></button>
+      {:else if last}
+        <button class="card hit" data-f onclick={() => { closeOv('control'); playGame(last) }}><div class="bg"><Art g={last} full /></div><div class="ct"><small>Continue playing</small><b>{last.title}</b></div></button>
+      {/if}
+      {#if app.notes[0]}
+        <button class="card hit text" data-f onclick={() => press(item('notes')!)}><Icon name="bell" size={34} sw={1.5} /><div class="ct"><small>{ago(app.notes[0].at)}</small><b>{app.notes[0].text}</b></div></button>
+      {/if}
     </div>
+  {/if}
+
+  <div class="halo" class:lit class:away={!inRail} style:transform="translateX({x}px)"><i class="wide"></i><i class="near"></i></div>
+  <div class="light" class:lit class:away={!inRail} class:held={!!held} style:transform="translateX({x}px)"><i class="bloom"></i><i class="edge"></i></div>
+  {#if !open && at >= 0}
+    <div class="name" class:away={!inRail} style:transform="translateX({x}px)"><span>{tiles[at].l}{#if !edit && info(cur)}<em>{info(cur)}</em>{/if}</span></div>
+  {/if}
+
+  <div class="rail" bind:this={rail}>
+    {#each tiles as i, n (i.id)}
+      <button class="ti plain" class:cur={i.id === cur} class:up={held === i.id} style:--g={glow(n)} data-cc={i.id} aria-label={i.l}
+        data-f data-default={i.id === (running ? 'switcher' : 'home') ? '' : undefined} data-adj={held === i.id ? '' : undefined} data-entry={i.id === cur ? '' : undefined}
+        onclick={() => press(i)} onadjust={(e: any) => carry(e.detail)}>
+        <span class="gl"><Icon name={i.icon} size={40} sw={1.5} /></span>
+        {#if i.id === 'notes' && news}<i class="new"></i>{/if}
+      </button>
+    {/each}
   </div>
+  {#if !edit && !open}<button class="cust" tabindex="-1" onclick={() => setEdit(true)}><Icon name="sliders" size={20} />Customize</button>{/if}
 </div>
 
 <style>
-  .cc { position: absolute; inset: 0; z-index: 60; animation: in 0.3s var(--ease); }
+  .cc { position: absolute; inset: 0; z-index: 60; overflow: hidden; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .scrim { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 100%, rgba(6, 8, 16, 0.96), rgba(6, 8, 16, 0.7) 50%, rgba(6, 8, 16, 0.35)); backdrop-filter: blur(14px) saturate(1.3); border: 0; cursor: default; }
-  .dock { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-  .dock > * { pointer-events: auto; }
-  .bar-dock { display: flex; gap: 22px; align-items: flex-start; animation: up 0.5s var(--ease); padding-bottom: 38px; }
-  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
-  .slot { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; }
-  .tile { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(24px) saturate(1.5); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.3s var(--ease), background 0.25s, box-shadow 0.3s; color: var(--ink); }
-  .tile span { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%) translateY(-4px); white-space: nowrap; font-size: 1.05rem; font-weight: 650; opacity: 0; transition: opacity 0.2s, transform 0.3s var(--ease); pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
-  .tile:focus { background: rgba(255, 255, 255, 0.24); transform: scale(1.22); box-shadow: 0 0 0 4px #fff, 0 18px 44px rgba(0, 0, 0, 0.5); z-index: 3; }
-  .tile:focus span { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.82); }
-  @media (hover: hover) {
-    .tile:hover:not(:focus) { background: rgba(255, 255, 255, 0.18); transform: translateY(-6px) scale(1.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 14px 34px rgba(0, 0, 0, 0.45); z-index: 2; }
-    .tile:hover span { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.9); }
-  }
-  .tile.on { background: rgba(255, 255, 255, 0.22); }
-  .tile.on::after { content: ''; position: absolute; bottom: -20px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
-  .tile.off { opacity: 0.4; }
-  .tile.close { background: rgba(255, 80, 80, 0.3); }
-  .sep { width: 2px; height: 64px; background: rgba(255, 255, 255, 0.18); align-self: center; margin: 0 6px; border-radius: 2px; }
-  .mv { display: flex; gap: 6px; margin-top: 14px; }
-  .mb { width: 52px; height: 36px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
-  .mb:focus { background: #fff; color: #0a0c14; }
-  .eye { font-size: 0.8125rem; color: var(--dim); font-weight: 650; }
-  .pane { position: absolute; bottom: 118px; left: clamp(var(--hw), var(--ax), calc(100% - var(--hw))); transform: translateX(-50%); width: 760px; border-radius: 34px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; animation: pop 0.4s var(--ease); background: rgba(24, 28, 46, 0.62); backdrop-filter: blur(48px) saturate(1.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
-  .pane.slim { width: 440px; padding: 14px; }
-  @keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } }
-  .h3 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
-  .note { font-size: 1rem; color: var(--dim); line-height: 1.45; margin: 6px 4px; max-width: 560px; }
-  .item { display: flex; align-items: center; gap: 18px; font-size: 1.25rem; font-weight: 600; }
-  .item .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-  .item small { font-size: 1rem; color: var(--dim); font-weight: 500; }
-  .mini { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; }
-  .acts { display: flex; gap: 12px; flex-wrap: wrap; }
-  .plist { display: flex; flex-direction: column; gap: 4px; }
-  .lrow { display: flex; align-items: center; gap: 18px; height: 72px; padding: 0 22px 0 14px; border-radius: 22px; font-size: 1.4rem; font-weight: 600; text-align: left; color: var(--ink); transition: background 0.2s, transform 0.25s var(--ease); }
-  .li { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; flex: none; }
-  .lt { display: flex; flex-direction: column; }
-  .lt small { font-size: 0.95rem; font-weight: 500; opacity: 0.7; }
-  .lrow:focus { background: #fff; color: #0a0c14; transform: scale(1.03); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4); }
-  .lrow:focus .li { background: rgba(10, 12, 20, 0.1); }
-  .lrow.danger:not(:focus) { color: #ff9a9a; }
-  .lrow.armed { background: color-mix(in srgb, var(--ac) 55%, transparent); }
-  .lrow.armed:focus { background: #fff; }
-  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
-  .m { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 22px; background: rgba(255, 255, 255, 0.06); }
-  .m small { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
-  .m b { font-size: 1.75rem; font-variant-numeric: tabular-nums; }
-  .m span { font-size: 0.85rem; color: var(--dim); }
-  .fl { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
-  .fr { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 20px; text-align: left; }
-  .fr:focus { background: #fff; color: #0a0c14; } .fr:focus small { color: rgba(10, 12, 20, 0.6); }
-  .av { position: relative; width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-weight: 750; flex: none; }
+  .scrim { position: absolute; inset: 0; width: 100%; cursor: default; background: linear-gradient(0deg, #04050a 0, #04050a 20%, rgba(4, 5, 10, 0.9) 40%, rgba(4, 5, 10, 0.52)); }
+
+  /* the icons: no circles, no plates. Grey, lit only by the light */
+  .rail { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: flex; animation: rise 0.5s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+  .ti { position: relative; width: 108px; height: 104px; display: grid; place-items: center; color: var(--ink); }
+  .gl { display: grid; opacity: calc(var(--g) * 0.72); transition: opacity 0.35s var(--ease), transform 0.42s var(--ease), filter 0.35s; }
+  .ti.cur .gl { opacity: 1; color: color-mix(in srgb, var(--ac) 22%, #fff); transform: translateY(-5px) scale(1.2); filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--ac) 75%, transparent)); }
+  .ti.up .gl { transform: translateY(-22px) scale(1.32); }
+  .new { position: absolute; top: 27px; right: 35px; width: 9px; height: 9px; border-radius: 50%; background: var(--ac); }
+
+  /* the light, all of it in the accent colour: a thin line on the very edge of the screen, and its
+     glow, which follows a moment later so the move feels fluid. Many gentle steps, no visible rim */
+  .light, .halo { position: absolute; left: 0; bottom: 0; width: 0; height: 0; opacity: 0; pointer-events: none; }
+  .light { transition: transform 0.34s var(--ease), opacity 0.4s; }
+  .halo { transition: transform 0.62s var(--ease), opacity 0.4s; mix-blend-mode: screen; }
+  .light.lit, .halo.lit { opacity: 1; }
+  .light.lit.away, .halo.lit.away { opacity: 0.4; }
+  .light i, .halo i { position: absolute; left: 0; bottom: 0; translate: -50% 0; }
+  .wide { width: 900px; height: 300px; --c: 34%; }
+  .near { width: 300px; height: 190px; --c: 62%; }
+  .wide, .near { background: radial-gradient(50% 100% at 50% 100%,
+    color-mix(in srgb, var(--ac) var(--c), transparent) 0, color-mix(in srgb, var(--ac) calc(var(--c) * 0.74), transparent) 10%,
+    color-mix(in srgb, var(--ac) calc(var(--c) * 0.5), transparent) 22%, color-mix(in srgb, var(--ac) calc(var(--c) * 0.29), transparent) 36%,
+    color-mix(in srgb, var(--ac) calc(var(--c) * 0.14), transparent) 52%, color-mix(in srgb, var(--ac) calc(var(--c) * 0.05), transparent) 70%,
+    color-mix(in srgb, var(--ac) calc(var(--c) * 0.012), transparent) 86%, transparent); }
+  .edge { width: 560px; height: 3px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ac) 26%, transparent) 24%, var(--ac) 41%, color-mix(in srgb, var(--ac) 30%, #fff) 50%, var(--ac) 59%, color-mix(in srgb, var(--ac) 26%, transparent) 76%, transparent); transition: width 0.3s var(--ease); }
+  .bloom { width: 220px; height: 8px; bottom: -4px !important; border-radius: 50%; background: var(--ac); filter: blur(14px); opacity: 0.9; }
+  .light.held .edge { width: 820px; }
+
+  .name { position: absolute; left: 0; bottom: 140px; width: 0; transition: transform 0.42s var(--ease), opacity 0.3s; pointer-events: none; }
+  .name.away { opacity: 0.5; }
+  .name span { position: absolute; left: 0; bottom: 0; translate: -50% 0; white-space: nowrap; font-size: 1.375rem; font-weight: 680; letter-spacing: -0.01em; }
+  .name em { position: absolute; left: 100%; font-style: normal; font-weight: 520; color: var(--dim); margin-left: 12px; }
+
+  /* cards: what is going on */
+  .cards { position: absolute; left: 0; right: 0; bottom: 224px; display: flex; justify-content: center; gap: 22px; animation: rise 0.5s 0.05s var(--ease) both; }
+  .card { position: relative; width: 420px; height: 236px; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 24px 26px; text-align: left; background: #11131c; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+  .card.wide { width: 720px; }
+  .card.hit:focus { transform: scale(1.03); box-shadow: 0 0 0 3px #fff, 0 24px 70px color-mix(in srgb, var(--ac) 34%, rgba(0, 0, 0, 0.5)); }
+  .card.text { justify-content: space-between; background: linear-gradient(160deg, color-mix(in srgb, var(--ac) 20%, #181c2a), #11131c 72%); }
+  .bg { position: absolute; inset: 0; }
+  .bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5, 6, 12, 0.92), rgba(5, 6, 12, 0.35) 62%, transparent); }
+  .ct { position: relative; display: flex; flex-direction: column; gap: 4px; }
+  .ct small { font-size: 1.0625rem; font-weight: 560; color: rgba(244, 246, 251, 0.78); }
+  .ct b { font-size: 1.5rem; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .text .ct b { font-size: 1.25rem; font-weight: 600; }
+  .card .acts { position: relative; display: flex; gap: 12px; }
+
+  /* a panel rises from the light */
+  .pane { position: absolute; bottom: 164px; translate: -50% 0; width: 700px; max-height: 800px; overflow: hidden auto; scrollbar-width: none; padding: 30px 20px 20px; border-radius: 32px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(180deg, #1b1f2d, #12141e); box-shadow: 0 40px 110px rgba(0, 0, 0, 0.7), 0 10px 90px color-mix(in srgb, var(--ac) 16%, transparent); animation: pop 0.36s var(--ease) both; transform-origin: 50% 100%; }
+  .pane.slim { width: 440px; padding-top: 20px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(34px) scale(0.97); } }
+  .h3 { font-size: 1.75rem; font-weight: 720; letter-spacing: -0.02em; padding: 0 18px 14px; }
+  .pane :global(.srow) { background: none; border: 0; border-radius: 20px; box-shadow: none; backdrop-filter: none; min-height: 80px; padding: 14px 18px; flex: none; }
+  .pane :global(.srow::before) { display: none; }
+  .pane :global(.srow:focus) { background: #f3f5fc; transform: none; }
+  .muted, .note { font-size: 1.125rem; color: var(--dim); line-height: 1.45; padding: 0 18px 14px; }
+  .item { display: flex; align-items: center; gap: 20px; padding: 12px 18px; font-size: 1.25rem; font-weight: 600; }
+  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .tx small, .lt small { font-size: 1.0625rem; color: var(--dim); font-weight: 500; }
+  .pane > .btn { align-self: flex-start; margin: 6px 18px 10px; }
+  .now { display: flex; align-items: center; gap: 22px; padding: 0 18px 16px; }
+  .now b { font-size: 1.5rem; font-weight: 700; }
+  .cover { position: relative; width: 96px; height: 96px; border-radius: 22px; overflow: hidden; flex: none; }
+  .cover.s { width: 56px; height: 56px; border-radius: 14px; }
+  .face { position: relative; width: 84px; height: 84px; flex: none; font-size: 2rem; font-weight: 750; }
+  .lrow { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 8px 20px; border-radius: 20px; font-size: 1.3125rem; font-weight: 600; text-align: left; color: var(--ink); flex: none; }
+  .lt { display: flex; flex-direction: column; min-width: 0; }
+  .lrow:focus { background: #f3f5fc; color: #0a0c14; box-shadow: none; }
+  .lrow:focus small { color: rgba(10, 12, 20, 0.62); }
+  .lrow.armed:not(:focus) { background: color-mix(in srgb, var(--ac) 30%, transparent); }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 18px 12px; }
+  .m { display: flex; flex-direction: column; gap: 2px; }
+  .m small { font-size: 1rem; font-weight: 560; color: var(--dim); }
+  .m b { font-size: 2.125rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .m span { font-size: 0.9375rem; color: var(--dim); padding-right: 12px; }
+  .fl { display: flex; flex-direction: column; max-height: 460px; overflow-y: auto; scrollbar-width: none; }
+  .fr { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-radius: 20px; text-align: left; flex: none; }
+  .fr:focus { background: #f3f5fc; color: #0a0c14; } .fr:focus small { color: rgba(10, 12, 20, 0.62); }
+  .av { position: relative; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-weight: 750; flex: none; }
   .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-  .dot { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #12131a; background: #6b7280; }
+  .dot { position: absolute; right: -1px; bottom: -1px; width: 15px; height: 15px; border-radius: 50%; border: 3px solid #171a26; background: #6b7280; }
   .dot.online { background: #4ade80; } .dot.playing { background: #60a5fa; } .dot.away, .dot.snooze, .dot.busy { background: #fbbf24; }
-  .fn { display: flex; flex-direction: column; gap: 1px; } .fn small { color: var(--dim); font-size: 0.9rem; }
+  .fn { display: flex; flex-direction: column; gap: 1px; font-size: 1.1875rem; } .fn small { color: var(--dim); font-size: 1rem; }
+
+  .edit { position: absolute; left: 0; right: 0; bottom: 240px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; animation: rise 0.4s var(--ease) both; }
+  .et { font-size: 2.25rem; font-weight: 740; letter-spacing: -0.025em; }
+  .es { font-size: 1.25rem; color: var(--dim); }
+  .eacts { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 18px; min-height: 52px; max-width: 1300px; }
+  .cust { position: absolute; right: 44px; bottom: 140px; display: flex; align-items: center; gap: 10px; font-size: 1.0625rem; font-weight: 600; color: var(--dim); cursor: pointer; }
+  .cust:hover { color: var(--ink); }
 </style>

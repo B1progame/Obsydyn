@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LANGS, setLanguage } from './lang.svelte'
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
@@ -105,7 +106,7 @@
         <Row label="Start when I sign in" desc="Obsydyn opens when this account signs in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={(v) => fullscreen(!!v)} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm'], ['fast', 'Fast'], ['off', 'Off']])} onchange={(v) => setG('startup_anim', String(v))} />
-        <Row label="Language" kind="cycle" value={app.lang} options={pairs([['en', 'English'], ['de', 'Deutsch']])} onchange={(v) => { setG('lang', String(v)); app.lang = v as 'en' | 'de' }} />
+        <Row label="Language" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => { setG('lang', String(v)); setLanguage(String(v)).then(() => (app.lang = String(v))) }} />
       </div>
     {:else if s.id === 'look'}
       <div class="themes">{#each THEME_IDS as id}<button class="th" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i>{THEMES[id].name}</button>{/each}</div>

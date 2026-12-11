@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from './lang.svelte'
   // The trophy room: your trophy level and every game's achievements, graded into platinum, gold,
   // silver and bronze by how rare they are.
   import Icon from './Icon.svelte'
@@ -19,7 +20,7 @@
   const shown = $derived(cur ? [...cur.list].sort((a, b) => (b.earned ?? -1) - (a.earned ?? -1)).filter(t => filter === 'all' || (filter === 'got') === (t.earned !== null)) : [])
   const pct = (g: GameTrophies) => Math.round((done(g) / g.list.length) * 100)
   const gameCounts = (g: GameTrophies) => counts([g])
-  const date = (s: number) => s ? new Date(s * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Earned'
+  const date = (s: number) => s ? new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : 'Earned'
 
   $effect(() => { app.games.length; loadTrophies() })
   function openGame(g: GameTrophies) { tro.open = g.game; filter = 'all'; setTimeout(() => focusFirst('.tr .side [data-f]'), 60) }

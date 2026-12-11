@@ -16,5 +16,5 @@
   .ach .ic { background: linear-gradient(140deg, #ffd88a, #f59e0b); color: #2a1a00; }
   .ach { padding-right: 36px; }
   @keyframes in { from { opacity: 0; transform: translateY(20px) scale(0.96); } }
-  .toasts.up { bottom: 330px; }
+  .toasts.up { bottom: 484px; }
 </style>

@@ -3,6 +3,7 @@
   import { setMusic, resolvePack } from './lib/music'
   import { initSfx, sfx } from './lib/sfx'
   import Fx from './lib/Fx.svelte'
+  import WeatherPanel from './lib/WeatherPanel.svelte'
   import Wallpaper from './lib/Wallpaper.svelte'
   import TrophyRoom from './lib/TrophyRoom.svelte'
   import TopBar from './lib/TopBar.svelte'
@@ -131,7 +132,7 @@
 </script>
 
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
-  <div class="stage" data-theme={theme} data-glass={pv('glass', 'clear')} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} style:--ac={ac || undefined} style="--ts:{pv('text_scale', '1')}">
+  <div class="stage" data-theme={theme} data-glass={pv('glass', 'clear')} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall">
       {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
       <div class="wallshade"></div>
@@ -176,6 +177,7 @@
       {#if hasOv('padtest')}<PadTest />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
+      {#if hasOv('weather')}<WeatherPanel />{/if}
       <Hud />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />

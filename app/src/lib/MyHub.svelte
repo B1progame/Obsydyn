@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from './lang.svelte'
   // Below the Home greeting: how you play. Time played, games finished, your week, when you play,
   // your most played games and your trophies.
   import Icon from './Icon.svelte'
@@ -49,7 +50,7 @@
   const c = $derived(counts(tro.list))
   const lv = $derived(level(c))
   const recent = $derived(tro.list ? recentTrophies(3) : [])
-  const dayName = (at: number) => new Date(at * 1000).toLocaleDateString([], { weekday: 'short' })
+  const dayName = (at: number) => new Date(at * 1000).toLocaleDateString(locale(), { weekday: 'short' })
   const hrs = (s: number) => s >= 3600 ? (s / 3600).toFixed(s >= 36000 ? 0 : 1).replace(/\.0$/, '') + ' h' : Math.round(s / 60) + ' min'
 </script>
 

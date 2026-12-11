@@ -16,6 +16,9 @@
   import XboxSignIn from './XboxSignIn.svelte'
   import Avatar from './Avatar.svelte'
   import { trophyAccounts, loadTrophies } from './trophies.svelte'
+  import { pads, net, watchDevices } from './devices.svelte'
+  import { LANGS, setLanguage } from './lang.svelte'
+  import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
   import { pairs, opts } from './Opt'
@@ -47,7 +50,7 @@
   const G = (k: string) => (v: any) => setG(k, String(v))
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-  const pad = $state({ name: 'Wireless Controller', test: '' })
+  $effect(watchDevices)
   const mapKeys = ['A', 'B', 'X', 'Y']
   let remap = $state<Record<string, string>>({})
   const full = $derived(profile()?.kind.kind === 'full')
@@ -62,7 +65,7 @@
   async function autostart(v: unknown) { await setG('autostart', String(v)); await api.setAutostart(!!v); toast(v ? 'Obsydyn starts with the system' : 'Autostart off') }
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
   async function fullscreen(v: unknown) { await setG('fullscreen', String(v)); await api.setFullscreen(!!v) }
-  async function lang(v: string) { await setG('lang', v); app.lang = v as 'en' | 'de' }
+  async function lang(v: string) { await setG('lang', v); await setLanguage(v); app.lang = v }
   let keyEdit = $state(false)
   let reports = $state(false)
   let keyVal = $state('')
@@ -181,10 +184,17 @@
           <Row label="YouTube trailers" desc={ytdlp ? 'yt-dlp is ready. It finds the trailer on YouTube when a game is selected.' : 'Needs yt-dlp, a free tool that finds the video. Obsydyn downloads the official release from GitHub.'} kind="button" value={ytdlp ? 'Ready' : ytBusy ? 'Downloading…' : 'Get yt-dlp'} disabled={!!ytdlp || ytBusy} onclick={getYtDlp} />
         {/if}
         <Row label="Effects" desc="Snow, petals, fireflies and more. They react to the mouse." kind="cycle" value={pv('fx', 'theme')} options={FX_MODES.map(w => ({ v: w, l: cap(w) }))} onchange={P('fx')} />
-        <Row label="Snow settles on bars" desc="With snow, flakes land on the top edge of bars, tiles and cards and stay for a minute." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
+        <Row label="Snow settles on bars" desc="It builds up slowly. Wipe it with the mouse, or flick the right stick to shake it off." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
+        <div class="sub">On Home</div>
+        <Row label="Weather" desc="The real weather in your city. Data by Open-Meteo.com" kind="toggle" on={weatherOn()} onchange={G('wx_on')} />
+        {#if weatherOn()}
+          <Row label="City" kind="button" value={city()?.name ?? 'Choose'} onclick={() => openOv('weather')} />
+          <Row label="Temperature" kind="cycle" value={gs('wx_unit', 'auto')} options={pairs([['auto', 'As in your region'], ['c', 'Celsius'], ['f', 'Fahrenheit']])} onchange={G('wx_unit')} />
+        {/if}
+        <Row label="Sentence of the day" desc="A short, friendly sentence under your name" kind="cycle" value={pv('sentence', 'day')} options={pairs([['day', 'A new one every day'], ['start', 'A new one at every start'], ['off', 'Off']])} onchange={P('sentence')} />
         <div class="sub">Accent colour</div>
         <div class="swatches">{#each ACCENTS as a}<button class="swc" class:on={pv('accent', 'theme') === a.id} data-f style:background={a.c || 'conic-gradient(#7aa2ff,#b69cff,#ff8fb1,#ffb454,#5eead4,#7aa2ff)'} aria-label={a.id} onclick={() => setP('accent', a.id)}></button>{/each}</div>
-        <Row label="Glass style" kind="cycle" value={pv('glass', 'clear')} options={pairs([['clear', 'Clear'], ['frosted', 'Frosted'], ['tinted', 'Tinted']])} onchange={P('glass')} />
+        <Row label="Glass style" kind="cycle" value={pv('glass', 'clear')} options={pairs([['clear', 'Clear glass'], ['frosted', 'Frosted'], ['tinted', 'Tinted']])} onchange={P('glass')} />
         <Row label="Top row length" desc="Games shown in your top row on Home" kind="cycle" value={pv('top_row', '9')} options={opts('5', '7', '9', '12', '15')} onchange={P('top_row')} />
         <div class="sub">Accessibility</div>
         <Row label="Text size" kind="cycle" value={pv('text_scale', '1')} options={pairs([['0.9', 'Small'], ['1', 'Normal'], ['1.2', 'Large'], ['1.4', 'Extra large']])} onchange={P('text_scale')} />
@@ -208,7 +218,7 @@
         <Row label="Sound pack" desc="Interface sound style." kind="cycle" value={pv('sound_pack', 'soft')} options={pairs([['soft', 'Soft'], ['crisp', 'Crisp'], ['off', 'Off']])} onchange={P('sound_pack')} />
 
       {:else if cat === 'controllers'}
-        <Row label={pad.name} desc="Connected over Bluetooth · 82% battery" value="Player 1" />
+        {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc="Connect one with a cable or over Bluetooth, then press a button on it" />{/each}
         <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Vibration" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
         <Row label="Low battery warning" desc="Toast first, then pause with a reconnect card if it disconnects" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
@@ -274,9 +284,8 @@
       {:else if cat === 'pc'}
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
-        <Row label="Wi-Fi" kind="toggle" on={pbool('wifi', true)} onchange={P('wifi')} />
-        <Row label="Network" value="Connected" />
-        <Row label="Bluetooth" kind="toggle" on={pbool('bt', true)} onchange={P('bt')} />
+        <Row label="Network" desc="Wi-Fi and cable, in your system's settings" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => api.openOs('network').catch(e => toast(String(e)))} />
+        <Row label="Bluetooth" desc="Pair and remove devices, in your system's settings" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
 
       {:else if cat === 'display'}
@@ -299,7 +308,7 @@
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
-        <Row label="Language" kind="cycle" value={app.lang} options={pairs([['en', 'English'], ['de', 'Deutsch']])} onchange={(v) => lang(String(v))} />
+        <Row label="Language" desc="Names of games and messages from other programs stay as they are" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => lang(String(v))} />
         <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
         <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />

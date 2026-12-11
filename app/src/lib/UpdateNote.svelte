@@ -1,7 +1,7 @@
 <script lang="ts">
   // A new version is out: one card, once per version. Install now, or later (Settings, Updates).
   import Icon from './Icon.svelte'
-  import { app, closeOv, installUpdate, notesHeads, updMode, setG } from './state.svelte'
+  import { app, closeOv, installUpdate, notesHeads, niceVer, updMode } from './state.svelte'
   import { backHandlers } from './nav'
   const r = $derived(app.updRel)
   const heads = $derived(r ? notesHeads(r.notes) : [])
@@ -14,11 +14,12 @@
 
 <div class="un" data-ov>
   <div class="card glass">
-    <div class="badge"><span class="ring"></span><Icon name="download" size={40} /></div>
-    <div class="eyebrow">{r?.prerelease ? 'Beta update' : 'Update'}{mb ? ' · ' + mb : ''}</div>
-    <div class="h2">Obsydyn {r?.version} is here</div>
+    <div class="top">
+      <div class="badge"><Icon name="download" size={34} /></div>
+      <div><div class="h2">Obsydyn {niceVer(r?.version)}</div><div class="muted">{r?.prerelease ? 'New beta version' : 'New version'}{mb ? ', ' + mb : ''}</div></div>
+    </div>
     {#if heads.length}
-      <ul>{#each heads as h}<li><Icon name="check" size={18} />{h}</li>{/each}</ul>
+      <ul>{#each heads as h}<li>{h}</li>{/each}</ul>
     {/if}
     <div class="acts">
       <button class="btn primary" data-f data-default onclick={now}><Icon name="download" size={24} />Install now</button>
@@ -31,14 +32,14 @@
 <style>
   .un { position: absolute; inset: 0; z-index: 72; display: grid; place-items: center; background: rgba(4, 5, 9, 0.6); backdrop-filter: blur(18px); animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .card { width: 760px; border-radius: 40px; padding: 46px 52px 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; animation: up 0.5s var(--ease); }
+  .card { width: 720px; border-radius: 40px; padding: 44px 48px 38px; display: flex; flex-direction: column; align-items: stretch; animation: up 0.5s var(--ease); }
   @keyframes up { from { transform: translateY(24px) scale(0.98); } }
-  .badge { position: relative; width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 70%, #fff 0%), color-mix(in srgb, var(--ac) 40%, #000)); margin-bottom: 10px; box-shadow: 0 18px 50px color-mix(in srgb, var(--ac) 40%, transparent); }
-  .ring { position: absolute; inset: -8px; border-radius: 32px; border: 2px solid color-mix(in srgb, var(--ac) 60%, transparent); animation: pulse 2.4s ease-out infinite; }
-  @keyframes pulse { from { opacity: 0.9; transform: scale(0.94); } to { opacity: 0; transform: scale(1.18); } }
-  ul { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; width: 100%; }
-  li { display: flex; align-items: center; gap: 10px; font-size: 1.125rem; font-weight: 600; color: var(--dim); }
-  li :global(svg) { color: var(--ac); flex: none; }
-  .acts { display: flex; gap: 14px; margin-top: 8px; }
-  .small { font-size: 1rem; margin-top: 6px; }
+  .top { display: flex; align-items: center; gap: 24px; }
+  .top .h2 { font-size: 2.125rem; line-height: 1.15; } .top .muted { font-size: 1.125rem; margin-top: 4px; }
+  .badge { width: 76px; height: 76px; border-radius: 24px; display: grid; place-items: center; flex: none; color: #0a0c14; background: linear-gradient(150deg, color-mix(in srgb, var(--ac) 60%, #fff), var(--ac)); }
+  ul { list-style: none; margin: 30px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  li { position: relative; padding-left: 24px; font-size: 1.25rem; font-weight: 560; line-height: 1.35; }
+  li::before { content: ''; position: absolute; left: 2px; top: 0.56em; width: 7px; height: 7px; border-radius: 50%; background: var(--ac); }
+  .acts { display: flex; gap: 14px; margin-top: 34px; } .acts .btn { flex: 1; justify-content: center; }
+  .small { font-size: 1.0625rem; line-height: 1.45; margin-top: 22px; }
 </style>

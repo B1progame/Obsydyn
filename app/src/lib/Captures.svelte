@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { locale } from './lang.svelte'
   import Icon from './Icon.svelte'
   import { shots, loadShots, capture, toast } from './state.svelte'
   import { api, type Shot } from './api'
   import { backHandlers } from './nav'
   let view = $state<Shot | null>(null)
   let full = $state('')
-  const when = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  const when = (ts: number) => new Date(ts).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
   $effect(() => { loadShots() })
   $effect(() => { if (!view) return; backHandlers._page = () => (view = null); return () => { delete backHandlers._page } })
   async function open(c: Shot) { view = c; full = ''; full = await api.screenshotImage(c.path).catch(() => c.thumb) }
