@@ -172,10 +172,11 @@ export function toggleControl() { hasOv('control') ? closeOv('control') : openOv
  */
 let padUntil = 0
 // Steam's key can arrive before the next frame has read the pad, so a button held right now counts too
-const padBusy = () => performance.now() < padUntil || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && p.buttons.some((x, i) => i < 17 && x.pressed))
+const padBusy = () => performance.now() < padUntil || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && p.buttons.some((x, i) => i < 18 && x.pressed))
 const fromPad = (e: Event) => { if (!e.isTrusted || !padBusy()) return false; e.preventDefault(); e.stopImmediatePropagation(); return true }
 
 export function initNav() {
+  import('./touchpad.svelte').then(m => m.initTouchpad(move))
   for (const t of ['pointerdown', 'pointerup', 'click', 'contextmenu', 'auxclick'] as const)
     window.addEventListener(t, e => { if ((e as PointerEvent).pointerType !== 'touch') fromPad(e) }, { capture: true })
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t.hasAttribute?.('data-f')) lastKey = keyOf(t) }, true)
@@ -292,11 +293,12 @@ export function initNav() {
       if (mag > (stickOn ? 0.35 : 0.62)) { stickOn = true; sd = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down') } else stickOn = false
       const st: Record<string, boolean> = {
         left: b(14) || sd === 'left', right: b(15) || sd === 'right', up: b(12) || sd === 'up', down: b(13) || sd === 'down',
-        a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
+        // the PlayStation touchpad pressed down selects, like A
+        a: b(0) || b(17), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
       if (Object.values(st).some(Boolean)) app.input = 'pad'
       // in use: any button, or a stick or trigger off its rest (Steam's mouse is the right stick)
-      if (pad.buttons.some((x, i) => i < 17 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
+      if (pad.buttons.some((x, i) => i < 18 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
         const h = held[k]

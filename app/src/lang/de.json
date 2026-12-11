@@ -237,7 +237,7 @@
  "Forget": "Vergessen",
  "New collection": "Neue Sammlung",
  "For example Co-op, Racing, With the kids": "Zum Beispiel Koop, Rennspiele, Mit den Kindern",
- "Create": "Erstellen",
+ "Create": "Create",
  "Couch co-op": "Couch-Koop",
  "Shows in Party mode.": "Erscheint im Partymodus.",
  "Steam says it has local co-op or split screen.": "Laut Steam hat es lokalen Koop oder geteilten Bildschirm.",
@@ -1120,7 +1120,7 @@
  "@sleep": "Energie sparen",
  "@shutdown": "Ausschalten",
  "Media": "Medien",
- "Options": "Optionen",
+ "Options": "Options",
  "Select": "Auswählen",
  "News and updates": "Neuigkeiten",
  "Achievements and stats": "Erfolge und Statistik",
@@ -1339,5 +1339,14 @@
  "Windows refused access. Close the app and try again.": "Windows hat den Zugriff verweigert. Schließ die App und versuch es nochmal.",
  "Needs permission": "Braucht Erlaubnis",
  "This update is for all accounts on this PC. Windows asks for permission, so check your screen.": "Dieses Update gilt für alle Konten auf diesem PC. Windows fragt nach der Erlaubnis, schau auf deinen Bildschirm.",
- "This update needs administrator rights, and Windows' permission prompt was declined.": "Dieses Update braucht Administratorrechte, und die Abfrage von Windows wurde abgelehnt."
+ "This update needs administrator rights, and Windows' permission prompt was declined.": "Dieses Update braucht Administratorrechte, und die Abfrage von Windows wurde abgelehnt.",
+ "Touchpad": "Touchpad",
+ "Finger 1": "Finger 1",
+ "Finger 2": "Finger 2",
+ "Touch positions need the Obsydyn app; pressing the pad works everywhere.": "Berührungen zeigt nur die Obsydyn-App, das Drücken des Pads geht überall.",
+ "Cross": "Kreuz",
+ "Circle": "Kreis",
+ "Square": "Quadrat",
+ "Triangle": "Dreieck",
+ "PS": "PS"
 }
