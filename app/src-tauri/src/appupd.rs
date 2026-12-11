@@ -51,9 +51,38 @@ pub fn parse_winget(out: &str) -> Vec<AppUpdate> {
         };
         let (name, id, version, available) = (col(0), col(1), col(2), col(3));
         if id.is_empty() || id.ends_with('…') || available.is_empty() || id.contains(' ') { continue }
+        // "< 175.4" up to 175.4: Windows doesn't know the real version, so it is not an update
+        if version.trim_start_matches('<').trim() == available { continue }
+        if self_updating(&id) { continue }
+        let name = name.strip_prefix("Uninstall ").unwrap_or(&name).to_string();
         out_list.push(AppUpdate { id, name, version, available });
     }
     out_list
+}
+
+/// Launchers that update themselves when opened. winget reads their version wrong (Epic shows
+/// 0.133 while 1.3 is installed), so an update through it never ends: they are left to themselves.
+pub fn self_updating(id: &str) -> bool {
+    const IDS: [&str; 10] = ["EpicGames.EpicGamesLauncher", "Ubisoft.Connect", "Valve.Steam", "ElectronicArts.EADesktop", "ElectronicArts.Origin", "Blizzard.BattleNet", "Moonsworth.LunarClient", "Discord.Discord", "GOG.Galaxy", "RiotGames.LeagueOfLegends.EUW"];
+    IDS.iter().any(|x| x.eq_ignore_ascii_case(id)) || id.starts_with("RiotGames.")
+}
+
+/// winget's progress, from a line like "  ███▒▒▒  12.0 MB / 45.6 MB" or "  ███▒▒  37%".
+pub fn progress_of(line: &str) -> Option<f32> {
+    if let Some(i) = line.find('%') {
+        let num: String = line[..i].chars().rev().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<Vec<_>>().into_iter().rev().collect();
+        if let Ok(v) = num.parse::<f32>() { return Some((v / 100.0).clamp(0.0, 1.0)) }
+    }
+    let parts: Vec<&str> = line.split('/').collect();
+    if parts.len() == 2 {
+        let num = |s: &str, last: bool| -> Option<f32> {
+            let w: Vec<&str> = s.split_whitespace().collect();
+            let t = if last { w.first() } else { w.get(w.len().checked_sub(2)?) }?;
+            t.replace(',', ".").parse().ok()
+        };
+        if let (Some(a), Some(b)) = (num(parts[0], false), num(parts[1], true)) { if b > 0.0 { return Some((a / b).clamp(0.0, 1.0)) } }
+    }
+    None
 }
 
 /// Flatpak's "remote-ls --updates" columns: application, name, version, separated by tabs.
@@ -88,19 +117,70 @@ fn safe_id(id: &str) -> bool {
     id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && id.len() < 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c))
 }
 
-/// Updates one app, silently. Installers that need administrator rights ask Windows for them.
-pub fn update(id: &str) -> Result<(), String> {
+/// Updates one app, silently, telling how far it is (0 to 1). Installers that need administrator
+/// rights ask Windows for them. Afterwards it checks that the new version really arrived.
+pub fn update(id: &str, tell: &dyn Fn(f32)) -> Result<(), String> {
     if !safe_id(id) { return Err("not a package id".into()) }
     #[cfg(windows)]
-    let st = quiet(Command::new(winget()).args(["upgrade", "--id", id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]))
-        .stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let mut cmd = Command::new(winget());
+    #[cfg(windows)]
+    cmd.args(["upgrade", "--id", id, "--exact", "--silent", "--include-unknown", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
     #[cfg(not(windows))]
-    let st = quiet(Command::new("flatpak").args(["update", "-y", "--noninteractive", id])).stdout(Stdio::null()).stderr(Stdio::null()).status();
-    match st {
-        Ok(s) if s.success() => Ok(()),
-        Ok(s) => Err(format!("the update did not finish (code {})", s.code().unwrap_or(-1))),
-        Err(e) => Err(e.to_string()),
+    let mut cmd = Command::new("flatpak");
+    #[cfg(not(windows))]
+    cmd.args(["update", "-y", "--noninteractive", id]);
+    let mut child = quiet(&mut cmd).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let out = child.stdout.take();
+    let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let (tx, rx) = std::sync::mpsc::channel::<f32>();
+    let keep = last.clone();
+    let reader = std::thread::spawn(move || {
+        use std::io::Read;
+        let Some(mut o) = out else { return };
+        let mut buf = [0u8; 4096];
+        let mut line = Vec::new();
+        let mut downloading = false;
+        while let Ok(n) = o.read(&mut buf) {
+            if n == 0 { break }
+            for &b in &buf[..n] {
+                if b == b'\r' || b == b'\n' {
+                    let l = String::from_utf8_lossy(&line).trim().to_string();
+                    // winget prints no percentage into a pipe, only its steps, in the system's
+                    // language: a download address means downloading, the line after it installing
+                    if let Some(p) = progress_of(&l) { let _ = tx.send(p); }
+                    else if l.contains("https://") { downloading = true; let _ = tx.send(0.3); }
+                    else if l.chars().filter(|c| c.is_alphabetic()).count() > 6 {
+                        if downloading { downloading = false; let _ = tx.send(0.7); }
+                        *keep.lock().unwrap() = l;
+                    }
+                    line.clear();
+                } else { line.push(b) }
+            }
+        }
+    });
+    // a hidden installer that waits for a click would hang forever: 45 minutes per step at most
+    tell(0.08);
+    let mut began = std::time::Instant::now();
+    let status = loop {
+        while let Ok(p) = rx.try_recv() { tell(p); began = std::time::Instant::now(); }
+        if let Some(st) = child.try_wait().map_err(|e| e.to_string())? { break st }
+        if began.elapsed().as_secs() > 45 * 60 {
+            let _ = child.kill();
+            return Err("the installer did not finish within 45 minutes and was stopped".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    };
+    let _ = reader.join();
+    let said = last.lock().unwrap().clone();
+    if !status.success() {
+        return Err(if said.is_empty() { format!("the update did not finish (code {})", status.code().unwrap_or(-1)) } else { said });
     }
+    // the installer said yes: is the new version really there?
+    #[cfg(windows)]
+    if list().map(|l| l.iter().any(|a| a.id.eq_ignore_ascii_case(id) && !a.version.eq_ignore_ascii_case("unknown"))).unwrap_or(false) {
+        return Err("the installer finished, but Windows still lists the old version. Open the app once; it may finish updating itself.".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -119,6 +199,25 @@ Some Long Name…         Vendor.Truncat…        1.0      2.0       winget\n\
         assert_eq!(l.len(), 2);
         assert_eq!(l[1], AppUpdate { id: "Modrinth.ModrinthApp".into(), name: "Modrinth App".into(), version: "0.24.1".into(), available: "0.25.0".into() });
         assert!(parse_winget("No installed package found matching input criteria.").is_empty());
+    }
+
+    #[test]
+    fn skips_self_updating_and_unknown_versions() {
+        let out = "Name                    ID                          Version          Available      Source\n\
+-------------------------------------------------------------------------------------------\n\
+Epic Games Launcher     EpicGames.EpicGamesLauncher 0.133.0          1.3.210.0      winget\n\
+Ubisoft Thing           Ubi.Thing                   < 175.4.0.13459  175.4.0.13459  winget\n\
+Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28         winget\n";
+        let l = parse_winget(out);
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].name, "Foo Client");
+    }
+
+    #[test]
+    fn reads_wingets_progress() {
+        assert_eq!(progress_of("  ██████▒▒▒▒  37%"), Some(0.37));
+        assert!((progress_of("  ████▒▒  12.0 MB / 48.0 MB").unwrap() - 0.25).abs() < 0.001);
+        assert_eq!(progress_of("Successfully installed"), None);
     }
 
     #[test]

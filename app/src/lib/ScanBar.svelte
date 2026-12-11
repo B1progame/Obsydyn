@@ -6,11 +6,14 @@
 </script>
 
 {#if p}
-  <div class="sb glass">
+  <div class="sb" data-nosnow>
     <ProgressBar value={p.total ? p.done / p.total : null} label={p.label ? 'Looking for games: ' + p.label : 'Looking for games'} detail="{p.done + 1} of {p.total}" />
   </div>
 {/if}
 
 <style>
-  .sb { position: absolute; left: 50%; top: 124px; transform: translateX(-50%); width: 560px; padding: 16px 24px 18px; border-radius: 24px; z-index: 90; animation: drop 0.35s var(--ease); }
+  .sb { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); width: 520px; padding: 11px 22px 13px; border-radius: 22px; z-index: 90; background: rgba(14, 16, 24, 0.9); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4); backdrop-filter: blur(18px); animation: rise 0.35s var(--ease); }
+  .sb :global(.row) { font-size: 0.9375rem; }
+  .sb :global(.l) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  @keyframes rise { from { opacity: 0; transform: translate(-50%, -10px); } }
 </style>

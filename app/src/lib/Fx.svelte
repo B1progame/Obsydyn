@@ -23,7 +23,10 @@
       for (const el of document.querySelectorAll(SEL)) {
         const r = el.getBoundingClientRect()
         if (r.width < 40 || r.height < 20 || r.bottom < b.top || r.top > b.bottom) continue
-        if (getComputedStyle(el).visibility === 'hidden' || el.closest('[inert], .away')) continue
+        if (getComputedStyle(el).visibility === 'hidden' || el.closest('[inert], .away, [data-nosnow]')) continue
+        // no snow on a surface that something else covers (a bar, a panel over it)
+        const over = document.elementFromPoint(r.left + r.width / 2, r.top + 3)
+        if (over && !el.contains(over) && !over.contains(el)) continue
         const l = (r.left - b.left) * kx, rr = (r.right - b.left) * kx, t = (r.top - b.top) * ky
         if (t < 2) continue
         const old = surfs.find(s => s.el === el)

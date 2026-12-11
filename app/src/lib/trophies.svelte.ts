@@ -1,4 +1,4 @@
-// Trophies and play stats. Achievements come from Steam (read on this PC), Xbox (OpenXBL) and
+// Trophies and play stats. Achievements come from Steam (read on this PC), Xbox (signed in, or OpenXBL) and
 // RetroAchievements (emulated games); each one
 // gets a trophy tier from how rare it is among all players, the way consoles grade them.
 import { api, type GameTrophies, type Trophy } from './api'
@@ -70,7 +70,9 @@ async function loadOther(force: boolean) {
   const due = (k: string) => { try { return force || Date.now() - (JSON.parse(gs('trocache:' + k, 'null'))?.t ?? 0) > 6 * 3600000 } catch { return true } }
   const jobs: Promise<void>[] = []
   const key = gs('xbl_key')
-  if (key && due('xbox')) jobs.push(api.trophiesXbox(key).then(list => { setG('trocache:xbox', JSON.stringify({ t: Date.now(), list })); trophyAccounts.xbox = `${list.length} games` }).catch(e => { trophyAccounts.xbox = String(e) }))
+  // Obsydyn's own Xbox sign-in first, an OpenXBL key otherwise
+  const signedIn = due('xbox') && !!(await api.xboxAccount().catch(() => null))
+  if ((signedIn || key) && due('xbox')) jobs.push((signedIn ? api.trophiesXboxLive() : api.trophiesXbox(key)).then(list => { setG('trocache:xbox', JSON.stringify({ t: Date.now(), list })); trophyAccounts.xbox = `${list.length} games` }).catch(e => { trophyAccounts.xbox = String(e) }))
   const [u, k] = [gs('ra_user'), gs('ra_key')]
   if (u && k && due('retro')) jobs.push(api.trophiesRetro(u, k).then(list => { setG('trocache:retro', JSON.stringify({ t: Date.now(), list })); trophyAccounts.retro = `${list.length} games` }).catch(e => { trophyAccounts.retro = String(e) }))
   if (!jobs.length) return

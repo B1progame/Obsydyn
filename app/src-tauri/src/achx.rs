@@ -40,14 +40,35 @@ fn s(v: &Value, k: &str) -> String {
 /// Xbox achievements of the games played on the account the OpenXBL key belongs to.
 pub fn xbox(key: &str) -> Result<Vec<GameTrophies>, String> {
     let h = Some(("X-Authorization", key));
-    let all = get("https://xbl.io/api/v2/achievements", h)?;
+    xbox_with(&|url: &str| get(&url.replace("{titles}", "https://xbl.io/api/v2/achievements").replace("{title}/", "https://xbl.io/api/v2/achievements/title/"), h))
+}
+
+/// Xbox achievements straight from Xbox, with Obsydyn's own sign-in (see `xboxauth`).
+pub fn xbox_signed_in(auth: &str, xuid: &str) -> Result<Vec<GameTrophies>, String> {
+    let x: String = xuid.chars().filter(|c| c.is_ascii_digit()).collect();
+    xbox_with(&|url: &str| {
+        let u = if url == "{titles}" { format!("https://titlehub.xboxlive.com/users/xuid({x})/titles/titlehistory/decoration/achievement,image") }
+            else { format!("https://achievements.xboxlive.com/users/xuid({x})/achievements?titleId={}&maxItems=1000", url.trim_start_matches("{title}/")) };
+        let lang = if std::env::var("LANG").unwrap_or_default().starts_with("de") { "de-DE" } else { "en-US" };
+        match ureq::get(&u).timeout(Duration::from_secs(20)).set("Authorization", auth).set("x-xbl-contract-version", "2").set("Accept-Language", lang).set("Accept", "application/json").call() {
+            Ok(r) => r.into_json().map_err(|e| e.to_string()),
+            Err(ureq::Error::Status(401 | 403, _)) => Err("signin".into()),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+}
+
+/// Both ways give Xbox's own answers; `fetch` gets "{titles}" for the played games and
+/// "{title}/<id>" for one game's achievements.
+fn xbox_with(fetch: &dyn Fn(&str) -> Result<Value, String>) -> Result<Vec<GameTrophies>, String> {
+    let all = fetch("{titles}")?;
     let titles = all["titles"].as_array().cloned().unwrap_or_default();
     let mut out = Vec::new();
     // the most recently played first; the free plan allows about 150 requests an hour
     for t in titles.iter().filter(|t| t["achievement"]["totalAchievements"].as_u64().unwrap_or(0) > 0 || t["achievement"]["currentAchievements"].as_u64().unwrap_or(0) > 0).take(40) {
         let id = s(t, "titleId");
         if id.is_empty() { continue }
-        let Ok(v) = get(&format!("https://xbl.io/api/v2/achievements/title/{id}"), h) else { continue };
+        let Ok(v) = fetch(&format!("{{title}}/{id}")) else { continue };
         let mut list = Vec::new();
         let mut rarity = BTreeMap::new();
         for a in v["achievements"].as_array().into_iter().flatten() {

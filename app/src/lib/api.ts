@@ -200,6 +200,7 @@ function pollDemo(): [RunInfo[], string[]] {
 }
 
 export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null }
+export type XboxCode = { user_code: string; url: string; device_code: string; interval: number; expires: number }
 export type GameTrophies = { game: string; appid: string; list: Trophy[]; source?: string; title?: string; image?: string; rarity?: Record<string, number> }
 export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
 export type Price = { appid: string; cents: number; was: number; off: number; text: string }
@@ -230,6 +231,12 @@ export const api = {
     return { ...real, ...(mock<Record<string, number>>('play_times', { profile })) }
   },
   trophies: (lang: string, ids: string[]) => (native ? core<GameTrophies[]>('trophies', { lang }) : Promise.resolve(demoTrophies(ids))),
+  xboxReady: () => (native ? core<boolean>('xbox_ready') : Promise.resolve(true)),
+  xboxStart: () => (native ? core<XboxCode>('xbox_signin_start') : Promise.resolve<XboxCode>({ user_code: 'ABCD1234', url: 'https://www.microsoft.com/link', device_code: 'demo', interval: 5, expires: 900 })),
+  xboxPoll: (deviceCode: string) => (native ? core<string | null>('xbox_signin_poll', { deviceCode }) : Promise.resolve<string | null>(null)),
+  xboxAccount: () => (native ? core<string | null>('xbox_account') : Promise.resolve<string | null>(null)),
+  xboxSignout: () => (native ? core<void>('xbox_signout') : Promise.resolve()),
+  trophiesXboxLive: () => (native ? core<GameTrophies[]>('trophies_xbox_live') : Promise.reject('Only in the Obsydyn app')),
   trophiesXbox: (key: string) => (native ? core<GameTrophies[]>('trophies_xbox', { key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesRetro: (user: string, key: string) => (native ? core<GameTrophies[]>('trophies_retro', { user, key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesSteamGame: (appid: string, lang: string) => (native ? core<Trophy[]>('trophies_steam_game', { appid, lang }) : Promise.resolve([] as Trophy[])),

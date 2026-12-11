@@ -18,6 +18,8 @@ fn bar_script(mode: &str, title: &str, accent: &str) -> String {
     format!("window.__obsMode={mode};window.__obsTitle={title};window.__obsAccent=\"{ac}\";\n{}", BAR_JS)
 }
 
+const TV_AGENT: &str = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 (KHTML, like Gecko) 85.0.4183.93/6.5 TV Safari/537.36";
+
 /// `profile` keeps each profile's sign-ins apart: every profile has its own cookies and storage.
 pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, profile: i64) -> Result<(), String> {
     let u: tauri::Url = url.parse().map_err(|_| "Not a web address".to_string())?;
@@ -28,7 +30,12 @@ pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, p
     let h2 = app.clone();
     let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("web").join(format!("p{}", profile.max(0)));
     let _ = std::fs::create_dir_all(&data);
-    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(u))
+    // YouTube's TV view sends every browser that is not a TV to youtube.com: it gets a smart TV's
+    // name (a Chromium-based one, like the engine here), so it stays on the controller-friendly view
+    let tv = u.host_str().map(|h| h.ends_with("youtube.com")).unwrap_or(false) && u.path().starts_with("/tv");
+    let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(u));
+    if tv { b = b.user_agent(TV_AGENT) }
+    let w = b
         .data_directory(data)
         .title(title)
         .fullscreen(full)

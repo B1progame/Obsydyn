@@ -5,7 +5,7 @@
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
   import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
-  import { appUpd, checkApps, updateApp, updateAll, appMode, forGames } from './appupdates.svelte'
+  import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep } from './appupdates.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -13,6 +13,7 @@
   import Pin from './Pin.svelte'
   import AskText from './AskText.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
+  import XboxSignIn from './XboxSignIn.svelte'
   import Avatar from './Avatar.svelte'
   import { trophyAccounts, loadTrophies } from './trophies.svelte'
   import Keys from './Keys.svelte'
@@ -25,6 +26,13 @@
   type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; save: (v: string) => void }
   let ask = $state<Ask | null>(null)
   let picking = $state(false)
+  let xbox = $state({ ready: false, tag: '', open: false })
+  $effect(() => {
+    if (cat !== 'accounts') return
+    api.xboxReady().then(r => (xbox.ready = r)).catch(() => {})
+    api.xboxAccount().then(a => (xbox.tag = a ?? '')).catch(() => {})
+  })
+  async function xboxOut() { await api.xboxSignout(); xbox.tag = ''; await setG('trocache:xbox', ''); loadTrophies(true); toast('Signed out of Xbox') }
   function renameMe() {
     const p = profile(); if (!p || p.id == null) return
     const id = p.id
@@ -238,8 +246,11 @@
         <Row label="GOG" desc="Sign in to read your library and achievements" value="Not signed in" kind="button" onclick={() => toast('GOG sign-in arrives with the GOG adapter.')} />
         <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Steam Web API key', desc: 'steamcommunity.com/dev/apikey', value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
         <div class="sub">Trophies from other places</div>
+        {#if xbox.ready}<Row label="Xbox" desc={xbox.tag ? 'Your Xbox achievements, read every 6 hours' : 'Sign in with a code on your phone. No key needed.'} value={xbox.tag ? `${xbox.tag}, sign out` : 'Sign in'} kind="button" onclick={() => (xbox.tag ? xboxOut() : (xbox.open = true))} />{/if}
+        {#if !xbox.tag && (!xbox.ready || gs('xbl_key'))}
         <Row label="Xbox achievements" desc="Through OpenXBL: sign in at xbl.io with your Xbox account and copy your API key here. Read every 6 hours." value={gs('xbl_key') ? (trophyAccounts.xbox || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your OpenXBL key', desc: 'xbl.io, sign in with Xbox, then copy the key from your profile.', value: gs('xbl_key'), secret: true, placeholder: 'The key', save: saved('xbl_key') })} />
         <Row label="Get an OpenXBL key" desc="Opens xbl.io" kind="button" value="Open" onclick={() => api.openUrl('https://xbl.io/').catch(e => toast(String(e)))} />
+        {/if}
         <Row label="RetroAchievements user" desc="Achievements for emulated games" value={gs('ra_user') || 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements user name', value: gs('ra_user'), placeholder: 'User name', save: saved('ra_user') })} />
         <Row label="RetroAchievements web API key" desc="retroachievements.org, Settings, Keys" value={gs('ra_key') ? (trophyAccounts.retro || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements web API key', value: gs('ra_key'), secret: true, placeholder: 'The key', save: saved('ra_key') })} />
         <Row label="Trophy pop-ups while playing" desc="A small card at the top right when a Steam game gives you an achievement. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
@@ -305,7 +316,7 @@
         <Row label="Keep apps up to date" desc={app.platform === 'linux' ? 'Through Flatpak, once a day when no game runs.' : 'Through winget, the app installer built into Windows, once a day when no game runs.'} kind="cycle" value={appMode()} options={pairs([['games', 'Apps for playing'], ['all', 'All apps'], ['off', 'Off']])} onchange={G('appupd_mode')} />
         <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
         {#each (appUpd.list ?? []).slice().sort((a, b) => Number(forGames(b)) - Number(forGames(a))) as a (a.id)}
-          <Row label={a.name} desc="{a.version || 'Installed'} to {a.available}{forGames(a) ? ' · for playing' : ''}" kind="button" value={appUpd.busy === a.id ? 'Updating…' : 'Update'} disabled={!!appUpd.busy} onclick={() => updateApp(a)} />
+          <Row label={a.name} desc="{a.version || 'Installed'} to {a.available}{forGames(a) ? ' · for playing' : ''}" kind="button" value={appUpd.busy === a.id ? updStep() : appUpd.queued.includes(a.id) ? 'Waiting' : 'Update'} disabled={!!appUpd.busy} onclick={() => updateApp(a)} />
         {/each}
         {#if legacy}
           <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />
@@ -327,6 +338,7 @@
 </div>
 {#if reports}<Reports onclose={() => (reports = false)} />{/if}
 {#if picking}{@const me = profile()}<AvatarPicker value={me ? gs('avatar:' + me.id, '') : ''} oncancel={() => (picking = false)} onpick={async v => { picking = false; if (me) { await setG('avatar:' + me.id, v); toast('Picture saved') } }} />{/if}
+{#if xbox.open}<XboxSignIn onclose={() => (xbox.open = false)} ondone={tag => { xbox.open = false; xbox.tag = tag; toast(`Signed in as ${tag}`); loadTrophies(true) }} />{/if}
 {#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} onsave={ask.save} onclose={() => (ask = null)} />{/if}
 
 <style>
@@ -356,7 +368,7 @@
   .pane :global(.srow:not(.srow + .srow)) { border-radius: 30px 30px 0 0; margin-top: 0; }
   .pane :global(.srow:not(:has(+ .srow))) { border-radius: 0 0 30px 30px; }
   .pane :global(.srow:not(.srow + .srow):not(:has(+ .srow))) { border-radius: 30px; }
-  .pane :global(.srow:focus) { background: rgba(255, 255, 255, 0.2); border-radius: 30px; transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 24px 60px rgba(0, 0, 0, 0.45); z-index: 3; }
+  .pane :global(.srow:focus) { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.88)); border-radius: 30px; transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 24px 60px rgba(0, 0, 0, 0.45); z-index: 3; }
   .pane :global(.srow .l) { font-size: 1.4375rem; }
   .pane :global(.sw) { transform: scale(1.12); }
       .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 40px 6px 14px; }
