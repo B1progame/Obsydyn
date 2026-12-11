@@ -85,6 +85,9 @@ pub struct Trophy {
     pub icon_gray: String,
     /// when it was earned (Unix time); 0 when earned but the time is unknown
     pub earned: Option<u64>,
+    /// a grade the game itself gives (PlayStation trophies); otherwise it comes from rarity
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -132,6 +135,7 @@ fn build(appid: &str, schema: &Kv, user: Option<&Kv>, lang: &str) -> Vec<Trophy>
                 icon: icon("icon"),
                 icon_gray: icon("icon_gray"),
                 earned: got.then(|| times.and_then(|t| t.get(bit)).and_then(Kv::int).unwrap_or(0).max(0) as u64),
+                tier: None,
             });
         }
     }
@@ -183,6 +187,11 @@ pub fn steam_one(roots: &[PathBuf], appid: &str, lang: &str) -> Vec<Trophy> {
     let Some(schema) = schema else { return vec![] };
     let user = best.and_then(|(p, _)| std::fs::read(p).ok()).and_then(|b| parse(&b));
     build(appid, &schema, user.as_ref(), lang)
+}
+
+/// A Steam game's achievement list as Steam keeps it on this PC, nothing earned, when Steam has it.
+pub fn steam_schema(roots: &[PathBuf], appid: &str, lang: &str) -> Vec<Trophy> {
+    roots.iter().find_map(|r| std::fs::read(r.join(format!("appcache/stats/UserGameStatsSchema_{appid}.bin"))).ok()).and_then(|b| parse(&b)).map(|s| build(appid, &s, None, lang)).unwrap_or_default()
 }
 
 /// How many Steam players earned each achievement of a game, in percent, by Steam's name for it.

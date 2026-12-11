@@ -39,6 +39,17 @@
   $effect(() => { const h = (e: Event) => track((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
   function track(el: HTMLElement | null) { if (!el?.closest) return; libFull = !!el.closest('.libwrap'); inHub = !!el.closest('.hub') }
   const sel = $derived(byId(app.sel))
+  // The big background and the title's entrance follow the selection only once it rests: scrolling fast
+  // through the row would otherwise start a crossfade for every game passed, a dozen of them over each other.
+  let shown = $state(app.sel)
+  let lastSel = 0, selT: ReturnType<typeof setTimeout> | undefined
+  $effect(() => {
+    const id = app.sel, now = performance.now(), quick = now - lastSel < 320
+    lastSel = now; clearTimeout(selT)
+    if (quick) selT = setTimeout(() => (shown = id), 260); else shown = id
+    return () => clearTimeout(selT)
+  })
+  const bg = $derived(byId(shown))
   const hubOn = $derived((!!sel || !inLib) && inHub)
   const meOn = $derived(!sel && !inLib && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
@@ -90,8 +101,8 @@
       </div>
     </div>
   {:else}
-    {#key sel?.id ?? 'home'}
-      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if sel}<Backdrop g={sel} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : gs('motion:' + sel.id, '') || pv('bg_motion', 'drift')} />{/if}</div>
+    {#key bg?.id ?? 'home'}
+      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if bg}<Backdrop g={bg} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : gs('motion:' + bg.id, '') || pv('bg_motion', 'drift')} />{/if}</div>
     {/key}
     <div class="shade"></div>
 
@@ -112,7 +123,7 @@
       <div class="libwrap"><Library embedded {full} /></div>
     {:else}
     <div class="hero enter-hero" class:away={hubOn}>
-      {#key sel?.id ?? 'home'}
+      {#key bg?.id ?? 'home'}
       <div class="heroin" in:fly={{ y: 22, duration: 650, delay: 120 }}>
       {#if sel}
         <div class="eyebrow">{sel.sub}</div>

@@ -50,7 +50,10 @@
   let inRail = $state(true)
   const at = $derived(tiles.findIndex(i => i.id === cur))
   const btn = (id: string) => rail?.querySelector<HTMLElement>(`[data-cc="${id}"]`)
-  function shine() { const b = btn(cur); if (b && rail) x = 960 - rail.offsetWidth / 2 + b.offsetLeft + b.offsetWidth / 2 }
+  // an open panel stands over the icon it belongs to, wherever the light goes
+  let paneX = $state(960)
+  const middle = (b: HTMLElement) => 960 - rail!.offsetWidth / 2 + b.offsetLeft + b.offsetWidth / 2
+  function shine() { const b = btn(cur); if (b && rail) x = middle(b) }
   $effect(() => { tiles; cur; tick().then(shine) })
   onMount(() => {
     cur = running && tiles.some(i => i.id === 'switcher') ? 'switcher' : 'home'
@@ -63,7 +66,7 @@
     if (open && open !== id && app.input !== 'mouse') open = ''
   }
   // a window without the system's focus gets no focus events, but a controller still moves there
-  function follow(el: HTMLElement) { if (el.dataset?.cc) lightTo(el.dataset.cc); else if (el.closest?.('.cc')) inRail = false }
+  function follow(el: HTMLElement) { if (el.dataset?.cc) lightTo(el.dataset.cc); else if (el.closest?.('.cc')) { inRail = false; if (open && el.closest('.pane')) cur = open } }
   $effect(() => { const h = (e: Event) => follow((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
   /** How much of the light reaches an icon: full where it stands, fading with distance. */
   const glow = (i: number) => [1, 0.66, 0.52, 0.46][Math.min(3, Math.abs(i - at))]
@@ -72,6 +75,7 @@
     if (edit) { pick(i.id); return }
     if (i.id === 'home') { closeOv('control'); app.detailFor = null; app.tab = 'home'; return }
     if (open === i.id) { open = ''; return }
+    const b = btn(i.id); if (b) paneX = middle(b)
     open = i.id; cur = i.id
     if (i.id === 'notes') app.notesSeen = Date.now()
     if (app.input === 'mouse') return
@@ -148,8 +152,8 @@
   const info = (id: string) => id === 'network' ? (app.offline ? 'Offline mode' : net.online ? 'Connected' : 'No connection')
     : id === 'controller' ? (pads.list.length ? `${pads.list.length} connected` : 'None connected')
     : id === 'music' ? pack
-    : id === 'notes' ? (news ? `${news} new` : '')
-    : id === 'downloads' ? (appUpd.busy ? updStep().replace('…', '') : '')
+    : id === 'notes' ? (pbool('dnd') ? 'Do not disturb' : news ? `${news} new` : '')
+    : id === 'downloads' ? (appUpd.busy.length ? updStep().replace('…', '') : '')
     : id === 'switcher' ? (rg?.title ?? '')
     : id === 'party' ? (party() ? 'On' : 'Off')
     : id === 'profile' ? (profile()?.name ?? '') : ''
@@ -178,7 +182,7 @@
     </div>
   {:else if open}
     {#key open}
-      <div class="pane" class:slim={open === 'power'} style:left="clamp({open === 'power' ? 260 : 390}px, {x}px, {open === 'power' ? 1660 : 1530}px)">
+      <div class="pane" onpointerenter={() => (cur = open)} class:slim={open === 'power'} style:left="clamp({open === 'power' ? 260 : 390}px, {paneX}px, {open === 'power' ? 1660 : 1530}px)">
         {#if open === 'switcher'}
           <div class="h3">Switcher</div>
           {#if running && rg}
@@ -192,11 +196,13 @@
           {/if}
         {:else if open === 'notes'}
           <div class="h3">Notifications</div>
+          <Row label="Do not disturb" desc="No trophy cards over your games. They still show up here." kind="toggle" on={pbool('dnd')} onchange={v => setP('dnd', String(v))} />
           {#each app.notes.slice(0, 6) as n}<div class="item"><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
         {:else if open === 'downloads'}
           <div class="h3">Downloads</div>
-          {#if appUpd.busy}
-            <div class="item"><span class="tx">{appUpd.list?.find(i => i.id === appUpd.busy)?.name ?? appUpd.busy}<small>{updStep()}{appUpd.queued.length ? ` ${appUpd.queued.length} more waiting` : ''}</small></span></div>
+          {#if appUpd.busy.length}
+            {#each appUpd.busy as id}<div class="item"><span class="tx">{appUpd.list?.find(i => i.id === id)?.name ?? id}<small>{updStep(id)}</small></span></div>{/each}
+            {#if appUpd.queued.length}<div class="muted">{appUpd.queued.length} more waiting</div>{/if}
           {:else}<div class="muted">Nothing is downloading. Games install and update through their own store.</div>{/if}
           <Row label="Updates" desc="Obsydyn and your other apps" kind="button" onclick={() => settings('updates')} />
         {:else if open === 'music'}

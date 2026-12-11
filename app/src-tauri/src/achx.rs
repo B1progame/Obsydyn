@@ -77,7 +77,7 @@ fn xbox_with(fetch: &dyn Fn(&str) -> Result<Value, String>) -> Result<Vec<GameTr
             let got = a["progressState"] == "Achieved";
             if let Some(p) = a["rarity"]["currentPercentage"].as_f64() { rarity.insert(aid.clone(), p as f32); }
             let desc = if got { s(a, "description") } else { Some(s(a, "lockedDescription")).filter(|x| !x.is_empty()).unwrap_or_else(|| s(a, "description")) };
-            list.push(Trophy { id: aid, name: s(a, "name"), desc, hidden: a["isSecret"].as_bool().unwrap_or(false), icon: icon.clone(), icon_gray: icon, earned: got.then(|| unix(&s(&a["progression"], "timeUnlocked")).unwrap_or(0)) });
+            list.push(Trophy { id: aid, name: s(a, "name"), desc, hidden: a["isSecret"].as_bool().unwrap_or(false), icon: icon.clone(), icon_gray: icon, earned: got.then(|| unix(&s(&a["progression"], "timeUnlocked")).unwrap_or(0)), tier: None });
         }
         if !list.is_empty() {
             out.push(GameTrophies { game: format!("xbox:{id}"), appid: id, list, source: "xbox".into(), title: s(t, "name"), image: s(t, "displayImage"), rarity });
@@ -111,6 +111,7 @@ pub fn retro(user: &str, key: &str) -> Result<Vec<GameTrophies>, String> {
                 icon: format!("https://media.retroachievements.org/Badge/{badge}.png"),
                 icon_gray: format!("https://media.retroachievements.org/Badge/{badge}_lock.png"),
                 earned: when.map(|w| unix(&w).unwrap_or(0)),
+                tier: None,
             });
         }
         let title = format!("{} ({})", s(&v, "Title"), s(&v, "ConsoleName"));

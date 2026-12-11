@@ -199,7 +199,7 @@ function pollDemo(): [RunInfo[], string[]] {
   return [info, ended]
 }
 
-export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null }
+export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null; tier?: 'platinum' | 'gold' | 'silver' | 'bronze' }
 export type XboxCode = { user_code: string; url: string; device_code: string; interval: number; expires: number }
 export type GameTrophies = { game: string; appid: string; list: Trophy[]; source?: string; title?: string; image?: string; rarity?: Record<string, number> }
 export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
@@ -239,6 +239,17 @@ export const api = {
   trophiesXboxLive: () => (native ? core<GameTrophies[]>('trophies_xbox_live') : Promise.reject('Only in the Obsydyn app')),
   trophiesXbox: (key: string) => (native ? core<GameTrophies[]>('trophies_xbox', { key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesRetro: (user: string, key: string) => (native ? core<GameTrophies[]>('trophies_retro', { user, key }) : Promise.reject('Only in the Obsydyn app')),
+  trophiesLocal: (lang: string, key: string, skip: string[], rpcs3: string[]) => (native ? core<GameTrophies[]>('trophies_local', { lang, key, skip, rpcs3 }) : Promise.resolve([] as GameTrophies[])),
+  epicSignin: () => (native ? core<void>('epic_signin') : Promise.reject('Only in the Obsydyn app')),
+  epicAccount: () => (native ? core<string | null>('epic_account') : Promise.resolve<string | null>(null)),
+  epicSignout: () => (native ? core<void>('epic_signout') : Promise.resolve()),
+  trophiesEpic: (games: [string, string][], locale: string) => (native ? core<GameTrophies[]>('trophies_epic', { games, locale }) : Promise.reject('Only in the Obsydyn app')),
+  onEpic: async (cb: (name: string | null, error: string) => void) => {
+    if (!(window as any).__TAURI_INTERNALS__) return () => {}
+    const { listen } = await import('@tauri-apps/api/event')
+    const a = await listen<string>('epic-signed-in', e => cb(e.payload, '')), b = await listen<string>('epic-signin-failed', e => cb(null, e.payload))
+    return () => { a(); b() }
+  },
   trophiesSteamGame: (appid: string, lang: string) => (native ? core<Trophy[]>('trophies_steam_game', { appid, lang }) : Promise.resolve([] as Trophy[])),
   trophyPop: (pop: TrophyPop) => (native ? core<void>('trophy_pop', { pop }) : Promise.resolve(console.info('trophy', pop))),
   steamCouch: (appids: string[]) => (native ? core<string[]>('steam_couch', { appids }) : Promise.resolve([] as string[])),

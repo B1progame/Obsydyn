@@ -6,6 +6,7 @@
   let { mode, settle = false }: { mode: string; settle?: boolean } = $props()
   let cv: HTMLCanvasElement
   let top: HTMLCanvasElement
+  let air: HTMLCanvasElement
   type P = { x: number; y: number; vx: number; vy: number; r: number; a: number; ph: number; rot: number }
   const W = 960, H = 540
 
@@ -21,17 +22,19 @@
 
   $effect(() => {
     const m = mode
-    fit(cv, W); fit(top, 1920)
-    cv.getContext('2d')!.clearRect(0, 0, W, H); top.getContext('2d')!.clearRect(0, 0, 1920, 1080)
+    fit(cv, W); fit(top, 1920); fit(air, 1920)
+    cv.getContext('2d')!.clearRect(0, 0, W, H); top.getContext('2d')!.clearRect(0, 0, 1920, 1080); air.getContext('2d')!.clearRect(0, 0, 1920, 1080)
     if (m === 'off') return
     return m === 'snow' ? snow(settle) : motes(m)
   })
 
   // ---------------------------------------------------------------- snow
   type Surf = { el: Element; x: number; y: number; w: number; rad: number; seed: number; born: number; gone: number; k: Float32Array }
-  type Dust = { x: number; y: number; vx: number; vy: number; r: number; born: number; life: number }
+  // powder in the air. v is the speed it settles into; `from` is what it was knocked off, so it doesn't land
+  // right back there. With a life it only fades (snow sliding off as a page changes), without one it falls all the way
+  type Dust = { x: number; y: number; vx: number; vy: number; r: number; v: number; ph: number; from?: Surf; born: number; life: number }
   function snow(sticky: boolean) {
-    const ctx = cv.getContext('2d')!, tctx = top.getContext('2d')!
+    const ctx = cv.getContext('2d')!, tctx = top.getContext('2d')!, actx = air.getContext('2d')!
     const SW = 1920, SH = 1080
     // one soft round flake, drawn once and stamped: sharp in the middle distance, blurred up close
     const stamp = (soft: number) => {
@@ -49,15 +52,28 @@
       { n: 11, r: [11, 22], v: [70, 105], a: [0.07, 0.15], sway: 30, img: blur },
     ]
     const R = (p: number[]) => p[0] + Math.random() * (p[1] - p[0])
-    const ps = LAYERS.flatMap((l, d) => Array.from({ length: l.n }, () => ({ d, x: Math.random() * SW, y: Math.random() * SH, r: R(l.r), v: R(l.v), a: R(l.a), ph: Math.random() * 6.28, w: 0.25 + Math.random() * 0.4, ox: 0, oy: 0, in: 1 })))
+    const ps = LAYERS.flatMap((l, d) => Array.from({ length: l.n }, () => ({ d, x: Math.random() * SW, y: Math.random() * SH, r: R(l.r), v: R(l.v), a: R(l.a), ph: Math.random() * 6.28, w: 0.25 + Math.random() * 0.4, vx: 0, vy: 0, in: 1 })))
 
-    let mx = -9999, my = -9999
-    const onMove = (e: PointerEvent) => { const b = cv.getBoundingClientRect(); mx = ((e.clientX - b.left) / b.width) * SW; my = ((e.clientY - b.top) / b.height) * SH }
+    let mx = -9999, my = -9999, lx = -9999, ly = -9999, mvx = 0, mvy = 0, movedT = 0
+    const onMove = (e: PointerEvent) => { const b = cv.getBoundingClientRect(); mx = ((e.clientX - b.left) / b.width) * SW; my = ((e.clientY - b.top) / b.height) * SH; movedT = performance.now() }
+    /** The air around the pointer: a moving hand sweeps flakes along with it, a resting one parts them. `g` is how light the flake is. */
+    const blow = (p: { vx: number; vy: number }, x: number, y: number, g: number, dt: number, calm: number) => {
+      // distance to the way the pointer took since the last frame, so a fast hand misses nothing
+      const wx = mx - lx, wy = my - ly, q = Math.max(0, Math.min(1, ((x - lx) * wx + (y - ly) * wy) / (wx * wx + wy * wy || 1)))
+      const dx = x - lx - wx * q, dy = y - ly - wy * q, d = Math.hypot(dx, dy)
+      if (d > 190) return
+      const f = (1 - d / 190) ** 2 * g, take = Math.min(0.6, f * dt * 9 * Math.min(1, Math.hypot(mvx, mvy) / 250))
+      p.vx += (mvx * 0.55 - p.vx) * take + (dx / (d + 1)) * 950 * f * dt * calm
+      p.vy += (mvy * 0.55 - p.vy) * take + (dy / (d + 1)) * 950 * f * dt * calm
+    }
     // ---- touching it. Each surface keeps how much snow is left along its edge: 1 is untouched, 0 is
     // bare, more than 1 is a heap pushed together. Bare places fill up again by themselves.
     const COL = 6
-    const puff = (x: number, y: number, vx: number, n: number, t: number) => {
-      for (let i = 0; i < n && dust.length < 420; i++) dust.push({ x: x + (Math.random() - 0.5) * 26, y: y - Math.random() * 9, vx: vx * (0.25 + Math.random() * 0.8) + (Math.random() - 0.5) * 70, vy: -Math.random() * 95 - 8, r: 0.9 + Math.random() * 2.3, born: t, life: 800 + Math.random() * 1100 })
+    const puff = (s: Surf, x: number, y: number, vx: number, n: number, t: number) => {
+      for (let i = 0; i < n && dust.length < 700; i++) {
+        const r = 1.5 + Math.random() ** 2 * 2.5
+        dust.push({ x: x + (Math.random() - 0.5) * 26, y: y - Math.random() * 9, vx: vx * (0.15 + Math.random() * 0.5) + (Math.random() - 0.5) * 60, vy: -Math.random() * 45, r, v: 34 + r * 12 + Math.random() * 26, ph: Math.random() * 6.28, from: s, born: t, life: Infinity })
+      }
     }
     /** Takes snow away around x and pushes part of it to the side the hand moves to. */
     const plough = (s: Surf, x: number, wide: number, push: number, t: number) => {
@@ -74,7 +90,7 @@
       }
       // loose snow settles into soft shapes, never steps
       for (let p = 0; p < 2; p++) for (let i = 1; i < s.k.length - 1; i++) s.k[i] = (s.k[i - 1] + s.k[i] * 2 + s.k[i + 1]) / 4
-      puff(x, s.y - 2, push, Math.min(16, Math.ceil(took * 2.4 * g)), t)
+      puff(s, x, s.y - 2, push, Math.min(16, Math.ceil(took * 2.4 * g)), t)
       touched = t
     }
     let px = -9999, py = -9999, touched = 0
@@ -89,7 +105,7 @@
       px = x; py = y
     }
     // a click on it, or selecting a button right under it, knocks a piece down
-    const onPress = (e: PointerEvent) => { onWipe(e); const t = performance.now(); for (const s of surfs) if (!s.gone && Math.abs(py - s.y) < 34 && px > s.x && px < s.x + s.w) { plough(s, px, 64, 0, t); puff(px, s.y - 3, 0, 22, t) } }
+    const onPress = (e: PointerEvent) => { onWipe(e); const t = performance.now(); for (const s of surfs) if (!s.gone && Math.abs(py - s.y) < 34 && px > s.x && px < s.x + s.w) { plough(s, px, 64, 0, t); puff(s, px, s.y - 3, 0, 22, t) } }
     const knock = (el: EventTarget | null) => {
       if (!(el instanceof Element)) return
       const s = surfs.find(s => !s.gone && s.el !== el && s.el.contains(el)); if (!s) return
@@ -101,7 +117,7 @@
       const dir = (e as CustomEvent).detail as number, t = performance.now()
       for (const s of surfs) if (!s.gone) {
         const g = grown(s, t)
-        for (let i = 0; i < s.k.length; i += 3) if (s.k[i] > 0.15 && g > 0.1) puff(s.x + i * COL, s.y - 2, dir * 260, Math.random() < 0.75 ? 1 : 2, t)
+        for (let i = 0; i < s.k.length; i += 3) if (s.k[i] > 0.15 && g > 0.1) puff(s, s.x + i * COL, s.y - 2, dir * 260, Math.random() < 0.75 ? 1 : 2, t)
         s.k.fill(0); touched = t
       }
     }
@@ -115,7 +131,7 @@
     }
     window.addEventListener('pointermove', onMove)
 
-    let surfs: Surf[] = [], dust: Dust[] = [], raf = 0, last = performance.now(), scanT = 0, drawT = 0, wiped = true
+    let surfs: Surf[] = [], dust: Dust[] = [], raf = 0, last = performance.now(), scanT = 0, drawT = 0, wiped = true, airy = false
     const MELT = 350
     const where = (el: Element) => {
       const b = cv.getBoundingClientRect(), r = el.getBoundingClientRect(), k = SW / (b.width || 1)
@@ -124,7 +140,7 @@
     const shed = (s: Surf, t: number) => {
       s.gone = t
       const g = grown(s, t); if (g < 0.15) return
-      for (let i = 0, n = Math.min(26, s.w / 14) * g; i < n; i++) dust.push({ x: s.x + s.w * (0.08 + Math.random() * 0.84), y: s.y - Math.random() * 5, vx: (Math.random() - 0.5) * 34, vy: -12 + Math.random() * 30, r: 1 + Math.random() * 2.1, born: t, life: 700 + Math.random() * 900 })
+      for (let i = 0, n = Math.min(26, s.w / 14) * g; i < n; i++) dust.push({ x: s.x + s.w * (0.08 + Math.random() * 0.84), y: s.y - Math.random() * 5, vx: (Math.random() - 0.5) * 34, vy: -12 + Math.random() * 30, r: 1 + Math.random() * 2.1, v: 120, ph: 0, born: t, life: 700 + Math.random() * 900 })
     }
     const covered = (el: Element, r: DOMRect) => { const o = document.elementFromPoint(r.left + r.width / 2, r.top + 5); return !!o && !el.contains(o) && !o.contains(el) }
     const scan = (t: number) => {
@@ -188,7 +204,7 @@
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.05, (t - last) / 1000); last = t
-      if (t - scanT > 500) { scanT = t; if (fit(cv, SW)) drawT = 0; if (fit(top, SW)) drawT = 0; if (sticky) scan(t) }
+      if (t - scanT > 500) { scanT = t; if (fit(cv, SW)) drawT = 0; if (fit(top, SW)) drawT = 0; fit(air, SW); if (sticky) scan(t) }
       let moving = false
       for (const s of surfs) if (!s.gone) {
         const p = where(s.el)
@@ -200,37 +216,57 @@
       if (surfs.some(s => s.gone)) { moving = true; surfs = surfs.filter(s => !s.gone || t - s.gone < MELT) }
 
       ctx.clearRect(0, 0, SW, SH)
+      if (lx < -999) { lx = mx; ly = my }
+      const cap = (v: number) => Math.max(-1500, Math.min(1500, v)), m8 = Math.min(1, dt * 18)
+      mvx += (cap((mx - lx) / (dt || 0.016)) - mvx) * m8; mvy += (cap((my - ly) / (dt || 0.016)) - mvy) * m8
+      // a pointer nobody has moved for a while (playing with the controller) no longer parts the snow
+      const calm = Math.max(0, Math.min(1, 1 - (t - movedT - 2500) / 1500))
       const gust = Math.sin(t / 9000) * 14 + Math.sin(t / 3700) * 6
       for (const p of ps) {
-        const l = LAYERS[p.d], dx = p.x + p.ox - mx, dy = p.y + p.oy - my, d = Math.hypot(dx, dy)
-        if (d < 150) { const f = (1 - d / 150) ** 2 * 130 * dt; p.ox += (dx / (d + 1)) * f; p.oy += (dy / (d + 1)) * f }
-        p.ox *= 1 - dt * 0.9; p.oy *= 1 - dt * 0.9
+        const l = LAYERS[p.d]
+        blow(p, p.x + Math.sin(t / 1000 * p.w + p.ph) * l.sway, p.y, 0.6 + p.d * 0.3, dt, calm)
+        p.vx *= 1 - Math.min(1, dt * 1.7); p.vy *= 1 - Math.min(1, dt * 1.7)
         const before = p.y
-        p.y += p.v * dt; p.x += gust * (0.4 + p.d * 0.5) * dt
+        p.y = Math.max(-40, p.y + (p.v + p.vy) * dt); p.x += (gust * (0.4 + p.d * 0.5) + p.vx) * dt
         p.in = Math.min(1, p.in + dt * 1.5)
-        const x = p.x + p.ox + Math.sin(t / 1000 * p.w + p.ph) * l.sway, y = p.y + p.oy
+        const x = p.x + Math.sin(t / 1000 * p.w + p.ph) * l.sway, y = p.y
         // the middle flakes land on what stands in their way
-        if (p.d === 1 && surfs.some(s => !s.gone && before < s.y && p.y >= s.y && x > s.x + 8 && x < s.x + s.w - 8)) { p.y = -20; p.x = Math.random() * SW; continue }
-        if (p.y > SH + 30) { p.y = -30; p.x = Math.random() * SW }
+        if (p.d === 1 && surfs.some(s => !s.gone && before < s.y && p.y >= s.y && x > s.x + 8 && x < s.x + s.w - 8)) { p.y = -20; p.x = Math.random() * SW; p.vx = p.vy = 0; continue }
+        if (p.y > SH + 30) { p.y = -30; p.x = Math.random() * SW; p.vx = p.vy = 0 }
         if (p.x < -40) p.x += SW + 80; else if (p.x > SW + 40) p.x -= SW + 80
         ctx.globalAlpha = p.a * p.in
         ctx.drawImage(l.img, x - p.r * 1.5, y - p.r * 1.5, p.r * 3, p.r * 3)
       }
       ctx.globalAlpha = 1
 
-      // the blanket changes slowly: redrawn a few times a second, every frame only while powder falls
-      if (!sticky) return
-      dust = dust.filter(d => t - d.born < d.life)
-      if (!moving && !dust.length && t - drawT < 160 && !wiped) return
-      drawT = t; wiped = dust.length > 0 || moving
+      if (!sticky) { lx = mx; ly = my; return }
+      // what was knocked off drifts down like every other flake, and lands like them too
+      if (dust.length || airy) {
+        actx.clearRect(0, 0, SW, SH); airy = dust.length > 0
+        for (const d of dust) {
+          const age = (t - d.born) / 1000, before = d.y
+          blow(d, d.x, d.y, 0.8 * Math.max(0, Math.min(1, age * 1.6 - 0.3)), dt, calm)
+          d.vy += (d.v - d.vy) * Math.min(1, dt * 1.6); d.vx += (gust * 0.9 - d.vx) * Math.min(1, dt * 1.5)
+          d.x += (d.vx + Math.cos(age * 1.3 + d.ph) * 13 * Math.min(1, age)) * dt; d.y += d.vy * dt
+          if (d.from) for (const s of surfs) if (s !== d.from && !s.gone && before < s.y && d.y >= s.y && d.x > s.x + 8 && d.x < s.x + s.w - 8) {
+            const i = Math.round((d.x - s.x) / COL)
+            for (let j = Math.max(0, i - 2); j <= Math.min(s.k.length - 1, i + 2); j++) s.k[j] = Math.min(1.8, s.k[j] + 0.05)
+            d.y = SH + 99; break
+          }
+          actx.globalAlpha = 0.85 * (d.life < Infinity ? Math.max(0, 1 - (t - d.born) / d.life) : 1)
+          actx.drawImage(mid, d.x - d.r * 1.5, d.y - d.r * 1.5, d.r * 3, d.r * 3)
+        }
+        actx.globalAlpha = 1
+        dust = dust.filter(d => t - d.born < d.life && d.y < SH + 10)
+      }
+
+      lx = mx; ly = my
+
+      // the blanket changes slowly: redrawn a few times a second, every frame only while it is being touched
+      if (!moving && t - drawT < 160 && !wiped) return
+      drawT = t; wiped = moving
       tctx.clearRect(0, 0, SW, SH)
       for (const s of surfs) blanket(s, t)
-      for (const d of dust) {
-        d.vy += 130 * dt; d.x += d.vx * dt; d.y += d.vy * dt
-        tctx.globalAlpha = (1 - (t - d.born) / d.life) * 0.85
-        tctx.drawImage(mid, d.x - d.r * 1.5, d.y - d.r * 1.5, d.r * 3, d.r * 3)
-      }
-      tctx.globalAlpha = 1
     }
     fit(cv, SW); raf = requestAnimationFrame(loop)
     return () => { cancelAnimationFrame(raf); letGo() }
@@ -284,6 +320,7 @@
 
 <canvas bind:this={cv}></canvas>
 <canvas class="top" bind:this={top}></canvas>
+<canvas class="top" bind:this={air}></canvas>
 
 <style>
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }

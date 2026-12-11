@@ -30,11 +30,25 @@
   let ask = $state<Ask | null>(null)
   let picking = $state(false)
   let xbox = $state({ ready: false, tag: '', open: false })
+  let epic = $state({ name: '', busy: false })
   $effect(() => {
     if (cat !== 'accounts') return
     api.xboxReady().then(r => (xbox.ready = r)).catch(() => {})
     api.xboxAccount().then(a => (xbox.tag = a ?? '')).catch(() => {})
+    api.epicAccount().then(a => (epic.name = a ?? '')).catch(() => {})
   })
+  // Epic's own sign-in page opens in a window; when it is done the account's name comes back
+  $effect(() => {
+    let off = () => {}
+    api.onEpic(async (name, error) => {
+      epic.busy = false
+      if (!name) { toast('Epic sign-in did not work: ' + error); return }
+      epic.name = name; await setG('trocache:epic', ''); loadTrophies(true); toast(`Signed in to Epic as ${name}`)
+    }).then(f => (off = f))
+    return () => off()
+  })
+  async function epicIn() { try { epic.busy = true; await api.epicSignin() } catch (e) { epic.busy = false; toast(String(e)) } }
+  async function epicOut() { await api.epicSignout(); epic.name = ''; await setG('trocache:epic', ''); loadTrophies(true); toast('Signed out of Epic') }
   async function xboxOut() { await api.xboxSignout(); xbox.tag = ''; await setG('trocache:xbox', ''); loadTrophies(true); toast('Signed out of Xbox') }
   function renameMe() {
     const p = profile(); if (!p || p.id == null) return
@@ -252,7 +266,7 @@
       {:else if cat === 'accounts'}
         <Row label="Steam" desc="One shared default account for the whole family. Protected games always go through Steam." value={gs('steam_acc', 'Shared account')} />
         <Row label="Personal Steam accounts" desc="Optional, per profile" kind="toggle" on={gbool('steam_personal')} onchange={G('steam_personal')} />
-        <Row label="Epic Games" desc="One login folder per profile, through Legendary" value={pv('epic_acc', 'Not signed in')} kind="button" onclick={() => toast('Epic sign-in opens a card here once Legendary is installed.')} />
+        <Row label="Epic Games" desc={epic.name ? 'Your Epic achievements, read every 6 hours' : 'Sign in on Epic\'s own page for your Epic achievements. Obsydyn never sees your password.'} value={epic.name ? `${epic.name}, sign out` : epic.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (epic.name ? epicOut() : epicIn())} />
         <Row label="GOG" desc="Sign in to read your library and achievements" value="Not signed in" kind="button" onclick={() => toast('GOG sign-in arrives with the GOG adapter.')} />
         <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Steam Web API key', desc: 'steamcommunity.com/dev/apikey', value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
         <div class="sub">Trophies from other places</div>
@@ -263,7 +277,8 @@
         {/if}
         <Row label="RetroAchievements user" desc="Achievements for emulated games" value={gs('ra_user') || 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements user name', value: gs('ra_user'), placeholder: 'User name', save: saved('ra_user') })} />
         <Row label="RetroAchievements web API key" desc="retroachievements.org, Settings, Keys" value={gs('ra_key') ? (trophyAccounts.retro || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements web API key', value: gs('ra_key'), secret: true, placeholder: 'The key', save: saved('ra_key') })} />
-        <Row label="Trophy pop-ups while playing" desc="A small card at the top right when a Steam game gives you an achievement. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
+        <Row label="Obsydyn trophies" desc="Trophies for playing, for every game that has no achievements of its own" kind="toggle" on={gbool('own_trophies', true)} onchange={async v => { await setG('own_trophies', String(v)); loadTrophies(true) }} />
+        <Row label="Trophy pop-ups while playing" desc="A small card at the top right when you earn a trophy. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
 
       {:else if cat === 'library'}
         <Row label="Party mode" desc="Home shows only games for playing together on one screen. Also in the Control Center." kind="toggle" on={gs('party', 'false') === 'true'} onchange={G('party')} />
@@ -303,7 +318,7 @@
 
       {:else if cat === 'startup'}
         <Row label="Start with the system" desc="Obsydyn opens when you sign in to the Family user" kind="toggle" on={gbool('autostart')} onchange={autostart} />
-        <Row label="Windows key opens Obsydyn" desc="Windows only. Turns the Windows key into Home: back to this screen, or the control center during a game. Other Windows shortcuts like Win+D stop working while this is on. On Linux the controller Guide button is Home." kind="toggle" on={gbool('homekey')} onchange={homekey} />
+        {#if app.platform !== 'linux'}<Row label="Windows key opens Obsydyn" desc="Home, or the control center during a game. Shortcuts like Win+D pause meanwhile." kind="toggle" on={gbool('homekey')} onchange={homekey} />{/if}
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={fullscreen} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
@@ -323,9 +338,9 @@
         <Row label="Check every day" desc="Looks for a new version once a day and tells you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
         <div class="sub">Apps on this PC</div>
         <Row label="Keep apps up to date" desc={app.platform === 'linux' ? 'Through Flatpak, once a day when no game runs.' : 'Through winget, the app installer built into Windows, once a day when no game runs.'} kind="cycle" value={appMode()} options={pairs([['games', 'Apps for playing'], ['all', 'All apps'], ['off', 'Off']])} onchange={G('appupd_mode')} />
-        <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
+        <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.busy.length ? `${appUpd.busy.length + appUpd.queued.length} updating` : appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
         {#each (appUpd.list ?? []).slice().sort((a, b) => Number(forGames(b)) - Number(forGames(a))) as a (a.id)}
-          <Row label={a.name} desc="{a.version || 'Installed'} to {a.available}{forGames(a) ? ' · for playing' : ''}" kind="button" value={appUpd.busy === a.id ? updStep() : appUpd.queued.includes(a.id) ? 'Waiting' : 'Update'} disabled={!!appUpd.busy} onclick={() => updateApp(a)} />
+          <Row label={a.name} desc={appUpd.failed[a.id] ? `Not updated: ${appUpd.failed[a.id]}` : `${a.version || 'Installed'} to ${a.available}${forGames(a) ? ' · for playing' : ''}`} kind="button" value={appUpd.busy.includes(a.id) ? updStep(a.id) : appUpd.queued.includes(a.id) ? 'Waiting' : appUpd.failed[a.id] ? 'Try again' : 'Update'} disabled={appUpd.busy.includes(a.id) || appUpd.queued.includes(a.id)} onclick={() => updateApp(a)} />
         {/each}
         {#if legacy}
           <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />

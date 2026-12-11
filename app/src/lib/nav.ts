@@ -163,9 +163,24 @@ export function goHome() {
 }
 export function toggleControl() { hasOv('control') ? closeOv('control') : openOv('control') }
 
+/**
+ * While Steam runs, its desktop layout turns the controller into a keyboard and mouse for every window that
+ * isn't a Steam game: the D-pad types arrow keys, A types Enter, B types Escape, the right stick moves the
+ * mouse, the triggers click. Obsydyn reads the controller itself, so every press would count twice (A opens a
+ * panel and the Enter right behind it closes it again). Keys, wheel and mouse that arrive while a controller
+ * button or stick is in use, or just after, are those copies and are dropped.
+ */
+let padUntil = 0
+// Steam's key can arrive before the next frame has read the pad, so a button held right now counts too
+const padBusy = () => performance.now() < padUntil || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && p.buttons.some((x, i) => i < 17 && x.pressed))
+const fromPad = (e: Event) => { if (!e.isTrusted || !padBusy()) return false; e.preventDefault(); e.stopImmediatePropagation(); return true }
+
 export function initNav() {
+  for (const t of ['pointerdown', 'pointerup', 'click', 'contextmenu', 'auxclick'] as const)
+    window.addEventListener(t, e => { if ((e as PointerEvent).pointerType !== 'touch') fromPad(e) }, { capture: true })
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t.hasAttribute?.('data-f')) lastKey = keyOf(t) }, true)
   window.addEventListener('keydown', e => {
+    if (fromPad(e)) return
     if (e.ctrlKey || e.metaKey || e.altKey) { if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFind() } return }
     app.input = 'kbd'
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
@@ -187,6 +202,7 @@ export function initNav() {
     else if (k.length === 1 && /\S/.test(k) && !app.ov.length) { openFind(); app.findText = k; e.preventDefault() }
   })
   window.addEventListener('pointermove', e => {
+    if (padBusy()) { lastPointer = { x: e.clientX, y: e.clientY }; return }
     if (Math.abs(e.clientX - lastPointer.x) + Math.abs(e.clientY - lastPointer.y) < 3) return
     lastPointer = { x: e.clientX, y: e.clientY }
     app.input = 'mouse'
@@ -200,7 +216,7 @@ export function initNav() {
   // (Home's row down to the game page), one step per notch, not a burst
   let wheelAt = 0
   window.addEventListener('wheel', e => {
-    if (e.ctrlKey || document.body.dataset.noKeys) return
+    if (fromPad(e) || e.ctrlKey || document.body.dataset.noKeys) return
     const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : 0, dx = dy ? 0 : e.deltaX
     if (!dy && !dx) return
     let inList = false
@@ -279,6 +295,8 @@ export function initNav() {
         a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
       if (Object.values(st).some(Boolean)) app.input = 'pad'
+      // in use: any button, or a stick or trigger off its rest (Steam's mouse is the right stick)
+      if (pad.buttons.some((x, i) => i < 17 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
         const h = held[k]

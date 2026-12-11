@@ -3,11 +3,27 @@
 import { api, type AppUpdate } from './api'
 import { app, gs, setG, toast } from './state.svelte'
 
-export const appUpd = $state({ list: null as AppUpdate[] | null, busy: '' as string, queued: [] as string[], checking: false, err: '' })
-/** What the app being updated is doing now, from winget's steps. */
-export function updStep() {
-  const p = app.progress?.task === 'appupd' ? app.progress.done : 0
+export const appUpd = $state({
+  list: null as AppUpdate[] | null,
+  /** apps updating right now; several at once, so their downloads run side by side */
+  busy: [] as string[],
+  queued: [] as string[],
+  /** how far each one is (0 to 100), from winget's steps */
+  pct: {} as Record<string, number>,
+  /** why an app was not updated, shown on its row until it is tried again */
+  failed: {} as Record<string, string>,
+  checking: false, err: '',
+})
+/** What an app being updated is doing now. */
+export function updStep(id = appUpd.busy[0]) {
+  const p = appUpd.pct[id] ?? 0
   return p >= 70 ? 'Installing…' : p >= 30 ? 'Downloading…' : 'Starting…'
+}
+let listening = false
+function listen() {
+  if (listening) return
+  listening = true
+  api.onProgress(p => { if (p.task === 'appupd') appUpd.pct[p.label] = p.done })
 }
 
 // apps for playing: launchers, stores, mod managers, emulators and chat
@@ -26,31 +42,58 @@ export async function checkApps() {
 
 const tried = (): Record<string, string> => { try { return JSON.parse(gs('appupd_tried', '{}')) } catch { return {} } }
 
-export async function updateApp(a: AppUpdate, quiet = false) {
-  if (appUpd.busy) return false
-  appUpd.busy = a.id
+async function run(a: AppUpdate) {
+  listen()
+  appUpd.busy = [...appUpd.busy, a.id]
+  delete appUpd.failed[a.id]
   let ok = false
-  try { await api.appUpdate(a.id); ok = true; appUpd.list = (appUpd.list ?? []).filter(x => x.id !== a.id); if (!quiet) toast(`${a.name} is updated to ${a.available}`) }
-  catch (e) { if (!quiet) toast(`${a.name}: ${e}`) }
+  try { await api.appUpdate(a.id); ok = true; appUpd.list = (appUpd.list ?? []).filter(x => x.id !== a.id) }
+  catch (e) { appUpd.failed[a.id] = String(e) }
   // tried once for this version: the daily run leaves it alone until a newer one is out, so an
   // app whose version Windows can't read is not installed again every day
   await setG('appupd_tried', JSON.stringify({ ...tried(), [a.id]: a.available }))
-  appUpd.busy = ''
+  appUpd.busy = appUpd.busy.filter(x => x !== a.id)
+  delete appUpd.pct[a.id]
   return ok
 }
 
+export async function updateApp(a: AppUpdate, quiet = false) {
+  if (appUpd.busy.includes(a.id)) return false
+  const ok = await run(a)
+  if (!quiet) toast(ok ? `${a.name} is updated to ${a.available}` : `${a.name}: ${appUpd.failed[a.id]}`)
+  return ok
+}
+
+// three at a time: the downloads run side by side. Two installers can get in each other's way
+// (Windows runs one setup at a time), so what failed is tried once more, one after the other.
+const AT_ONCE = 3
+let all: Promise<number> | null = null
 export async function updateAll(which: AppUpdate[]) {
-  let n = 0
-  const failed: string[] = []
-  appUpd.queued = which.map(a => a.id)
-  for (const a of which) {
-    appUpd.queued = appUpd.queued.filter(x => x !== a.id)
-    if (app.running.length) break
-    if (await updateApp(a, true)) n++; else failed.push(a.name)
-  }
-  appUpd.queued = []
-  toast([n ? (n === 1 ? 'One app updated' : `${n} apps updated`) : '', failed.length ? `Not updated: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}` : ''].filter(Boolean).join('. ') || 'Nothing to update', 7000)
-  return n
+  // pressed again while updating: the new ones join the queue
+  const add = which.filter(a => !appUpd.busy.includes(a.id) && !appUpd.queued.includes(a.id))
+  appUpd.queued = [...appUpd.queued, ...add.map(a => a.id)]
+  if (all) return all
+  all = (async () => {
+    const byId = new Map(which.map(a => [a.id, a]))
+    for (const a of appUpd.list ?? []) byId.set(a.id, a)
+    let n = 0
+    const again: AppUpdate[] = []
+    const next = async (): Promise<void> => {
+      const id = appUpd.queued[0]
+      if (!id || app.running.length) return
+      appUpd.queued = appUpd.queued.slice(1)
+      const a = byId.get(id)
+      if (a) { if (await run(a)) n++; else again.push(a) }
+      return next()
+    }
+    await Promise.all(Array.from({ length: AT_ONCE }, next))
+    for (const a of again) { if (app.running.length) break; if (await run(a)) n++ }
+    const failed = again.filter(a => appUpd.failed[a.id]).map(a => a.name)
+    appUpd.queued = []
+    toast([n ? (n === 1 ? 'One app updated' : `${n} apps updated`) : '', failed.length === 1 ? `${failed[0]} was not updated. The reason is on its row in Settings, Updates.` : failed.length ? `${failed.length} apps were not updated. The reason is on their rows in Settings, Updates.` : ''].filter(Boolean).join('. ') || 'Nothing to update', 7000)
+    return n
+  })()
+  try { return await all } finally { all = null }
 }
 
 /** Once a day after start, with no game running: the chosen apps update quietly. */
