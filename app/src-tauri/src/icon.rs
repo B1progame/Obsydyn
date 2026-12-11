@@ -26,6 +26,7 @@ pub fn main_exe(dir: &Path) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn data_url(width: u32, height: u32, rgba: &[u8]) -> Option<String> {
     let mut out = Vec::new();
     {

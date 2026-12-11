@@ -4,7 +4,8 @@
   import Row from './Row.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
-  import { checkUpdates, installUpdate, betaOn } from './state.svelte'
+  import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
+  import { appUpd, checkApps, updateApp, updateAll, appMode, forGames } from './appupdates.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -49,6 +50,19 @@
     toast(n ? `Artwork for ${n} games` : 'No new artwork found')
   }
   let pinPad = $state(false)
+  let legacy = $state<string | null>(null)
+  $effect(() => { api.updateLegacy().then(p => (legacy = p)).catch(() => {}) })
+  $effect(() => { if (cat === 'updates' && appUpd.list === null) checkApps() })
+  // yt-dlp for YouTube trailers
+  let ytdlp = $state<string | null>(null)
+  let ytBusy = $state(false)
+  $effect(() => { api.ytDlpStatus().then(p => (ytdlp = p)).catch(() => {}) })
+  async function getYtDlp() {
+    if (ytdlp || ytBusy) return
+    ytBusy = true
+    try { ytdlp = await api.ytDlpInstall(); toast('yt-dlp is ready: trailers can come from YouTube') } catch (e) { toast('Could not download yt-dlp: ' + e) }
+    ytBusy = false
+  }
   async function setPin(v: unknown) {
     const p = profile(); if (!p) return
     if (v) { pinPad = true; return }
@@ -137,7 +151,11 @@
         </div>
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
         <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={WALLS.map(w => ({ v: w, l: cap(w) }))} onchange={P('wall')} />
-        <Row label="Game background" desc="Behind the selected game on Home. Trailers come from the game's Steam page and start after a moment, muted." kind="cycle" value={pv('bg_motion', 'drift')} options={pairs([['still', 'Still'], ['drift', 'Slow motion'], ['trailer', 'Trailer'], ['scene', 'Living scene']])} onchange={P('bg_motion')} />
+        <Row label="Game background" desc="Behind the selected game on Home. Trailers start after a moment, muted." kind="cycle" value={pv('bg_motion', 'drift')} options={pairs([['still', 'Still'], ['drift', 'Slow motion'], ['trailer', 'Trailer'], ['scene', 'Living scene']])} onchange={P('bg_motion')} />
+        {#if pv('bg_motion', 'drift') === 'trailer'}
+          <Row label="Trailers from" desc="Steam's trailer, or YouTube for games Steam has none for (and for every game, if you pick YouTube first)." kind="cycle" value={pv('trailer_src', 'steam')} options={pairs([['steam', 'Steam, then YouTube'], ['youtube', 'YouTube, then Steam']])} onchange={P('trailer_src')} />
+          <Row label="YouTube trailers" desc={ytdlp ? 'yt-dlp is ready. It finds the trailer on YouTube when a game is selected.' : 'Needs yt-dlp, a free tool that finds the video. Obsydyn downloads the official release from GitHub.'} kind="button" value={ytdlp ? 'Ready' : ytBusy ? 'Downloading…' : 'Get yt-dlp'} disabled={!!ytdlp || ytBusy} onclick={getYtDlp} />
+        {/if}
         <Row label="Effects" desc="Snow, petals, fireflies and more. They react to the mouse." kind="cycle" value={pv('fx', 'theme')} options={FX_MODES.map(w => ({ v: w, l: cap(w) }))} onchange={P('fx')} />
         <Row label="Snow settles on bars" desc="With snow, flakes land on the top edge of bars, tiles and cards and stay for a minute." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
         <div class="sub">Accent colour</div>
@@ -206,12 +224,14 @@
 
       {:else if cat === 'pc'}
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
+        <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <Row label="Wi-Fi" kind="toggle" on={pbool('wifi', true)} onchange={P('wifi')} />
         <Row label="Network" value="Connected" />
         <Row label="Bluetooth" kind="toggle" on={pbool('bt', true)} onchange={P('bt')} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
 
       {:else if cat === 'display'}
+        {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="What Obsydyn starts opens without a frame, covering the screen. Each game can change this on its page." kind="cycle" value={gs('borderless', 'apps')} options={pairs([['apps', 'Apps'], ['all', 'Apps and games'], ['off', 'Off']])} onchange={G('borderless')} />{/if}
         {#if pending}<Row label="Keep this screen mode?" desc="Switching back in {pending.left} s" kind="button" value="Keep" onclick={keepMode} />{/if}
         {#if disp?.current && sizes.length}
           <Row label="Resolution" desc="Switches back by itself after 15 seconds if you do not keep it" kind="cycle" value={`${disp.current.w}x${disp.current.h}`} options={pairs(sizes.map(m => [`${m.w}x${m.h}`, label(m)]))} onchange={(v) => pickSize(String(v))} />
@@ -238,10 +258,20 @@
       {:else if cat === 'updates'}
         <Row label="Obsydyn {app.version}" desc="{betaOn() ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
         {#if app.updRel}
-          <Row label="Install {app.updRel.version}{app.updRel.prerelease ? ' (beta)' : ''}" desc={notesLine(app.updRel.notes)} kind="button" value={app.updRel.download ? 'Install' : 'Open'} onclick={installUpdate} />
+          <Row label="Install {app.updRel.version}{app.updRel.prerelease ? ' (beta)' : ''}" desc={notesLine(app.updRel.notes)} kind="button" value={app.updFile && app.updFor === app.updRel.version ? 'Install, downloaded' : 'Install'} onclick={installUpdate} />
         {/if}
         <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={betaOn()} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
-        <Row label="Check every day" desc="Only looks; installing always waits for you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
+        <Row label="Install updates" desc={({ ask: 'Obsydyn tells you about a new version and waits for you.', start: 'A new version installs when Obsydyn starts, before you see Home.', play: 'Downloads during a game you usually play longer than the download takes, then installs when you close it.', both: 'When Obsydyn starts, and during long games.' } as Record<string, string>)[updMode()]} kind="cycle" value={updMode()} options={pairs([['play', 'While I play'], ['start', 'When Obsydyn starts'], ['both', 'Both'], ['ask', 'Ask me']])} onchange={G('upd_mode')} />
+        <Row label="Check every day" desc="Looks for a new version once a day and tells you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
+        <div class="sub">Apps on this PC</div>
+        <Row label="Keep apps up to date" desc={app.platform === 'linux' ? 'Through Flatpak, once a day when no game runs.' : 'Through winget, the app installer built into Windows, once a day when no game runs.'} kind="cycle" value={appMode()} options={pairs([['games', 'Apps for playing'], ['all', 'All apps'], ['off', 'Off']])} onchange={G('appupd_mode')} />
+        <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
+        {#each (appUpd.list ?? []).slice().sort((a, b) => Number(forGames(b)) - Number(forGames(a))) as a (a.id)}
+          <Row label={a.name} desc="{a.version || 'Installed'} to {a.available}{forGames(a) ? ' · for playing' : ''}" kind="button" value={appUpd.busy === a.id ? 'Updating…' : 'Update'} disabled={!!appUpd.busy} onclick={() => updateApp(a)} />
+        {/each}
+        {#if legacy}
+          <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />
+        {/if}
 
       {:else if cat === 'about'}
         <Row label="Obsydyn" value={app.version} />

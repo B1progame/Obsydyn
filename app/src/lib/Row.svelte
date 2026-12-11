@@ -40,7 +40,13 @@
 
 <style>
   .srow { width: 100%; min-height: 84px; padding: 16px 28px; border-radius: 26px; display: flex; align-items: center; gap: 22px; text-align: left; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
-  .srow:focus { background: rgba(255, 255, 255, 0.17); transform: scale(1.012); }
+  /* focused: the bright card with dark text everywhere (the grey background used to win over the
+     app-wide white one and left dark text on grey) */
+  .srow:focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.86)); color: #0a0c14; transform: scale(1.012); }
+  .srow:focus .d, .srow:focus .bt, .srow:focus .val { color: rgba(10, 12, 20, 0.66); }
+  .srow:focus .cy, .srow:focus .ico { background: rgba(10, 12, 20, 0.08); }
+  .srow.danger:focus .l { color: #c0262d; }
+  .srow:focus :global(.sw:not(.on)) { background: rgba(10, 12, 20, 0.2); }
   .srow.dis { opacity: 0.45; }
   .srow.danger .l { color: #ff9a9a; }
   .ico { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: rgba(255, 255, 255, 0.09); flex: none; }

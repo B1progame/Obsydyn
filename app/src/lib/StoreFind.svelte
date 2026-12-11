@@ -23,6 +23,20 @@
       busy = false
     }, 350)
   })
+  // filters: one price choice, plus any of the other toggles, and an order
+  const PRICES: [string, string][] = [['any', 'Any price'], ['free', 'Free'], ['sale', 'On sale'], ['cheap', 'Under 10']]
+  const SORTS: [string, string][] = [['rel', 'Best match'], ['low', 'Lowest price'], ['off', 'Biggest discount'], ['score', 'Best rated']]
+  let price = $state('any'), sortBy = $state('rel'), padOnly = $state(false), linuxOnly = $state(false), notOwned = $state(false)
+  const shown = $derived.by(() => {
+    const l = res.filter(it =>
+      (price === 'any' || (price === 'free' ? (it.cents ?? 1) === 0 : price === 'sale' ? (it.off ?? 0) > 0 : (it.cents ?? 0) <= 1000)) &&
+      (!padOnly || it.pad) && (!linuxOnly || it.linux) && (!notOwned || !own(it)))
+    if (sortBy === 'low') l.sort((a, b) => (a.cents ?? 0) - (b.cents ?? 0))
+    else if (sortBy === 'off') l.sort((a, b) => (b.off ?? 0) - (a.off ?? 0))
+    else if (sortBy === 'score') l.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    return l
+  })
+  const nextSort = () => { const i = SORTS.findIndex(x => x[0] === sortBy); sortBy = SORTS[(i + 1) % SORTS.length][0] }
   const own = (it: StoreItem) => app.games.some(g => g.source === 'steam' && 'steam:' + g.native_id === it.id)
   function pick(it: StoreItem) {
     const c: Card = { id: it.id, title: it.title, sub: it.sub, store: it.store, img: it.img, small: it.small, url: it.url, price: it.price, was: it.was, tag: it.tag, scene: 'space', pal: ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], seed: 7 }
@@ -35,17 +49,29 @@
     <div class="eyebrow">Steam store</div>
     <div class="field glass"><Icon name="search" size={30} /><TextCaret value={q} placeholder="Search any game" /></div>
     <Keys bind:value={q} onenter={() => res[0] && pick(res[0])} max={40} />
+    <div class="fl">
+      <div class="fh">Price</div>
+      <div class="chips">{#each PRICES as p}<button class="chip plain" class:on={price === p[0]} data-f onclick={() => (price = p[0])}>{p[1]}</button>{/each}</div>
+      <div class="fh">Only show</div>
+      <div class="chips">
+        <button class="chip plain" class:on={padOnly} data-f onclick={() => (padOnly = !padOnly)}><Icon name="pad" size={20} />Controller support</button>
+        <button class="chip plain" class:on={linuxOnly} data-f onclick={() => (linuxOnly = !linuxOnly)}><Icon name="monitor" size={20} />Runs on Linux</button>
+        <button class="chip plain" class:on={notOwned} data-f onclick={() => (notOwned = !notOwned)}><Icon name="bag" size={20} />Not in my library</button>
+      </div>
+      <div class="fh">Order</div>
+      <div class="chips"><button class="chip plain on" data-f onclick={nextSort}><Icon name="sliders" size={20} />{SORTS.find(x => x[0] === sortBy)?.[1]}</button></div>
+    </div>
     <button class="btn" data-f onclick={() => closeOv('storefind')}>Close</button>
   </div>
   <div class="right scroll">
-    {#each res as it (it.id)}
+    {#each shown as it (it.id)}
       <button class="res plain" data-f onclick={() => pick(it)}>
         <img src={it.img} alt="" loading="lazy" use:fallback={it.small} />
-        <span class="tt">{it.title}<small>{own(it) ? 'In your library' : it.store}</small></span>
+        <span class="tt">{it.title}<small>{own(it) ? 'In your library' : it.store}{[it.pad && 'Controller', it.linux && 'Linux', it.score && 'Metacritic ' + it.score].filter(Boolean).map(x => ' · ' + x).join('')}</small></span>
         <span class="pr">{#if it.was}<s>{it.was}</s>{/if}{it.price}{#if it.tag}<b>{it.tag}</b>{/if}</span>
       </button>
     {:else}
-      <div class="muted none">{q.trim().length < 2 ? 'Type a game name.' : busy ? 'Searching…' : app.offline ? 'Offline. The store needs the internet.' : 'Nothing found for "' + q + '".'}</div>
+      <div class="muted none">{q.trim().length < 2 ? 'Type a game name.' : busy ? 'Searching…' : app.offline ? 'Offline. The store needs the internet.' : res.length ? 'No results match these filters.' : 'Nothing found for "' + q + '".'}</div>
     {/each}
   </div>
 </div>
@@ -64,5 +90,9 @@
   .pr { font-size: 1.25rem; font-weight: 720; display: flex; align-items: center; gap: 10px; padding-right: 10px; }
   .pr s { color: var(--faint); font-weight: 500; font-size: 1rem; }
   .pr b { font-size: 0.875rem; padding: 3px 10px; border-radius: 10px; background: #fff; color: #0a0c14; }
+  .fl { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .fh { font-size: 0.875rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chips .chip { display: inline-flex; align-items: center; gap: 8px; }
   .none { font-size: 1.25rem; padding: 10px; }
 </style>

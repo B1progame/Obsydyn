@@ -3,7 +3,9 @@
 use crate::Result;
 use std::path::{Path, PathBuf};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
+#[cfg(windows)]
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// Steam running, for a Steam game started directly from its folder (`…/steamapps/common/<game>`):

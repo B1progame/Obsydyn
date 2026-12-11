@@ -4,7 +4,7 @@
   // push with a moving light and drifting dust).
   import Art from './Art.svelte'
   import { api } from './api'
-  import { app } from './state.svelte'
+  import { app, pv } from './state.svelte'
   import type { Game } from './types'
   let { g, mode }: { g: Game; mode: string } = $props()
 
@@ -16,10 +16,11 @@
   async function trailerFor(x: Game): Promise<string | null> {
     if (known.has(x.id)) return known.get(x.id) ?? null
     let url: string | null = null
-    try {
-      const appid = x.source === 'steam' ? x.native_id : await api.steamFind(x.title)
-      if (appid) url = await api.steamTrailer(String(appid))
-    } catch {}
+    // Steam's own trailer first, YouTube (through yt-dlp) when Steam has none; or the other way round
+    const steam = async () => { const appid = x.source === 'steam' ? x.native_id : await api.steamFind(x.title); return appid ? api.steamTrailer(String(appid)) : null }
+    const yt = () => api.youtubeTrailer(x.title.replace(/[™®©]/g, ''))
+    const order = pv('trailer_src', 'steam') === 'youtube' ? [yt, steam] : [steam, yt]
+    for (const f of order) { try { url = await f() } catch { url = null } if (url) break }
     known.set(x.id, url)
     return url
   }

@@ -3,7 +3,8 @@ export interface NewsItem { title: string; body: string; url: string; author: st
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
-export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string }
+export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
+export interface AppUpdate { id: string; name: string; version: string; available: string }
 export interface StoreSection { name: string; items: StoreItem[] }
 export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string }
 export interface WikiSite { name: string; base: string; icon: string | null }
@@ -124,7 +125,10 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'free_games': return [] as T
     case 'store_feed': return [] as T
-    case 'store_search': return [] as T
+    case 'store_search': return ([['Hollow Path', 1999, 0, true, true, 87], ['Sky Harbor', 0, 0, true, false, 0], ['Iron Tide', 2999, 60, false, true, 78], ['Lantern Fields', 899, 25, true, true, 82], ['Night Courier', 1499, 0, false, false, 71], ['Frost Line', 3999, 0, true, true, 90]] as [string, number, number, boolean, boolean, number][]).map(([title, c, off, linux, pad, score], i) => {
+      const cents = off ? Math.round(c * (100 - off) / 100) : c, eur = (n: number) => n ? (n / 100).toFixed(2).replace('.', ',') + '€' : 'Free'
+      return { id: 'steam:' + (9000 + i), title, sub: 'Steam', store: 'Steam', img: '', small: '', hero: '', url: '', price: eur(cents), was: off ? eur(c) : '', tag: off ? '-' + off + '%' : '', cents, off, linux, pad, score }
+    }) as T
     case 'store_details': return Promise.reject('Store details need the Obsydyn app') as T
     case 'sgdb_choices': return Promise.reject('no key') as T
     case 'wiki_find': return { name: a.title + ' Wiki', base: 'https://' + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/td\d+$/, '') + '.fandom.com', icon: null } as T
@@ -139,6 +143,10 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'game_icon': return null as T
     case 'steam_play': return [] as T
     case 'steam_trailer': return null as T
+    case 'yt_dlp_status': return null as T
+    case 'yt_dlp_install': return 'tools/yt-dlp' as T
+    case 'youtube_trailer': return null as T
+    case 'web_art': return null as T
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
     case 'telemetry_ready': return false as T
@@ -146,6 +154,10 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'disk_space': return [0, 0] as T
     case 'app_version': return '0.0.0-preview' as T
     case 'check_update': return null as T
+    case 'update_legacy': return null as T
+    case 'pick_path': return null as T
+    case 'app_updates': return [{ id: 'Modrinth.ModrinthApp', name: 'Modrinth App', version: '0.24.1', available: '0.25.0' }, { id: 'Valve.Steam', name: 'Steam', version: '2.10.91', available: '2.10.92' }, { id: '7zip.7zip', name: '7-Zip', version: '26.03', available: '26.06' }] as T
+    case 'app_update': return undefined as T
     case 'telemetry_tick': return false as T
     case 'list_screenshots': return [] as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
@@ -254,6 +266,15 @@ export const api = {
   toDesktop: () => core<void>('to_desktop'),
   checkUpdate: (beta: boolean) => core<Release | null>('check_update', { beta }),
   installUpdate: (url: string) => core<void>('install_update', { url }),
+  updateDownload: (url: string) => core<[string, number]>('update_download', { url }),
+  updateApply: (file: string) => core<void>('update_apply', { file }),
+  appUpdates: () => core<AppUpdate[]>('app_updates'),
+  appUpdate: (id: string) => core<void>('app_update', { id }),
+  webOpen: (url: string, title: string, mode: string) => (native ? core<void>('web_open', { url, title, mode }) : Promise.resolve(void window.open(url, '_blank'))),
+  webClose: () => (native ? core<boolean>('web_close') : Promise.resolve(false)),
+  pickPath: (folder: boolean, title: string) => core<string | null>('pick_path', { folder, title }),
+  updateLegacy: () => core<string | null>('update_legacy'),
+  updateRemoveLegacy: () => core<void>('update_remove_legacy'),
   steamNews: (appid: string, count: number) => core<NewsItem[]>('steam_news', { appid, count }),
   minecraftLatest: () => core<NewsItem>('minecraft_latest'),
   diskSpace: () => core<[number, number]>('disk_space'),
@@ -262,6 +283,10 @@ export const api = {
   telemetryReady: () => core<boolean>('telemetry_ready'),
   launchInfo: (id: string) => core<string>('launch_info', { id }),
   steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
+  ytDlpStatus: () => core<string | null>('yt_dlp_status'),
+  ytDlpInstall: () => core<string>('yt_dlp_install'),
+  webArt: (title: string) => core<string | null>('web_art', { title }),
+  youtubeTrailer: (title: string) => core<string | null>('youtube_trailer', { title }),
   steamPlay: () => core<[string, number, number][]>('steam_play'),
   gameIcon: (id: string) => core<string | null>('game_icon', { id }),
   addGame: (title: string, exe: string, args: string) => core<string>('add_game', { title, exe, args }),

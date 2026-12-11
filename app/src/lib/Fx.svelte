@@ -14,7 +14,7 @@
     if (m === 'off') return
     // snow that lands on the top edge of glass bars, tiles and cards, and stays until the surface moves
     const sticky = m === 'snow' && settle
-    type Surf = { el: Element; l: number; r: number; t: number; flakes: { x: number; y: number; s: number; born: number }[] }
+    type Surf = { el: Element; x0: number; l: number; r: number; t: number; flakes: { x: number; y: number; s: number; born: number }[] }
     let surfs: Surf[] = []
     const SEL = '.tile, .card, .glass, .btn, .chipf, .lk, .st, .tab-capsule'
     const scan = () => {
@@ -27,13 +27,14 @@
         const l = (r.left - b.left) * kx, rr = (r.right - b.left) * kx, t = (r.top - b.top) * ky
         if (t < 2) continue
         const old = surfs.find(s => s.el === el)
-        const moved = !old || Math.abs(old.t - t) > 1.5 || Math.abs(old.l - l) > 1.5
+        // compare with the raw edge: l below has the end margin added
+        const moved = !old || Math.abs(old.t - t) > 1.5 || Math.abs(old.x0 - l) > 1.5
         const m = Math.min(9, (rr - l) * 0.18)
-        next.push({ el, l: l + m, r: rr - m, t, flakes: moved ? [] : old!.flakes })
+        next.push({ el, x0: l, l: l + m, r: rr - m, t, flakes: moved ? [] : old!.flakes })
       }
       surfs = next
     }
-    let scanT = 0
+    let scanT = 0, lastT = performance.now()
     const n = { motes: 70, snow: 150, petals: 46, leaves: 42, fireflies: 34, stars: 110, embers: 56 }[m] ?? 70
     const ps: P[] = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, r: Math.random(), a: Math.random(), ph: Math.random() * 6.28, rot: Math.random() * 6.28 }))
     let mx = -999, my = -999, mvx = 0, mvy = 0, raf = 0
@@ -52,6 +53,16 @@
       ctx.clearRect(0, 0, W, H)
       mvx *= 0.9; mvy *= 0.9
       if (sticky && t - scanT > 350) { scanT = t; scan() }
+      // most flakes that would land fall behind the glass and are never drawn crossing an edge, so
+      // surfaces also gather snow at a steady rate of their own, a little more on wide ones
+      if (sticky) {
+        const dt = Math.min(0.1, (t - lastT) / 1000)
+        for (const s of surfs) {
+          const w = s.r - s.l
+          if (s.flakes.length < w * 1.4 && Math.random() < w * 0.014 * dt) s.flakes.push({ x: Math.random() * w, y: 0, s: 0.7 + Math.random() * 0.9, born: t })
+        }
+      }
+      lastT = t
       for (const p of ps) {
         const py = p.y
         // push away from the pointer
@@ -82,15 +93,38 @@
         else { ctx.fillStyle = ac; ctx.globalAlpha = 0.1 + p.a * 0.3; ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1 }
       }
     }
+    // settled snow: the flakes on a surface pile up into a soft layer along its top edge,
+    // higher where more landed, melting away after a minute
     const drawTop = (t: number) => {
       tctx.clearRect(0, 0, W, H)
       if (!sticky) return
       for (const s of surfs) {
         s.flakes = s.flakes.filter(f => t - f.born < 60000)
+        if (!s.flakes.length) continue
+        const w = s.r - s.l, n = Math.max(2, Math.ceil(w / 3))
+        const h = new Array(n + 1).fill(0)
         for (const f of s.flakes) {
-          const fade = Math.min(1, (t - f.born) / 400) * Math.min(1, (60000 - (t - f.born)) / 4000)
-          tctx.fillStyle = 'rgba(255,255,255,' + (0.85 * fade) + ')'
-          tctx.beginPath(); tctx.arc(s.l + f.x, s.t - f.y - f.s * 0.4, f.s, 0, 7); tctx.fill()
+          const life = Math.min(1, (t - f.born) / 400) * Math.min(1, (60000 - (t - f.born)) / 6000)
+          const k = Math.round((f.x / w) * n)
+          for (let d = -2; d <= 2; d++) if (h[k + d] !== undefined) h[k + d] += (1.1 - Math.abs(d) * 0.3) * life * f.s
+        }
+        // smooth it into drifts; the ends taper off like real snow on a ledge
+        for (let pass = 0; pass < 3; pass++) for (let k = 1; k < n; k++) h[k] = (h[k - 1] + h[k] * 2 + h[k + 1]) / 4
+        for (let k = 0; k <= n; k++) h[k] = Math.min(3.2, Math.sqrt(h[k]) * 0.9) * Math.min(1, k / 4, (n - k) / 4)
+        const base = s.t + 2.6, X = (k: number) => s.l + (k / n) * w
+        tctx.beginPath(); tctx.moveTo(X(0), base)
+        for (let k = 0; k < n; k++) tctx.quadraticCurveTo(X(k), base - h[k], (X(k) + X(k + 1)) / 2, base - (h[k] + h[k + 1]) / 2)
+        tctx.lineTo(X(n), base); tctx.closePath()
+        const g = tctx.createLinearGradient(0, base - 3.2, 0, base)
+        g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(222,234,248,0.85)')
+        tctx.shadowColor = 'rgba(0,10,30,0.25)'; tctx.shadowBlur = 2; tctx.shadowOffsetY = 0.6
+        tctx.fillStyle = g; tctx.fill()
+        tctx.shadowColor = 'transparent'
+        // a few loose flakes on top
+        for (const f of s.flakes.slice(-6)) {
+          const k = Math.round((f.x / w) * n), a = Math.min(1, (t - f.born) / 400)
+          tctx.fillStyle = 'rgba(255,255,255,' + (0.9 * a) + ')'
+          tctx.beginPath(); tctx.arc(s.l + f.x, base - (h[k] ?? 0) - f.s * 0.2, f.s * 0.7, 0, 7); tctx.fill()
         }
       }
     }

@@ -8,7 +8,7 @@
   import Logo from './Logo.svelte'
   let noLogo = $state<Record<string, boolean>>({})
   import Icon from './Icon.svelte'
-  import { app, pv, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame } from './state.svelte'
+  import { app, pv, topRow, byId, playSecs, lastPlayedText, playGame, profile, openOv, srcLabel, setG, rescan, toast, loadGames , openGame, isFav, toggleFav } from './state.svelte'
   import { t, duration } from './i18n'
   import { greeting } from './util'
   import { focusFirst, setTab } from './nav'
@@ -106,6 +106,7 @@
         {#if sel.img?.logo && !noLogo[sel.id]}<h1 class="logo"><img src={sel.img.logo} alt={sel.title} onerror={() => (noLogo[sel.id] = true)} /></h1>{:else}<h1 class="h1 title">{sel.title}</h1>{/if}
         <div class="acts">
           <button class="btn primary" data-f data-entry onclick={() => playGame(sel)}><Icon name="play" size={26} />{app.running.some(r => r.game === sel.id) ? t('resume') : (playSecs(sel) > 0 ? t('resume') : t('play'))}</button>
+          <button class="btn round fav" class:on={isFav(sel.id)} data-f onclick={() => toggleFav(sel.id)} aria-label={isFav(sel.id) ? 'Remove from favorites' : 'Add to favorites'}><Icon name="heart" size={28} /></button>
           <button class="btn round" data-f onclick={() => open(sel.id)} aria-label={t('options')}><Icon name="dots" size={30} /></button>
           </div>
         <div class="facts">
@@ -220,4 +221,6 @@
   .empty .gem { width: 132px; height: 132px; border-radius: 40px; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); margin-bottom: 14px; }
   .empty p { font-size: 1.375rem; max-width: 640px; }
   .empty .acts { margin-top: 18px; }
+  .fav.on { color: #ff8fa8; }
+  .fav.on :global(svg path) { fill: currentColor; }
 </style>

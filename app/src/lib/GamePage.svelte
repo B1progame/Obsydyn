@@ -4,7 +4,7 @@
   import Row from './Row.svelte'
   import Entry from './Entry.svelte'
   import ConfigEditor from './ConfigEditor.svelte'
-  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv } from './state.svelte'
+  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav } from './state.svelte'
   import { t, duration } from './i18n'
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
@@ -95,7 +95,9 @@
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
       {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
+      <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
       <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
+      {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="Opens without a frame, covering the screen" kind="cycle" value={gs('borderless:' + g.id, 'auto')} options={[{ v: 'auto', l: 'As in Settings' }, { v: 'on', l: 'On' }, { v: 'off', l: 'Off' }]} onchange={v => setG('borderless:' + g.id, String(v))} />{/if}
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
@@ -125,7 +127,7 @@
 {/if}
 
 {#if edit}
-  <Entry title={edit.title} hint={edit.hint} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
+  <Entry title={edit.title} hint={edit.hint} path={edit.key === 'exe'} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
 {/if}
 {#if open}
   <ConfigEditor file={open} onclose={() => { open = null; api.gameConfigs(g.id).then(v => (files = v)).catch(() => {}) }} />

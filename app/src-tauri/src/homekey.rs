@@ -29,6 +29,7 @@ pub fn to_desktop(w: &tauri::WebviewWindow) -> tauri::Result<()> {
     w.minimize()
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn fire() {
     DESKTOP.store(false, Ordering::SeqCst);
     if let Some(app) = APP.get() {

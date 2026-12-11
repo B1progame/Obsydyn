@@ -2,18 +2,18 @@
   let { embedded = false, full = false }: { embedded?: boolean; full?: boolean } = $props()
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
-  import { app, playSecs, lastPlayedText, pv, setP, srcLabel , openGame } from './state.svelte'
+  import { app, playSecs, lastPlayedText, pv, setP, srcLabel, openGame, showGame, isFav, toggleFav, favs } from './state.svelte'
   import { setTab } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
 
-  const FILTERS: [string, string][] = [['all', 'All'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together']]
+  const FILTERS: [string, string][] = [['all', 'All'], ['fav', 'Favorites'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together']]
   let filter = $state('all')
   let sort = $state('recent')
   const SORTS: Record<string, string> = { recent: 'Recently played', az: 'Name', time: 'Play time' }
 
   const match = (g: Game) => ({
-    all: true, steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
+    all: true, fav: isFav(g.id), steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
     recomp: g.source === 'recomp', emu: g.source === 'emulator', coop: g.coop,
   }[filter] ?? true)
 
@@ -23,6 +23,7 @@
     return [...l].sort(sort === 'az' ? (a, b) => a.title.localeCompare(b.title) : sort === 'time' ? (a, b) => playSecs(b) - playSecs(a) : (a, b) => rank(a) - rank(b))
   })
   const shelves = $derived(filter === 'all' && sort === 'recent' ? [
+    { name: 'Favorites', items: favs().map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g).slice(0, 12) },
     { name: 'Recently played', items: list.filter(g => app.recent.includes(g.id)).slice(0, 8) },
     { name: 'Play together', items: app.games.filter(g => g.coop).slice(0, 8) },
     { name: 'Not played yet', items: app.games.filter(g => playSecs(g) === 0).slice(0, 8) },
@@ -48,16 +49,17 @@
     {#if list.length}
       <div class="grid">{#each list as g (g.id)}{@render cover(g)}{/each}</div>
     {:else}
-      <div class="empty muted">No games here yet.</div>
+      <div class="empty muted">{filter === 'fav' ? 'No favorites yet. Press the heart next to Play on Home, or Y on a game here.' : 'No games here yet.'}</div>
     {/if}
   </div>
 </section>
 
 {#snippet cover(g: Game)}
-  <button class="cover plain" class:gone={!g.installed} data-f onclick={() => (openGame(g))}>
+  <button class="cover plain" class:gone={!g.installed} data-f onclick={() => showGame(g)} onoptions={() => toggleFav(g.id)}>
     <Art {g} pos="60% 50%" />
     <span class="cs"></span>
     {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
+    {#if isFav(g.id)}<i class="badge heart" class:two={g.coop}><Icon name="heart" size={17} /></i>{/if}
     {#if !g.installed}<i class="badge lock"><Icon name="lock" size={18} /></i>{/if}
     <span class="ct"><b>{g.title}</b><small>{srcLabel(g.source)}</small></span>
   </button>
@@ -84,5 +86,8 @@
   .cover:focus::after { z-index: 3; }
   .cover:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--ac) 35%, transparent); }
   .badge { position: absolute; z-index: 2; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .badge.heart { color: #ff8fa8; }
+  .badge.heart.two { right: 56px; }
+  .badge.heart :global(svg path) { fill: currentColor; }
   .empty { padding: 80px 0; text-align: center; font-size: 1.5rem; }
 </style>

@@ -71,6 +71,8 @@ pub fn check(beta: bool) -> Result<Option<Release>, String> {
         let version = r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string();
         if !newer(&version, VERSION) || best.as_ref().is_some_and(|b| !newer(&version, &b.version)) { continue }
         let asset = r["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default()));
+        // a release whose installers are still being built is not offered yet (it showed as "Open")
+        if asset.is_none() { continue }
         best = Some(Release {
             version,
             prerelease: pre,
@@ -87,13 +89,20 @@ fn from_github(url: &str) -> bool {
     url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
 }
 
-/// Downloads the installer and starts it, telling `progress` how far the download is (0 to 1).
-/// Windows: the NSIS installer runs silently and hidden (/S), then starts Obsydyn again (/R).
-/// Linux AppImage: the file is replaced.
-pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
+/// Downloads the installer (or reuses a finished earlier download of the same file), telling
+/// `progress` how far it is (0 to 1). Returns the saved file and the speed in bytes per second.
+pub fn download(url: &str, progress: impl Fn(f32)) -> Result<(PathBuf, u64), String> {
     if !from_github(url) { return Err("Updates are only taken from the project's GitHub releases".into()) }
-    let resp = ureq::get(url).set("User-Agent", "Obsydyn-updater").timeout(std::time::Duration::from_secs(600)).call().map_err(|e| e.to_string())?;
+    let name = url.rsplit('/').next().unwrap_or("obsydyn-update");
+    if name.contains("..") || name.contains('\\') { return Err("bad file name".into()) }
+    let dir: PathBuf = std::env::temp_dir().join("obsydyn-update");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(name);
+    let started = std::time::Instant::now();
+    let resp = ureq::get(url).set("User-Agent", "Obsydyn-updater").timeout(std::time::Duration::from_secs(1800)).call().map_err(|e| e.to_string())?;
     let total: usize = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    // fail-safe: a complete file from before is used again instead of downloading it twice
+    if total > 0 && std::fs::metadata(&file).map(|m| m.len() as usize == total).unwrap_or(false) { progress(1.0); return Ok((file, 0)) }
     let mut bytes = Vec::with_capacity(total);
     let mut reader = resp.into_reader().take(400 * 1024 * 1024);
     let mut buf = [0u8; 64 * 1024];
@@ -105,18 +114,34 @@ pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
         if total > 0 && bytes.len() - last > total / 100 { last = bytes.len(); progress(bytes.len() as f32 / total as f32) }
     }
     progress(1.0);
-    if bytes.len() < 1024 * 1024 { return Err("The download is incomplete".into()) }
-    let name = url.rsplit('/').next().unwrap_or("obsydyn-update");
-    let dir: PathBuf = std::env::temp_dir().join("obsydyn-update");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(name);
-    std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+    if bytes.len() < 1024 * 1024 || (total > 0 && bytes.len() != total) { return Err("The download is incomplete".into()) }
+    if cfg!(windows) && !bytes.starts_with(b"MZ") { return Err("The download is not a Windows installer".into()) }
+    let part = file.with_extension("part");
+    std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, &file).map_err(|e| e.to_string())?;
+    let secs = started.elapsed().as_secs_f64().max(0.5);
+    Ok((file, (bytes.len() as f64 / secs) as u64))
+}
+
+/// Starts a downloaded installer. Windows: the installer is per user, so it runs without
+/// administrator rights, silently (/S), and starts Obsydyn again (/R). Linux AppImage: the file is replaced.
+pub fn apply(file: &std::path::Path) -> Result<(), String> {
+    if !file.starts_with(std::env::temp_dir().join("obsydyn-update")) || !file.is_file() { return Err("The update file is missing".into()) }
     if cfg!(windows) {
-        if !bytes.starts_with(b"MZ") { return Err("The download is not a Windows installer".into()) }
-        // Obsydyn is installed for all accounts, so the installer needs administrator rights:
-        // started with "runas", Windows asks the person (a plain start fails with error 740).
+        let mut cmd = std::process::Command::new(file);
+        cmd.args(["/S", "/R"]);
         #[cfg(windows)]
-        return run_as_admin(&file, "/S /R");
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        return match cmd.spawn() {
+            Ok(_) => Ok(()),
+            // an older all-users installation can still ask for administrator rights: Windows asks
+            #[cfg(windows)]
+            Err(e) if e.raw_os_error() == Some(740) => run_as_admin(file, "/S /R"),
+            Err(e) => Err(format!("The installer could not start: {e}")),
+        };
     }
     let Some(current) = std::env::var_os("APPIMAGE").map(PathBuf::from) else {
         return Err(format!("Saved to {}. Install it the way you installed Obsydyn.", file.display()));
@@ -124,17 +149,45 @@ pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755));
+        let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755));
     }
-    std::fs::rename(&file, &current).or_else(|_| std::fs::copy(&file, &current).map(|_| ())).map_err(|e| e.to_string())?;
+    // fail-safe: the running version is kept next to the new one until the new one is in place
+    let keep = current.with_extension("previous");
+    let _ = std::fs::copy(&current, &keep);
+    std::fs::rename(file, &current).or_else(|_| std::fs::copy(file, &current).map(|_| ())).map_err(|e| e.to_string())?;
     std::process::Command::new(&current).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Downloads and starts the installer in one go.
+pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
+    let (file, _) = download(url, progress)?;
+    apply(&file)
+}
+
+/// Obsydyn used to be installed for all accounts (Program Files). Updates now install it for this
+/// account without administrator rights; the old copy can then be removed once.
+#[cfg(windows)]
+pub fn legacy_copy() -> Option<PathBuf> {
+    let pf = std::env::var_os("ProgramFiles").map(PathBuf::from)?;
+    let un = pf.join("Obsydyn").join("uninstall.exe");
+    let me = std::env::current_exe().ok()?;
+    (un.is_file() && !me.starts_with(&pf)).then_some(un)
+}
+#[cfg(not(windows))]
+pub fn legacy_copy() -> Option<PathBuf> { None }
+
+pub fn remove_legacy() -> Result<(), String> {
+    #[cfg(windows)]
+    { let Some(un) = legacy_copy() else { return Ok(()) }; return run_as_admin(&un, "/S") }
+    #[cfg(not(windows))]
     Ok(())
 }
 
 use std::io::Read as _;
 
 #[cfg(windows)]
-fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
+pub fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;

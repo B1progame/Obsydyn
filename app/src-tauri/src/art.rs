@@ -102,8 +102,54 @@ pub fn steam_find(title: &str) -> Option<String> {
     None
 }
 
+/// A cover from the web for games neither SteamGridDB nor Steam know: the box art from the game's
+/// Wikipedia article. Only an article about a game whose name matches counts.
+pub fn web_art(title: &str) -> Option<String> {
+    let want = norm(title);
+    if want.len() < 3 { return None }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).user_agent("Obsydyn/0.2 (game launcher)").build();
+    let url = format!(
+        "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrsearch={}&gsrlimit=6&prop=pageprops%7Cdescription&ppprop=page_image%7Cpage_image_free",
+        enc(&format!("{title} video game"))
+    );
+    let v: Value = agent.get(&url).call().ok()?.into_json().ok()?;
+    let mut pages: Vec<&Value> = v["query"]["pages"].as_array()?.iter().collect();
+    pages.sort_by_key(|p| p["index"].as_i64().unwrap_or(99));
+    let file = pages.into_iter().find_map(|p| cover_of(p, &want))?;
+    // the article names its picture; the file's address comes from a second question
+    let v: Value = agent.get(&format!("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url&titles={}", enc(&format!("File:{file}")))).call().ok()?.into_json().ok()?;
+    v["query"]["pages"][0]["imageinfo"][0]["url"].as_str().map(|u| u.split('?').next().unwrap_or(u).to_string())
+}
+
+fn cover_of(p: &Value, want: &str) -> Option<String> {
+    let name = p["title"].as_str()?;
+    let name = norm(name.split(" (").next().unwrap_or(name));
+    let desc = p["description"].as_str().unwrap_or_default().to_lowercase();
+    if name != want || !desc.contains("game") { return None }
+    let src = p["pageprops"]["page_image"].as_str().or(p["pageprops"]["page_image_free"].as_str())?;
+    let lower = src.to_lowercase();
+    (lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".png") || lower.ends_with(".webp")).then(|| src.to_string())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_web_cover_needs_a_game_article_with_the_same_name() {
+        let page = |t: &str, d: &str, src: &str| serde_json::json!({ "title": t, "description": d, "pageprops": { "page_image": src } });
+        let want = super::norm("Celeste");
+        assert_eq!(super::cover_of(&page("Celeste (video game)", "2018 video game", "c.jpg"), &want).as_deref(), Some("c.jpg"));
+        assert!(super::cover_of(&page("Celeste", "Mineral", "m.jpg"), &want).is_none());
+        assert!(super::cover_of(&page("Celeste 2", "video game", "c2.jpg"), &want).is_none());
+        assert!(super::cover_of(&page("Celeste (video game)", "video game", "logo.svg"), &want).is_none());
+    }
+
+    #[test]
+    #[ignore]
+    fn finds_a_cover_on_the_web() {
+        println!("{:?}", super::web_art("Hollow Knight"));
+        println!("{:?}", super::web_art("Super Mario Bros. Wonder"));
+    }
+
     #[test]
     fn names_compare_without_marks_and_case() {
         assert_eq!(super::norm("Rocket League®"), super::norm("rocket league"));

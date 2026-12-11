@@ -35,9 +35,11 @@
   import StoreFind from './lib/StoreFind.svelte'
   import LookPicker from './lib/LookPicker.svelte'
   import UpdateScreen from './lib/UpdateScreen.svelte'
+  import UpdateNote from './lib/UpdateNote.svelte'
+  import { autoAppUpdates } from './lib/appupdates.svelte'
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -73,6 +75,7 @@
     app.intro = ''
     api.appVersion().then(v => (app.version = v)).catch(() => {})
     autoUpdates()
+    autoAppUpdates()
     setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length) openOv('guide')
@@ -108,8 +111,7 @@
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')) }
       const m = gs('startup_anim', 'calm')
       // just updated: the update screen comes back instead of the start animation
-      if (gs('upd_from', '')) { back = true; setG('upd_from', '') }
-      else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast'
+      updateArrived().then(ok => { if (ok) back = true; else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast' })
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
@@ -164,6 +166,7 @@
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
+      {#if hasOv('updnote')}<UpdateNote />{/if}
       <Hud />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />

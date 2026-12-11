@@ -30,6 +30,8 @@ export const app = $state({
   /** step the guide opens at, e.g. 'pc' from Settings */
   guideAt: '',
   recent: [] as string[],                 // game ids, newest first, for the active profile
+  /** a game picked in the library: it joins the front of Home's row until another is picked */
+  pick: '',
   secs: {} as Record<string, number>,     // seconds per game for the active profile
   settingsCat: 'look',
   findText: '',
@@ -47,6 +49,10 @@ export const app = $state({
   upd: 'idle' as string,
   /** a newer release found on GitHub */
   updRel: null as import('./api').Release | null,
+  /** an update downloaded in the background, ready to install */
+  updFile: '',
+  updNote: false,
+  updFor: '',
   version: '',
   storeSel: null as import('./catalog').Card | null,
 })
@@ -197,6 +203,7 @@ export function topRow(): Game[] {
   const seen = new Set<string>()
   const out: Game[] = []
   const push = (g?: Game) => { if (g && g.installed && !seen.has(g.id) && !hidden.includes(g.id)) { seen.add(g.id); out.push(g) } }
+  push(byId(app.pick))
   app.recent.forEach(id => push(byId(id)))
   ;[...app.games].sort((x, y) => (lastAt[y.id] ?? 0) - (lastAt[x.id] ?? 0)).forEach(push)
   return out.slice(0, limit)
@@ -261,7 +268,9 @@ export async function enrichArt(force = false) {
   } catch {}
   for (const g of app.games) {
     if (own.has(g.id) || (g.source === 'steam' && !key)) continue
-    if (!force && gs('art:' + g.id, '')) continue
+    // games found nowhere before get one more look, on the web, then not again
+    const had = gs('art:' + g.id, '')
+    if (!force && had && (had !== '{}' || gs('artweb:' + g.id, ''))) continue
     let keep: NonNullable<Game['img']> = {}
     if (key) {
       try {
@@ -274,6 +283,11 @@ export async function enrichArt(force = false) {
         const id = await api.steamFind(g.title)
         if (id) { const st = `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/`; keep = { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png', ...keep } }
       } catch {}
+    }
+    if (!keep.tile && !app.offline) {
+      const url = await api.webArt(g.title).catch(() => null)
+      await setG('artweb:' + g.id, '1')
+      if (url) keep = { tile: url, ...keep }
     }
     await setG('art:' + g.id, JSON.stringify(keep))
     if (Object.keys(keep).length) { g.img = { ...g.img, ...keep }; n++ }
@@ -312,6 +326,30 @@ export async function rescan() {
 
 // ---- launching ----
 /** Open a game's page. */
+/** Favorites, per profile */
+export const favs = (): string[] => { try { return JSON.parse(pv('favs', '[]')) } catch { return [] } }
+export const isFav = (id: string) => favs().includes(id)
+export function toggleFav(id: string) {
+  const l = favs(), on = !l.includes(id)
+  setP('favs', JSON.stringify(on ? [id, ...l] : l.filter(x => x !== id)))
+  toast(on ? 'Added to favorites' : 'Removed from favorites')
+}
+
+/** Shows a game the way Home does: big, behind its own picture, with Play. Games that are not on this PC
+ *  open their page instead. */
+export function showGame(g: Game | null | undefined) {
+  if (!g) return
+  if (!g.installed) { openGame(g); return }
+  app.pick = g.id
+  app.detailFor = null
+  app.tab = 'home'
+  app.sel = g.id
+  setTimeout(() => {
+    const el = [...document.querySelectorAll<HTMLElement>('.tiles .tile')].find(e => e.title === g.title)
+    if (el) { el.focus({ preventScroll: true }); window.dispatchEvent(new CustomEvent('obs-focus', { detail: el })) }
+  }, 90)
+}
+
 export function openGame(g: Game | null | undefined) {
   if (!g) { app.detailFor = null; return }
   app.detailFor = g
@@ -326,7 +364,7 @@ export async function playGame(g: Game, approved = false) {
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null
-    if (r.ok) await pollNow()
+    if (r.ok) { await pollNow(); updateWhilePlaying(g) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; openOv('approve')
     } else toast(r.message)
@@ -339,7 +377,13 @@ export const markQuit = (id: string) => quitAsked.add(id)
 export async function pollNow() {
   const [run, ended] = await api.pollRuns()
   for (const r of run) if (!startedAt.has(r.game)) startedAt.set(r.game, Date.now())
+  const was = app.running.length
   app.running = run
+  // every game closed: a finished background update installs now; a waiting notice shows now
+  if (was && !run.length) {
+    if (app.updFile && app.updRel && app.updFor === app.updRel.version) setTimeout(() => { if (!app.running.length) installUpdate() }, 2500)
+    else if (app.updNote && !hasOv('updnote')) openOv('updnote')
+  }
   if (ended.length) {
     await loadPlay()
     for (const id of ended) {
@@ -385,7 +429,15 @@ export async function toDesktop() {
 /** Beta updates: on by default for someone already running a beta. */
 export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
-export async function checkUpdates(quiet = false) {
+/** The headings of release notes ("**Favorites**"), for the update notice and screen. */
+export const notesHeads = (n: string) => [...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).slice(0, 6)
+
+/** When updates install by themselves: 'ask' (tell me), 'start' (when Obsydyn starts), 'play' (download
+ *  while a long enough game runs, install when it closes), 'both'. */
+export const updMode = () => gs('upd_mode', 'play')
+const failed = (v: string) => Number(gs('upd_fail:' + v, '0'))
+
+export async function checkUpdates(quiet = false, atStart = false) {
   if (!app.native) { if (!quiet) toast('Updates need the Obsydyn app'); return }
   app.upd = 'checking'
   try {
@@ -393,8 +445,13 @@ export async function checkUpdates(quiet = false) {
     app.updRel = r
     app.upd = r ? 'available' : 'current'
     await setG('upd_last', String(Date.now()))
-    if (r) toast(`Obsydyn ${r.version}${r.prerelease ? ' (beta)' : ''} is ready to install. Settings, Updates.`, 5000)
-    else if (!quiet) toast('Obsydyn is up to date')
+    if (!r) { if (!quiet) toast('Obsydyn is up to date'); return }
+    const m = updMode()
+    // fail-safe: a version that failed to install twice is not installed by itself again
+    if (atStart && (m === 'start' || m === 'both') && r.download && failed(r.version) < 2 && !app.running.length) { installUpdate(); return }
+    // tell once per version, as a card with Install now and Later
+    if (gs('upd_told', '') !== r.version) { await setG('upd_told', r.version); app.updNote = true; if (!app.running.length) openOv('updnote') }
+    else if (!quiet) toast(`Obsydyn ${r.version} is ready to install`)
   } catch (e) {
     app.upd = 'error'
     if (!quiet) toast(String(e))
@@ -407,11 +464,57 @@ export async function installUpdate() {
   if (app.running.length) { toast('Close the running game first'); return }
   app.upd = 'installing'
   await setG('upd_from', app.version)
-  try { await api.installUpdate(r.download) } catch (e) { app.upd = 'error'; await setG('upd_from', ''); toast(String(e)) }
+  await setG('upd_to', r.version)
+  await setG('upd_notes', JSON.stringify(notesHeads(r.notes)))
+  try {
+    if (app.updFile && app.updFor === r.version) await api.updateApply(app.updFile)
+    else await api.installUpdate(r.download)
+  } catch (e) { app.upd = 'error'; await setG('upd_from', ''); await setG('upd_fail:' + r.version, String(failed(r.version) + 1)); toast(String(e)) }
+}
+
+/** After a restart: did the update arrive? If not, it counts as a failed try. */
+export async function updateArrived(): Promise<boolean> {
+  const from = gs('upd_from', ''), to = gs('upd_to', '')
+  if (!from) return false
+  await setG('upd_from', '')
+  if (app.version === from && to) { await setG('upd_fail:' + to, String(failed(to) + 1)); toast(`The update to ${to} did not install. Obsydyn is still on ${from}.`, 6000); return false }
+  return true
+}
+
+/** The typical length of a session of this game, in seconds (the median of past ones), or of any game. */
+async function usualSession(gameId: string): Promise<number | null> {
+  try {
+    const all = (await api.playSessions(pid())).filter(x => x[1] >= 60)
+    const own = all.filter(x => x[0] === gameId).map(x => x[1])
+    const l = (own.length >= 3 ? own : all.map(x => x[1])).sort((a, b) => a - b)
+    return l.length >= 3 ? l[Math.floor(l.length / 2)] : null
+  } catch { return null }
+}
+
+/** A game starts: when updates may come while playing, and this game usually runs much longer than
+ *  the download takes, the update downloads quietly now and installs once the game is closed. */
+async function updateWhilePlaying(g: Game) {
+  const r = app.updRel, m = updMode()
+  if (!r?.download || (m !== 'play' && m !== 'both') || app.updFor === r.version || failed(r.version) >= 2 || app.offline) return
+  const usual = await usualSession(g.id)
+  const speed = Number(gs('upd_speed', '0')) || 1_500_000 // bytes per second; a careful guess before the first download
+  const needs = (r.size || 80e6) / speed + 45 // the download, plus installing and starting again
+  if (usual === null || usual < needs * 2 + 120) return
+  app.updFor = r.version
+  try {
+    const [file, bps] = await api.updateDownload(r.download)
+    if (bps > 0) await setG('upd_speed', String(bps))
+    app.updFile = file
+    // the game closed before the download finished: install now
+    if (!app.running.length) installUpdate()
+  } catch { app.updFor = ''; app.updFile = '' }
 }
 
 /** Once a day, when automatic checks are on. */
 export function autoUpdates() {
+  const m = updMode()
+  // installing at start checks right away, every start
+  if (m === 'start' || m === 'both') setTimeout(() => checkUpdates(true, true), 4000)
   const tick = () => { if (gbool('upd_auto', true) && Date.now() - Number(gs('upd_last', '0')) > 20 * 3600 * 1000) checkUpdates(true) }
   setTimeout(tick, 15000)
   setInterval(tick, 3600 * 1000)

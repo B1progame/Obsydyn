@@ -9,11 +9,17 @@ const c = (i: number, id: string, title: string, sub: string, scene: Scene, extr
 
 export const MEDIA: { id: string; name: string; sub: string; icon: string; url: string; pal: Pal }[] = [
   { id: 'yt', name: 'YouTube', sub: 'TV view, works with a controller', icon: 'play', url: 'https://www.youtube.com/tv', pal: P[2] },
-  { id: 'twitch', name: 'Twitch', sub: 'Opens in the browser', icon: 'media', url: 'https://www.twitch.tv/', pal: P[3] },
-  { id: 'nf', name: 'Netflix', sub: 'Opens in the browser', icon: 'media', url: 'https://www.netflix.com/', pal: P[2] },
-  { id: 'disney', name: 'Disney+', sub: 'Opens in the browser', icon: 'media', url: 'https://www.disneyplus.com/', pal: P[0] },
+  { id: 'twitch', name: 'Twitch', sub: 'Live streams', icon: 'media', url: 'https://www.twitch.tv/', pal: P[3] },
+  { id: 'nf', name: 'Netflix', sub: 'Films and series', icon: 'media', url: 'https://www.netflix.com/', pal: P[2] },
+  { id: 'disney', name: 'Disney+', sub: 'Films and series', icon: 'media', url: 'https://www.disneyplus.com/', pal: P[0] },
   { id: 'spotify', name: 'Spotify', sub: 'Web player', icon: 'note', url: 'https://open.spotify.com/', pal: P[1] },
   { id: 'kodi', name: 'Kodi', sub: 'Media center, download page', icon: 'media', url: 'https://kodi.tv/download/', pal: P[4] },
+]
+
+/** Sites full of free browser games. */
+export const GAME_SITES: { id: string; name: string; sub: string; icon: string; url: string; pal: Pal }[] = [
+  { id: 'poki', name: 'Poki', sub: 'Free web games', icon: 'pad', url: 'https://poki.com/', pal: P[1] },
+  { id: 'crazy', name: 'CrazyGames', sub: 'Free web games', icon: 'pad', url: 'https://www.crazygames.com/', pal: P[3] },
 ]
 
 /** Recomps and PC ports Obsydyn recognises. Each needs the player's own copy of the original game. */

@@ -2,6 +2,7 @@
 import { app, closeOv, openOv, topOv, hasOv } from './state.svelte'
 import { TABS } from './tabs'
 import { sfx } from './sfx'
+import { api } from './api'
 
 type Dir = 'left' | 'right' | 'up' | 'down'
 export const backHandlers: Record<string, () => void> = {}
@@ -122,6 +123,12 @@ export function goBack() {
   if (app.tab !== 'home') setTab('home')
 }
 
+/** Esc: back where there is somewhere to go back to; on the Home screen itself it opens the control center */
+function escape() {
+  const atHome = !topOv() && !backHandlers._page && !app.detailFor && app.tab === 'home'
+  if (atHome || topOv() === 'control') { sfx('back'); toggleControl() } else goBack()
+}
+
 export function setTab(id: (typeof TABS)[number]['id']) {
   app.detailFor = null
   app.tab = id
@@ -146,6 +153,8 @@ function options() {
 export function openFind() { app.findText = ''; openOv('find') }
 /** The Home button: with a game running it opens the control center, otherwise it returns to the Home screen. */
 export function goHome() {
+  // Obsydyn's browser open: the Home button closes it first
+  api.webClose().catch(() => {})
   if (app.ov.some(o => ['startup', 'who'].includes(o)) || app.intro) return
   if (app.running.length) { toggleControl(); return }
   while (app.ov.length) closeOv(app.ov[app.ov.length - 1])
@@ -169,7 +178,7 @@ export function initNav() {
     if (document.body.dataset.noKeys) return
     const map: Record<string, () => void> = {
       ArrowLeft: () => move('left'), ArrowRight: () => move('right'), ArrowUp: () => move('up'), ArrowDown: () => move('down'),
-      Enter: activate, ' ': activate, Escape: goBack, Backspace: goBack,
+      Enter: activate, ' ': activate, Escape: escape, Backspace: goBack,
       q: () => stepTab(-1), Q: () => stepTab(-1), e: () => stepTab(1), E: () => stepTab(1), PageUp: () => stepTab(-1), PageDown: () => stepTab(1),
       '/': openFind, c: toggleControl, C: toggleControl, o: options, O: options,
     }
@@ -194,12 +203,18 @@ export function initNav() {
     if (e.ctrlKey || document.body.dataset.noKeys) return
     const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : 0, dx = dy ? 0 : e.deltaX
     if (!dy && !dx) return
+    let inList = false
     for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
       const cs = getComputedStyle(el)
-      if (dy && /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return
+      const tall = dy && /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1
+      if (tall && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return
+      if (tall) inList = true
       if (dx && /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) return
     }
     e.preventDefault()
+    // at the end of a list that scrolls, the wheel stops there: stepping the focus would scroll back to
+    // wherever the focus was left (often the top). Going up past the top still leaves the list.
+    if (inList && dy > 0) return
     const now = performance.now()
     if (now - wheelAt < 220) return
     wheelAt = now

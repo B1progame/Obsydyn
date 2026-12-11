@@ -110,7 +110,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 /// A real store item for the Store tab: Steam's own featured lists, prices in the person's currency.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Default)]
 pub struct StoreItem {
     pub id: String,
     pub title: String,
@@ -125,6 +125,12 @@ pub struct StoreItem {
     pub price: String,
     pub was: String,
     pub tag: String,
+    /// for the search filters: price in cents (0 = free), discount in percent, Linux, controller, Metacritic
+    pub cents: i64,
+    pub off: i64,
+    pub linux: bool,
+    pub pad: bool,
+    pub score: i64,
 }
 
 #[derive(Serialize, Clone)]
@@ -237,6 +243,7 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
                 price: if soon && fin == 0 { "Soon".into() } else { money(fin, cur) },
                 was: if pct > 0 { money(orig, cur) } else { String::new() },
                 tag: if pct > 0 { format!("-{pct}%") } else if soon { "Soon".into() } else if key == "new_releases" { "New".into() } else { String::new() },
+                ..Default::default()
             });
         }
         if !items.is_empty() { out.push(StoreSection { name: name.into(), items }) }
@@ -281,8 +288,13 @@ pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
             price: match fin { Some(f) => money(f, cur), None => "Free".into() },
             was: if pct > 0 { money(ini.unwrap_or(0), cur) } else { String::new() },
             tag: if pct > 0 { format!("-{pct}%") } else { String::new() },
+            cents: fin.unwrap_or(0),
+            off: pct,
+            linux: it["platforms"]["linux"].as_bool().unwrap_or(false),
+            pad: it["controller_support"].as_str().map(|c| !c.is_empty()).unwrap_or(false),
+            score: it["metascore"].as_str().and_then(|m| m.parse().ok()).unwrap_or(0),
         })
-    }).take(20).collect())
+    }).take(25).collect())
 }
 
 /// What the store page of a Steam game says, for the in-app store page.

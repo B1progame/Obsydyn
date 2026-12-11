@@ -3,7 +3,8 @@
   // Typing one value: a physical keyboard types straight in, a controller uses the on-screen keys.
   import Keys from './Keys.svelte'
   import { focusFirst } from './nav'
-  let { title, value, hint = '', onsave }: { title: string; value: string; hint?: string; onsave: (v: string) => void } = $props()
+  let { title, value, hint = '', path = false, onsave }: { title: string; value: string; hint?: string; path?: boolean; onsave: (v: string) => void } = $props()
+  import PathPick from './PathPick.svelte'
   let v = $state('')
   $effect.pre(() => { v = value })
   $effect(() => { setTimeout(() => focusFirst(), 60) })
@@ -14,6 +15,7 @@
     <div class="h2">{title}</div>
     {#if hint}<div class="lead">{hint}</div>{/if}
     <div class="field"><TextCaret value={v} /></div>
+    {#if path}<PathPick {title} onpick={p => { v = p; onsave(p) }} />{/if}
     <Keys bind:value={v} onenter={() => onsave(v)} max={400} />
   </div>
 </div>

@@ -46,6 +46,10 @@ mod telemetry;
 mod update;
 mod wiki;
 mod trophies;
+mod ytdlp;
+mod appupd;
+mod borderless;
+mod web;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -333,9 +337,78 @@ async fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String
     let h = app.clone();
     tauri::async_runtime::spawn_blocking(move || update::install(&url, |p| { let _ = h.emit("obs-upd", p); })).await.map_err(err)??;
     // a moment for the "back in a moment" screen before the installer replaces the program
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    std::thread::sleep(std::time::Duration::from_millis(900));
     if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
     Ok(())
+}
+
+/// Downloads the update in the background (no screen), for installing later. Returns the file and
+/// the download speed in bytes per second.
+#[tauri::command]
+async fn update_download(app: tauri::AppHandle, url: String) -> Result<(String, u64), String> {
+    use tauri::Emitter;
+    let h = app.clone();
+    let (f, speed) = tauri::async_runtime::spawn_blocking(move || update::download(&url, |p| { let _ = h.emit("obs-upd-bg", p); })).await.map_err(err)??;
+    Ok((f.display().to_string(), speed))
+}
+
+/// Installs an update downloaded before; Obsydyn closes so the installer can replace it.
+#[tauri::command]
+async fn update_apply(app: tauri::AppHandle, file: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || update::apply(std::path::Path::new(&file))).await.map_err(err)??;
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
+    Ok(())
+}
+
+/// The older all-accounts copy of Obsydyn, when one is left from before updates went per user.
+#[tauri::command]
+fn update_legacy() -> Option<String> { update::legacy_copy().map(|p| p.display().to_string()) }
+
+#[tauri::command]
+async fn update_remove_legacy() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(update::remove_legacy).await.map_err(err)?
+}
+
+/// The system's own file picker (Explorer on Windows): a program, or a folder with `folder`.
+#[tauri::command]
+async fn pick_path(app: tauri::AppHandle, folder: bool, title: String) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let d = app.dialog().file().set_title(&title);
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = if folder { d.blocking_pick_folder() } else {
+            #[cfg(windows)]
+            let d = d.add_filter("Programs", &["exe", "bat", "cmd", "lnk", "url"]).add_filter("All files", &["*"]);
+            d.blocking_pick_file()
+        };
+        p.and_then(|f| f.into_path().ok()).map(|p| p.display().to_string())
+    }).await.ok().flatten()
+}
+
+/// Apps on this PC with a newer version (winget on Windows, Flatpak on Linux).
+#[tauri::command]
+async fn app_updates() -> Result<Vec<appupd::AppUpdate>, String> {
+    tauri::async_runtime::spawn_blocking(appupd::list).await.map_err(err)?
+}
+
+/// Updates one app through the system's package tool.
+#[tauri::command]
+async fn app_update(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || appupd::update(&id)).await.map_err(err)?
+}
+
+/// Opens a site in Obsydyn's own browser window. mode: "media" or "game".
+#[tauri::command]
+fn web_open(app: tauri::AppHandle, url: String, title: String, mode: String) -> Result<(), String> {
+    web::open(&app, &url, &title, &mode)
+}
+
+/// Closes Obsydyn's browser, back to Obsydyn. Returns whether it was open.
+#[tauri::command]
+fn web_close(app: tauri::AppHandle) -> bool {
+    let was = web::is_open(&app);
+    web::close(&app);
+    was
 }
 
 /// A Steam game's latest news.
@@ -363,6 +436,28 @@ async fn disk_space() -> (u64, u64) {
 #[tauri::command]
 async fn steam_trailer(appid: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || free::steam_trailer(&appid)).await.map_err(err)?
+}
+
+/// Whether yt-dlp is there for YouTube trailers: its path, or nothing.
+#[tauri::command]
+fn yt_dlp_status(app: tauri::AppHandle) -> Option<String> {
+    let dir = app.path().app_data_dir().ok()?;
+    ytdlp::find(&dir).map(|p| p.display().to_string())
+}
+
+/// Fetches the official yt-dlp release into Obsydyn's data folder.
+#[tauri::command]
+async fn yt_dlp_install(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || ytdlp::install(&dir).map(|p| p.display().to_string())).await.map_err(err)?
+}
+
+/// A trailer from YouTube through yt-dlp: a direct video address, or nothing when yt-dlp is missing.
+#[tauri::command]
+async fn youtube_trailer(app: tauri::AppHandle, title: String) -> Result<Option<String>, String> {
+    let dir = app.path().app_data_dir().map_err(err)?;
+    let Some(bin) = ytdlp::find(&dir) else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || ytdlp::trailer(&bin, &title)).await.map_err(err)?
 }
 
 /// The folder a game lives in (its program's folder, or the folder itself).
@@ -487,6 +582,13 @@ async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> 
     let mut a = app.lock().map_err(err)?;
     match run::start(&spec) {
         Ok(handle) => {
+            // fullscreen windowed: apps by default, every game too when chosen, or per game
+            let mode = a.store.get_setting(None, "borderless").ok().flatten().unwrap_or_else(|| "apps".into());
+            let own = a.store.get_setting(None, &format!("borderless:{game}")).ok().flatten();
+            let is_app = game.starts_with("app:");
+            let on = match own.as_deref() { Some("on") => true, Some("off") => false, _ => mode == "all" || (mode == "apps" && is_app) };
+            let dir = spec.watch.clone().or_else(|| spec.cwd.clone()).or_else(|| spec.program.parent().map(|p| p.to_path_buf()).filter(|p| p.is_dir()));
+            if let (true, Some(dir)) = (on, dir) { borderless::watch(dir) }
             a.runs.insert(game, Running { handle, profile: ProfileId(profile), from_learned, kept: false });
             Ok(LaunchResult { ok: true, status: "started", message: "Started".into() })
         }
@@ -721,6 +823,12 @@ async fn local_art() -> Vec<(String, [Option<String>; 3])> {
 }
 
 /// Steam app id of a game with this exact name, for artwork without a key.
+/// A cover from the web (the game's Wikipedia article) for games no store knows.
+#[tauri::command]
+async fn web_art(title: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || art::web_art(&title)).await.ok().flatten()
+}
+
 #[tauri::command]
 async fn steam_find(title: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || art::steam_find(&title)).await.ok().flatten()
@@ -852,6 +960,7 @@ pub fn run() {
     }
     let console = args.iter().any(|a| a == "--console" || a == "--autostart");
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let dir = app.path().app_data_dir()?;
             let store = Store::open(&dir.join("obsydyn.db"))?;
@@ -864,7 +973,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, play_sessions
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, web_open, web_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

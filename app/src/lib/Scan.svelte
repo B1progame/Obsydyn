@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PathPick from './PathPick.svelte'
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
@@ -64,6 +65,7 @@
     {:else}
       <div class="h2">{mode === 'folder' ? 'Add a folder' : 'Program to start'}</div>
       <div class="field"><TextCaret value={path} placeholder={mode === 'folder' ? 'Type or paste the folder path' : 'For example D:\\Games\\Celeste\\Celeste.exe'} /></div>
+      <PathPick folder={mode === 'folder'} title={mode === 'folder' ? 'Add a folder' : 'Program to start'} onpick={p => { path = p; mode === 'folder' ? addFolder() : addPath() }} />
       <Keys bind:value={path} onenter={mode === 'folder' ? addFolder : addPath} max={240} />
     {/if}
   </div>

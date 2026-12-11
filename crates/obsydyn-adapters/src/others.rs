@@ -177,6 +177,7 @@ pub struct Suggestion {
 }
 
 /// Program files that are not games even when Game Bar once saw them run.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn not_a_game(exe: &Path) -> bool {
     let name = exe.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let path = exe.to_string_lossy().to_lowercase().replace('\\', "/");
