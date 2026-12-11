@@ -1,6 +1,6 @@
 // Updates for the other apps on this PC (winget on Windows, Flatpak on Linux): listed in Settings,
 // Updates, and kept current by themselves when the person chose so.
-import { api, type AppUpdate } from './api'
+import { api, type AppUpdate, type AppStep } from './api'
 import { app, gs, setG, toast } from './state.svelte'
 
 export const appUpd = $state({
@@ -8,22 +8,35 @@ export const appUpd = $state({
   /** apps updating right now; several at once, so their downloads run side by side */
   busy: [] as string[],
   queued: [] as string[],
-  /** how far each one is (0 to 100), from winget's steps */
-  pct: {} as Record<string, number>,
+  /** how far each one is: its step, and the bytes while downloading */
+  step: {} as Record<string, AppStep>,
   /** why an app was not updated, shown on its row until it is tried again */
   failed: {} as Record<string, string>,
   checking: false, err: '',
 })
+const mb = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(0.1, b / 1e6).toFixed(b >= 1e8 ? 0 : 1) + ' MB')
 /** What an app being updated is doing now. */
 export function updStep(id = appUpd.busy[0]) {
-  const p = appUpd.pct[id] ?? 0
-  return p >= 70 ? 'Installing…' : p >= 30 ? 'Downloading…' : 'Starting…'
+  const s = appUpd.step[id]
+  if (s?.phase === 'download') return s.total > 1000 ? `${Math.round((s.got / s.total) * 100)}%` : 'Downloading…'
+  return s?.phase === 'install' ? 'Installing…' : s?.phase === 'check' ? 'Checking…' : 'Starting…'
+}
+/** The row's line under the name while it updates: the size downloaded, or what happens now. */
+export function updDetail(id: string) {
+  const s = appUpd.step[id]
+  if (s?.phase === 'download') return s.total > 1000 ? `Downloading ${mb(s.got)} of ${mb(s.total)}` : s.got ? `Downloading, ${mb(s.got)} so far` : 'Downloading…'
+  return s?.phase === 'install' ? 'Installing. Some installers take a few minutes.' : s?.phase === 'check' ? 'Checking the new version' : 'Starting'
+}
+/** The bar: filled while the size is known, moving otherwise. */
+export function updBar(id: string): number | null {
+  const s = appUpd.step[id]
+  return s?.phase === 'download' && s.total > 1000 ? Math.min(1, s.got / s.total) : null
 }
 let listening = false
 function listen() {
   if (listening) return
   listening = true
-  api.onProgress(p => { if (p.task === 'appupd') appUpd.pct[p.label] = p.done })
+  api.onAppUpd((id, s) => { appUpd.step[id] = s })
 }
 
 // apps for playing: launchers, stores, mod managers, emulators and chat
@@ -53,7 +66,7 @@ async function run(a: AppUpdate) {
   // app whose version Windows can't read is not installed again every day
   await setG('appupd_tried', JSON.stringify({ ...tried(), [a.id]: a.available }))
   appUpd.busy = appUpd.busy.filter(x => x !== a.id)
-  delete appUpd.pct[a.id]
+  delete appUpd.step[a.id]
   return ok
 }
 

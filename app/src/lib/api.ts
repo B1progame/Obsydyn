@@ -205,6 +205,7 @@ export type GameTrophies = { game: string; appid: string; list: Trophy[]; source
 export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
 export type Price = { appid: string; cents: number; was: number; off: number; text: string }
 export type Reading = { cpu: number | null; cpu_temp: number | null; gpu: number | null; gpu_temp: number | null; gpu_name: string; mem_used: number; mem_total: number }
+export type AppStep = { phase: 'start' | 'download' | 'install' | 'check'; got: number; total: number }
 export type TrophyPop = { name: string; desc: string; icon: string; tier: string; game: string }
 
 // in the browser preview: made-up achievements for a few games, so the trophy room has something to show
@@ -340,6 +341,7 @@ export const api = {
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
   onProgress: async (cb: (p: { task: string; done: number; total: number; label: string }) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<{ task: string; done: number; total: number; label: string }>('obs-progress', e => cb(e.payload)) },
   onUpdProgress: async (cb: (p: number) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<number>('obs-upd', e => cb(e.payload)) },
+  onAppUpd: async (cb: (id: string, s: AppStep) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<[string, AppStep]>('obs-appupd', e => cb(e.payload[0], e.payload[1])) },
   onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
   setAutostart: (on: boolean) => core<void>('set_autostart', { on }),
   systemInfo: () => core<SysInfo>('system_info'),

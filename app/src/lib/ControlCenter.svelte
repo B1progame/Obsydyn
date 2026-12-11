@@ -15,7 +15,8 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { party } from './playing.svelte'
   import { pads, net, watchDevices } from './devices.svelte'
-  import { appUpd, updStep } from './appupdates.svelte'
+  import { appUpd, updStep, updDetail, updBar } from './appupdates.svelte'
+  import ProgressBar from './ProgressBar.svelte'
 
   type Item = { id: string; icon: string; l: string; fixed?: boolean }
   const ALL: Item[] = [
@@ -201,7 +202,7 @@
         {:else if open === 'downloads'}
           <div class="h3">Downloads</div>
           {#if appUpd.busy.length}
-            {#each appUpd.busy as id}<div class="item"><span class="tx">{appUpd.list?.find(i => i.id === id)?.name ?? id}<small>{updStep(id)}</small></span></div>{/each}
+            {#each appUpd.busy as id}<div class="item"><span class="tx">{appUpd.list?.find(i => i.id === id)?.name ?? id}<small>{updDetail(id)}</small><ProgressBar value={updBar(id)} /></span></div>{/each}
             {#if appUpd.queued.length}<div class="muted">{appUpd.queued.length} more waiting</div>{/if}
           {:else}<div class="muted">Nothing is downloading. Games install and update through their own store.</div>{/if}
           <Row label="Updates" desc="Obsydyn and your other apps" kind="button" onclick={() => settings('updates')} />

@@ -516,8 +516,14 @@ async fn app_updates() -> Result<Vec<appupd::AppUpdate>, String> {
 async fn app_update(h: tauri::AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Emitter;
-        let id2 = id.clone();
-        appupd::update(&id, &|p| { let _ = h.emit("obs-progress", Progress { task: "appupd", done: (p * 100.0) as usize, total: 100, label: &id2 }); })
+        // only changes are sent, a few times a second
+        let last = std::sync::Mutex::new(None);
+        appupd::update(&id, &|st| {
+            let mut l = last.lock().unwrap();
+            if *l == Some(st) { return }
+            *l = Some(st);
+            let _ = h.emit("obs-appupd", (id.as_str(), st));
+        })
     }).await.map_err(err)?
 }
 

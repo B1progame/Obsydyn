@@ -117,9 +117,33 @@ fn safe_id(id: &str) -> bool {
     id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && id.len() < 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c))
 }
 
-/// Updates one app, silently, telling how far it is (0 to 1). Installers that need administrator
+/// How far an update is: its step, and while downloading the bytes so far and in all (0 when unknown).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Step { pub phase: &'static str, pub got: u64, pub total: u64 }
+
+/// The installer winget is downloading for an app, in its own temp folder ("Python.Python.3.11.3.11.9"):
+/// the size of the newest folder for this id.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn downloaded(id: &str) -> u64 {
+    let root = std::env::temp_dir().join("WinGet");
+    let pre = format!("{}.", id.to_lowercase());
+    let newest = std::fs::read_dir(&root).into_iter().flatten().flatten()
+        .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with(&pre))
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    newest.map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten().filter_map(|f| f.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()).unwrap_or(0)
+}
+
+/// The size of the file at an address, from the server, without downloading it.
+fn size_of(url: &str) -> u64 {
+    ureq::head(url).timeout(std::time::Duration::from_secs(10)).call().ok()
+        .and_then(|r| r.header("Content-Length").and_then(|v| v.parse().ok())).unwrap_or(0)
+}
+
+enum Msg { Pct(f32), Url(String), Install }
+
+/// Updates one app, silently, telling how far it is. Installers that need administrator
 /// rights ask Windows for them. Afterwards it checks that the new version really arrived.
-pub fn update(id: &str, tell: &dyn Fn(f32)) -> Result<(), String> {
+pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     if !safe_id(id) { return Err("not a package id".into()) }
     #[cfg(windows)]
     let mut cmd = Command::new(winget());
@@ -132,7 +156,7 @@ pub fn update(id: &str, tell: &dyn Fn(f32)) -> Result<(), String> {
     let mut child = quiet(&mut cmd).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let out = child.stdout.take();
     let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-    let (tx, rx) = std::sync::mpsc::channel::<f32>();
+    let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let keep = last.clone();
     let reader = std::thread::spawn(move || {
         use std::io::Read;
@@ -147,10 +171,10 @@ pub fn update(id: &str, tell: &dyn Fn(f32)) -> Result<(), String> {
                     let l = String::from_utf8_lossy(&line).trim().to_string();
                     // winget prints no percentage into a pipe, only its steps, in the system's
                     // language: a download address means downloading, the line after it installing
-                    if let Some(p) = progress_of(&l) { let _ = tx.send(p); }
-                    else if l.contains("https://") { downloading = true; let _ = tx.send(0.3); }
+                    if let Some(p) = progress_of(&l) { let _ = tx.send(Msg::Pct(p)); }
+                    else if let Some(i) = l.find("https://") { downloading = true; let _ = tx.send(Msg::Url(l[i..].split_whitespace().next().unwrap_or_default().to_string())); }
                     else if l.chars().filter(|c| c.is_alphabetic()).count() > 6 {
-                        if downloading { downloading = false; let _ = tx.send(0.7); }
+                        if downloading { downloading = false; let _ = tx.send(Msg::Install); }
                         *keep.lock().unwrap() = l;
                     }
                     line.clear();
@@ -159,18 +183,40 @@ pub fn update(id: &str, tell: &dyn Fn(f32)) -> Result<(), String> {
         }
     });
     // a hidden installer that waits for a click would hang forever: 45 minutes per step at most
-    tell(0.08);
+    tell(Step { phase: "start", got: 0, total: 0 });
+    let total = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let mut phase = "start";
+    let mut pct: Option<f32> = None;
     let mut began = std::time::Instant::now();
+    let mut seen = 0u64;
     let status = loop {
-        while let Ok(p) = rx.try_recv() { tell(p); began = std::time::Instant::now(); }
+        while let Ok(m) = rx.try_recv() {
+            began = std::time::Instant::now();
+            match m {
+                Msg::Url(u) => { phase = "download"; let t = total.clone(); std::thread::spawn(move || t.store(size_of(&u), std::sync::atomic::Ordering::Relaxed)); }
+                Msg::Install => { phase = "install"; }
+                Msg::Pct(p) => { if phase == "start" { phase = "download" } pct = Some(p) }
+            }
+        }
+        let all = total.load(std::sync::atomic::Ordering::Relaxed);
+        if phase == "download" {
+            #[cfg(windows)]
+            let got = downloaded(id);
+            #[cfg(not(windows))]
+            let got = 0u64;
+            let (got, all) = match (got, pct) { (0, Some(p)) => ((p * 1000.0) as u64, 1000), (g, _) => (if all > 0 { g.min(all) } else { g }, all) };
+            if got != seen { seen = got; began = std::time::Instant::now(); }
+            tell(Step { phase, got, total: all });
+        } else { tell(Step { phase, got: 0, total: 0 }) }
         if let Some(st) = child.try_wait().map_err(|e| e.to_string())? { break st }
         if began.elapsed().as_secs() > 45 * 60 {
             let _ = child.kill();
             return Err("the installer did not finish within 45 minutes and was stopped".into());
         }
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        std::thread::sleep(std::time::Duration::from_millis(400));
     };
     let _ = reader.join();
+    tell(Step { phase: "check", got: 0, total: 0 });
     let said = last.lock().unwrap().clone();
     if !status.success() {
         return Err(if said.is_empty() { format!("the update did not finish (code {})", status.code().unwrap_or(-1)) } else { said });
@@ -233,5 +279,14 @@ Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28     
         assert!(!safe_id("x; rm -rf /"));
         assert!(!safe_id("--source evil"));
         assert!(!safe_id("--force"));
+    }
+
+    /// Reaches python.org and reads winget's folder: `cargo test measures -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn measures_a_download() {
+        let t = size_of("https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe");
+        println!("server size {t}, winget folder {}", downloaded("Python.Python.3.11"));
+        assert!(t > 10_000_000);
     }
 }

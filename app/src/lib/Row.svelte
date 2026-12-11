@@ -3,11 +3,11 @@
   import Icon from './Icon.svelte'
   type Opt = { v: string; l: string }
   let {
-    label, desc = '', kind = 'info', value = '', options = [], on = false, pct = 0, icon = '', danger = false, disabled = false,
+    label, desc = '', kind = 'info', value = '', options = [], on = false, pct = 0, icon = '', danger = false, disabled = false, bar = undefined,
     onchange, onclick,
   }: {
     label: string; desc?: string; kind?: 'info' | 'toggle' | 'cycle' | 'slider' | 'button'; value?: string; options?: Opt[]; on?: boolean; pct?: number
-    icon?: string; danger?: boolean; disabled?: boolean; onchange?: (v: string | boolean | number) => void; onclick?: () => void
+    icon?: string; danger?: boolean; disabled?: boolean; bar?: number | null; onchange?: (v: string | boolean | number) => void; onclick?: () => void
   } = $props()
 
   const cur = $derived(options.find(o => o.v === value)?.l ?? value)
@@ -29,7 +29,7 @@
 
 <button class="srow" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
   {#if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
-  <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}</span>
+  <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}{#if bar !== undefined}<span class="bar" class:busy={bar === null}><i style:width={bar === null ? undefined : Math.max(2, Math.round(bar * 100)) + '%'}></i></span>{/if}</span>
   <span class="ctl">
     {#if kind === 'toggle'}<span class="sw" class:on></span>
     {:else if kind === 'cycle'}<span class="cy"><Icon name="left" size={20} />{cur}<Icon name="right" size={20} /></span>
@@ -52,6 +52,12 @@
   .srow.danger .l { color: #ff9a9a; }
   .ico { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: rgba(255, 255, 255, 0.09); flex: none; }
   .tx { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  /* how far something under way is: filled, or moving when that is not known */
+  .bar { position: relative; height: 6px; margin-top: 8px; max-width: 760px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, #8b7bff, #4fb6ff); transition: width 0.4s var(--ease); }
+  .bar.busy i { width: 30%; animation: bar-slide 1.4s ease-in-out infinite; }
+  .srow:focus .bar { background: rgba(10, 12, 20, 0.12); }
+  @keyframes bar-slide { from { left: -30%; } to { left: 100%; } }
   .l { font-size: 1.3125rem; font-weight: 600; }
   .d { font-size: 1rem; color: var(--dim); line-height: 1.35; max-width: 760px; }
   .ctl { display: flex; align-items: center; gap: 16px; flex: none; }

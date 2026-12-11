@@ -5,7 +5,7 @@
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
   import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
-  import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep } from './appupdates.svelte'
+  import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep, updDetail, updBar } from './appupdates.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
@@ -340,7 +340,7 @@
         <Row label="Keep apps up to date" desc={app.platform === 'linux' ? 'Through Flatpak, once a day when no game runs.' : 'Through winget, the app installer built into Windows, once a day when no game runs.'} kind="cycle" value={appMode()} options={pairs([['games', 'Apps for playing'], ['all', 'All apps'], ['off', 'Off']])} onchange={G('appupd_mode')} />
         <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.busy.length ? `${appUpd.busy.length + appUpd.queued.length} updating` : appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
         {#each (appUpd.list ?? []).slice().sort((a, b) => Number(forGames(b)) - Number(forGames(a))) as a (a.id)}
-          <Row label={a.name} desc={appUpd.failed[a.id] ? `Not updated: ${appUpd.failed[a.id]}` : `${a.version || 'Installed'} to ${a.available}${forGames(a) ? ' · for playing' : ''}`} kind="button" value={appUpd.busy.includes(a.id) ? updStep(a.id) : appUpd.queued.includes(a.id) ? 'Waiting' : appUpd.failed[a.id] ? 'Try again' : 'Update'} disabled={appUpd.busy.includes(a.id) || appUpd.queued.includes(a.id)} onclick={() => updateApp(a)} />
+          <Row label={a.name} desc={appUpd.busy.includes(a.id) ? updDetail(a.id) : appUpd.failed[a.id] ? `Not updated: ${appUpd.failed[a.id]}` : `${a.version || 'Installed'} to ${a.available}${forGames(a) ? ' · for playing' : ''}`} bar={appUpd.busy.includes(a.id) ? updBar(a.id) : undefined} kind="button" value={appUpd.busy.includes(a.id) ? updStep(a.id) : appUpd.queued.includes(a.id) ? 'Waiting' : appUpd.failed[a.id] ? 'Try again' : 'Update'} disabled={appUpd.queued.includes(a.id)} onclick={() => updateApp(a)} />
         {/each}
         {#if legacy}
           <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />

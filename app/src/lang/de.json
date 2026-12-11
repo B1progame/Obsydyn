@@ -645,7 +645,7 @@
  "Screen switched back": "Bildschirm zurückgestellt",
  "Kept {0} at {1} Hz": "{0} mit {1} Hz behalten",
  "A newer version is ready": "Eine neuere Version ist bereit",
- "Checking…": "Wird geprüft…",
+ "Checking…": "Prüfe…",
  "Up to date": "Aktuell",
  "Could not check": "Konnte nicht prüfen",
  "Paste or type the key": "Schlüssel einfügen oder eintippen",
@@ -1320,5 +1320,9 @@
  "{0} updating": "{0} werden aktualisiert",
  "{0} more waiting": "{0} weitere warten",
  "{0} was not updated. The reason is on its row in Settings, Updates.": "{0} wurde nicht aktualisiert. Der Grund steht in seiner Zeile unter Einstellungen, Updates.",
- "{0} apps were not updated. The reason is on their rows in Settings, Updates.": "{0} Apps wurden nicht aktualisiert. Der Grund steht in ihren Zeilen unter Einstellungen, Updates."
+ "{0} apps were not updated. The reason is on their rows in Settings, Updates.": "{0} Apps wurden nicht aktualisiert. Der Grund steht in ihren Zeilen unter Einstellungen, Updates.",
+ "Downloading {0} of {1}": "Lade {0} von {1}",
+ "Downloading, {0} so far": "Lade, bisher {0}",
+ "Installing. Some installers take a few minutes.": "Wird installiert. Manche Installer brauchen ein paar Minuten.",
+ "Checking the new version": "Prüfe die neue Version"
 }
