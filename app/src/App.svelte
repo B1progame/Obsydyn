@@ -40,7 +40,7 @@
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
   import { startBackground } from './lib/state.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived, toast } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -72,8 +72,11 @@
   }
 
   let back = $state(false)
+  let started = false
   function afterStart() {
     app.intro = ''
+    if (started) return
+    started = true
     startBackground()
     api.appVersion().then(v => (app.version = v)).catch(() => {})
     autoUpdates()
@@ -86,6 +89,9 @@
     else if (!app.profiles.length || !gbool('auto_login', true) || profile()?.pin) openOv('who')
     setTimeout(() => focusFirst(), 150)
   }
+
+  // whatever goes wrong with the start video (missing, stalled, never shown): on after 9 seconds
+  $effect(() => { if (!app.intro) return; const t = setTimeout(afterStart, 9000); return () => clearTimeout(t) })
 
   let detailKey = ''
   $effect.pre(() => { const d = app.detailFor; if (d) detailKey = lastFocusKey(); else if (detailKey) { const k = detailKey; detailKey = ''; setTimeout(() => focusKey(k), 70) } })
@@ -110,11 +116,11 @@
     initSfx()
     fit(); window.addEventListener('resize', fit)
     initNav()
-    boot().then(() => {
+    boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')) }
       const m = gs('startup_anim', 'calm')
       // just updated: the update screen comes back instead of the start animation
-      updateArrived().then(ok => { if (ok) back = true; else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast' })
+      updateArrived().catch(() => false).then(ok => { if (ok) back = true; else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast' })
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
@@ -174,10 +180,11 @@
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
       <ScanBar />
-      {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}
       {#if app.upd === 'installing'}<UpdateScreen mode="out" />{/if}
       {#if back}<UpdateScreen mode="back" ondone={() => { back = false; afterStart() }} />{/if}
     {/if}
+    <!-- outside the block above: that one waits until the start video is over -->
+    {#if app.intro}<Startup mode={app.intro} ondone={afterStart} />{/if}
     <div class="grain"></div>
   </div>
 </div>
