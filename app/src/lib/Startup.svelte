@@ -4,6 +4,9 @@
   let { mode, ondone }: { mode: 'calm' | 'fast'; ondone: () => void } = $props()
   let fallback = $state(false)
   let out = $state(false)
+  // a big screen (1440p, 4K TV) gets the sharper 1440p clip and scales it up smoothly; 4K itself
+  // stuttered where the video is decoded without the graphics card (often on Linux)
+  const big = typeof window !== 'undefined' && Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) > 2000
   const dur = $derived(mode === 'calm' ? 4000 : 2000)
   let timer: ReturnType<typeof setTimeout>
   function finish() { if (out) return; out = true; setTimeout(ondone, 450) }
@@ -14,7 +17,7 @@
 
 <button class="su" class:out data-mode={mode} onclick={skip} aria-label="Skip">
   {#if !fallback}
-    <video autoplay muted playsinline src="/anim/startup-{mode}.mp4" onended={finish} onerror={() => (fallback = true)}></video>
+    <video autoplay muted playsinline src="/anim/startup-{mode}{big ? '-1440' : ''}.mp4" onended={finish} onerror={() => (fallback = true)}></video>
   {:else}
     <div class="mark" style:--d="{dur}ms">
       <svg viewBox="0 0 120 120" width="190" height="190">
