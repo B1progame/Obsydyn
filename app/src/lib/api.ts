@@ -205,7 +205,7 @@ export type GameTrophies = { game: string; appid: string; list: Trophy[]; source
 export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
 export type Price = { appid: string; cents: number; was: number; off: number; text: string }
 export type Reading = { cpu: number | null; cpu_temp: number | null; gpu: number | null; gpu_temp: number | null; gpu_name: string; mem_used: number; mem_total: number }
-export type AppStep = { phase: 'start' | 'download' | 'install' | 'check'; got: number; total: number }
+export type AppStep = { phase: 'start' | 'download' | 'install' | 'check' | 'admin'; got: number; total: number }
 export type TrophyPop = { name: string; desc: string; icon: string; tier: string; game: string }
 
 // in the browser preview: made-up achievements for a few games, so the trophy room has something to show

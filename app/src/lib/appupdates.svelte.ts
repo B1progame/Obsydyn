@@ -21,12 +21,13 @@ const mb = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(0.
 export function updStep(id = appUpd.busy[0]) {
   const s = appUpd.step[id]
   if (s?.phase === 'download') return s.total > 1000 ? `${Math.round((s.got / s.total) * 100)}%` : 'Downloading…'
-  return s?.phase === 'install' ? 'Installing…' : s?.phase === 'check' ? 'Checking…' : 'Starting…'
+  return s?.phase === 'admin' ? 'Needs permission' : s?.phase === 'install' ? 'Installing…' : s?.phase === 'check' ? 'Checking…' : 'Starting…'
 }
 /** The row's line under the name while it updates: the size downloaded, or what happens now. */
 export function updDetail(id: string) {
   const s = appUpd.step[id]
   if (s?.phase === 'download') return s.total > 1000 ? `Downloading ${mb(s.got)} of ${mb(s.total)}` : s.got ? `Downloading, ${mb(s.got)} so far` : 'Downloading…'
+  if (s?.phase === 'admin') return 'This update is for all accounts on this PC. Windows asks for permission, so check your screen.'
   return s?.phase === 'install' ? 'Installing. Some installers take a few minutes.' : s?.phase === 'check' ? 'Checking the new version' : 'Starting'
 }
 /** The bar: filled while the size is known, moving otherwise. */

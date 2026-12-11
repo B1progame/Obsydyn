@@ -142,6 +142,27 @@ pub fn reason(code: u32, said: &str) -> String {
     if plain.is_empty() { format!("The installer stopped (code {code:X}).") } else { plain }
 }
 
+/// Whether an update failed only because it needs administrator rights.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn needs_admin(code: u32, said: &str) -> bool {
+    let low = said.to_lowercase();
+    code == 0x8007_3D28 || code == 0x8A15_0056 || low.contains("0x80073d28") || low.contains("administrator privileges") || low.contains("administratorrechte")
+}
+
+/// Runs the update again with administrator rights: Windows asks the person first.
+#[cfg(windows)]
+fn as_admin(id: &str) -> Result<(), String> {
+    let exe = winget();
+    let args = format!("'upgrade','--id','{id}','--exact','--silent','--include-unknown','--accept-package-agreements','--accept-source-agreements','--disable-interactivity'");
+    let script = format!("try {{ $p = Start-Process -FilePath '{}' -ArgumentList {args} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch {{ exit 1223 }}", exe.display().to_string().replace('\'', "''"));
+    let st = quiet(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script])).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())?;
+    match st.code().unwrap_or(-1) as u32 {
+        0 => Ok(()),
+        1223 => Err("This update needs administrator rights, and Windows' permission prompt was declined.".into()),
+        c => Err(reason(c, "")),
+    }
+}
+
 /// A Windows path to a .log file in a line of text.
 fn log_path(line: &str) -> Option<std::path::PathBuf> {
     let end = line.to_ascii_lowercase().rfind(".log")? + 4;
@@ -279,7 +300,17 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     let _ = reader.join();
     tell(Step { phase: "check", got: 0, total: 0 });
     let said = last.lock().unwrap().clone();
-    if !status.success() { return Err(reason(status.code().unwrap_or(-1) as u32, &said)) }
+    if !status.success() {
+        let code = status.code().unwrap_or(-1) as u32;
+        // installed for all accounts (an app from Microsoft's package format, like WSL): winget does
+        // not ask for administrator rights itself, so it is run again with Windows' own prompt
+        #[cfg(windows)]
+        if needs_admin(code, &said) {
+            tell(Step { phase: "admin", got: 0, total: 0 });
+            return as_admin(id);
+        }
+        return Err(reason(code, &said))
+    }
     // the installer said yes: is the new version really there?
     #[cfg(windows)]
     if list().map(|l| l.iter().any(|a| a.id.eq_ignore_ascii_case(id) && !a.version.eq_ignore_ascii_case("unknown"))).unwrap_or(false) {
@@ -353,6 +384,8 @@ Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28     
     fn explains_why_an_update_failed() {
         assert!(reason(0x8A15_0114, "").starts_with("SELF|"));
         assert!(reason(0x8A15_008E, "").starts_with("REINSTALL|"));
+        assert!(needs_admin(0x8A15_0006, "Installation fehlgeschlagen mit Exitcode: 0x80073d28 : The package installation failed because administrator privileges are required."));
+        assert!(!needs_admin(0x8A15_0006, "Something else"));
         let log = "x\nDefaulting to Cancel for suppressed message box (Retry/Cancel):\n   The following process(es) use Git for Windows:\n\n   bash.exe (PID 34864)\n   bash.exe (PID 68360)\n   Please terminate those processes and retry.\n";
         assert_eq!(from_log(log).unwrap(), "In use by bash.exe. Close it, then try again.");
         assert_eq!(log_path("Das Protokoll ist verfügbar unter: C:\\Temp\\Git.Git-26.log").unwrap(), std::path::PathBuf::from("C:\\Temp\\Git.Git-26.log"));

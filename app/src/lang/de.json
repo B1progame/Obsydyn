@@ -1336,5 +1336,8 @@
  "Not enough space on the drive.": "Nicht genug Platz auf dem Laufwerk.",
  "The update was refused by Windows or by an app that is open. Close the app and try again.": "Windows oder eine geöffnete App hat das Update abgelehnt. Schließ die App und versuch es nochmal.",
  "The update needs a restart of the PC to finish.": "Das Update braucht einen Neustart des PCs.",
- "Windows refused access. Close the app and try again.": "Windows hat den Zugriff verweigert. Schließ die App und versuch es nochmal."
+ "Windows refused access. Close the app and try again.": "Windows hat den Zugriff verweigert. Schließ die App und versuch es nochmal.",
+ "Needs permission": "Braucht Erlaubnis",
+ "This update is for all accounts on this PC. Windows asks for permission, so check your screen.": "Dieses Update gilt für alle Konten auf diesem PC. Windows fragt nach der Erlaubnis, schau auf deinen Bildschirm.",
+ "This update needs administrator rights, and Windows' permission prompt was declined.": "Dieses Update braucht Administratorrechte, und die Abfrage von Windows wurde abgelehnt."
 }
