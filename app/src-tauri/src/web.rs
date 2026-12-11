@@ -10,26 +10,32 @@ const CLOSE_HOST: &str = "obsydyn.invalid";
 
 /// The bar, written into every page the browser opens (main frame only). `mode` is "media" (B goes
 /// back, View closes) or "game" (the controller belongs to the game: hold View to close).
-fn bar_script(mode: &str, title: &str) -> String {
+fn bar_script(mode: &str, title: &str, accent: &str) -> String {
     let title = serde_json::to_string(title).unwrap_or_else(|_| "\"\"".into());
     let mode = serde_json::to_string(mode).unwrap_or_else(|_| "\"media\"".into());
-    format!("window.__obsMode={mode};window.__obsTitle={title};\n{}", BAR_JS)
+    // only a colour like #a5b4fc reaches the page
+    let ac = if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) { accent } else { "#ffffff" };
+    format!("window.__obsMode={mode};window.__obsTitle={title};window.__obsAccent=\"{ac}\";\n{}", BAR_JS)
 }
 
-pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str) -> Result<(), String> {
+/// `profile` keeps each profile's sign-ins apart: every profile has its own cookies and storage.
+pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, profile: i64) -> Result<(), String> {
     let u: tauri::Url = url.parse().map_err(|_| "Not a web address".to_string())?;
     if u.scheme() != "https" && u.scheme() != "http" { return Err("Only web addresses open here".into()) }
     if let Some(w) = app.get_webview_window(LABEL) { let _ = w.close(); }
     let full = app.get_webview_window("main").and_then(|m| m.is_fullscreen().ok()).unwrap_or(true);
     let h = app.clone();
     let h2 = app.clone();
+    let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("web").join(format!("p{}", profile.max(0)));
+    let _ = std::fs::create_dir_all(&data);
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(u))
+        .data_directory(data)
         .title(title)
         .fullscreen(full)
         .maximized(!full)
         .decorations(!full)
         .focused(true)
-        .initialization_script(bar_script(mode, title))
+        .initialization_script(bar_script(mode, title, accent))
         .on_navigation(move |url| {
             if url.host_str() == Some(CLOSE_HOST) {
                 let h = h.clone();
@@ -76,7 +82,7 @@ const BAR_JS: &str = r##"
     host.style.cssText = 'all:initial;position:fixed;inset:0 0 auto 0;height:0;z-index:2147483647'
     const sh = host.attachShadow({ mode: 'closed' })
     sh.innerHTML = `<style>
-      :host { all: initial; }
+      :host { all: initial; --ac: ${window.__obsAccent || '#ffffff'}; }
       .hot { position: fixed; top: 0; left: 0; right: 0; height: 8px; }
       .bar { position: fixed; top: 14px; left: 50%; transform: translate(-50%, -140%); transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; opacity: 0;
         display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 26px; font: 600 15px/1 system-ui, 'Segoe UI', sans-serif; color: #f2f4fa;
@@ -87,8 +93,10 @@ const BAR_JS: &str = r##"
       .u { min-width: 260px; max-width: 520px; height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(255,255,255,.07); display: flex; align-items: center; gap: 10px; overflow: hidden; }
       .u b { font-weight: 700; white-space: nowrap; } .u span { opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       input { all: unset; flex: 1; min-width: 0; font: inherit; color: inherit; }
-      .x { width: auto; padding: 0 16px 0 12px; gap: 6px; display: flex; background: #fff; color: #0a0c14; }
-      .x:hover { background: #e6e9f5; }
+      .x { width: auto; padding: 0 16px 0 12px; gap: 6px; display: flex; background: var(--ac); color: #0a0c14; }
+      .x:hover { filter: brightness(.92); }
+      .cur { position: fixed; z-index: 2147483647; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid var(--ac); background: rgba(255,255,255,.25); box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.4); pointer-events: none; transition: opacity .3s, transform .1s; opacity: 0; }
+      .cur.on { opacity: 1; } .cur.down { transform: scale(.8); }
       .hint { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 64px; height: 4px; border-radius: 0 0 4px 4px; background: rgba(255,255,255,.35); transition: opacity .3s; }
       .bar.on ~ .hint { opacity: 0; }
     </style>
@@ -137,6 +145,19 @@ const BAR_JS: &str = r##"
     // game's, so only holding View closes. Start shows the bar in both.
     const game = window.__obsMode === 'game'
     let was = {}, viewAt = 0
+    let px = innerWidth / 2, py = innerHeight / 2, curOn = false, curT = 0, lastEl = null
+    const cur = document.createElement('div'); cur.className = 'cur'; sh.appendChild(cur)
+    const curShow = () => { cur.style.left = px + 'px'; cur.style.top = py + 'px'; if (!curOn) { curOn = true; cur.classList.add('on') } clearTimeout(curT); curT = setTimeout(() => { curOn = false; cur.classList.remove('on') }, 4000) }
+    const at = () => { host.style.pointerEvents = 'none'; const e = document.elementFromPoint(px, py); host.style.pointerEvents = ''; return e }
+    const fire = (el, type, Ctor) => el.dispatchEvent(new (Ctor || MouseEvent)(type, { bubbles: true, cancelable: true, composed: true, clientX: px, clientY: py, view: window, button: 0, pointerType: 'mouse', isPrimary: true }))
+    const hover = () => { const el = at(); if (el && el !== lastEl) { if (lastEl) fire(lastEl, 'mouseout'); fire(el, 'pointerover', PointerEvent); fire(el, 'mouseover'); lastEl = el } if (el) fire(el, 'mousemove') }
+    const clickAt = () => {
+      const el = at(); if (!el) return
+      fire(el, 'pointerdown', PointerEvent); fire(el, 'mousedown'); fire(el, 'pointerup', PointerEvent); fire(el, 'mouseup')
+      if (el.focus) el.focus({ preventScroll: true })
+      el.click()
+    }
+    const scrollAt = (dx, dy) => { let el = at(); while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) { el.scrollBy(dx, dy); return } el = el.parentElement } scrollBy(dx, dy) }
     const poll = () => {
       requestAnimationFrame(poll)
       const p = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected)
@@ -147,6 +168,15 @@ const BAR_JS: &str = r##"
       if (edge(9) && !game) toggle()
       if (!game && edge(1) && !document.fullscreenElement) back()
       if (!game && edge(8)) close()
+      // left stick moves a pointer, A clicks where it points, right stick scrolls (not in web games)
+      if (!game) {
+        const ax = p.axes[0] || 0, ay = p.axes[1] || 0, dz = 0.18
+        const m = v => Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), 1.6)
+        if (m(ax) || m(ay)) { px = Math.max(0, Math.min(innerWidth - 1, px + m(ax) * 22)); py = Math.max(0, Math.min(innerHeight - 1, py + m(ay) * 22)); curShow() ; hover() }
+        const sy = m(p.axes[3] || 0), sx = m(p.axes[2] || 0)
+        if (sy || sx) scrollAt(sx * 28, sy * 28)
+        if (edge(0) && curOn) { cur.classList.add('down'); clickAt() } else if (!b(0)) cur.classList.remove('down')
+      }
       if (game) { if (b(8)) { if (!viewAt) { viewAt = performance.now(); show(0) } else if (performance.now() - viewAt > 1000) close() } else if (viewAt) { viewAt = 0; show(800) } }
       for (let i = 0; i < 17; i++) was[i] = b(i)
     }
@@ -161,7 +191,8 @@ const BAR_JS: &str = r##"
 mod tests {
     #[test]
     fn the_bar_knows_its_mode_and_title_safely() {
-        let s = super::bar_script("game", "A \"quoted\" </script> name");
+        let s = super::bar_script("game", "A \"quoted\" </script> name", "#a5b4fc\";alert(1)//");
+        assert!(s.contains("__obsAccent=\"#ffffff\""));
         assert!(s.starts_with("window.__obsMode=\"game\";window.__obsTitle=\"A \\\"quoted\\\" </script> name\";"));
     }
 }

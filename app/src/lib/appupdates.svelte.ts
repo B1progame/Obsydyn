@@ -46,3 +46,24 @@ export function autoAppUpdates() {
     if (todo.length) await updateAll(todo)
   }, 60000)
 }
+
+// ---- the launcher of a game, updated right before the game starts (when the person turned it on) ----
+const LAUNCHER: Record<string, RegExp> = {
+  steam: /valve\.steam|^steam$/i, epic: /epicgames|epic games/i, gog: /gog/i, heroic: /heroic/i, legendary: /heroic|legendary/i,
+  ubisoft: /ubisoft/i, ea: /electronicarts|ea app/i, xbox: /xbox|gaming ?app/i, prism: /prism/i, minecraft: /prism|modrinth|minecraft/i,
+  recomplauncher: /recomplauncher/i, emulator: /retroarch|dolphin|pcsx2|rpcs3|ryujinx|cemu|xenia|ppsspp|duckstation/i,
+}
+let listedAt = 0
+/** Updates the launcher a game starts through, if an update waits. At most 3 minutes, never blocks the start on errors. */
+export async function updateLauncherFor(source: string, title: string) {
+  if (!app.native || gs('launcher_upd', 'false') !== 'true') return
+  const re = source.startsWith('app') ? new RegExp(title.replace(/[^a-z0-9]+/gi, '.?'), 'i') : LAUNCHER[source.split(':')[0]]
+  if (!re) return
+  try {
+    if (!appUpd.list || Date.now() - listedAt > 3600000) { appUpd.list = await api.appUpdates(); listedAt = Date.now() }
+    const a = appUpd.list.find(x => re.test(x.id) || re.test(x.name))
+    if (!a) return
+    toast(`Updating ${a.name} first`, 4000)
+    await Promise.race([updateApp(a, true), new Promise(r => setTimeout(r, 180000))])
+  } catch {}
+}

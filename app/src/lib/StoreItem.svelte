@@ -5,7 +5,9 @@
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import Trailer from './Trailer.svelte'
-  import { app, closeOv, pv, setP, toast, storeCc, playGame, openGame } from './state.svelte'
+  import { app, closeOv, pv, setP, gs, setG, toast, storeCc, playGame, openGame } from './state.svelte'
+  import { openSite } from './web.svelte'
+  import { tick } from 'svelte'
   import { backHandlers } from './nav'
   import { api, type StoreDetails } from './api'
   const c = $derived(app.storeSel)
@@ -14,15 +16,40 @@
   const wished = $derived(c ? pv('wishlist', '').split(',').includes(c.id) : false)
   let d = $state<StoreDetails | null>(null)
   let shot = $state<string | null>(null)
-  function wish() { if (!c) return; const w = new Set(pv('wishlist', '').split(',').filter(Boolean)); w.has(c.id) ? w.delete(c.id) : w.add(c.id); setP('wishlist', [...w].join(',')); toast(w.has(c.id) ? 'On your wishlist' : 'Off your wishlist') }
+  function wish() { if (!c) return; const w = new Set(pv('wishlist', '').split(',').filter(Boolean)); w.has(c.id) ? w.delete(c.id) : w.add(c.id); setP('wishlist', [...w].join(',')); if (appid) setG('wname:' + appid, c.title); toast(w.has(c.id) ? 'On your wishlist' : 'Off your wishlist') }
   $effect(() => {
     const id = appid
     d = null; shot = null
     if (id) api.storeDetails(id, storeCc()).then(v => { if (id === appid) d = v }).catch(() => {})
   })
-  $effect(() => { backHandlers.storeitem = () => (shot ? (shot = null) : closeOv('storeitem')); return () => { delete backHandlers.storeitem } })
+  $effect(() => { backHandlers.storeitem = () => (menu ? (menu = false) : shot ? (shot = null) : closeOv('storeitem')); return () => { delete backHandlers.storeitem } })
   const CTRL: Record<string, string> = { full: 'Full controller support', partial: 'Partial controller support' }
-  function open() { if (!c?.url) return; api.openUrl(c.url); toast(`${c.store} opens in your browser. Buying and downloading happen there.`) }
+  // where to open it: the store's app, its website, or another store that may sell it too
+  type Where = { id: string; label: string; sub: string; go: () => void }
+  const heroic = $derived(app.games.find(g => g.id === 'app:heroic'))
+  const q = $derived(encodeURIComponent(c?.title ?? ''))
+  const places = $derived.by((): Where[] => {
+    if (!c) return []
+    const w: Where[] = []
+    if (appid) w.push({ id: 'steaminstall', label: 'Install with Steam', sub: 'Downloads it in Steam if you own it, otherwise shows where to buy', go: () => api.openUrl('steam://install/' + appid).then(() => toast('Steam is opening the install')).catch(e => toast(String(e))) })
+    if (appid) w.push({ id: 'steamapp', label: 'Steam app', sub: 'Its store page in Steam', go: () => api.openUrl('steam://store/' + appid).then(() => toast('Opening in Steam')).catch(e => toast(String(e))) })
+    if (c.url) w.push({ id: 'own', label: c.store + ' website', sub: 'In ' + (gs('web_in', 'obsydyn') === 'system' ? 'your browser' : "Obsydyn's browser"), go: () => openSite(c.url!, c.store ?? 'Store') })
+    if (c.store !== 'Epic') w.push({ id: 'epic', label: 'Epic Games Store', sub: 'Search it there', go: () => openSite(`https://store.epicgames.com/browse?q=${q}&sortBy=relevancy&sortDir=DESC`, 'Epic Games Store') })
+    if (appid) w.push({ id: 'steamdb', label: 'Price history', sub: 'SteamDB: every price it ever had, and the lowest', go: () => openSite('https://steamdb.info/app/' + appid + '/', 'SteamDB') })
+    if (c.store === 'Epic' && c.url?.includes('/p/')) w.push({ id: 'epicapp', label: 'Epic Games Launcher', sub: 'Claim and download it there', go: () => api.openUrl('com.epicgames.launcher://store/p/' + c.url!.split('/p/')[1].split(/[?#]/)[0]).catch(e => toast(String(e))) })
+    w.push({ id: 'gog', label: 'GOG', sub: 'Search it there, DRM-free', go: () => openSite(`https://www.gog.com/en/games?query=${q}`, 'GOG') })
+    w.push({ id: 'heroic', label: 'Heroic', sub: heroic ? 'Epic, GOG and Amazon in one launcher' : 'Not installed: opens its download page', go: () => (heroic ? (closeOv('storeitem'), playGame(heroic)) : api.openUrl('https://heroicgameslauncher.com/').catch(e => toast(String(e)))) })
+    // the one used last comes first
+    const last = gs('store_open')
+    return w.sort((a, b) => (b.id === last ? 1 : 0) - (a.id === last ? 1 : 0))
+  })
+  let menu = $state(false)
+  let menuEl = $state<HTMLElement | null>(null)
+  async function toggle() {
+    menu = !menu
+    if (menu) { await tick(); menuEl?.querySelector<HTMLElement>('[data-f]')?.focus() }
+  }
+  function choose(x: Where) { menu = false; setG('store_open', x.id); x.go() }
 </script>
 
 {#if c}
@@ -48,7 +75,14 @@
       <div class="acts">
         {#if owned}<button class="btn primary" data-f data-default onclick={() => { closeOv('storeitem'); playGame(owned) }}><Icon name="play" size={24} />Play</button>
           <button class="btn" data-f onclick={() => { closeOv('storeitem'); openGame(owned) }}>In your library</button>
-        {:else if c.url}<button class="btn primary" data-f data-default onclick={open}><Icon name="gift" size={24} />{c.price === 'Free' ? 'Claim on ' + c.store : 'Open on ' + c.store}</button>{/if}
+        {:else if c.url}<span class="dd">
+            <button class="btn primary" data-f data-default onclick={toggle} aria-expanded={menu}><Icon name={c.price === 'Free' ? 'gift' : 'bag'} size={24} />{c.price === 'Free' ? 'Claim' : 'Open in'}<span class="chev" class:up={menu}><Icon name="down" size={20} /></span></button>
+            {#if menu}
+              <div class="menu glass" bind:this={menuEl}>
+                {#each places as x}<button class="mi plain" data-f onclick={() => choose(x)}><span class="ml">{x.label}</span><span class="ms">{x.sub}</span></button>{/each}
+              </div>
+            {/if}
+          </span>{/if}
         <button class="btn" data-f data-default={c.url || owned ? undefined : ''} onclick={wish}><Icon name="heart" size={24} />{wished ? 'On wishlist' : 'Wishlist'}</button>
         <button class="btn" data-f onclick={() => closeOv('storeitem')}>Close</button>
       </div>
@@ -86,4 +120,14 @@
   .sh.on { box-shadow: 0 0 0 4px var(--ac); }
   .sh:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff; }
   .about { font-size: 1.375rem; line-height: 1.6; color: var(--dim); max-width: 1300px; margin: 0; }
+  .dd { position: relative; display: inline-flex; }
+  .chev { display: inline-flex; margin-left: 4px; transition: transform 0.2s var(--ease); }
+  .chev.up { transform: rotate(180deg); }
+  .menu { position: absolute; left: 0; top: calc(100% + 10px); z-index: 5; min-width: 420px; border-radius: 30px; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: rgba(22, 24, 34, 0.97); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); animation: drop 0.2s var(--ease); }
+  @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+  .mi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px; border-radius: 22px; text-align: left; }
+  .ml { font-size: 1.25rem; font-weight: 700; }
+  .ms { font-size: 0.95rem; color: var(--dim); }
+  .mi:focus { background: #fff; color: #0a0c14; }
+  .mi:focus .ms { color: rgba(10, 12, 20, 0.6); }
 </style>

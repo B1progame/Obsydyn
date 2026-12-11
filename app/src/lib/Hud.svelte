@@ -5,6 +5,7 @@
   import { app, pbool, pv, gs, toast, setP, byId, profile, closeOv, openOv, playGame, capture } from './state.svelte'
   import { api } from './api'
   import { onMount } from 'svelte'
+  import { bedtimeTick, notice } from './playing.svelte'
 
   const running = $derived(app.running[0])
   let gpName = $state('')
@@ -25,10 +26,11 @@
     const tick = setInterval(() => {
       if (!app.running.length) return
       app.today += 5
+      bedtimeTick()
       const lim = parseInt(pv('limit', 'off'))
       if (!lim) return
       const left = lim * 60 - app.today
-      if (left <= 300 && left > 295) app.warn = { minutes: 5 }
+      if (left <= 300 && left > 295) { app.warn = { minutes: 5 }; notice('5 minutes left today', 'Save your game now') }
       if (left <= 0 && pv('limit_mode', 'quit') !== 'warn' && app.running[0]) {
         toast('Time is up. Closing the game.', 6000)
         api.quitGame(app.running[0].game)

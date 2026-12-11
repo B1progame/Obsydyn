@@ -1,0 +1,51 @@
+//! The trophy pop-up shown over a game: a small window at the top right, always on top, that
+//! takes no focus and no clicks, and closes itself after a few seconds.
+use serde::Deserialize;
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+
+const LABEL: &str = "pop";
+const W: f64 = 560.0;
+const H: f64 = 150.0;
+
+#[derive(Deserialize, serde::Serialize)]
+pub struct Pop {
+    pub name: String,
+    pub desc: String,
+    pub icon: String,
+    pub tier: String,
+    pub game: String,
+}
+
+pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(LABEL) { let _ = w.close(); }
+    let data = serde_json::to_string(p).map_err(|e| e.to_string())?;
+    let mon = app.get_webview_window("main").and_then(|m| m.current_monitor().ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
+    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("pop.html".into()))
+        .title("Trophy")
+        .inner_size(W, H)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .visible(false)
+        .initialization_script(format!("window.__pop = {data};"))
+        .build()
+        .map_err(|e| e.to_string())?;
+    if let Some(m) = mon {
+        let s = m.scale_factor();
+        let x = m.position().x + m.size().width as i32 - ((W + 28.0) * s) as i32;
+        let y = m.position().y + (28.0 * s) as i32;
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+    let _ = w.set_ignore_cursor_events(true);
+    let _ = w.show();
+    let h = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(6500));
+        if let Some(w) = h.get_webview_window(LABEL) { let _ = w.close(); }
+    });
+    Ok(())
+}

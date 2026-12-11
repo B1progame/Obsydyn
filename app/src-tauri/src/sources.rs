@@ -1,7 +1,7 @@
 //! Every place Obsydyn finds games, in one list, and the "Check this PC" analyser built on it.
 //! A source that is not installed costs nothing: its paths simply do not exist.
 
-use obsydyn_adapters::{DesktopAdapter, GogGalaxyAdapter, UbisoftAdapter, catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
+use obsydyn_adapters::{GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter, DesktopAdapter, GogGalaxyAdapter, UbisoftAdapter, catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
 use obsydyn_core::{Game, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -156,9 +156,18 @@ pub fn all(extra: &str) -> Vec<Src> {
         Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
         Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts the port's own program; RecompLauncher only sets it up", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
         Src { id: "recomp", name: "Other PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
+        Src { id: "steamsc", name: "Non-Steam games in Steam", present: steam_roots().iter().any(|r| r.join("userdata").is_dir()), install: None, how: "Starts through Steam, with its controller setup", adapter: Box::new(SteamShortcutsAdapter::new(steam_roots().into_iter().filter(|r| r.is_dir()).collect())) },
+        Src { id: "goginfo", name: "GOG games without Galaxy", present: true, install: None, how: "Starts the game's own program (DRM-free)", adapter: Box::new(GogInfoAdapter::new({
+            let mut r: Vec<PathBuf> = ["C", "D", "E", "F"].iter().flat_map(|d| [PathBuf::from(format!("{d}:/GOG Games")), PathBuf::from(format!("{d}:/Games"))]).collect();
+            r.extend([PathBuf::from("C:/Program Files (x86)/GOG Galaxy/Games"), h.join("GOG Games"), h.join("Games"), h.join("Games/Heroic")]);
+            r.extend(extra.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from));
+            r
+        })) },
         Src { id: "apps", name: "Launcher apps", present: true, install: None, how: "Opens the app", adapter: Box::new(AppsAdapter::new(apps.clone(), search_dirs())) },
     ];
     if !win {
+        let lutris = vec![h.join(".local/share/lutris/pga.db"), h.join(".var/app/net.lutris.Lutris/data/lutris/pga.db")];
+        v.push(Src { id: "lutris", name: "Lutris", present: lutris.iter().any(|d| d.is_file()), install: Some("https://flathub.org/apps/net.lutris.Lutris"), how: "Starts through Lutris, with its runner", adapter: Box::new(LutrisAdapter::new(lutris)) });
         // every game the system menu knows (Lutris, Bottles, itch, emulators, ...), minus launchers listed above
         let skip = ["steam", "heroic", "prism", "modrinth", "curseforge", "lunar", "recomplauncher", "lutris", "bottles", "itch", "minecraft launcher"].map(String::from).to_vec();
         let dirs = vec![h.join(".local/share/applications"), PathBuf::from("/usr/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications"), h.join(".local/share/flatpak/exports/share/applications")];

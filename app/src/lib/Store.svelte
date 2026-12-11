@@ -21,12 +21,34 @@
   let failed = $state(false)
   let src = $state<'All' | 'Epic' | 'Steam'>('All')
   const shown = $derived(free.filter(c => src === 'All' || c.store === src))
-  // the featured banner: the biggest current Steam discount, with its real background art
-  const feat = $derived(sections.find(s => s.name === 'On sale')?.items.slice().sort((a, b) => parseInt(b.tag?.slice(1) || '0') - parseInt(a.tag?.slice(1) || '0'))[0])
+  // the featured banner: the ten biggest current Steam discounts, one after another. Each one's
+  // trailer plays to its end, then it stays 10 seconds more; without a trailer it stays 12 seconds.
+  const feats = $derived.by(() => {
+    const all = sections.flatMap(s => s.items.filter(i => i.tag?.startsWith('-')))
+    const seen = new Set<string>()
+    return all.sort((a, b) => parseInt(b.tag?.slice(1) || '0') - parseInt(a.tag?.slice(1) || '0')).filter(i => !seen.has(i.id) && seen.add(i.id)).slice(0, 10)
+  })
+  let fi = $state(0)
+  const feat = $derived(feats.length ? feats[fi % feats.length] : undefined)
   let heroBad = $state(false)
-  // the featured game's trailer plays behind it, muted
   let featTrailer = $state<string | null>(null)
-  $effect(() => { const id = feat?.id; featTrailer = null; if (id?.startsWith('steam:')) api.steamTrailer(id.slice(6)).then(u => { if (feat?.id === id) featTrailer = u }).catch(() => {}) })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function next(after: number) {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      // not while a game page from the store is open over it
+      if (app.ov.includes('storeitem')) return next(4000)
+      if (feats.length > 1) fi = (fi + 1) % feats.length
+    }, after)
+  }
+  $effect(() => {
+    const id = feat?.id
+    featTrailer = null; heroBad = false
+    if (!id) return
+    next(12000)
+    if (id.startsWith('steam:')) api.steamTrailer(id.slice(6)).then(u => { if (feat?.id === id) featTrailer = u }).catch(() => {})
+    return () => clearTimeout(timer)
+  })
   const cc = (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
   onMount(async () => {
     const [f, s] = await Promise.all([api.freeGames().catch(() => []), api.storeFeed(cc).catch(() => [] as StoreSection[])])
@@ -41,10 +63,15 @@
   <button class="search glass plain" data-f onclick={() => openOv('storefind')}><Icon name="search" size={28} /><span>Search the store: any game, with its price</span></button>
   {#if feat}
     <button class="feat" data-f data-default onclick={() => pick(feat)}>
-      <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" />
-      {#if featTrailer}<div class="mov"><Trailer src={featTrailer} delay={1500} /></div>{/if}
+      {#key feat.id}
+        <div class="slide">
+          <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" />
+          {#if featTrailer}<div class="mov"><Trailer src={featTrailer} delay={1500} loop={false} onplay={() => clearTimeout(timer)} onended={() => next(10000)} /></div>{/if}
+        </div>
+      {/key}
       <span class="fs"></span>
       <span class="ft">{#if feat.tag}<i class="tag">{feat.tag}</i>{/if}<span class="h1">{feat.title}</span><span class="lead">On sale on {feat.store}</span><span class="pr">{#if feat.was}<s>{feat.was}</s>{/if} {feat.price}</span></span>
+      {#if feats.length > 1}<span class="dots">{#each feats as f, i (f.id)}<i class:on={i === fi % feats.length}></i>{/each}</span>{/if}
     </button>
   {/if}
   <div class="fh"><div class="h2">Free now</div><div class="chips">{#each ['All', 'Epic', 'Steam'] as x}<button class="chip plain" class:on={src === x} data-f onclick={() => (src = x as typeof src)}>{x}</button>{/each}</div></div>
@@ -72,4 +99,9 @@
   .ft .lead { margin: 0; }
   .tag { font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 6px 14px; border-radius: 16px; background: #fff; color: #0a0c14; width: fit-content; }
   .pr { font-size: 1.5rem; font-weight: 700; } .pr s { color: var(--dim); font-weight: 500; margin-right: 12px; }
+  .slide { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; animation: fadein 0.9s var(--ease); }
+  @keyframes fadein { from { opacity: 0; } }
+  .dots { position: absolute; right: 48px; bottom: 44px; display: flex; gap: 8px; }
+  .dots i { width: 9px; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.35); transition: width 0.4s var(--ease), background 0.4s; }
+  .dots i.on { width: 30px; background: #fff; }
 </style>

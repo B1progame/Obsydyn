@@ -64,11 +64,11 @@
         {@const gc = gameCounts(g)}
         {@const x = byId(g.game)}
         <button class="row glass plain" data-f data-game={g.game} onclick={() => openGame(g)}>
-          <span class="cov">{#if x}<Art g={x} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
+          <span class="cov">{#if x}<Art g={x} />{:else if g.image}<img class="gi" src={g.image} alt="" loading="lazy" />{:else}<Cup tier="bronze" size={40} />{/if}</span>
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
             <span class="bar"><i style:width="{pct(g)}%"></i></span>
-            <span class="sub"><b>{pct(g)}%</b> · {done(g)} of {g.list.length}</span>
+            <span class="sub"><b>{pct(g)}%</b> · {done(g)} of {g.list.length}{g.source === 'xbox' ? ' · Xbox' : g.source === 'retro' ? ' · RetroAchievements' : ''}</span>
           </span>
           <span class="mini">
             {#each TIERS as t}{#if t !== 'platinum' || full(g)}<span class="tc"><Cup tier={t} size={22} dim={!gc[t]} /><b>{gc[t]}</b></span>{/if}{/each}
@@ -81,7 +81,7 @@
     {@const gc = gameCounts(cur)}
     <div class="detail">
       <aside class="side">
-        <div class="big">{#if x}<Art g={x} />{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
+        <div class="big">{#if x}<Art g={x} />{:else if cur.image}<img class="gi" src={cur.image} alt="" />{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
         <div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>
@@ -176,4 +176,5 @@
   .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #fff; animation: sp 0.9s linear infinite; }
   @keyframes sp { to { transform: rotate(360deg); } }
   .pad { padding: 20px; }
+  .gi { width: 100%; height: 100%; object-fit: cover; }
 </style>

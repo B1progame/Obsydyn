@@ -46,6 +46,13 @@ mod telemetry;
 mod update;
 mod wiki;
 mod trophies;
+mod achx;
+mod steamx;
+mod sensors;
+mod clip;
+mod proton;
+mod relocate;
+mod pop;
 mod ytdlp;
 mod appupd;
 mod borderless;
@@ -91,19 +98,20 @@ fn progress_to<'a>(h: &'a tauri::AppHandle, task: &'a str) -> impl Fn(usize, usi
 fn store_scan(app: &App, mut all: Vec<Game>) -> Result<usize, String> {
     all.extend(customs(app).iter().map(custom_game));
     let existing = app.store.list_games().map_err(err)?;
-    for g in &all {
-        app.store.upsert_game(g).map_err(err)?;
-        app.store.mark_missing(&g.id, false).map_err(err)?;
-    }
-    for old in &existing {
-        if !all.iter().any(|g| g.id == old.id) {
-            app.store.mark_missing(&old.id, true).map_err(err)?;
+    app.store.batch(|st| {
+        for g in &all {
+            st.upsert_game(g)?;
+            st.mark_missing(&g.id, false)?;
         }
-    }
+        for old in &existing {
+            if !all.iter().any(|g| g.id == old.id) { st.mark_missing(&old.id, true)?; }
+        }
+        Ok(())
+    }).map_err(err)?;
     Ok(all.len())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn bootstrap(app: Shared) -> Result<Bootstrap, String> {
     let a = app.lock().map_err(err)?;
     Ok(Bootstrap {
@@ -132,7 +140,7 @@ async fn scan(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<Game>, String>
     a.store.list_games().map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_profile(app: Shared, name: String, guest: bool) -> Result<Profile, String> {
     let a = app.lock().map_err(err)?;
     let mut p = if guest { Profile::guest(&name) } else { Profile::full(&name) };
@@ -140,27 +148,34 @@ fn add_profile(app: Shared, name: String, guest: bool) -> Result<Profile, String
     Ok(p)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
+fn rename_profile(app: Shared, id: i64, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 24 { return Err("A name has 1 to 24 letters".into()) }
+    app.lock().map_err(err)?.store.rename_profile(&ProfileId(id), name).map_err(err)
+}
+
+#[tauri::command(async)]
 fn delete_profile(app: Shared, id: i64) -> Result<(), String> {
     app.lock().map_err(err)?.store.delete_profile(&ProfileId(id)).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn keep_guest(app: Shared, id: i64) -> Result<(), String> {
     app.lock().map_err(err)?.store.keep_guest(&ProfileId(id)).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn purge_guests(app: Shared) -> Result<usize, String> {
     app.lock().map_err(err)?.store.purge_temporary_guests().map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings_get(app: Shared, profile: Option<i64>) -> Result<BTreeMap<String, String>, String> {
     app.lock().map_err(err)?.store.all_settings(profile.map(ProfileId).as_ref()).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings_set(app: Shared, profile: Option<i64>, key: String, value: String) -> Result<(), String> {
     app.lock().map_err(err)?.store.set_setting(profile.map(ProfileId).as_ref(), &key, &value).map_err(err)
 }
@@ -234,13 +249,64 @@ async fn trophies(lang: String) -> Result<Vec<trophies::GameTrophies>, String> {
 }
 
 /// How rare each achievement of a Steam game is (percent of players who have it).
+/// Xbox achievements through OpenXBL, with the person's own key.
+#[tauri::command]
+async fn trophies_xbox(key: String) -> Result<Vec<trophies::GameTrophies>, String> {
+    tauri::async_runtime::spawn_blocking(move || achx::xbox(key.trim())).await.map_err(err)?
+}
+/// RetroAchievements for emulated games, with the person's user name and web API key.
+#[tauri::command]
+async fn trophies_retro(user: String, key: String) -> Result<Vec<trophies::GameTrophies>, String> {
+    tauri::async_runtime::spawn_blocking(move || achx::retro(user.trim(), key.trim())).await.map_err(err)?
+}
+/// One Steam game's achievements, read while it runs to notice new ones.
+#[tauri::command]
+async fn trophies_steam_game(appid: String, lang: String) -> Result<Vec<trophies::Trophy>, String> {
+    tauri::async_runtime::spawn_blocking(move || trophies::steam_one(&sources::steam_roots(), &appid, &lang)).await.map_err(err)
+}
+/// Which of these Steam games can be played together on one screen.
+#[tauri::command]
+async fn steam_couch(appids: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || steamx::couch(&appids)).await.unwrap_or_default()
+}
+/// The Steam account last signed in on this PC.
+#[tauri::command(async)]
+fn steam_me() -> Option<String> {
+    steamx::my_steamid(&sources::steam_roots())
+}
+/// Steam friends and what they play, with the person's own Web API key.
+#[tauri::command]
+async fn steam_friends(key: String, me: String) -> Result<Vec<steamx::Friend>, String> {
+    tauri::async_runtime::spawn_blocking(move || steamx::friends(&key, &me)).await.map_err(err)?
+}
+/// Current prices of wishlisted Steam games.
+#[tauri::command]
+async fn steam_prices(appids: Vec<String>, cc: String) -> Vec<steamx::Price> {
+    tauri::async_runtime::spawn_blocking(move || steamx::prices(&appids, &cc)).await.unwrap_or_default()
+}
+/// CPU and GPU load and temperature, and memory.
+#[tauri::command]
+async fn sensors() -> sensors::Reading {
+    tauri::async_runtime::spawn_blocking(sensors::read).await.unwrap_or_default()
+}
+/// Saves the last moments of the game as a clip (Windows Game Bar).
+#[tauri::command(async)]
+fn record_that() -> Result<(), String> {
+    clip::record_that()
+}
+/// Shows a trophy over the game that is running.
+#[tauri::command(async)]
+fn trophy_pop(app: tauri::AppHandle, pop: pop::Pop) -> Result<(), String> {
+    pop::show(&app, &pop)
+}
+
 #[tauri::command]
 async fn trophy_rarity(appid: String) -> Result<BTreeMap<String, f32>, String> {
     tauri::async_runtime::spawn_blocking(move || trophies::steam_rarity(&appid)).await.map_err(err)?
 }
 
 /// Every play of a profile: (game, seconds, ended at Unix time or 0).
-#[tauri::command]
+#[tauri::command(async)]
 fn play_sessions(app: Shared, profile: i64) -> Result<Vec<(String, u64, u64)>, String> {
     app.lock().map_err(err)?.store.play_sessions(&ProfileId(profile)).map_err(err)
 }
@@ -271,13 +337,13 @@ async fn screenshot_image(path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || shots::image(&path)).await.map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_screenshot(path: String) -> Result<(), String> {
     shots::delete(&path)
 }
 
 /// Opens Pictures/Obsydyn in the file manager.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_screenshots() -> Result<(), String> {
     let dir = shots::folder();
     let _ = std::fs::create_dir_all(&dir);
@@ -321,7 +387,7 @@ async fn sgdb_choices(key: String, title: String, steam: Option<String>) -> Resu
 }
 
 /// This version, and whether this build was made as a pre-release.
-#[tauri::command]
+#[tauri::command(async)]
 fn app_version() -> String { update::VERSION.to_string() }
 
 /// The newest release on GitHub that is newer than this one (pre-releases too when beta is on).
@@ -362,7 +428,7 @@ async fn update_apply(app: tauri::AppHandle, file: String) -> Result<(), String>
 }
 
 /// The older all-accounts copy of Obsydyn, when one is left from before updates went per user.
-#[tauri::command]
+#[tauri::command(async)]
 fn update_legacy() -> Option<String> { update::legacy_copy().map(|p| p.display().to_string()) }
 
 #[tauri::command]
@@ -398,13 +464,13 @@ async fn app_update(id: String) -> Result<(), String> {
 }
 
 /// Opens a site in Obsydyn's own browser window. mode: "media" or "game".
-#[tauri::command]
-fn web_open(app: tauri::AppHandle, url: String, title: String, mode: String) -> Result<(), String> {
-    web::open(&app, &url, &title, &mode)
+#[tauri::command(async)]
+fn web_open(app: tauri::AppHandle, url: String, title: String, mode: String, accent: Option<String>, profile: Option<i64>) -> Result<(), String> {
+    web::open(&app, &url, &title, &mode, accent.as_deref().unwrap_or("#ffffff"), profile.unwrap_or(0))
 }
 
 /// Closes Obsydyn's browser, back to Obsydyn. Returns whether it was open.
-#[tauri::command]
+#[tauri::command(async)]
 fn web_close(app: tauri::AppHandle) -> bool {
     let was = web::is_open(&app);
     web::close(&app);
@@ -439,7 +505,7 @@ async fn steam_trailer(appid: String) -> Result<Option<String>, String> {
 }
 
 /// Whether yt-dlp is there for YouTube trailers: its path, or nothing.
-#[tauri::command]
+#[tauri::command(async)]
 fn yt_dlp_status(app: tauri::AppHandle) -> Option<String> {
     let dir = app.path().app_data_dir().ok()?;
     ytdlp::find(&dir).map(|p| p.display().to_string())
@@ -473,17 +539,17 @@ async fn game_configs(app: Shared<'_>, id: String) -> Result<Vec<configs::Config
     tauri::async_runtime::spawn_blocking(move || configs::find(&g.title, game_folder(&g).as_deref())).await.map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_config(path: String) -> Result<String, String> { configs::read(&path) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn write_config(path: String, text: String) -> Result<(), String> { configs::write(&path, &text) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn restore_config(path: String) -> Result<(), String> { configs::restore(&path) }
 
 /// Opens a game's folder in the file manager.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_game_folder(app: Shared, id: String) -> Result<(), String> {
     let g = { let a = app.lock().map_err(err)?; a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")? };
     let dir = game_folder(&g).ok_or("This game has no folder on this PC (it is started through its store)")?;
@@ -491,7 +557,7 @@ fn open_game_folder(app: Shared, id: String) -> Result<(), String> {
 }
 
 /// How a game starts now, in words, for the Start settings.
-#[tauri::command]
+#[tauri::command(async)]
 fn launch_info(app: Shared, id: String) -> Result<String, String> {
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
@@ -529,11 +595,11 @@ async fn telemetry_tick(app: Shared<'_>) -> Result<bool, String> {
 }
 
 /// Whether this build can send reports at all.
-#[tauri::command]
+#[tauri::command(async)]
 fn telemetry_ready() -> bool { telemetry::URL.is_some() }
 
 /// Adds any program as a game. Title empty: a name from its folder.
-#[tauri::command]
+#[tauri::command(async)]
 fn add_game(app: Shared, title: String, exe: String, args: String) -> Result<String, String> {
     let a = app.lock().map_err(err)?;
     let path = std::path::PathBuf::from(exe.trim().trim_matches('"'));
@@ -549,8 +615,26 @@ fn add_game(app: Shared, title: String, exe: String, args: String) -> Result<Str
     Ok(g.id.0)
 }
 
-/// Removes a game the person added by hand.
+/// Where a game's folder would go, or why it stays: (folder, Obsydyn's games folder) or an error.
+#[tauri::command(async)]
+fn relocate_check(app: Shared, exe: String) -> Result<(String, String), String> {
+    let root = app.lock().map_err(err)?.store.get_setting(None, "games_dir").map_err(err)?.filter(|s| !s.trim().is_empty()).map(std::path::PathBuf::from).unwrap_or_else(relocate::default_dir);
+    let dir = relocate::game_folder(std::path::Path::new(exe.trim().trim_matches('"')))?;
+    Ok((dir.display().to_string(), root.display().to_string()))
+}
+/// Copies or moves an added game's folder into Obsydyn's games folder; returns the program's new path.
 #[tauri::command]
+async fn relocate_game(app: Shared<'_>, h: tauri::AppHandle, exe: String, mv: bool) -> Result<String, String> {
+    let root = app.lock().map_err(err)?.store.get_setting(None, "games_dir").map_err(err)?.filter(|s| !s.trim().is_empty()).map(std::path::PathBuf::from).unwrap_or_else(relocate::default_dir);
+    let exe = std::path::PathBuf::from(exe.trim().trim_matches('"'));
+    tauri::async_runtime::spawn_blocking(move || {
+        let tell = progress_to(&h, "relocate");
+        relocate::relocate(&exe, &root, mv, &|d, t| tell((d / 1_048_576) as usize, (t / 1_048_576).max(1) as usize, "MB"))
+    }).await.map_err(err)?.map(|p| p.display().to_string())
+}
+
+/// Removes a game the person added by hand.
+#[tauri::command(async)]
 fn remove_game(app: Shared, id: String) -> Result<(), String> {
     let a = app.lock().map_err(err)?;
     let list: Vec<Custom> = customs(&a).into_iter().filter(|c| format!("native:custom:{}", c.key) != id).collect();
@@ -572,8 +656,13 @@ fn refuse(status: &'static str, message: &str) -> LaunchResult {
 }
 
 #[tauri::command]
-async fn launch(app: Shared<'_>, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
+async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
     let (spec, from_learned) = match plan_launch(&app, &game, profile, approved)? { Ok(s) => s, Err(r) => return Ok(r) };
+    // a Windows program on Linux: through umu, Proton or Wine, without Steam
+    let spec = if cfg!(windows) || !proton::is_windows_program(&spec.program) { spec } else {
+        let prefixes = h.path().app_data_dir().map_err(err)?.join("prefixes");
+        match proton::wrap(spec, &game, &prefixes, &sources::steam_roots()) { Ok(s) => s, Err(e) => return Err(e) }
+    };
     // a Steam game started directly (its own launcher skipped) needs Steam running; waiting for it
     // happens without holding the app, so the screen keeps moving
     if spec.env.iter().any(|(k, _)| k == "SteamAppId") {
@@ -670,7 +759,7 @@ struct RunInfo {
 }
 
 /// Called about once a second by the UI. Records play time for games that ended.
-#[tauri::command]
+#[tauri::command(async)]
 fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let mut a = app.lock().map_err(err)?;
     let mut ended = Vec::new();
@@ -706,7 +795,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     Ok((info, ended))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn quit_game(app: Shared, game: String) -> Result<(), String> {
     let mut a = app.lock().map_err(err)?;
     if let Some(r) = a.runs.get_mut(&game) {
@@ -715,7 +804,7 @@ fn quit_game(app: Shared, game: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn force_quit(app: Shared, game: String) -> Result<(), String> {
     let mut a = app.lock().map_err(err)?;
     if let Some(r) = a.runs.get_mut(&game) {
@@ -724,18 +813,18 @@ fn force_quit(app: Shared, game: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn play_times(app: Shared, profile: i64) -> Result<BTreeMap<String, u64>, String> {
     app.lock().map_err(err)?.store.play_times(&ProfileId(profile)).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn top_row(app: Shared, profile: i64) -> Result<Vec<String>, String> {
     Ok(app.lock().map_err(err)?.store.top_row(&ProfileId(profile)).map_err(err)?.into_iter().map(|g| g.0).collect())
 }
 
 /// Power actions for the Power tile: sleep, restart, shut down, or leave Obsydyn.
-#[tauri::command]
+#[tauri::command(async)]
 fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
     #[cfg(windows)]
     use std::process::Command;
@@ -759,18 +848,18 @@ fn power(app_handle: tauri::AppHandle, what: String) -> Result<(), String> {
 }
 
 /// Desktop mode: Obsydyn is minimized; the Guide button or the Windows key brings it back.
-#[tauri::command]
+#[tauri::command(async)]
 fn to_desktop(window: tauri::WebviewWindow) -> Result<(), String> {
     homekey::to_desktop(&window).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     window.set_fullscreen(on).map_err(err)
 }
 
 /// Start Obsydyn with the system: a Run key on Windows, an autostart entry on Linux.
-#[tauri::command]
+#[tauri::command(async)]
 fn set_autostart(on: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(err)?;
     #[cfg(windows)]
@@ -875,12 +964,12 @@ async fn setup_pc(user: Option<String>, mode: String, autologin: bool, session: 
     tauri::async_runtime::spawn_blocking(move || setup::apply(user.as_deref(), &mode, autologin, session.as_deref())).await.map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_os(what: String) -> Result<(), String> {
     setup::open_os(&what)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_url(url: String) -> Result<(), String> {
     free::open_url(&url)
 }
@@ -904,7 +993,7 @@ async fn free_games() -> Vec<free::FreeGame> {
     .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_home_key(on: bool) {
     homekey::set_enabled(on);
 }
@@ -973,7 +1062,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, web_open, web_close
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_retro, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, web_open, web_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

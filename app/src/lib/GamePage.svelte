@@ -9,9 +9,15 @@
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
   import { focusFirst, backHandlers } from './nav'
+  import AskText from './AskText.svelte'
+  import { collections, toggleIn, addCollection, isCouch } from './playing.svelte'
 
   const g = $derived(app.detailFor!)
   const run = $derived(app.running.find(r => r.game === g.id))
+  const steamId = $derived(g.source === 'steam' ? g.native_id ?? '' : '')
+  let newCol = $state(false)
+  const cols = $derived(collections())
+  const steamUrl = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
   const k = (key: string, d: string) => pv(`${g.id}:${key}`, d)
   const set = (key: string, v: string | boolean | number) => setP(`${g.id}:${key}`, String(v))
 
@@ -74,7 +80,8 @@
     <div class="eyebrow">{g.sub}</div>
     <h1 class="h1">{g.title}</h1>
     <div class="acts">
-      <button class="btn primary" data-f data-default onclick={() => playGame(g)}><Icon name="play" size={26} />{run || playSecs(g) > 0 ? t('resume') : t('play')}</button>
+      {#if !g.installed && steamId}<button class="btn primary" data-f data-default onclick={() => steamUrl('steam://install/' + steamId)}><Icon name="download" size={26} />Install with Steam</button>
+      {:else}<button class="btn primary" data-f data-default onclick={() => playGame(g)}><Icon name="play" size={26} />{run || playSecs(g) > 0 ? t('resume') : t('play')}</button>{/if}
       {#if run}
         <button class="btn" data-f onclick={close}><Icon name="x" size={24} />{t('quit')}</button>
         {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id)}>{t('force')}</button>{/if}
@@ -95,6 +102,11 @@
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
       {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
+      <div class="sub">Collections</div>
+      {#each Object.keys(cols) as c}<Row label={c} kind="toggle" on={cols[c].includes(g.id)} onchange={() => toggleIn(c, g.id)} />{/each}
+      <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Create" onclick={() => (newCol = true)} />
+      <Row label="Couch co-op" desc={'Shows in Party mode. ' + (gs('coopsteam:' + g.id) === 'true' ? 'Steam says it has local co-op or split screen.' : 'Turn on for games you play together on one screen.')} kind="toggle" on={isCouch(g)} onchange={v => setP('couch:' + g.id, v ? 'true' : 'false')} />
+      {#if steamId}<Row label="Controller layout" desc="Steam Input: buttons, sticks and gyro for this game" kind="button" value="Open" onclick={() => steamUrl('steam://controllerconfig/' + steamId)} />{/if}
       <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
       <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
       {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="Opens without a frame, covering the screen" kind="cycle" value={gs('borderless:' + g.id, 'auto')} options={[{ v: 'auto', l: 'As in Settings' }, { v: 'on', l: 'On' }, { v: 'off', l: 'Off' }]} onchange={v => setG('borderless:' + g.id, String(v))} />{/if}
@@ -126,6 +138,7 @@
 </section>
 {/if}
 
+{#if newCol}<AskText title="Name of the collection" placeholder="For example Co-op" onsave={v => addCollection(v, g.id)} onclose={() => (newCol = false)} />{/if}
 {#if edit}
   <Entry title={edit.title} hint={edit.hint} path={edit.key === 'exe'} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
 {/if}

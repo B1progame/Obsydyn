@@ -40,6 +40,14 @@ impl Adapter for EpicLauncherAdapter {
         let Ok(text) = fs::read_to_string(&self.installed_dat) else { return Vec::new() };
         let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
         let mut out: Vec<Game> = Vec::new();
+        // the launcher's manifests (*.item) carry each game's real name
+        let mut names = std::collections::HashMap::new();
+        if let Some(m) = self.installed_dat.parent().and_then(|p| p.parent()).map(|p| p.join("EpicGamesLauncher/Data/Manifests")) {
+            for e in fs::read_dir(m).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "item")) {
+                let Ok(j) = fs::read_to_string(e.path()).map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap_or_default()) else { continue };
+                if let (Some(a), Some(n)) = (j["AppName"].as_str(), j["DisplayName"].as_str()) { names.insert(a.to_string(), n.to_string()); }
+            }
+        }
         for it in v["InstallationList"].as_array().into_iter().flatten() {
             let (Some(loc), Some(ns), Some(item), Some(app)) = (it["InstallLocation"].as_str(), it["NamespaceId"].as_str(), it["ItemId"].as_str(), it["AppName"].as_str()) else { continue };
             let loc = PathBuf::from(loc);
@@ -47,7 +55,7 @@ impl Adapter for EpicLauncherAdapter {
             // one install folder can hold several items (a game and its parts): keep the first
             if out.iter().any(|g| g.exe.as_deref() == Some(loc.as_path())) { continue }
             let folder = loc.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| app.to_string());
-            let mut g = Game::new(Source::Epic, app, &pretty(&folder));
+            let mut g = Game::new(Source::Epic, app, &names.get(app).cloned().unwrap_or_else(|| pretty(&folder)));
             g.native_id = Some(format!("egl:{ns}:{item}:{app}"));
             g.exe = Some(loc);
             out.push(g);

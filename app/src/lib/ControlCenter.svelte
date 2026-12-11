@@ -7,12 +7,15 @@
   import { t } from './i18n'
   import { MUSIC_PACKS } from './music'
   import { pairs } from './Opt'
+  import { onDestroy } from 'svelte'
+  import type { Reading, Friend } from './api'
+  import { party } from './playing.svelte'
 
   const ALL = [
     { id: 'switcher', icon: 'library', l: 'Switcher' }, { id: 'notes', icon: 'bell', l: 'Notifications' }, { id: 'downloads', icon: 'download', l: 'Downloads' },
     { id: 'music', icon: 'note', l: 'Music' }, { id: 'sound', icon: 'volume', l: 'Sound', fixed: true }, { id: 'network', icon: 'wifi', l: 'Network' },
     { id: 'bluetooth', icon: 'bluetooth', l: 'Bluetooth' }, { id: 'controller', icon: 'pad', l: 'Controller' }, { id: 'perf', icon: 'gauge', l: 'Performance' },
-    { id: 'access', icon: 'eye', l: 'Accessibility' }, { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
+    { id: 'access', icon: 'eye', l: 'Accessibility' }, { id: 'friends', icon: 'users', l: 'Friends' }, { id: 'party', icon: 'sofa', l: 'Party' }, { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
   ]
   const hidden = $derived((gs('cc_hidden', 'access').split(',').filter(Boolean)))
   const order = $derived((gs('cc_order', '').split(',').filter(Boolean)))
@@ -52,6 +55,24 @@
     await api.power(what)
   }
   const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago' }
+  // live readings while the Performance panel is open
+  let rd = $state<Reading | null>(null)
+  let rdT: ReturnType<typeof setInterval> | undefined
+  $effect(() => { clearInterval(rdT); if (open === 'perf') { const f = () => api.sensors().then(r => (rd = r)).catch(() => {}); f(); rdT = setInterval(f, 1500) } return () => clearInterval(rdT) })
+  onDestroy(() => clearInterval(rdT))
+  const pc = (v: number | null) => (v === null ? '–' : Math.round(v) + '%')
+  const deg = (v: number | null) => (v === null ? '–' : Math.round(v) + '°C')
+  // Steam friends, when a Steam Web API key is set
+  let fr = $state<Friend[] | null>(null)
+  let frErr = $state('')
+  $effect(() => {
+    if (open !== 'friends') return
+    const key = gs('steam_key')
+    if (!key && app.native) { frErr = 'Add your Steam Web API key in Settings, Accounts to see your friends.'; return }
+    frErr = ''
+    api.steamMe().then(me => (me || !app.native ? api.steamFriends(key, me ?? '') : Promise.reject('No Steam account found on this PC'))).then(f => (fr = f)).catch(e => (frErr = String(e)))
+  })
+  async function recordThat() { try { await api.recordThat(); toast('Saved the last moments as a clip (Windows Game Bar). Background recording must be on in Windows settings, Gaming, Captures.', 7000) } catch (e) { toast(String(e)) } }
   function vol(k: string, d: number) { return parseFloat(pv(k, String(d))) }
   function back() { if (open) open = ''; else if (app.cc.edit) app.cc.edit = false; else closeOv('control') }
   $effect(() => { backHandlers.control = back; return () => { delete backHandlers.control } })
@@ -97,6 +118,32 @@
           <div class="h3">Performance</div>
           <Row label="FPS counter" kind="toggle" on={pbool('fps', false)} onchange={v => setP('fps', String(v))} />
           <Row label="Stats panel" desc="GPU, CPU and memory" kind="toggle" on={pbool('stats', false)} onchange={v => setP('stats', String(v))} />
+          {#if rd}
+            <div class="meters">
+              <div class="m"><small>CPU</small><b>{pc(rd.cpu)}</b><span>{rd.cpu_temp === null ? 'Temperature not given by the system' : deg(rd.cpu_temp)}</span></div>
+              <div class="m"><small>GPU</small><b>{pc(rd.gpu)}</b><span>{rd.gpu === null ? 'No reading' : deg(rd.gpu_temp)}</span></div>
+              <div class="m"><small>Memory</small><b>{(rd.mem_used / 1e9).toFixed(1)} GB</b><span>of {(rd.mem_total / 1e9).toFixed(0)} GB</span></div>
+            </div>
+            {#if rd.gpu_name}<div class="note">{rd.gpu_name}. A game's own frame rate shows with Steam's overlay or MangoHud; Obsydyn shows its own.</div>{/if}
+          {/if}
+        {:else if open === 'friends'}
+          <div class="h3">Friends</div>
+          {#if frErr}<div class="note">{frErr}</div>
+          {:else if !fr}<div class="note">Asking Steam…</div>
+          {:else if !fr.length}<div class="note">No friends on this Steam account yet.</div>
+          {:else}
+            <div class="fl">
+              {#each fr.slice(0, 30) as f (f.id)}
+                <button class="fr plain" data-f onclick={() => api.openUrl('steam://friends/message/' + f.id).catch(e => toast(String(e)))}>
+                  <span class="av">{#if f.avatar}<img src={f.avatar} alt="" />{:else}{f.name[0]}{/if}<i class="dot {f.state}"></i></span>
+                  <span class="fn"><b>{f.name}</b><small>{f.state === 'playing' ? 'Playing ' + f.game : f.state[0].toUpperCase() + f.state.slice(1)}</small></span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {:else if open === 'party'}
+          <div class="h3">Party mode</div>
+          <Row label="Party mode" desc="Home shows only games for playing together on one screen: couch co-op and split screen" kind="toggle" on={party()} onchange={v => { setG('party', String(v)); toast(v ? 'Party mode on' : 'Party mode off') }} />
         {:else if open === 'access'}
           <div class="h3">Accessibility</div>
           <Row label="Large text" kind="toggle" on={pv('text_scale', '1') !== '1'} onchange={v => setP('text_scale', v ? '1.2' : '1')} />
@@ -125,6 +172,7 @@
       {#if running && rg && !app.cc.edit}
         <button class="tile close" data-f onclick={closeGame}><Icon name="x" size={34} /><span>{t('quit')}</span></button>
         <button class="tile" data-f onclick={() => capture()}><Icon name="camera" size={34} /><span>Screenshot</span></button>
+        {#if app.platform !== 'linux'}<button class="tile" data-f onclick={recordThat}><Icon name="rec" size={34} /><span>Record that</span></button>{/if}
         <i class="sep"></i>
       {/if}
       {#each tiles as x (x.id)}
@@ -175,6 +223,7 @@
   .pane.slim { width: 440px; padding: 14px; }
   @keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } }
   .h3 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
+  .note { font-size: 1rem; color: var(--dim); line-height: 1.45; margin: 6px 4px; max-width: 560px; }
   .item { display: flex; align-items: center; gap: 18px; font-size: 1.25rem; font-weight: 600; }
   .item .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .item small { font-size: 1rem; color: var(--dim); font-weight: 500; }
@@ -190,4 +239,17 @@
   .lrow.danger:not(:focus) { color: #ff9a9a; }
   .lrow.armed { background: color-mix(in srgb, var(--ac) 55%, transparent); }
   .lrow.armed:focus { background: #fff; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+  .m { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 22px; background: rgba(255, 255, 255, 0.06); }
+  .m small { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  .m b { font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+  .m span { font-size: 0.85rem; color: var(--dim); }
+  .fl { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
+  .fr { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 20px; text-align: left; }
+  .fr:focus { background: #fff; color: #0a0c14; } .fr:focus small { color: rgba(10, 12, 20, 0.6); }
+  .av { position: relative; width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-weight: 750; flex: none; }
+  .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .dot { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #12131a; background: #6b7280; }
+  .dot.online { background: #4ade80; } .dot.playing { background: #60a5fa; } .dot.away, .dot.snooze, .dot.busy { background: #fbbf24; }
+  .fn { display: flex; flex-direction: column; gap: 1px; } .fn small { color: var(--dim); font-size: 0.9rem; }
 </style>

@@ -1,6 +1,6 @@
 // Sites opened in Obsydyn's own browser: the media list, game sites, and sites the person added.
 import { api } from './api'
-import { app, gs, setG, toast } from './state.svelte'
+import { app, gs, setG, toast, pid } from './state.svelte'
 
 export type Site = { id: string; name: string; url: string; kind: 'game' | 'app' }
 export const sites = (): Site[] => { try { return JSON.parse(gs('web_sites', '[]')) } catch { return [] } }
@@ -22,6 +22,15 @@ export async function removeSite(id: string) {
 export async function openSite(url: string, name: string, kind: 'media' | 'game' = 'media') {
   if (app.offline) { toast('Offline. This needs the internet.'); return }
   if (!app.native || gs('web_in', 'obsydyn') === 'system') { api.openUrl(url).then(() => toast(`${name} opens in your browser`)).catch(e => toast(String(e))); return }
-  try { await api.webOpen(url, name, kind) } catch (e) { toast(String(e)) }
+  try { await api.webOpen(url, name, kind, accentHex(), pid()) } catch (e) { toast(String(e)) }
 }
 export const iconOf = (url: string) => { try { return new URL(url).origin + '/favicon.ico' } catch { return '' } }
+
+/** The theme's accent colour as #rrggbb, for the browser bar. */
+function accentHex() {
+  const c = document.createElement('canvas').getContext('2d')
+  if (!c) return '#ffffff'
+  c.fillStyle = '#ffffff'
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() || '#ffffff'
+  return /^#[0-9a-f]{6}$/i.test(c.fillStyle) ? c.fillStyle : '#ffffff'
+}

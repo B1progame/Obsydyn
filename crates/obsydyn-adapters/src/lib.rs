@@ -4,6 +4,7 @@
 mod fake;
 mod heroic;
 mod legendary;
+mod more;
 mod others;
 mod pc;
 mod prism;
@@ -14,6 +15,7 @@ mod steam;
 pub use fake::FakeAdapter;
 pub use heroic::HeroicAdapter;
 pub use legendary::LegendaryAdapter;
+pub use more::{parse_shortcuts, read_goggame, GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter};
 pub use others::{exec_parts, split_args, title_for, windows_suggestions, DesktopAdapter, GogGalaxyAdapter, Suggestion, UbisoftAdapter};
 pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
@@ -102,6 +104,8 @@ fn direct(game: &Game) -> Option<LaunchSpec> {
     let (dir, found) = if exe.is_dir() { (exe.clone(), None) } else { (exe.parent()?.to_path_buf(), Some(exe.as_path())) };
     let steam = game.source == Source::Steam;
     if steam && !cfg!(windows) { return None }
+    // started through Steam or Lutris on purpose
+    if game.native_id.as_deref().is_some_and(|i| i.starts_with("steamsc:") || i.starts_with("lutris:")) { return None }
     if !steam && !matches!(game.source, Source::Recomp | Source::Native | Source::Gog) { return None }
     let mut s = port_start(&dir).or_else(|| paradox_start(&dir)).or_else(|| beside_launcher(&dir, if steam { None } else { found }))?;
     if steam {
@@ -133,6 +137,13 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
             let mut p = id[7..].splitn(2, ':');
             let (runner, app) = (p.next().unwrap_or_default(), p.next().unwrap_or_default());
             Some(open_link(format!("heroic://launch/{runner}/{app}"), game))
+        }
+        // a non-Steam game added to Steam: through Steam, with its controller setup (and Proton on Linux)
+        _ if id.starts_with("steamsc:") => Some(open_link(format!("steam://rungameid/{}", &id[8..]), game)),
+        _ if id.starts_with("lutris:") => {
+            let (flat, n) = match id[7..].strip_prefix('f') { Some(n) => (true, n), None => (false, &id[7..]) };
+            let uri = format!("lutris:rungameid/{n}");
+            Some(if flat { LaunchSpec { program: "flatpak".into(), args: vec!["run".into(), "net.lutris.Lutris".into(), uri], watch: folder(game), ..Default::default() } } else { LaunchSpec { program: "lutris".into(), args: vec![uri], watch: folder(game), ..Default::default() } })
         }
         Source::Steam => Some(open_link(format!("steam://rungameid/{id}"), game)),
         _ if id.starts_with("ubisoft:") => Some(open_link(format!("uplay://launch/{}/0", &id[8..]), game)),

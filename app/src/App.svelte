@@ -39,6 +39,7 @@
   import { autoAppUpdates } from './lib/appupdates.svelte'
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
+  import { startBackground } from './lib/state.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived } from './lib/state.svelte'
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
@@ -73,9 +74,11 @@
   let back = $state(false)
   function afterStart() {
     app.intro = ''
+    startBackground()
     api.appVersion().then(v => (app.version = v)).catch(() => {})
     autoUpdates()
     autoAppUpdates()
+    import('./lib/alerts.svelte').then(m => m.dailyAlerts())
     setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length) openOv('guide')
@@ -124,13 +127,13 @@
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
   <div class="stage" data-theme={theme} data-glass={pv('glass', 'clear')} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} style:--ac={ac || undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall">
-      {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0} />{/key}{/if}
+      {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
       <div class="wallshade"></div>
     </div>
     <div class="blobs"><i></i><i></i><i></i></div>
-    <Fx mode={activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
+    <Fx mode={app.intro ? 'off' : activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
 
-    {#if app.ready}
+    {#if app.ready && !app.intro}
       <main>
        {#key app.tab + (app.detailFor ? 'd' : '')}
        <div class="pgw" in:fly={{ y: 18, duration: 480, easing: cubicOut }}>

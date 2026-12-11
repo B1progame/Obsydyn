@@ -17,7 +17,20 @@ impl Store {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        Self::init(Connection::open(path)?)
+        let db = Connection::open(path)?;
+        // write-ahead log and fewer disk syncs: a settings change no longer waits for the disk,
+        // which kept the screen from moving while a scan or artwork saved many values at once
+        let _ = db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 3000;");
+        Self::init(db)
+    }
+
+    /// Runs several changes as one write (one disk sync instead of one per change).
+    pub fn batch<T>(&self, f: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
+        self.db.execute_batch("BEGIN")?;
+        match f(self) {
+            Ok(v) => { self.db.execute_batch("COMMIT")?; Ok(v) }
+            Err(e) => { let _ = self.db.execute_batch("ROLLBACK"); Err(e) }
+        }
     }
 
     pub fn open_memory() -> Result<Store> {
@@ -124,6 +137,11 @@ impl Store {
             self.delete_profile(id)?;
         }
         Ok(doomed.len())
+    }
+
+    pub fn rename_profile(&self, id: &ProfileId, name: &str) -> Result<()> {
+        self.db.execute("UPDATE profiles SET name = ?2 WHERE id = ?1", params![id.0, name])?;
+        Ok(())
     }
 
     /// The Keep button: a temporary guest becomes a saved guest.

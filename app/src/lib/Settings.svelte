@@ -11,6 +11,10 @@
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
   import { api, type DisplayInfo, type AudioInfo, type Mode } from './api'
   import Pin from './Pin.svelte'
+  import AskText from './AskText.svelte'
+  import AvatarPicker from './AvatarPicker.svelte'
+  import Avatar from './Avatar.svelte'
+  import { trophyAccounts, loadTrophies } from './trophies.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
   import { pairs, opts } from './Opt'
@@ -18,6 +22,18 @@
   import { MUSIC_PACKS } from './music'
 
   const cat = $derived(app.settingsCat)
+  type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; save: (v: string) => void }
+  let ask = $state<Ask | null>(null)
+  let picking = $state(false)
+  function renameMe() {
+    const p = profile(); if (!p || p.id == null) return
+    const id = p.id
+    ask = { title: 'Your name', desc: 'Shown on the profile picker and the top bar', value: p.name, placeholder: 'Name', save: async v => {
+      const n = v.trim(); if (!n) { toast('A name needs at least one letter'); return }
+      try { await api.renameProfile(id, n); p.name = n; toast('Name saved') } catch (e) { toast(String(e)) }
+    } }
+  }
+  const saved = (k: string) => async (v: string) => { await setG(k, v); await setG('trocache:' + (k === 'xbl_key' ? 'xbox' : 'retro'), ''); loadTrophies(true); toast(v ? 'Saved. Trophies are being read.' : 'Removed') }
   const num = (k: string, d: number) => parseFloat(pv(k, String(d)))
   const P = (k: string) => (v: any) => setP(k, String(v))
   const G = (k: string) => (v: any) => setG(k, String(v))
@@ -169,6 +185,7 @@
         <Row label="Read aloud" desc="Speaks what is selected. A lighter built-in voice is used until VoiceStudio is connected." kind="toggle" on={pbool('read_aloud')} onchange={P('read_aloud')} />
 
       {:else if cat === 'sound'}
+        <Row label="Volume per game" desc="Each game gets the volume it had when you last closed it; Obsydyn's volume comes back after" kind="toggle" on={gs('game_volume', 'true') === 'true'} onchange={G('game_volume')} />
         {#if aud?.volume != null}<Row label="System volume" desc="The volume of this PC" kind="slider" pct={aud.volume} onchange={(v) => sysVol(Number(v))} />{/if}
         {#if aud?.outputs.length}
           <Row label="Output" kind="cycle" value={aud.outputs.find(o => o[2])?.[0] ?? ''} options={pairs(aud.outputs.map(o => [o[0], o[1]]))} onchange={(v) => output(String(v))} />
@@ -194,9 +211,18 @@
         <Row label="Join with a controller" desc="Press a button on a second controller to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
 
       {:else if cat === 'profiles'}
-        <Row label={profile()?.name ?? ''} desc={full ? 'Full profile' : 'Guest'} value="Active" />
+        <div class="me">
+          <span class="mepic"><Avatar id={profile()?.id} name={profile()?.name ?? ''} /></span>
+          <div class="mewho"><div class="mename">{profile()?.name ?? ''}</div><div class="medesc">{full ? 'Full profile' : 'Guest'}, active</div></div>
+        </div>
+        <div class="sub">Manage my profile</div>
+        <Row label="Picture" desc="120 drawn pictures, or a photo from this PC. Photos stay on this PC." kind="button" value="Change" onclick={() => (picking = true)} />
+        <Row label="Name" desc={profile()?.name ?? ''} kind="button" value="Rename" onclick={renameMe} />
+        <Row label="Look" desc="Theme, accent color, wallpaper and sounds belong to this profile" kind="button" value="Open" onclick={() => pickCat('look')} />
+        <div class="sub">Family</div>
         <Row label="PIN" desc="Asks for a PIN when this profile is chosen" kind="toggle" on={!!profile()?.pin} onchange={setPin} />
         <Row label="Daily time limit" desc="Per profile. Parent PIN can add time." kind="cycle" value={pv('limit', 'off')} options={pairs([['off', 'Off'], ['60', '1 hour'], ['120', '2 hours'], ['180', '3 hours']])} onchange={P('limit')} />
+        <Row label="Bedtime" desc="Games end for the day at this time, with gentle notes 15 and 5 minutes before. After it, starting a game needs the parent PIN." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00']])} onchange={P('bedtime')} />
         <Row label="When the limit is reached" kind="cycle" value={pv('limit_mode', 'quit')} options={pairs([['warn', 'Warn only'], ['quit', 'Warn, then quit'], ['hard', 'Hard stop']])} onchange={P('limit_mode')} />
         <Row label="Hide games by age" desc="Family controls decide which games show up" kind="cycle" value={pv('age', 'all')} options={pairs([['all', 'Show all'], ['12', 'Up to 12'], ['16', 'Up to 16']])} onchange={P('age')} />
         <div class="sub">Sharing</div>
@@ -210,11 +236,23 @@
         <Row label="Personal Steam accounts" desc="Optional, per profile" kind="toggle" on={gbool('steam_personal')} onchange={G('steam_personal')} />
         <Row label="Epic Games" desc="One login folder per profile, through Legendary" value={pv('epic_acc', 'Not signed in')} kind="button" onclick={() => toast('Epic sign-in opens a card here once Legendary is installed.')} />
         <Row label="GOG" desc="Sign in to read your library and achievements" value="Not signed in" kind="button" onclick={() => toast('GOG sign-in arrives with the GOG adapter.')} />
-        <Row label="RetroAchievements" desc="Achievements for emulated games" value={pv('ra_user', 'Not set')} kind="button" onclick={() => toast('Enter your RetroAchievements user in a later version.')} />
+        <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Steam Web API key', desc: 'steamcommunity.com/dev/apikey', value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
+        <div class="sub">Trophies from other places</div>
+        <Row label="Xbox achievements" desc="Through OpenXBL: sign in at xbl.io with your Xbox account and copy your API key here. Read every 6 hours." value={gs('xbl_key') ? (trophyAccounts.xbox || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your OpenXBL key', desc: 'xbl.io, sign in with Xbox, then copy the key from your profile.', value: gs('xbl_key'), secret: true, placeholder: 'The key', save: saved('xbl_key') })} />
+        <Row label="Get an OpenXBL key" desc="Opens xbl.io" kind="button" value="Open" onclick={() => api.openUrl('https://xbl.io/').catch(e => toast(String(e)))} />
+        <Row label="RetroAchievements user" desc="Achievements for emulated games" value={gs('ra_user') || 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements user name', value: gs('ra_user'), placeholder: 'User name', save: saved('ra_user') })} />
+        <Row label="RetroAchievements web API key" desc="retroachievements.org, Settings, Keys" value={gs('ra_key') ? (trophyAccounts.retro || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements web API key', value: gs('ra_key'), secret: true, placeholder: 'The key', save: saved('ra_key') })} />
+        <Row label="Trophy pop-ups while playing" desc="A small card at the top right when a Steam game gives you an achievement. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
 
       {:else if cat === 'library'}
+        <Row label="Party mode" desc="Home shows only games for playing together on one screen. Also in the Control Center." kind="toggle" on={gs('party', 'false') === 'true'} onchange={G('party')} />
+        <Row label="Tell me about new free games" desc="Once a day: a note when Epic or Steam gives away a new game" kind="toggle" on={gs('free_alert', 'true') === 'true'} onchange={G('free_alert')} />
+        <Row label="Wishlist price alerts" desc="Once a day: a note when a game on your wishlist gets cheaper" kind="toggle" on={gs('wish_alert', 'true') === 'true'} onchange={G('wish_alert')} />
+        <Row label="Update launchers before a game" desc="Right before a game starts, its launcher (Steam, Epic, the EA app…) is updated through winget if an update is waiting. Makes starting slower." kind="toggle" on={gs('launcher_upd', 'false') === 'true'} onchange={G('launcher_upd')} />
         <Row label="Check this PC" desc="Which launchers and apps are installed, and whether every game can start" kind="button" value="Check" onclick={() => { closeOv('settings'); openOv('analyze') }} />
         <Row label="Find games now" kind="button" value="Scan" onclick={() => { closeOv('settings'); openOv('scan') }} />
+        <Row label="When you add a game" desc="Leave it where it is, or bring it into Obsydyn's games folder" kind="cycle" value={gs('add_where', 'ask')} options={pairs([['ask', 'Ask every time'], ['stay', 'Leave it'], ['copy', 'Copy'], ['move', 'Move']])} onchange={G('add_where')} />
+        <Row label="Obsydyn games folder" desc={gs('games_dir', '') || 'Games, Obsydyn in your home folder'} kind="button" value="Change" onclick={() => (ask = { title: 'Obsydyn games folder', desc: 'Where copied and moved games go. Empty: Games, Obsydyn in your home folder.', value: gs('games_dir'), placeholder: 'For example D:\Games', save: async v => { await setG('games_dir', v.trim()); toast('Saved') } })} />
         <Row label="Scan folders" desc={gs('scan_roots', '').split('\n').filter(Boolean).join(', ') || 'None added yet'} kind="button" value="Add" onclick={() => { closeOv('settings'); openOv('scan') }} />
         <Row label="Game artwork" desc={gs('sgdb_key') ? 'SteamGridDB covers, backgrounds and logos for every game' : 'Steam games use Steam artwork. Add a free SteamGridDB key for Epic, Xbox and apps too.'} kind="button" value={artBusy ? 'Fetching...' : gs('sgdb_key') ? 'Change key' : 'Add key'} onclick={() => { keyVal = gs('sgdb_key', ''); keyEdit = true }} />
         {#if gs('sgdb_key')}<Row label="Fetch artwork again" kind="button" value="Refresh" onclick={async () => { artBusy = true; const n = await enrichArt(true); artBusy = false; toast(`Artwork for ${n} games`) }} />{/if}
@@ -288,6 +326,8 @@
   </div>
 </div>
 {#if reports}<Reports onclose={() => (reports = false)} />{/if}
+{#if picking}{@const me = profile()}<AvatarPicker value={me ? gs('avatar:' + me.id, '') : ''} oncancel={() => (picking = false)} onpick={async v => { picking = false; if (me) { await setG('avatar:' + me.id, v); toast('Picture saved') } }} />{/if}
+{#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} onsave={ask.save} onclose={() => (ask = null)} />{/if}
 
 <style>
   .keybox { width: 980px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
@@ -330,4 +370,8 @@
   .swc { width: 58px; height: 58px; border-radius: 50%; border: 3px solid transparent; }
   .swc.on { border-color: #fff; }
   .swc:focus { transform: scale(1.15); }
+  .me { display: flex; align-items: center; gap: 26px; padding: 8px 6px 14px; }
+  .mepic { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; flex: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14); font-size: 3rem; font-weight: 750; }
+  .mename { font-size: 2.25rem; font-weight: 760; letter-spacing: -0.02em; }
+  .medesc { color: var(--dim); font-size: 1.125rem; margin-top: 4px; }
 </style>

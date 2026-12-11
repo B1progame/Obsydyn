@@ -202,7 +202,10 @@ export function topRow(): Game[] {
   const hidden: string[] = JSON.parse(pv('no_strip', '[]'))
   const seen = new Set<string>()
   const out: Game[] = []
-  const push = (g?: Game) => { if (g && g.installed && !seen.has(g.id) && !hidden.includes(g.id)) { seen.add(g.id); out.push(g) } }
+  let push = (g?: Game) => { if (g && g.installed && !seen.has(g.id) && !hidden.includes(g.id)) { seen.add(g.id); out.push(g) } }
+  const partyOn = gs('party', 'false') === 'true'
+  const couch = (g: Game) => (pv('couch:' + g.id) || gs('coopsteam:' + g.id)) === 'true' || g.coop
+  if (partyOn) { const p = push; push = (g?: Game) => { if (g && couch(g)) p(g) } }
   push(byId(app.pick))
   app.recent.forEach(id => push(byId(id)))
   ;[...app.games].sort((x, y) => (lastAt[y.id] ?? 0) - (lastAt[x.id] ?? 0)).forEach(push)
@@ -241,9 +244,12 @@ export async function boot() {
   }
   await loadGames(b.games)
   app.ready = true
-  // find new and removed games in the background, then fetch artwork
-  if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => enrichArt()).catch(() => {}), 400)
-  else enrichArt()
+}
+/** After the start video: find new and removed games in the background, then fetch artwork. Not
+ * during the video, which would stutter while the disk and the database are busy. */
+export function startBackground() {
+  if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => enrichArt()).catch(() => {}), 1500)
+  else setTimeout(() => enrichArt(), 1500)
 }
 
 /** Artwork for real games that have none yet, cached per game. Without a key: Steam's covers for
@@ -357,14 +363,17 @@ export function openGame(g: Game | null | undefined) {
 
 export async function playGame(g: Game, approved = false) {
   if (!g.installed) { toast('This game was not found on disk.'); return }
+  // after bedtime a child's profile needs the parent PIN to start a game
+  if (!approved && (await import('./playing.svelte')).pastBedtime()) { toast('It is past bedtime. A parent can allow one more game.'); app.detailFor = g; openOv('approve'); return }
   app.launching = g
   openOv('launch')
+  await (await import('./appupdates.svelte')).updateLauncherFor(g.source, g.title)
   const started = Date.now()
   const r = await api.launch(g.id, pid(), approved)
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null
-    if (r.ok) { await pollNow(); updateWhilePlaying(g) }
+    if (r.ok) { await pollNow(); updateWhilePlaying(g); import('./trophies.svelte').then(m => m.watchTrophies(g)); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; openOv('approve')
     } else toast(r.message)
@@ -387,6 +396,7 @@ export async function pollNow() {
   if (ended.length) {
     await loadPlay()
     for (const id of ended) {
+      import('./playing.svelte').then(m => m.volumeEnd(id))
       const g = byId(id)
       const short = Date.now() - (startedAt.get(id) ?? 0) < 15000 && !quitAsked.has(id)
       startedAt.delete(id); quitAsked.delete(id)

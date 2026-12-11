@@ -2,20 +2,23 @@
   let { embedded = false, full = false }: { embedded?: boolean; full?: boolean } = $props()
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
+  import { collections, isCouch } from './playing.svelte'
+  import { gs } from './state.svelte'
   import { app, playSecs, lastPlayedText, pv, setP, srcLabel, openGame, showGame, isFav, toggleFav, favs } from './state.svelte'
   import { setTab } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
 
   const FILTERS: [string, string][] = [['all', 'All'], ['fav', 'Favorites'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together']]
-  let filter = $state('all')
+  let filter = $state(gs('party', 'false') === 'true' ? 'coop' : 'all')
+  const cols = $derived(collections())
   let sort = $state('recent')
   const SORTS: Record<string, string> = { recent: 'Recently played', az: 'Name', time: 'Play time' }
 
   const match = (g: Game) => ({
     all: true, fav: isFav(g.id), steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
-    recomp: g.source === 'recomp', emu: g.source === 'emulator', coop: g.coop,
-  }[filter] ?? true)
+    recomp: g.source === 'recomp', emu: g.source === 'emulator', coop: isCouch(g),
+  }[filter] ?? (filter.startsWith('c:') ? (cols[filter.slice(2)] ?? []).includes(g.id) : true))
 
   const list = $derived.by(() => {
     const l = app.games.filter(g => g.installed !== undefined && match(g))
@@ -25,14 +28,15 @@
   const shelves = $derived(filter === 'all' && sort === 'recent' ? [
     { name: 'Favorites', items: favs().map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g).slice(0, 12) },
     { name: 'Recently played', items: list.filter(g => app.recent.includes(g.id)).slice(0, 8) },
-    { name: 'Play together', items: app.games.filter(g => g.coop).slice(0, 8) },
+    ...Object.entries(cols).map(([name, ids]) => ({ name, items: ids.map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g).slice(0, 12) })),
+    { name: 'Play together', items: app.games.filter(isCouch).slice(0, 8) },
     { name: 'Not played yet', items: app.games.filter(g => playSecs(g) === 0).slice(0, 8) },
   ].filter(s => s.items.length) : [])
 </script>
 
 <section class="lib scroll" class:emb={embedded} class:full>
   <div class="bar">
-    {#each FILTERS as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
+    {#each [...FILTERS, ...Object.keys(cols).map(c => ['c:' + c, c])] as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
     <button class="chip plain end" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App'))}>Modrinth</button>
     <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
   </div>

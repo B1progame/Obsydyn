@@ -92,6 +92,14 @@ pub struct GameTrophies {
     pub game: String,
     pub appid: String,
     pub list: Vec<Trophy>,
+    /// where the achievements come from: steam, xbox or retro
+    pub source: String,
+    /// the game's name when it is not in the library (Xbox, RetroAchievements)
+    pub title: String,
+    /// the game's picture from that service
+    pub image: String,
+    /// percent of players per achievement, when the service gives it with the list
+    pub rarity: BTreeMap<String, f32>,
 }
 
 fn localized(v: Option<&Kv>, lang: &str) -> String {
@@ -152,9 +160,29 @@ pub fn steam_all(roots: &[PathBuf], lang: &str) -> Vec<GameTrophies> {
         let Some(schema) = dirs.iter().find_map(|d| std::fs::read(d.join(format!("UserGameStatsSchema_{app}.bin"))).ok()).and_then(|b| parse(&b)) else { continue };
         let user = std::fs::read(&path).ok().and_then(|b| parse(&b));
         let list = build(&app, &schema, user.as_ref(), lang);
-        if !list.is_empty() { out.push(GameTrophies { game: format!("steam:{app}"), appid: app, list }) }
+        if !list.is_empty() { out.push(GameTrophies { game: format!("steam:{app}"), appid: app, list, source: "steam".into(), title: String::new(), image: String::new(), rarity: BTreeMap::new() }) }
     }
     out
+}
+
+/// One Steam game's achievements, read again while it runs to notice new ones.
+pub fn steam_one(roots: &[PathBuf], appid: &str, lang: &str) -> Vec<Trophy> {
+    let mut best: Option<(PathBuf, std::time::SystemTime)> = None;
+    let mut schema = None;
+    for r in roots {
+        let d = r.join("appcache/stats");
+        if schema.is_none() { schema = std::fs::read(d.join(format!("UserGameStatsSchema_{appid}.bin"))).ok().and_then(|b| parse(&b)) }
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !(name.starts_with("UserGameStats_") && name.ends_with(&format!("_{appid}.bin"))) { continue }
+            let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            if best.as_ref().map(|(_, o)| t > *o).unwrap_or(true) { best = Some((e.path(), t)) }
+        }
+    }
+    let Some(schema) = schema else { return vec![] };
+    let user = best.and_then(|(p, _)| std::fs::read(p).ok()).and_then(|b| parse(&b));
+    build(appid, &schema, user.as_ref(), lang)
 }
 
 /// How many Steam players earned each achievement of a game, in percent, by Steam's name for it.

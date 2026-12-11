@@ -200,7 +200,11 @@ function pollDemo(): [RunInfo[], string[]] {
 }
 
 export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null }
-export type GameTrophies = { game: string; appid: string; list: Trophy[] }
+export type GameTrophies = { game: string; appid: string; list: Trophy[]; source?: string; title?: string; image?: string; rarity?: Record<string, number> }
+export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
+export type Price = { appid: string; cents: number; was: number; off: number; text: string }
+export type Reading = { cpu: number | null; cpu_temp: number | null; gpu: number | null; gpu_temp: number | null; gpu_name: string; mem_used: number; mem_total: number }
+export type TrophyPop = { name: string; desc: string; icon: string; tier: string; game: string }
 
 // in the browser preview: made-up achievements for a few games, so the trophy room has something to show
 function demoTrophies(ids: string[]): GameTrophies[] {
@@ -226,6 +230,21 @@ export const api = {
     return { ...real, ...(mock<Record<string, number>>('play_times', { profile })) }
   },
   trophies: (lang: string, ids: string[]) => (native ? core<GameTrophies[]>('trophies', { lang }) : Promise.resolve(demoTrophies(ids))),
+  trophiesXbox: (key: string) => (native ? core<GameTrophies[]>('trophies_xbox', { key }) : Promise.reject('Only in the Obsydyn app')),
+  trophiesRetro: (user: string, key: string) => (native ? core<GameTrophies[]>('trophies_retro', { user, key }) : Promise.reject('Only in the Obsydyn app')),
+  trophiesSteamGame: (appid: string, lang: string) => (native ? core<Trophy[]>('trophies_steam_game', { appid, lang }) : Promise.resolve([] as Trophy[])),
+  trophyPop: (pop: TrophyPop) => (native ? core<void>('trophy_pop', { pop }) : Promise.resolve(console.info('trophy', pop))),
+  steamCouch: (appids: string[]) => (native ? core<string[]>('steam_couch', { appids }) : Promise.resolve([] as string[])),
+  steamMe: () => (native ? core<string | null>('steam_me') : Promise.resolve(null)),
+  steamFriends: (key: string, me: string) => (native ? core<Friend[]>('steam_friends', { key, me }) : Promise.resolve([
+    { id: '1', name: 'Mara', avatar: '', state: 'playing', game: 'Hades II', gameid: '1145350' }, { id: '2', name: 'Jonas', avatar: '', state: 'online', game: '', gameid: '' },
+    { id: '3', name: 'Lea', avatar: '', state: 'away', game: '', gameid: '' }, { id: '4', name: 'Tobi', avatar: '', state: 'offline', game: '', gameid: '' }] as Friend[])),
+  steamPrices: (appids: string[], cc: string) => (native ? core<Price[]>('steam_prices', { appids, cc }) : Promise.resolve([] as Price[])),
+  sensors: () => (native ? core<Reading>('sensors') : Promise.resolve({ cpu: 23 + Math.random() * 8, cpu_temp: null, gpu: 61 + Math.random() * 10, gpu_temp: 64, gpu_name: 'Preview GPU', mem_used: 11.2e9, mem_total: 32e9 } as Reading)),
+  renameProfile: (id: number, name: string) => (native ? core<void>('rename_profile', { id, name }) : Promise.resolve()),
+  relocateCheck: (exe: string) => (native ? core<[string, string]>('relocate_check', { exe }) : Promise.resolve<[string, string]>([exe.replace(/[\/][^\/]*$/, ''), '~/Games/Obsydyn'])),
+  relocateGame: (exe: string, mv: boolean) => (native ? core<string>('relocate_game', { exe, mv }) : Promise.resolve(exe)),
+  recordThat: () => (native ? core<void>('record_that') : Promise.reject('Only in the Obsydyn app on Windows')),
   trophyRarity: (appid: string) => (native ? core<Record<string, number>>('trophy_rarity', { appid }) : Promise.resolve({} as Record<string, number>)),
   async playSessions(profile: number) {
     const real = native ? await core<[string, number, number][]>('play_sessions', { profile }) : []
@@ -270,7 +289,7 @@ export const api = {
   updateApply: (file: string) => core<void>('update_apply', { file }),
   appUpdates: () => core<AppUpdate[]>('app_updates'),
   appUpdate: (id: string) => core<void>('app_update', { id }),
-  webOpen: (url: string, title: string, mode: string) => (native ? core<void>('web_open', { url, title, mode }) : Promise.resolve(void window.open(url, '_blank'))),
+  webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0) => (native ? core<void>('web_open', { url, title, mode, accent, profile }) : Promise.resolve(void window.open(url, '_blank'))),
   webClose: () => (native ? core<boolean>('web_close') : Promise.resolve(false)),
   pickPath: (folder: boolean, title: string) => core<string | null>('pick_path', { folder, title }),
   updateLegacy: () => core<string | null>('update_legacy'),

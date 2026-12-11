@@ -9,6 +9,7 @@ obsydyn-core = { path = "../obsydyn-core" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+rusqlite.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

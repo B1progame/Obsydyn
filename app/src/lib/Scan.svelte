@@ -9,7 +9,9 @@
   import { backHandlers, focusFirst } from './nav'
   import { api, type Suggestion } from './api'
   let busy = $state(false)
-  let mode = $state<'list' | 'folder' | 'game' | 'path'>('list')
+  let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where'>('list')
+  let where = $state<{ title: string; exe: string; dir: string; root: string } | null>(null)
+  let moving = $state('')
   let path = $state('')
   let sugg = $state<Suggestion[] | null>(null)
   const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
@@ -23,16 +25,33 @@
   }
   async function addFolder() { const l = gs('scan_roots', ''); await setG('scan_roots', (l ? l + '\n' : '') + path.trim()); path = ''; mode = 'list'; toast('Folder added'); run() }
   async function openGames() { mode = 'game'; sugg = null; sugg = await api.suggestions().catch(() => []); setTimeout(() => focusFirst(), 60) }
+  /** Before adding: leave the game where it is, or copy or move its folder into Obsydyn's games folder. */
   async function add(title: string, exe: string) {
+    const pref = gs('add_where', 'ask')
+    if (pref === 'stay') return addHere(title, exe)
+    let check: [string, string]
+    try { check = await api.relocateCheck(exe) } catch (e) { toast(String(e)); return addHere(title, exe) }
+    if (pref === 'copy' || pref === 'move') return bring(title, exe, pref === 'move')
+    where = { title, exe, dir: check[0], root: check[1] }
+    mode = 'where'
+    setTimeout(() => focusFirst(), 60)
+  }
+  async function bring(title: string, exe: string, mv: boolean) {
+    moving = mv ? 'Moving' : 'Copying'; app.progress = null
+    try { const to = await api.relocateGame(exe, mv); moving = ''; await addHere(title, to) }
+    catch (e) { moving = ''; toast(String(e)) }
+    where = null; mode = 'game'
+  }
+  async function addHere(title: string, exe: string) {
     try {
       await api.addGame(title, exe, '')
       await rescan()
-      sugg = sugg?.filter(s => s.exe !== exe) ?? null
+      sugg = sugg?.filter(s => s.exe !== exe && s.exe !== where?.exe) ?? null
       toast(`${title || 'The game'} was added`)
     } catch (e) { toast(String(e)) }
   }
-  async function addPath() { const p = path.trim(); if (!p) return; await add('', p); path = ''; mode = 'game' }
-  $effect(() => { backHandlers.scan = () => (mode === 'path' ? (mode = 'game') : mode !== 'list' ? (mode = 'list') : closeOv('scan')); return () => { delete backHandlers.scan } })
+  async function addPath() { const p = path.trim(); if (!p) return; path = ''; mode = 'game'; await add('', p) }
+  $effect(() => { backHandlers.scan = () => (moving ? undefined : mode === 'where' ? ((where = null), (mode = 'game')) : mode === 'path' ? (mode = 'game') : mode !== 'list' ? (mode = 'list') : closeOv('scan')); return () => { delete backHandlers.scan } })
 </script>
 
 <div class="sc" data-ov>
@@ -62,6 +81,18 @@
         <button class="btn primary" data-f data-default onclick={() => (mode = 'path')}><Icon name="wrench" size={24} />Type a program path</button>
         <button class="btn" data-f onclick={() => (mode = 'list')}>Back</button>
       </div>
+    {:else if mode === 'where' && where}
+      <div class="h2">{moving ? moving + ' ' + (where.title || 'the game') : 'Where should it live?'}</div>
+      {#if moving}{@const p = app.progress?.task === 'relocate' ? app.progress : null}<ProgressBar value={p && p.total ? p.done / p.total : null} label={moving + ' into ' + where.root} detail={p ? `${p.done} of ${p.total} MB` : ''} />
+      {:else}
+      <div class="lead">The game is in {where.dir}. Obsydyn can keep its own copy in {where.root}.</div>
+      <div class="list">
+        <Row label="Leave it where it is" desc="Nothing is copied. Obsydyn starts it from {where.dir}." kind="button" value="Leave" onclick={() => { const w = where!; where = null; mode = 'game'; addHere(w.title, w.exe) }} />
+        <Row label="Copy it" desc="The original stays. Uses the game's size again on the disk." kind="button" value="Copy" onclick={() => bring(where!.title, where!.exe, false)} />
+        <Row label="Move it" desc="The folder goes into Obsydyn's games folder. The original place is empty afterwards." kind="button" value="Move" onclick={() => bring(where!.title, where!.exe, true)} />
+      </div>
+      <div class="acts"><button class="btn" data-f onclick={() => { where = null; mode = 'game' }}>Cancel</button></div>
+      {/if}
     {:else}
       <div class="h2">{mode === 'folder' ? 'Add a folder' : 'Program to start'}</div>
       <div class="field"><TextCaret value={path} placeholder={mode === 'folder' ? 'Type or paste the folder path' : 'For example D:\\Games\\Celeste\\Celeste.exe'} /></div>
