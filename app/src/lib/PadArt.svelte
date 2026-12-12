@@ -21,8 +21,8 @@
   let { ps, b, ax, idle, tilt }: { ps: boolean; b: number[]; ax: number[]; idle: boolean; tilt?: string } = $props()
   const lit = (i: number) => b[i] > 0.5
   const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : v)
-  // the touchpad on the drawing: x 378 to 622, y 176 to 288
-  const tx = (v: number) => 386 + v * 228, ty = (v: number) => 184 + v * 96
+  // the touchpad on the drawing: x 362 to 638, y 158 to 262
+  const tx = (v: number) => 368 + v * 264, ty = (v: number) => 166 + v * 90
 
   // A body outline given as its right half (top centre to bottom centre); the left half is mirrored.
   type Seg = number[]
@@ -40,13 +40,13 @@
     }
     return d + ' Z'
   }
-  const dsBody = sym(500, 170, [
-    [690, 170], [770, 170, 820, 184, 852, 216], [884, 250, 910, 330, 928, 420], [946, 505, 950, 560, 918, 598],
-    [886, 634, 832, 622, 806, 578], [782, 536, 744, 514, 690, 512], [640, 510, 560, 524, 500, 524],
+  const dsBody = sym(500, 150, [
+    [580, 150, 680, 152, 750, 168], [820, 186, 868, 240, 890, 320], [910, 400, 916, 490, 900, 560],
+    [888, 612, 842, 630, 814, 598], [790, 566, 770, 520, 742, 492], [712, 462, 660, 478, 610, 486], [570, 492, 530, 494, 500, 494],
   ])
-  const dsPanel = sym(500, 160, [
-    [650, 160], [676, 160, 684, 180, 680, 210], [674, 262, 664, 322, 672, 376], [680, 420, 714, 436, 714, 480],
-    [714, 520, 700, 540, 650, 546], [600, 552, 540, 552, 500, 552],
+  const dsPanel = sym(500, 254, [
+    [650, 254], [680, 254, 690, 290, 694, 322], [700, 380, 722, 430, 742, 470],
+    [760, 500, 790, 545, 812, 596], [830, 650], [500, 660],
   ])
   const xbBody = sym(500, 182, [
     [670, 182], [770, 182, 838, 206, 872, 268], [898, 318, 918, 410, 930, 490], [942, 566, 928, 612, 882, 620],
@@ -71,6 +71,7 @@
     <filter id="pa-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
     <clipPath id="pa-ds-body"><path d={dsBody} /></clipPath>
     <clipPath id="pa-xb-body"><path d={xbBody} /></clipPath>
+    <clipPath id="pa-trig-ds"><rect x="690" y="84" width="140" height="120" rx="40"/></clipPath>
     <clipPath id="pa-trig"><rect x="668" y="56" width="150" height="124" rx="38"/></clipPath>
   </defs>
 
@@ -115,11 +116,18 @@
   {/snippet}
 
   {#if ps}
-    <!-- DualSense -->
-    {@render trigger('L', 6, 'w', 8)}
-    {@render trigger('R', 7, 'w', 8)}
-    <text x="257" y="112" class="lbl dark">L2</text>
-    <text x="743" y="112" class="lbl dark">R2</text>
+    <!-- DualSense: triggers tucked behind the shoulders -->
+    {#each [['L', 6], ['R', 7]] as [side, idx]}
+      <g transform={side === 'R' ? '' : 'translate(1000 0) scale(-1 1)'}>
+        <g transform="rotate(14 760 150)">
+          <rect x="690" y="84" width="140" height="120" rx="40" class="trg w" />
+          <rect x="690" y={84 + 120 * (1 - b[idx as number])} width="140" height={120 * b[idx as number]} fill="url(#pa-fill)" clip-path="url(#pa-trig-ds)" />
+          <path d="M716 104 Q760 92 806 104" class="sh" />
+        </g>
+      </g>
+    {/each}
+    <text x="236" y="122" class="lbl dark">L2</text>
+    <text x="764" y="122" class="lbl dark">R2</text>
 
     <path d={dsBody} class="shell w" />
     <g clip-path="url(#pa-ds-body)">
@@ -128,38 +136,49 @@
     </g>
     <path d={dsBody} class="rim w" />
 
-    <!-- light bar around the touchpad -->
-    <path d="M370 184 L370 262 Q370 296 404 296 L596 296 Q630 296 630 262 L630 184" class="bar-glow" filter="url(#pa-blur)" />
-    <path d="M370 184 L370 262 Q370 296 404 296 L596 296 Q630 296 630 262 L630 184" class="bar" />
-    <!-- touchpad -->
-    <path d="M388 176 L612 176 Q622 176 622 186 L622 258 Q622 288 592 288 L408 288 Q378 288 378 258 L378 186 Q378 176 388 176 Z" class="tpad" class:lit={lit(17)} />
+    <!-- touchpad with a thin light bar down each side -->
+    <path d="M358 170 L358 246" class="bar-glow" filter="url(#pa-blur)" /><path d="M642 170 L642 246" class="bar-glow" filter="url(#pa-blur)" />
+    <path d="M358 170 L358 246" class="bar" /><path d="M642 170 L642 246" class="bar" />
+    <path d="M376 156 L624 156 Q638 156 638 170 L638 244 Q638 262 620 262 L380 262 Q362 262 362 244 L362 170 Q362 156 376 156 Z" class="tpad" class:lit={lit(17)} />
     {#each tp.points as f, i (i)}{#if f}<circle cx={tx(f[0])} cy={ty(f[1])} r="13" class="finger" />{/if}{/each}
-    <!-- create, options -->
-    <g transform="rotate(8 344 214)"><rect x="336" y="196" width="16" height="38" rx="8" class="key d" class:lit={lit(8)} /></g>
-    <g transform="rotate(-8 656 214)"><rect x="648" y="196" width="16" height="38" rx="8" class="key d" class:lit={lit(9)} /></g>
-    <!-- PS button, mute button and microphone holes -->
-    <circle cx="500" cy="338" r="19" class="key d" class:lit={lit(16)} />
-    <circle cx="500" cy="338" r="9" class="ring" class:on={lit(16)} />
-    <rect x="482" y="380" width="36" height="14" rx="7" class="key d" />
-    <circle cx="500" cy="387" r="2.4" class="dotm" />
-    {#each [-24, -12, 0, 12, 24] as dx}<circle cx={500 + dx} cy="412" r="1.7" class="hole" />{/each}
+    <!-- create and options, just outside the touchpad corners -->
+    <g transform="rotate(10 332 186)"><rect x="324" y="168" width="16" height="36" rx="8" class="key w" class:lit={lit(8)} /></g>
+    <g transform="rotate(-10 668 186)"><rect x="660" y="168" width="16" height="36" rx="8" class="key w" class:lit={lit(9)} /></g>
 
-    <!-- d-pad and face buttons on the white grips -->
-    <g transform="translate(262 312)">{@render dpad('w', 66)}</g>
-    <g transform="translate(738 312)">
-      <circle r="84" class="well soft" />
-      <circle cy="-46" r="26" class="fb" class:lit-tri={lit(3)} /><path d="M0 -58 L11 -38 L-11 -38 Z" class="sym tri" class:dark={lit(3)} />
-      <circle cx="46" r="26" class="fb" class:lit-cir={lit(1)} /><circle cx="46" r="10.5" class="sym cir" class:dark={lit(1)} />
-      <circle cy="46" r="26" class="fb" class:lit-crs={lit(0)} /><path d="M-9.5 36.5 L9.5 55.5 M9.5 36.5 L-9.5 55.5" class="sym crs" class:dark={lit(0)} />
-      <circle cx="-46" r="26" class="fb" class:lit-sqr={lit(2)} /><rect x="-55.5" y="-9.5" width="19" height="19" rx="2" class="sym sqr" class:dark={lit(2)} />
+    <!-- microphone holes, PS button, mute button -->
+    {#each [-27, -18, -9, 0, 9, 18, 27] as dx}<circle cx={500 + dx} cy="306" r="1.8" class="hole" />{/each}
+    <circle cx="500" cy="340" r="17" class="key d" class:lit={lit(16)} />
+    <circle cx="500" cy="340" r="8" class="ring" class:on={lit(16)} />
+    <rect x="484" y="384" width="32" height="11" rx="5.5" class="key d" />
+    <circle cx="500" cy="390" r="2" class="dotm" />
+
+    <!-- d-pad: four glassy keys; face buttons: glassy rounds with thin grey symbols -->
+    <g transform="translate(212 294)">
+      {#each [[0, 12], [90, 15], [180, 13], [270, 14]] as [rot, bi]}
+        <g transform="rotate({rot})">
+          <path d="M-19 -14 L-19 -42 Q-19 -54 -8 -54 L8 -54 Q19 -54 19 -42 L19 -14 Q0 -6 -19 -14 Z" class="key glass" class:lit={lit(bi)} />
+          <path d="M-6 -35 L6 -35 L0 -44 Z" class="mk" />
+        </g>
+      {/each}
+    </g>
+    <g transform="translate(788 294)">
+      <circle cy="-44" r="24" class="fb" class:lit-tri={lit(3)} /><path d="M0 -55 L10 -37 L-10 -37 Z" class="sym tri" class:on={lit(3)} />
+      <circle cx="44" r="24" class="fb" class:lit-cir={lit(1)} /><circle cx="44" r="9.5" class="sym cir" class:on={lit(1)} />
+      <circle cy="44" r="24" class="fb" class:lit-crs={lit(0)} /><path d="M-9 35 L9 53 M9 35 L-9 53" class="sym crs" class:on={lit(0)} />
+      <circle cx="-44" r="24" class="fb" class:lit-sqr={lit(2)} /><rect x="-53" y="-9" width="18" height="18" rx="2" class="sym sqr" class:on={lit(2)} />
     </g>
 
-    {@render stick(385, 442, 0, 1, 10, 56, 44)}
-    {@render stick(615, 442, 2, 3, 11, 56, 44)}
-    {@render bumper('L', 4, 'w', 650, 200, 9, 750, 170)}
-    {@render bumper('R', 5, 'w', 650, 200, 9, 750, 170)}
-    <text x="250" y="177" class="lbl dark" class:inv={lit(4)}>L1</text>
-    <text x="750" y="177" class="lbl dark" class:inv={lit(5)}>R1</text>
+    {@render stick(392, 408, 0, 1, 10, 47, 37)}
+    {@render stick(608, 408, 2, 3, 11, 47, 37)}
+
+    <!-- bumpers lie along the top curve of each shoulder -->
+    {#each [['L', 4], ['R', 5]] as [side, idx]}
+      <g transform={side === 'R' ? '' : 'translate(1000 0) scale(-1 1)'}>
+        <path d="M700 146 C760 144 812 164 852 198 Q866 211 857 224 Q847 232 835 224 C800 198 752 184 700 182 Q686 182 686 164 Q686 148 700 146 Z" class="key w" class:lit={lit(idx as number)} />
+      </g>
+    {/each}
+    <text x="226" y="184" class="lbl dark sm" class:inv={lit(4)}>L1</text>
+    <text x="774" y="184" class="lbl dark sm" class:inv={lit(5)}>R1</text>
   {:else}
     <!-- Xbox -->
     {@render trigger('L', 6, 'd', 6)}
@@ -230,7 +249,7 @@
   .ring { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
   .dotm { fill: #f59e5b; }
   .hole { fill: rgba(255, 255, 255, 0.25); }
-  .tpad { fill: url(#pa-pad); stroke: rgba(255, 255, 255, 0.22); stroke-width: 2; transition: fill 0.06s; }
+  .tpad { fill: url(#pa-wkey); stroke: rgba(120, 128, 150, 0.6); stroke-width: 2; transition: fill 0.06s; }
   .tpad.lit { fill: #dfe6ff; filter: drop-shadow(0 0 14px rgba(160, 190, 255, 0.9)); }
   .bar { fill: none; stroke: #5bb0ff; stroke-width: 4; stroke-linecap: round; }
   .bar-glow { fill: none; stroke: #2f8cff; stroke-width: 9; stroke-linecap: round; opacity: 0.85; }
@@ -244,10 +263,11 @@
   .cap-ring { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 2; }
   .cap-dish { fill: rgba(0, 0, 0, 0.35); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1.5; }
   .cap-dish.lit { fill: rgba(150, 165, 200, 0.5); }
-  .fb { fill: url(#pa-dkey); stroke: rgba(255, 255, 255, 0.22); stroke-width: 2; transition: fill 0.06s; }
-  .sym { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  .sym.tri { stroke: #34d399; } .sym.cir { stroke: #f87171; } .sym.crs { stroke: #60a5fa; } .sym.sqr { stroke: #f472b6; }
-  .sym.dark { stroke: #0a0c14; }
+  .fb { fill: url(#pa-wkey); stroke: rgba(120, 128, 150, 0.7); stroke-width: 2; transition: fill 0.06s; }
+  .key.glass { fill: url(#pa-wkey); stroke: rgba(120, 128, 150, 0.7); }
+  .lbl.sm { font-size: 15px; }
+  .sym { fill: none; stroke: #7e8496; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .sym.tri.on { stroke: #0a0c14; } .sym.on { stroke: #0a0c14; }
   .fb.lit-tri { fill: #34d399; filter: drop-shadow(0 0 16px #34d399); }
   .fb.lit-cir { fill: #f87171; filter: drop-shadow(0 0 16px #f87171); }
   .fb.lit-crs { fill: #60a5fa; filter: drop-shadow(0 0 16px #60a5fa); }

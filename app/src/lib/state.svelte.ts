@@ -1,4 +1,4 @@
-import { tr, locale, setLanguage } from './lang.svelte'
+import { tr, locale, systemLang, setLanguage } from './lang.svelte'
 import { api, type Shot, native } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 
@@ -239,8 +239,7 @@ export async function boot() {
   app.g = b.settings
   app.platform = b.platform
   // a new install speaks the PC's language; one that was already set up keeps what it had
-  // English unless the person picked a language (Settings, Language)
-  const lang = gs('lang') || 'en'
+  const lang = gs('lang') || (gbool('guide_done') ? 'en' : systemLang())
   await setLanguage(lang)
   app.lang = lang
   app.profiles = b.profiles
