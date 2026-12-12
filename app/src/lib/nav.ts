@@ -80,7 +80,15 @@ export function move(dir: Dir) {
   if (upTo) { const t = els.find(e => e.matches(upTo)); if (t) { focusEl(t); return } }
   const all: It[] = els.map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
   const me = all.find(i => i.el === cur)!
-  const same = all.filter(i => i.col === me.col)
+  // a list that scrolls has things floating over it (the top bar, Home's game row). While it is still
+  // scrolling, its rows pass right under them and would be taken for the same row. So up and down stay
+  // inside the list, and only leave it when nothing is left above or below in it.
+  const box = dir === 'up' || dir === 'down' ? cur.closest<HTMLElement>('.scroll') : null
+  // outside a list, only what is on the screen counts: rows a list scrolled out of view are not "above"
+  const onScreen = (i: It) => i.r.top >= -2 && i.r.bottom <= window.innerHeight + 2
+  const inBox = (i: It) => (box ? box.contains(i.el) : onScreen(i))
+  const page = dir === 'up' || dir === 'down' ? all.filter(i => inBox(i) || i === me) : all
+  const same = page.filter(i => i.col === me.col)
   const rows = rowsOf(same)
   const ri = rows.findIndex(r => r.its.includes(me))
   const row = rows[ri]
@@ -96,7 +104,8 @@ export function move(dir: Dir) {
   const target = rows[ri + (dir === 'down' ? 1 : -1)]
   if (!target) {
     // nothing further in this column: hop to the closest item above or below in another column
-    const beyond = all.filter(o => o.col !== me.col && (dir === 'down' ? o.cy > me.r.bottom - 4 : o.cy < me.r.top + 4))
+    // (the top bar counts again here: it is what lies above the page)
+    const beyond = all.filter(o => (o.col !== me.col || !inBox(o)) && (inBox(o) || onScreen(o)) && (dir === 'down' ? o.cy > me.r.bottom - 4 : o.cy < me.r.top + 4))
     if (beyond.length) focusEl(beyond.reduce((b, o) => (Math.abs(o.cy - me.cy) + Math.abs(o.cx - me.cx) * 0.4 < Math.abs(b.cy - me.cy) + Math.abs(b.cx - me.cx) * 0.4 ? o : b)).el)
     return
   }
