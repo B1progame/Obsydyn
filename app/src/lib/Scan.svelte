@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
   import Row from './Row.svelte'
+  import { tr } from './lang.svelte'
   import ProgressBar from './ProgressBar.svelte'
   import { app, closeOv, openOv, rescan, gs, setG, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -14,8 +15,11 @@
   let moving = $state('')
   let path = $state('')
   let sugg = $state<Suggestion[] | null>(null)
+  const icons = ['pad', 'bag', 'monitor', 'cube', 'box', 'wrench', 'library', 'chip']
+  let tip = $state('')
   const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
   const count = (k: string[]) => app.games.filter(g => k.includes(g.source)).length
+  const total = $derived(sources.reduce((n, s) => n + count(s[1]), 0))
   async function run() {
     if (busy) return
     busy = true; app.progress = null
@@ -57,17 +61,36 @@
 <div class="sc" data-ov>
   <div class="panel glass">
     {#if mode === 'list'}
-      <div class="h2">Find games</div>
-      {#if busy}{@const p = app.progress?.task === 'scan' ? app.progress : null}<ProgressBar value={p && p.total ? p.done / p.total : null} label={p?.label ? 'Looking in ' + p.label : 'Looking for games'} detail={p && p.done < p.total ? `${p.done + 1} of ${p.total}` : ''} />{/if}
-      <div class="list src">
-        {#each sources as s}<Row label={s[0]} desc={s[2]} value="{count(s[1])} found" />{/each}
+      <div class="eyebrow">Find games</div>
+      <div class="hero" class:busy>
+        <div class="orb"><Icon name={busy ? 'search' : total ? 'library' : 'search'} size={44} sw={1.6} /></div>
+        <div class="state">
+          {#if busy}
+            {@const p = app.progress?.task === 'scan' ? app.progress : null}
+            <ProgressBar value={p && p.total ? p.done / p.total : null} label={p?.label ? 'Looking in ' + p.label : 'Looking for games'} detail={p && p.done < p.total ? `${p.done + 1} of ${p.total}` : ''} />
+          {:else}
+            <div class="big">{total}</div>
+            <div class="cap">{tr('games found')}</div>
+          {/if}
+        </div>
+        <button class="btn primary go" data-f data-default onclick={run}><Icon name="refresh" size={26} />{busy ? 'Looking…' : total ? 'Scan again' : 'Scan now'}</button>
       </div>
+      <div class="grid">
+        {#each sources as s, i}
+          {@const n = count(s[1])}
+          <button class="tile" class:zero={!n} data-f onfocus={() => (tip = s[2])} onblur={() => (tip = '')}>
+            <span class="ti"><Icon name={icons[i]} size={34} sw={1.6} /></span>
+            <span class="tn">{n}</span>
+            <span class="tl">{tr(s[0])}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="tip">{tip ? tr(tip) : ''}</div>
       <div class="acts">
-        <button class="btn primary" data-f data-default onclick={run}><Icon name="refresh" size={24} />{busy ? 'Looking…' : 'Scan now'}</button>
-        <button class="btn" data-f onclick={openGames}><Icon name="plus" size={24} />Add a game</button>
-        <button class="btn" data-f onclick={() => (mode = 'folder')}><Icon name="folder" size={24} />Add a folder</button>
-        <button class="btn" data-f onclick={() => { closeOv('scan'); openOv('analyze') }}><Icon name="shield" size={24} />Check this PC</button>
-        <button class="btn" data-f onclick={() => closeOv('scan')}>{'Close'}</button>
+        <button class="btn sm" data-f onclick={openGames}><Icon name="plus" size={22} />Add a game</button>
+        <button class="btn sm" data-f onclick={() => (mode = 'folder')}><Icon name="folder" size={22} />Add a folder</button>
+        <button class="btn sm" data-f onclick={() => { closeOv('scan'); openOv('analyze') }}><Icon name="shield" size={22} />Check this PC</button>
+        <button class="btn sm" data-f onclick={() => closeOv('scan')}>{'Close'}</button>
       </div>
     {:else if mode === 'game'}
       <div class="h2">Add a game</div>
@@ -107,8 +130,28 @@
   @keyframes in { from { opacity: 0; } }
   .panel { width: 1400px; max-height: 980px; border-radius: 44px; padding: 40px 44px; display: flex; flex-direction: column; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
-  .src { max-height: 690px; overflow-y: auto; padding: 4px; margin: -4px; }
+  .hero { display: flex; align-items: center; gap: 36px; padding: 28px 36px; border-radius: 36px; background: linear-gradient(120deg, color-mix(in srgb, var(--ac) 20%, transparent), rgba(255, 255, 255, 0.04) 70%); border: 1px solid var(--line); min-height: 168px; }
+  .orb { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; background: rgba(255, 255, 255, 0.07); color: var(--ink); }
+  .orb::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--ac); border-right-color: color-mix(in srgb, var(--ac) 35%, transparent); opacity: 0; transition: opacity 0.3s; }
+  .busy .orb::after { opacity: 1; animation: spin 1.4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .state { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 18px; }
+  .big { font-size: 5.5rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .cap { font-size: 1.5rem; color: var(--dim); font-weight: 550; }
+  .state :global(.pb) { align-self: center; }
+  .go { height: 80px; padding: 0 52px; flex: none; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .tile { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-content: space-between; align-items: start; text-align: left; height: 170px; padding: 22px 26px; border-radius: 30px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); color: var(--ink); font: inherit; }
+  .tile .ti { grid-column: 2; grid-row: 1; color: var(--dim); display: grid; }
+  .tile .tn { grid-column: 1; grid-row: 1; font-size: 3.25rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .tile .tl { grid-column: 1 / 3; grid-row: 2; font-size: 1.1875rem; font-weight: 600; line-height: 1.25; color: var(--dim); }
+  .tile.zero { background: rgba(255, 255, 255, 0.03); }
+  .tile.zero .tn, .tile.zero .ti, .tile.zero .tl { opacity: 0.4; }
+  .tile:focus { transform: scale(1.04); background: #fff; color: #0a0c14; border-color: transparent; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.3), 0 0 60px color-mix(in srgb, var(--ac) 45%, transparent); }
+  .tile:focus .ti, .tile:focus .tl { color: rgba(10, 12, 20, 0.7); opacity: 1; }
+  .tile:focus .tn { opacity: 1; }
+  .tip { min-height: 1.6em; text-align: center; color: var(--dim); font-size: 1.1875rem; margin-top: -6px; }
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
-  .acts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; flex: none; }
+  .acts { display: flex; gap: 14px; margin-top: 4px; flex-wrap: wrap; flex: none; justify-content: center; }
   .field { min-height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.375rem; word-break: break-all; }
 </style>

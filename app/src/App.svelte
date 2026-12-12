@@ -18,7 +18,6 @@
   import GamePage from './lib/GamePage.svelte'
   import Minecraft from './lib/Minecraft.svelte'
   import Modrinth from './lib/Modrinth.svelte'
-  import Emulation from './lib/Emulation.svelte'
   import Media from './lib/Media.svelte'
   import Store from './lib/Store.svelte'
   import StoreItem from './lib/StoreItem.svelte'
@@ -151,10 +150,10 @@
         {:else if app.tab === 'library'}<Library />
         {:else if app.tab === 'minecraft'}<Minecraft />
         {:else if app.tab === 'modrinth'}<Modrinth />
-        {:else if app.tab === 'emulation'}<Emulation />
         {:else if app.tab === 'media'}<Media />
         {:else if app.tab === 'captures'}<Captures />
-        {:else if app.tab === 'store'}<Store />{/if}
+        {:else if app.tab === 'store'}<Store />
+        {:else}<Home />{/if}
        </div>
        {/key}
       </main>

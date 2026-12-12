@@ -7,19 +7,21 @@ const P: Pal[] = [
 ]
 const c = (i: number, id: string, title: string, sub: string, scene: Scene, extra: Partial<Card> = {}): Card => ({ id, title, sub, scene, pal: P[i % P.length], seed: 7 + i * 13, ...extra })
 
-export const MEDIA: { id: string; name: string; sub: string; icon: string; url: string; pal: Pal }[] = [
-  { id: 'yt', name: 'YouTube', sub: 'TV view, works with a controller', icon: 'play', url: 'https://www.youtube.com/tv', pal: P[2] },
-  { id: 'twitch', name: 'Twitch', sub: 'Live streams', icon: 'live', url: 'https://www.twitch.tv/', pal: P[3] },
-  { id: 'nf', name: 'Netflix', sub: 'Films and series', icon: 'film', url: 'https://www.netflix.com/', pal: P[2] },
-  { id: 'disney', name: 'Disney+', sub: 'Films and series', icon: 'film', url: 'https://www.disneyplus.com/', pal: P[0] },
-  { id: 'spotify', name: 'Spotify', sub: 'Web player', icon: 'note', url: 'https://open.spotify.com/', pal: P[1] },
-  { id: 'kodi', name: 'Kodi', sub: 'Media center, download page', icon: 'tv', url: 'https://kodi.tv/download/', pal: P[4] },
+/** A service card: its brand mark (LOGOS key) or, without one, the site's own icon; the card wears the brand's colours. */
+export interface Service { id: string; name: string; sub: string; icon: string; url: string; pal: Pal; logo?: string; bg: [string, string]; ink?: string }
+export const MEDIA: Service[] = [
+  { id: 'yt', name: 'YouTube', sub: 'TV view, works with a controller', icon: 'play', url: 'https://www.youtube.com/tv', pal: P[2], logo: 'youtube', bg: ['#ff1a1a', '#a50000'] },
+  { id: 'twitch', name: 'Twitch', sub: 'Live streams', icon: 'live', url: 'https://www.twitch.tv/', pal: P[3], logo: 'twitch', bg: ['#9146ff', '#4b1aa8'] },
+  { id: 'nf', name: 'Netflix', sub: 'Films and series', icon: 'film', url: 'https://www.netflix.com/', pal: P[2], logo: 'netflix', bg: ['#2a2a2a', '#050505'], ink: '#e50914' },
+  { id: 'disney', name: 'Disney+', sub: 'Films and series', icon: 'film', url: 'https://www.disneyplus.com/', pal: P[0], bg: ['#0a6bd6', '#0b1745'] },
+  { id: 'spotify', name: 'Spotify', sub: 'Web player', icon: 'note', url: 'https://open.spotify.com/', pal: P[1], logo: 'spotify', bg: ['#1f3d2a', '#0b0b0b'], ink: '#1ed760' },
+  { id: 'kodi', name: 'Kodi', sub: 'Media center, download page', icon: 'tv', url: 'https://kodi.tv/download/', pal: P[4], logo: 'kodi', bg: ['#1fb8ee', '#0b5d80'] },
 ]
 
 /** Sites full of free browser games. */
-export const GAME_SITES: { id: string; name: string; sub: string; icon: string; url: string; pal: Pal }[] = [
-  { id: 'poki', name: 'Poki', sub: 'Free web games', icon: 'pad', url: 'https://poki.com/', pal: P[1] },
-  { id: 'crazy', name: 'CrazyGames', sub: 'Free web games', icon: 'pad', url: 'https://www.crazygames.com/', pal: P[3] },
+export const GAME_SITES: Service[] = [
+  { id: 'poki', name: 'Poki', sub: 'Free web games', icon: 'pad', url: 'https://poki.com/', pal: P[1], bg: ['#16a4ff', '#0050b0'] },
+  { id: 'crazy', name: 'CrazyGames', sub: 'Free web games', icon: 'pad', url: 'https://www.crazygames.com/', pal: P[3], bg: ['#7b5cff', '#2b178c'] },
 ]
 
 /** Recomps and PC ports Obsydyn recognises. Each needs the player's own copy of the original game. */

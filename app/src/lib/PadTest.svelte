@@ -6,6 +6,7 @@
   import { backHandlers } from './nav'
   import { api } from './api'
   import { tp } from './touchpad.svelte'
+  import PadArt from './PadArt.svelte'
 
   let name = $state('')
   let on = $state(false)
@@ -63,8 +64,6 @@
     a.playEffect('dual-rumble', { duration: 600, strongMagnitude: strong, weakMagnitude: weak })
   }
   const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : v)
-  // the touchpad on the drawing: x 380 to 620, y 176 to 286
-  const tx = (v: number) => 386 + v * 228, ty = (v: number) => 182 + v * 98
   const fmt = (v: number) => (dead(v) >= 0 ? ' ' : '') + dead(v).toFixed(2)
 </script>
 
@@ -79,119 +78,7 @@
 
   <div class="stage">
     <div class="art" class:idle={!on}>
-      <svg viewBox="0 0 1000 640" class="pad" aria-hidden="true" style:transform={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined}>
-        <defs>
-          <linearGradient id="pt-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4166"/><stop offset="0.55" stop-color="#262b48"/><stop offset="1" stop-color="#171a2e"/></linearGradient>
-          <linearGradient id="pt-key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f3556"/><stop offset="1" stop-color="#1d2138"/></linearGradient>
-          <linearGradient id="pt-fill" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8b7bff"/><stop offset="1" stop-color="#4fb6ff"/></linearGradient>
-          <clipPath id="pt-lt"><rect x="205" y="52" width="160" height="96" rx="30"/></clipPath>
-          <clipPath id="pt-rt"><rect x="635" y="52" width="160" height="96" rx="30"/></clipPath>
-        </defs>
-
-{#if ps}
-        <!-- triggers -->
-        <rect x="205" y="52" width="160" height="96" rx="30" class="k" />
-        <rect x="205" y={52 + 96 * (1 - b[6])} width="160" height={96 * b[6]} fill="url(#pt-fill)" clip-path="url(#pt-lt)" />
-        <text x="285" y="94" class="lbl">L2</text>
-        <rect x="635" y="52" width="160" height="96" rx="30" class="k" />
-        <rect x="635" y={52 + 96 * (1 - b[7])} width="160" height={96 * b[7]} fill="url(#pt-fill)" clip-path="url(#pt-rt)" />
-        <text x="715" y="94" class="lbl">R2</text>
-        <rect x="180" y="128" width="220" height="50" rx="24" class="k" class:lit={lit(4)} />
-        <text x="290" y="160" class="lbl" class:dark={lit(4)}>L1</text>
-        <rect x="600" y="128" width="220" height="50" rx="24" class="k" class:lit={lit(5)} />
-        <text x="710" y="160" class="lbl" class:dark={lit(5)}>R1</text>
-
-        <path class="body" d="M330 166 L670 166 C760 166 822 196 852 266 C882 336 922 446 937 516 C952 586 902 626 852 606 C812 591 772 546 732 506 C702 476 662 461 622 461 L378 461 C338 461 298 476 268 506 C228 546 188 591 148 606 C98 626 48 586 63 516 C78 446 118 336 148 266 C178 196 240 166 330 166 Z" />
-
-        <!-- touchpad: lights when pressed, shows each finger -->
-        <rect x="380" y="176" width="240" height="110" rx="20" class="k pad-t" class:lit={lit(17)} />
-        {#each tp.points as f, i (i)}{#if f}<circle cx={tx(f[0])} cy={ty(f[1])} r="13" class="finger" />{/if}{/each}
-        <!-- create, options, PS, mute -->
-        <rect x="342" y="190" width="22" height="40" rx="11" class="k" class:lit={lit(8)} />
-        <rect x="636" y="190" width="22" height="40" rx="11" class="k" class:lit={lit(9)} />
-        <circle cx="500" cy="326" r="22" class="k guide" class:lit={lit(16)} />
-        <rect x="484" y="358" width="32" height="12" rx="6" class="k flat-l" />
-
-        <!-- d-pad, up left -->
-        <g transform="translate(270 296)">
-          <circle r="64" class="well soft" />
-          <rect x="-18" y="-52" width="36" height="40" rx="8" class="k" class:lit={lit(12)} />
-          <rect x="-18" y="12" width="36" height="40" rx="8" class="k" class:lit={lit(13)} />
-          <rect x="-52" y="-18" width="40" height="36" rx="8" class="k" class:lit={lit(14)} />
-          <rect x="12" y="-18" width="40" height="36" rx="8" class="k" class:lit={lit(15)} />
-          <rect x="-18" y="-18" width="36" height="36" class="k flat" />
-        </g>
-        <!-- face buttons with their drawn shapes -->
-        <g transform="translate(730 296)">
-          <circle r="80" class="well soft" />
-          <circle cy="-44" r="27" class="k fb" class:lit-tri={lit(3)} /><path d="M0 -56 L11 -36 L-11 -36 Z" class="sym tri" class:dark={lit(3)} />
-          <circle cx="44" r="27" class="k fb" class:lit-cir={lit(1)} /><circle cx="44" r="11" class="sym cir" class:dark={lit(1)} />
-          <circle cy="44" r="27" class="k fb" class:lit-crs={lit(0)} /><path d="M-10 34 L10 54 M10 34 L-10 54" class="sym crs" class:dark={lit(0)} />
-          <circle cx="-44" r="27" class="k fb" class:lit-sqr={lit(2)} /><rect x="-54" y="-10" width="20" height="20" rx="2" class="sym sqr" class:dark={lit(2)} />
-        </g>
-        <!-- sticks, both low -->
-        {#each [[390, 0, 1, 10], [610, 2, 3, 11]] as [x, ix, iy, bi]}
-          <g transform="translate({x} 412)">
-            <circle r="58" class="well" />
-            <circle cx={dead(ax[ix]) * 22} cy={dead(ax[iy]) * 22} r="38" class="cap" class:lit={lit(bi)} />
-            <circle cx={dead(ax[ix]) * 22} cy={dead(ax[iy]) * 22} r="25" class="cap-in" class:lit={lit(bi)} />
-          </g>
-        {/each}
-        {:else}
-        <!-- triggers: fill as they are pulled -->
-        <rect x="205" y="52" width="160" height="96" rx="30" class="k" />
-        <rect x="205" y={52 + 96 * (1 - b[6])} width="160" height={96 * b[6]} fill="url(#pt-fill)" clip-path="url(#pt-lt)" />
-        <text x="285" y="94" class="lbl">LT</text>
-        <rect x="635" y="52" width="160" height="96" rx="30" class="k" />
-        <rect x="635" y={52 + 96 * (1 - b[7])} width="160" height={96 * b[7]} fill="url(#pt-fill)" clip-path="url(#pt-rt)" />
-        <text x="715" y="94" class="lbl">RT</text>
-        <!-- bumpers -->
-        <rect x="180" y="128" width="220" height="50" rx="24" class="k" class:lit={lit(4)} />
-        <text x="290" y="160" class="lbl" class:dark={lit(4)}>LB</text>
-        <rect x="600" y="128" width="220" height="50" rx="24" class="k" class:lit={lit(5)} />
-        <text x="710" y="160" class="lbl" class:dark={lit(5)}>RB</text>
-
-        <!-- body -->
-        <path class="body" d="M330 166 L670 166 C760 166 822 196 852 266 C882 336 922 446 937 516 C952 586 902 626 852 606 C812 591 772 546 732 506 C702 476 662 461 622 461 L378 461 C338 461 298 476 268 506 C228 546 188 591 148 606 C98 626 48 586 63 516 C78 446 118 336 148 266 C178 196 240 166 330 166 Z" />
-
-        <!-- centre: view, guide, menu -->
-        <rect x="402" y="232" width="52" height="24" rx="12" class="k" class:lit={lit(8)} />
-        <circle cx="500" cy="236" r="28" class="k guide" class:lit={lit(16)} />
-        <rect x="546" y="232" width="52" height="24" rx="12" class="k" class:lit={lit(9)} />
-
-        <!-- left stick -->
-        <g transform="translate(290 300)">
-          <circle r="62" class="well" />
-          <circle cx={dead(ax[0]) * 24} cy={dead(ax[1]) * 24} r="40" class="cap" class:lit={lit(10)} />
-          <circle cx={dead(ax[0]) * 24} cy={dead(ax[1]) * 24} r="26" class="cap-in" class:lit={lit(10)} />
-        </g>
-        <!-- right stick -->
-        <g transform="translate(610 392)">
-          <circle r="62" class="well" />
-          <circle cx={dead(ax[2]) * 24} cy={dead(ax[3]) * 24} r="40" class="cap" class:lit={lit(11)} />
-          <circle cx={dead(ax[2]) * 24} cy={dead(ax[3]) * 24} r="26" class="cap-in" class:lit={lit(11)} />
-        </g>
-
-        <!-- d-pad -->
-        <g transform="translate(390 392)">
-          <circle r="64" class="well soft" />
-          <rect x="-18" y="-52" width="36" height="40" rx="8" class="k" class:lit={lit(12)} />
-          <rect x="-18" y="12" width="36" height="40" rx="8" class="k" class:lit={lit(13)} />
-          <rect x="-52" y="-18" width="40" height="36" rx="8" class="k" class:lit={lit(14)} />
-          <rect x="12" y="-18" width="40" height="36" rx="8" class="k" class:lit={lit(15)} />
-          <rect x="-18" y="-18" width="36" height="36" class="k flat" />
-        </g>
-
-        <!-- face buttons -->
-        <g transform="translate(710 300)">
-          <circle r="80" class="well soft" />
-          <circle cy="-44" r="27" class="k fb" class:lit-y={lit(3)} /><text y="-35" class="fl y" class:dark={lit(3)}>Y</text>
-          <circle cy="44" r="27" class="k fb" class:lit-a={lit(0)} /><text y="53" class="fl a" class:dark={lit(0)}>A</text>
-          <circle cx="-44" r="27" class="k fb" class:lit-x={lit(2)} /><text x="-44" y="9" class="fl x" class:dark={lit(2)}>X</text>
-          <circle cx="44" r="27" class="k fb" class:lit-b={lit(1)} /><text x="44" y="9" class="fl bb" class:dark={lit(1)}>B</text>
-        </g>
-        {/if}
-      </svg>
+      <PadArt {ps} {b} {ax} idle={!on} tilt={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined} />
       {#if !on}
         <div class="wait glass">
           <span class="ring"><Icon name="pad" size={40} /></span>
@@ -258,39 +145,9 @@
   @keyframes blink { 50% { opacity: 0.3; } }
   .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 600px; gap: 56px; align-items: center; }
   .art { position: relative; display: grid; place-items: center; }
-  .pad { width: 100%; max-width: 1080px; filter: drop-shadow(0 50px 70px rgba(0, 0, 0, 0.55)); transition: opacity 0.4s, filter 0.4s; }
-  .art.idle .pad { opacity: 0.35; filter: grayscale(0.4) drop-shadow(0 50px 70px rgba(0, 0, 0, 0.55)); }
-  .body { fill: url(#pt-body); stroke: rgba(255, 255, 255, 0.2); stroke-width: 2; }
-  .k { fill: url(#pt-key); stroke: rgba(255, 255, 255, 0.18); stroke-width: 2; transition: fill 0.06s, filter 0.06s; }
-  .k.flat { stroke: none; }
-  .k.lit { fill: #fff; filter: drop-shadow(0 0 16px rgba(160, 190, 255, 0.9)); }
-  .k.guide.lit { fill: #a5b4fc; }
-  .fb.lit-a { fill: #4ade80; filter: drop-shadow(0 0 16px #4ade80); }
-  .fb.lit-b { fill: #f87171; filter: drop-shadow(0 0 16px #f87171); }
-  .fb.lit-x { fill: #60a5fa; filter: drop-shadow(0 0 16px #60a5fa); }
-  .fb.lit-y { fill: #fbbf24; filter: drop-shadow(0 0 16px #fbbf24); }
-  .pad-t.lit { fill: #dfe6ff; }
-  .finger { fill: url(#pt-fill); stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 10px rgba(120, 150, 255, 0.9)); }
-  .flat-l { fill: rgba(255, 255, 255, 0.1); stroke: none; }
-  .sym { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  .sym.tri { stroke: #34d399; } .sym.cir { stroke: #f87171; } .sym.crs { stroke: #60a5fa; } .sym.sqr { stroke: #f472b6; }
-  .sym.dark { stroke: #0a0c14; }
-  .fb.lit-tri { fill: #34d399; filter: drop-shadow(0 0 16px #34d399); }
-  .fb.lit-cir { fill: #f87171; filter: drop-shadow(0 0 16px #f87171); }
-  .fb.lit-crs { fill: #60a5fa; filter: drop-shadow(0 0 16px #60a5fa); }
-  .fb.lit-sqr { fill: #f472b6; filter: drop-shadow(0 0 16px #f472b6); }
   .tpv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
   .tpv span { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 0.95rem; }
   .tpv b { color: var(--ink); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
-  .lbl { fill: rgba(255, 255, 255, 0.55); font: 700 20px Inter, sans-serif; text-anchor: middle; pointer-events: none; }
-  .fl { font: 800 26px Inter, sans-serif; text-anchor: middle; pointer-events: none; }
-  .fl.a { fill: #4ade80; } .fl.bb { fill: #f87171; } .fl.x { fill: #60a5fa; } .fl.y { fill: #fbbf24; }
-  .lbl.dark, .fl.dark { fill: #0a0c14; }
-  .well { fill: #0d1022; stroke: rgba(255, 255, 255, 0.1); stroke-width: 2; }
-  .well.soft { fill: rgba(10, 12, 26, 0.45); stroke: rgba(255, 255, 255, 0.05); }
-  .cap { fill: #2c3254; stroke: rgba(255, 255, 255, 0.28); stroke-width: 2; transition: fill 0.06s; }
-  .cap-in { fill: #22284a; stroke: rgba(255, 255, 255, 0.12); stroke-width: 2; }
-  .cap.lit, .cap-in.lit { fill: #fff; }
   .wait { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 44px; border-radius: 34px; text-align: center; max-width: 560px; }
   .ring { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 123, 255, 0.18); box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.5); animation: ping 2s ease-out infinite; margin-bottom: 6px; }
   @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.45); } 100% { box-shadow: 0 0 0 26px rgba(139, 123, 255, 0); } }

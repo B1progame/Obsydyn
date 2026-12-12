@@ -4,6 +4,8 @@
   import Icon from './Icon.svelte'
   import AddSite from './AddSite.svelte'
   import { MEDIA, GAME_SITES } from './catalog'
+  import { LOGOS } from './logos'
+  import type { Service } from './catalog'
   import { sites, openSite, removeSite, iconOf, type Site } from './web.svelte'
   import { gs } from './state.svelte'
   let adding = $state<null | Site['kind']>(null)
@@ -17,7 +19,7 @@
   <div class="sec">
     <div class="h2">Watch and listen</div>
     <div class="cards">
-      {#each MEDIA as m}{@render card(m.name, m.sub, m.icon, m.pal, () => openSite(m.url, m.name))}{/each}
+      {#each MEDIA as m}{@render card(m, () => openSite(m.url, m.name))}{/each}
       {#each apps as s (s.id)}{@render site(s)}{/each}
       <button class="card plain add" data-f onclick={() => (adding = 'app')}><span class="big"><Icon name="plus" size={40} /></span><span class="ct"><b>Add a website</b><small>Any web app or site</small></span></button>
     </div>
@@ -27,7 +29,7 @@
     <div class="h2">Web games</div>
     <div class="cards">
       {#each games as s (s.id)}{@render site(s)}{/each}
-      {#each GAME_SITES as m}{@render card(m.name, m.sub, m.icon, m.pal, () => openSite(m.url, m.name, 'game'))}{/each}
+      {#each GAME_SITES as m}{@render card(m, () => openSite(m.url, m.name, 'game'))}{/each}
       <button class="card plain add" data-f onclick={() => (adding = 'game')}><span class="big"><Icon name="plus" size={40} /></span><span class="ct"><b>Add a web game</b><small>Its address, like a .io game</small></span></button>
     </div>
   </div>
@@ -38,10 +40,14 @@
   </div>
 </section>
 
-{#snippet card(name: string, sub: string, icon: string, pal: string[], go: () => void)}
-  <button class="card plain" data-f onclick={go} style="--g:linear-gradient(140deg,{pal[1]},{pal[2]} 70%,{pal[0]})">
-    <span class="big"><Icon name={icon} size={46} /></span>
-    <span class="ct"><b>{name}</b><small>{sub}</small></span>
+{#snippet card(m: Service, go: () => void)}
+  <button class="card plain brand" data-f onclick={go} style="--g:linear-gradient(145deg,{m.bg[0]},{m.bg[1]})">
+    <span class="logo">
+      {#if m.logo}<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true"><path d={LOGOS[m.logo]} fill={m.ink ?? '#fff'} /></svg>
+      {:else if !bad[m.id]}<img src={iconOf(m.url)} alt="" referrerpolicy="no-referrer" onerror={() => (bad[m.id] = true)} />
+      {:else}<Icon name={m.icon} size={52} />{/if}
+    </span>
+    <span class="ct"><b>{m.name}</b><small>{m.sub}</small></span>
   </button>
 {/snippet}
 
@@ -69,6 +75,10 @@
   .add::after, .mine::after { display: none; }
   .add .big { background: rgba(255, 255, 255, 0.08); }
   .add:focus { background: rgba(255, 255, 255, 0.1); }
+  /* a service's own mark, large and without a tile, like a console's media row */
+  .logo { position: absolute; z-index: 1; left: 28px; top: 28px; width: 64px; height: 64px; display: grid; place-items: center; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35)); }
+  /* a site's own icon sits on a white app tile, so dark icons stay visible on any brand colour */
+  .logo img { width: 64px; height: 64px; object-fit: contain; padding: 9px; border-radius: 18px; background: #fff; }
   .fav img { width: 48px; height: 48px; object-fit: contain; border-radius: 10px; }
   .note { font-size: 1rem; margin: 0 6px; }
 </style>
