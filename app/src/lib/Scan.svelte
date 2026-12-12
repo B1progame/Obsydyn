@@ -17,7 +17,7 @@
   let sugg = $state<Suggestion[] | null>(null)
   const icons = ['pad', 'bag', 'monitor', 'cube', 'box', 'wrench', 'library', 'chip']
   let tip = $state('')
-  const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Minecraft', ['minecraft_java', 'minecraft_bedrock'], 'Java through Prism, Bedrock through its launcher'], ['Launcher apps', ['app'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
+  const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Launcher apps', ['app', 'minecraft_java', 'minecraft_bedrock'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
   const count = (k: string[]) => app.games.filter(g => k.includes(g.source)).length
   const total = $derived(sources.reduce((n, s) => n + count(s[1]), 0))
   async function run() {
@@ -141,6 +141,8 @@
   .state :global(.pb) { align-self: center; }
   .go { height: 80px; padding: 0 52px; flex: none; }
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  /* seven sources: the first (Steam, usually the biggest) takes two places so the grid stays even */
+  .grid > :first-child { grid-column: span 2; }
   .tile { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-content: space-between; align-items: start; text-align: left; height: 170px; padding: 22px 26px; border-radius: 30px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); color: var(--ink); font: inherit; }
   .tile .ti { grid-column: 2; grid-row: 1; color: var(--dim); display: grid; }
   .tile .tn { grid-column: 1; grid-row: 1; font-size: 3.25rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
