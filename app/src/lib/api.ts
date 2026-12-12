@@ -163,6 +163,10 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
+    // the phone controller needs the app's own server: the preview shows the screen with a sample code
+    case 'phone_start': return { url: 'http://192.168.1.20:47800/?k=preview', qr: SAMPLE_QR, pad: false } as T
+    case 'phone_profiles': case 'phone_reply': case 'phone_kick': return undefined as T
+    case 'phone_seats': return [] as T
     case 'system_info': return structuredClone(SYS) as T
     case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
     case 'setup_pc':
@@ -209,6 +213,10 @@ export type UpscaleCaps = { gpu: string; dlss: boolean; fsr: boolean; lossless: 
 export type PadMotion = { accel: [number, number, number]; gyro: [number, number, number] }
 export type PadTouch = { kind: 'ds5' | 'ds4'; points: ([number, number] | null)[] }
 export type AppStep = { phase: 'start' | 'download' | 'install' | 'check' | 'admin'; got: number; total: number }
+export type PhoneInfo = { url: string; qr: string; pad: boolean }
+export type PhoneSeat = { id: number; name: string; color: string; device: string }
+// a QR-like pattern for the preview only (the app draws the real code)
+const SAMPLE_QR = (() => { let r = 7, c = ''; for (let y = 0; y < 29; y++) for (let x = 0; x < 29; x++) { r = (r * 1103515245 + 12345) & 0x7fffffff; const f = (x < 7 && y < 7) || (x > 21 && y < 7) || (x < 7 && y > 21); const on = f ? (x % 6 === 0 || y % 6 === 0 || (x > 21 ? x - 22 : x) % 6 === 0 || (y > 21 ? y - 22 : y) % 6 === 0 || ((x % 22) > 1 && (x % 22) < 5 && (y % 22) > 1 && (y % 22) < 5)) : r % 3 === 0; if (on) c += `<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>` } return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33"><rect width="33" height="33" fill="#fff"/><g fill="#0a0c14">${c}</g></svg>` })()
 export type TrophyPop = { name: string; desc: string; icon: string; tier: string; game: string }
 
 // in the browser preview: made-up achievements for a few games, so the trophy room has something to show
@@ -341,6 +349,12 @@ export const api = {
   wikiPage: (base: string, title: string | null, game: string) => core<WikiPage>('wiki_page', { base, title, game }),
   wikiSearch: (base: string, q: string) => core<string[]>('wiki_search', { base, q }),
   openUrl: (url: string) => core<void>('open_url', { url }),
+  phoneStart: () => core<PhoneInfo>('phone_start'),
+  phoneProfiles: (list: { name: string; color: string; pin: boolean }[]) => core<void>('phone_profiles', { list }),
+  phoneReply: (id: number, answer: { ok: boolean; name?: string; color?: string; why?: string }) => core<void>('phone_reply', { id, answer }),
+  phoneSeats: () => core<PhoneSeat[]>('phone_seats'),
+  phoneKick: (id: number) => core<void>('phone_kick', { id }),
+  onPhone: async <T>(event: 'phone-join' | 'phone-seats' | 'phone-key' | 'phone-text' | 'phone-pad', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
   power: (what: string) => core<void>('power', { what }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
   onProgress: async (cb: (p: { task: string; done: number; total: number; label: string }) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<{ task: string; done: number; total: number; label: string }>('obs-progress', e => cb(e.payload)) },

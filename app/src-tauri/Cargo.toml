@@ -23,8 +23,14 @@ serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
 tauri-plugin-dialog = "2"
+# the phone controller: a small local server, its QR code, and a random pairing key
+tungstenite = "0.24"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+getrandom = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+# a phone becomes a real Xbox controller through the ViGEmBus driver, when it is installed
+vigem-client = "0.1"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController"] }
 # PlayStation controllers read and written directly (touchpad, rumble), without extra system libraries
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }

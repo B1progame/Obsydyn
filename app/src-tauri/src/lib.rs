@@ -62,6 +62,7 @@ mod ytdlp;
 mod appupd;
 #[cfg(windows)]
 mod ghapps;
+mod phone;
 mod borderless;
 mod web;
 
@@ -375,6 +376,20 @@ fn play_sessions(app: Shared, profile: i64) -> Result<Vec<(String, u64, u64)>, S
 async fn steam_play() -> Result<Vec<(String, u64, u64)>, String> {
     tauri::async_runtime::spawn_blocking(|| { let mut v = sources::steam_play(); v.extend(sources::other_play()); v }).await.map_err(err)
 }
+
+/// The phone controller: starts the page on the home network and gives its address and QR code.
+#[tauri::command]
+fn phone_start(app: tauri::AppHandle) -> Result<phone::PhoneInfo, String> { phone::start(app) }
+/// Who a phone can pick on "who is playing" (names, colours, whether a PIN is asked).
+#[tauri::command]
+fn phone_profiles(list: serde_json::Value) { phone::set_profiles(list) }
+/// The interface's answer to a phone that wants to join.
+#[tauri::command]
+fn phone_reply(id: u32, answer: serde_json::Value) { phone::reply(id, answer) }
+#[tauri::command]
+fn phone_seats() -> Vec<phone::PhoneSeat> { phone::seats() }
+#[tauri::command]
+fn phone_kick(id: u32) { phone::kick(id) }
 
 /// Takes a real screenshot. Obsydyn steps aside for a moment so the game underneath is saved.
 #[tauri::command]
@@ -1158,6 +1173,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            phone_start, phone_profiles, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
             poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close
         ])

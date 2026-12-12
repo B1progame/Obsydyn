@@ -10,6 +10,7 @@
   import Home from './lib/Home.svelte'
   import Toasts from './lib/Toasts.svelte'
   import PadTest from './lib/PadTest.svelte'
+  import Phone from './lib/Phone.svelte'
   import Hud from './lib/Hud.svelte'
   import Notices from './lib/Notices.svelte'
   import Captures from './lib/Captures.svelte'
@@ -177,6 +178,7 @@
       {#if hasOv('crash')}<Notices kind="crash" />{/if}
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
+      {#if hasOv('phone')}<Phone />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}

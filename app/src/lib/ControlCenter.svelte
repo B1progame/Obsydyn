@@ -224,6 +224,7 @@
         {:else if open === 'controller'}
           <div class="h3">Controllers</div>
           {#each pads.list as p, i (p.index)}<div class="item"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>Player {i + 1}</small></span></div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
+          <Row label="Use a phone" desc="Scan a code and play with your phone" kind="button" value="Connect" onclick={() => openOv('phone')} />
           <Row label="Bluetooth" desc="Pair a controller or headphones" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
           <Row label="Controller settings" kind="button" value="Open" onclick={() => settings('controllers')} />
         {:else if open === 'perf'}

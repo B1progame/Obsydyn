@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07080d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Obsydyn controller</title>
+<style>
+  :root { --ac: #7aa2ff; --line: rgba(255,255,255,.13); --dim: rgba(255,255,255,.62); --glass: rgba(255,255,255,.07); }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #07080d; color: #fff; font: 500 16px/1.35 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+  body::before { content: ''; position: fixed; inset: -20%; background: radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), radial-gradient(50% 60% at 100% 100%, rgba(120,90,255,.10), transparent 70%); pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .screen.on { display: flex; }
+  .center { flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+  .gem { width: 56px; height: 56px; }
+  h1 { font-size: 1.6rem; font-weight: 750; letter-spacing: -.02em; }
+  p.dim { color: var(--dim); max-width: 320px; }
+  .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: #fff; animation: r 0.9s linear infinite; }
+  @keyframes r { to { transform: rotate(1turn) } }
+
+  /* who is playing */
+  #who { flex-direction: column; gap: 18px; overflow: auto; touch-action: pan-y; }
+  #who h1 { margin-top: 8px; }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+  .person { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 12px 16px; border-radius: 24px; background: var(--glass); border: 1px solid var(--line); color: #fff; font: inherit; font-weight: 650; }
+  .person:active { background: #fff; color: #0a0c14; transform: scale(.97); }
+  .av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; font-weight: 750; color: #0a0c14; background: var(--c); box-shadow: 0 0 0 3px rgba(255,255,255,.12); }
+  .person svg.lock { position: absolute; top: 12px; right: 12px; width: 18px; height: 18px; opacity: .6; }
+  .guest .av { background: rgba(255,255,255,.12); color: #fff; }
+
+  /* PIN */
+  #pin { flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+  .dots { display: flex; gap: 14px; }
+  .dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); }
+  .dots i.on { background: #fff; border-color: #fff; }
+  .dots.shake { animation: sh .35s; }
+  @keyframes sh { 25% { transform: translateX(-10px) } 75% { transform: translateX(10px) } }
+  .keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 12px; }
+  .keys button { height: 64px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line); color: #fff; font: 700 1.5rem inherit; font-family: inherit; }
+  .keys button:active { background: #fff; color: #0a0c14; }
+  .link { background: none; border: 0; color: var(--dim); font: inherit; padding: 8px; }
+
+  /* the controller (landscape) */
+  #pad { padding: 0; }
+  .zone { position: absolute; }
+  .btn { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--glass); border: 1px solid var(--line); color: #fff; font-weight: 750; transition: transform .06s, background .06s; }
+  .btn.down { background: #fff; color: #0a0c14; transform: scale(.92); border-color: transparent; box-shadow: 0 0 30px color-mix(in srgb, var(--ac) 60%, transparent); }
+  .btn svg { width: 46%; height: 46%; }
+  .face { width: 17vmin; height: 17vmin; font-size: 6.4vmin; }
+  .dpad { width: 15vmin; height: 15vmin; border-radius: 4.5vmin; }
+  .mid { width: 11vmin; height: 11vmin; }
+  .mid.home { width: 14vmin; height: 14vmin; }
+  .sh { border-radius: 4vmin; height: 11vmin; font-size: 4vmin; }
+  .base { position: absolute; width: 30vmin; height: 30vmin; margin: -15vmin 0 0 -15vmin; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle, rgba(255,255,255,.08), rgba(255,255,255,.02) 70%); display: none; pointer-events: none; }
+  .base.on { display: block; }
+  .knob { position: absolute; left: 50%; top: 50%; width: 13vmin; height: 13vmin; margin: -6.5vmin 0 0 -6.5vmin; border-radius: 50%; background: rgba(255,255,255,.88); box-shadow: 0 6px 24px rgba(0,0,0,.5), 0 0 0 6px rgba(255,255,255,.08); }
+  .hintstick { position: absolute; color: rgba(255,255,255,.28); font-size: .8rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
+  .chip { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: .9rem; font-weight: 650; pointer-events: none; }
+  .chip .av { width: 24px; height: 24px; font-size: .8rem; box-shadow: none; }
+  .chip.menu { pointer-events: none; }
+
+  /* the remote (portrait) */
+  #remote { flex-direction: column; gap: 16px; }
+  .rtop { display: flex; align-items: center; justify-content: space-between; }
+  .who-chip { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .who-chip .av { width: 36px; height: 36px; font-size: 1rem; box-shadow: none; }
+  .turn { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: .85rem; }
+  .turn svg { width: 22px; height: 22px; }
+  .pad2 { flex: 1; border-radius: 32px; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: center; color: rgba(255,255,255,.35); font-weight: 600; position: relative; overflow: hidden; }
+  .pad2 .ripple { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: rgba(255,255,255,.25); animation: rip .4s forwards; pointer-events: none; }
+  @keyframes rip { to { transform: scale(2.4); opacity: 0 } }
+  .rrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .rb { height: 64px; border-radius: 22px; background: var(--glass); border: 1px solid var(--line); color: #fff; display: grid; place-items: center; font: inherit; }
+  .rb svg { width: 26px; height: 26px; }
+  .rb.down { background: #fff; color: #0a0c14; }
+  .type { display: flex; gap: 10px; }
+  .type input { flex: 1; height: 56px; border-radius: 20px; border: 1px solid var(--line); background: var(--glass); color: #fff; font: inherit; font-size: 1rem; padding: 0 18px; outline: none; touch-action: auto; user-select: text; -webkit-user-select: text; }
+  .type input:focus { border-color: rgba(255,255,255,.5); }
+  .type button { width: 56px; height: 56px; }
+  .note { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; padding: 10px 16px; border-radius: 14px; background: rgba(20,22,30,.92); border: 1px solid var(--line); font-size: .9rem; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 9; }
+  .note.on { opacity: 1; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-gem" viewBox="0 0 24 24"><path d="M12 3 5 9l2 11h10l2-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 9h14M9.5 9 12 20l2.5-11M12 3l-2.5 6M12 3l2.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-view" viewBox="0 0 24 24"><rect x="4" y="6" width="10" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10" y="10" width="10" height="9" rx="2" fill="currentColor" opacity=".9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.8" fill="currentColor"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 9a6 6 0 0 0-5-5m5 5 1.5-2.5M19 9l-2.7-.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<section id="wait" class="screen center on">
+  <svg class="gem"><use href="#i-gem"/></svg>
+  <div class="spin"></div>
+  <p class="dim" id="waitText">Connecting to Obsydyn</p>
+</section>
+
+<section id="who" class="screen">
+  <h1>Who is playing?</h1>
+  <div class="people" id="people"></div>
+</section>
+
+<section id="pin" class="screen">
+  <div class="av" id="pinAv"></div>
+  <h1 id="pinName"></h1>
+  <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+  <div class="keys" id="keys"></div>
+  <button class="link" id="pinBack">Someone else</button>
+</section>
+
+<section id="pad" class="screen">
+  <div class="chip" id="padChip"></div>
+</section>
+
+<section id="remote" class="screen">
+  <div class="rtop"><div class="who-chip" id="remoteChip"></div><div class="turn"><svg><use href="#i-rotate"/></svg>Turn for the full controller</div></div>
+  <div class="pad2" id="touch">Swipe to move, tap to select</div>
+  <div class="rrow">
+    <button class="rb" data-k="b" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <button class="rb" data-k="home" aria-label="Home"><svg><use href="#i-gem"/></svg></button>
+    <button class="rb" data-k="options" aria-label="Options"><svg><use href="#i-dots"/></svg></button>
+    <button class="rb" data-k="menu" aria-label="Control center"><svg><use href="#i-menu"/></svg></button>
+  </div>
+  <form class="type" id="typeForm"><input id="typeIn" placeholder="Type on the TV" autocomplete="off" enterkeyhint="send"><button class="rb" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
+</section>
+
+<div class="note" id="note"></div>
+
+<script>
+(() => {
+  const key = new URLSearchParams(location.search).get('k') || ''
+  const $ = id => document.getElementById(id)
+  const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms) } catch {} }
+  const show = id => { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id) }
+  const note = t => { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(note.t); note.t = setTimeout(() => n.classList.remove('on'), 2600) }
+  const device = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : 'Phone' })()
+  let ws = null, me = null, profiles = [], chosen = null, pin = '', joined = false
+
+  // ---------------- connection ----------------
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws?k=${key}`)
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data)
+      if (m.t === 'hello') { profiles = m.profiles || []; if (chosen !== null && !needsPin(chosen)) join(chosen, ''); else { people(); show('who') } }
+      else if (m.t === 'joined') { me = m; joined = true; document.documentElement.style.setProperty('--ac', m.color); chips(); layout(); buzz([10, 40, 10]) }
+      else if (m.t === 'denied') { pin = ''; dots(); $('dots').classList.add('shake'); setTimeout(() => $('dots').classList.remove('shake'), 400); buzz(120); if (m.why) note(m.why) }
+      else if (m.t === 'bye') { joined = false; chosen = null; $('waitText').textContent = 'Disconnected on the TV. Scan the QR code to join again.'; show('wait'); ws.onclose = null }
+    }
+    ws.onclose = () => { joined = false; $('waitText').textContent = 'Connection lost. Reconnecting'; show('wait'); setTimeout(connect, 1500) }
+  }
+  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)) }
+  const needsPin = i => i !== 'guest' && profiles[i] && profiles[i].pin
+  function join(i, p) { chosen = i; send({ t: 'join', profile: i, pin: p, device }) }
+
+  // ---------------- who is playing ----------------
+  const initial = n => (n || '?').trim().charAt(0).toUpperCase()
+  function people() {
+    const box = $('people'); box.innerHTML = ''
+    profiles.forEach((p, i) => box.append(card(p.name, p.color, p.pin, () => pick(i))))
+    box.append(card('Guest', '', false, () => pick('guest'), true))
+  }
+  function card(name, color, locked, go, guest) {
+    const b = document.createElement('button'); b.className = 'person' + (guest ? ' guest' : '')
+    b.innerHTML = `<span class="av" style="--c:${color || '#7aa2ff'}">${guest ? '+' : initial(name)}</span><span></span>` + (locked ? '<svg class="lock"><use href="#i-lock"/></svg>' : '')
+    b.querySelector('span:nth-child(2)').textContent = guest ? 'Join as guest' : name
+    b.onclick = () => { buzz(8); go() }
+    return b
+  }
+  function pick(i) {
+    if (needsPin(i)) { chosen = i; pin = ''; dots(); $('pinName').textContent = profiles[i].name; const a = $('pinAv'); a.textContent = initial(profiles[i].name); a.style.setProperty('--c', profiles[i].color); show('pin') }
+    else join(i, '')
+  }
+  const keys = $('keys')
+  ;['1','2','3','4','5','6','7','8','9','','0','del'].forEach(k => {
+    const b = document.createElement('button'); if (k === 'del') b.innerHTML = '<svg style="width:26px;height:26px"><use href="#i-back"/></svg>'; else b.textContent = k; if (!k) b.style.visibility = 'hidden'
+    b.onclick = () => { buzz(6); if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k; dots(); if (pin.length === 4) join(chosen, pin) }
+    keys.append(b)
+  })
+  function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < pin.length)) }
+  $('pinBack').onclick = () => { chosen = null; show('who') }
+
+  function chips() {
+    const h = `<span class="av" style="--c:${me.color}">${initial(me.name)}</span>`
+    $('padChip').innerHTML = h + '<span></span>'; $('padChip').lastChild.textContent = me.name + (me.pad ? '' : ' · menus only')
+    $('remoteChip').innerHTML = h + '<span></span>'; $('remoteChip').lastChild.textContent = me.name
+  }
+
+  // ---------------- landscape controller ----------------
+  // XInput bits, the same a real Xbox controller sends
+  const B = { up: 1, down: 2, left: 4, right: 8, menu: 16, view: 32, ls: 64, rs: 128, lb: 256, rb: 512, home: 1024, a: 4096, b: 8192, x: 16384, y: 32768 }
+  const st = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 }
+  let dirty = false
+  const pad = $('pad')
+  const els = []
+  function el(cls, x, y, label, bit, extra) {
+    const d = document.createElement('div'); d.className = 'btn ' + cls; d.style.left = x; d.style.top = y; d.style.translate = '-50% -50%'
+    d.innerHTML = label; d.dataset.bit = bit || ''; if (extra) d.dataset.trig = extra
+    pad.append(d); els.push(d); return d
+  }
+  const ic = n => `<svg><use href="#i-${n}"/></svg>`
+  // face buttons (right) and D-pad (left), around the upper middle of each side
+  el('face', '83%', '27%', 'Y', B.y); el('face', '83%', '61%', 'A', B.a); el('face', '73.5%', '44%', 'X', B.x); el('face', '92.5%', '44%', 'B', B.b)
+  el('dpad', '16%', '24%', ic('up'), B.up); el('dpad', '16%', '62%', ic('up').replace('<svg>', '<svg style="rotate:180deg">'), B.down)
+  el('dpad', '7%', '43%', ic('up').replace('<svg>', '<svg style="rotate:-90deg">'), B.left); el('dpad', '25%', '43%', ic('up').replace('<svg>', '<svg style="rotate:90deg">'), B.right)
+  // middle
+  el('mid', '41%', '30%', ic('view'), B.view); el('mid home', '50%', '30%', ic('gem'), B.home); el('mid', '59%', '30%', ic('menu'), B.menu)
+  // shoulders: bumpers and triggers along the top corners
+  const s1 = el('sh', '9%', '8%', 'LT', 0, 'lt'), s2 = el('sh', '23%', '8%', 'LB', B.lb), s3 = el('sh', '77%', '8%', 'RB', B.rb), s4 = el('sh', '91%', '8%', 'RT', 0, 'rt')
+  for (const s of [s1, s2, s3, s4]) { s.style.width = '12vw' }
+  // sticks float: they start wherever the thumb lands in the lower half of each side
+  const sticks = [mkStick('left'), mkStick('right')]
+  function mkStick(side) {
+    const base = document.createElement('div'); base.className = 'base'; base.innerHTML = '<div class="knob"></div>'; pad.append(base)
+    const h = document.createElement('div'); h.className = 'hintstick'; h.textContent = side === 'left' ? 'Move' : 'Look'; h.style.left = side === 'left' ? '28%' : '66%'; h.style.top = '84%'; pad.append(h)
+    return { side, base, knob: base.firstChild, id: null, ox: 0, oy: 0, tap: 0 }
+  }
+  const touches = new Map()
+  function hit(x, y) {
+    for (const d of els) { const r = d.getBoundingClientRect(), pad = 10; if (x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad) return d }
+    return null
+  }
+  function stickFor(x, y) { if (y < innerHeight * 0.5) return null; return x < innerWidth * 0.5 ? sticks[0] : sticks[1] }
+  function press(d, on) {
+    if (!d) return
+    d.classList.toggle('down', on)
+    if (d.dataset.trig) st[d.dataset.trig] = on ? 255 : 0
+    else if (d.dataset.bit) st.b = on ? st.b | +d.dataset.bit : st.b & ~+d.dataset.bit
+    if (on) buzz(d.classList.contains('face') ? 12 : 8)
+    dirty = true
+  }
+  pad.addEventListener('touchstart', e => {
+    e.preventDefault(); full()
+    for (const t of e.changedTouches) {
+      const d = hit(t.clientX, t.clientY)
+      if (d) { touches.set(t.identifier, { d }); press(d, true); continue }
+      const s = stickFor(t.clientX, t.clientY)
+      if (s && s.id === null) {
+        s.id = t.identifier; s.ox = t.clientX; s.oy = t.clientY
+        s.base.style.left = s.ox + 'px'; s.base.style.top = s.oy + 'px'; s.base.classList.add('on'); s.knob.style.transform = ''
+        // a quick second tap on the same side clicks the stick (L3 / R3)
+        const now = performance.now(); if (now - s.tap < 280) { st.b |= s.side === 'left' ? B.ls : B.rs; s.click = true; buzz(14) } s.tap = now
+        touches.set(t.identifier, { s }); dirty = true
+      }
+    }
+  }, { passive: false })
+  pad.addEventListener('touchmove', e => {
+    e.preventDefault()
+    for (const t of e.changedTouches) {
+      const o = touches.get(t.identifier); if (!o) continue
+      if (o.s) {
+        const s = o.s, R = Math.min(innerWidth, innerHeight) * 0.13
+        let dx = t.clientX - s.ox, dy = t.clientY - s.oy; const len = Math.hypot(dx, dy)
+        if (len > R) { dx *= R / len; dy *= R / len }
+        s.knob.style.transform = `translate(${dx}px, ${dy}px)`
+        const ax = v => Math.round(Math.max(-1, Math.min(1, v / R)) * 32767)
+        if (s.side === 'left') { st.lx = ax(dx); st.ly = -ax(dy) } else { st.rx = ax(dx); st.ry = -ax(dy) }
+        dirty = true
+      } else {
+        // sliding a thumb across the face buttons presses the one under it, like rolling on a real pad
+        const d = hit(t.clientX, t.clientY)
+        if (d !== o.d) { press(o.d, false); press(d, true); o.d = d }
+      }
+    }
+  }, { passive: false })
+  const end = e => {
+    e.preventDefault()
+    for (const t of e.changedTouches) {
+      const o = touches.get(t.identifier); if (!o) continue
+      touches.delete(t.identifier)
+      if (o.s) {
+        const s = o.s; s.id = null; s.base.classList.remove('on')
+        if (s.side === 'left') { st.lx = st.ly = 0 } else { st.rx = st.ry = 0 }
+        if (s.click) { st.b &= ~(s.side === 'left' ? B.ls : B.rs); s.click = false }
+        dirty = true
+      } else press(o.d, false)
+    }
+  }
+  pad.addEventListener('touchend', end, { passive: false }); pad.addEventListener('touchcancel', end, { passive: false })
+  // send at most once a frame, and every half second anyway so a lost message never leaves a button held
+  let last = 0
+  function tick(now) {
+    if (joined && (dirty || now - last > 500)) { send({ t: 'pad', s: [st.b, st.lx, st.ly, st.rx, st.ry, st.lt, st.rt] }); dirty = false; last = now }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  function full() {
+    const d = document.documentElement
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {})
+  }
+
+  // ---------------- portrait remote ----------------
+  const touch = $('touch')
+  let t0 = null
+  touch.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; t0 = { x: t.clientX, y: t.clientY, at: performance.now(), moved: false } }, { passive: false })
+  touch.addEventListener('touchmove', e => {
+    e.preventDefault(); if (!t0) return
+    const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y
+    // every 60 px of swipe is one step: a long swipe moves several
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 60) {
+      const k = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')
+      send({ t: 'key', k }); buzz(6); t0.x = t.clientX; t0.y = t.clientY; t0.moved = true
+    }
+  }, { passive: false })
+  touch.addEventListener('touchend', e => {
+    e.preventDefault(); const t = e.changedTouches[0]
+    if (t0 && !t0.moved && performance.now() - t0.at < 350) {
+      send({ t: 'key', k: 'a' }); buzz(10)
+      const r = touch.getBoundingClientRect(), p = document.createElement('span'); p.className = 'ripple'; p.style.left = (t.clientX - r.left) + 'px'; p.style.top = (t.clientY - r.top) + 'px'; touch.append(p); setTimeout(() => p.remove(), 420)
+    }
+    t0 = null
+  }, { passive: false })
+  for (const b of document.querySelectorAll('.rb[data-k]')) {
+    b.addEventListener('touchstart', e => { e.preventDefault(); b.classList.add('down'); buzz(8); send({ t: 'key', k: b.dataset.k }) }, { passive: false })
+    b.addEventListener('touchend', () => b.classList.remove('down'))
+  }
+  $('typeForm').onsubmit = e => { e.preventDefault(); const v = $('typeIn').value; if (v) { send({ t: 'text', v }); $('typeIn').value = ''; note('Sent to the TV') } }
+  $('typeIn').addEventListener('touchstart', e => e.stopPropagation())
+
+  // ---------------- which screen ----------------
+  function layout() { if (!joined) return; show(innerWidth > innerHeight ? 'pad' : 'remote') }
+  addEventListener('resize', layout)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { st.b = st.lx = st.ly = st.rx = st.ry = st.lt = st.rt = 0; for (const d of els) d.classList.remove('down'); dirty = true } })
+  if (!key) { $('waitText').textContent = 'Scan the QR code on the TV to connect.'; return }
+  connect()
+})()
+</script>
+</body>
+</html>
