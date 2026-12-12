@@ -227,6 +227,8 @@ export function since(unix: number) {
 export function lastPlayedText(g: Game) {
   const i = app.recent.indexOf(g.id)
   if (i === 0 && (app.secs[g.id] ?? 0) > 0) return 'Just now'
+  // a plain date from a launcher (2026-12-02) reads as a date in the app's language
+  if (/^\d{4}-\d\d-\d\d/.test(g.lastPlayed)) { const d = new Date(g.lastPlayed); if (!isNaN(+d)) return d.toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) }
   if (g.lastPlayed) return g.lastPlayed
   return (app.secs[g.id] ?? 0) > 0 ? 'Recently' : ''
 }

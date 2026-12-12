@@ -10,7 +10,7 @@
   import AvatarPicker from './AvatarPicker.svelte'
   import { t } from './i18n'
 
-  let mode = $state<'pick' | 'add' | 'pin' | 'menu'>('pick')
+  let mode = $state<'pick' | 'add' | 'pin' | 'menu' | 'setpin'>('pick')
   let guest = $state(false)
   let name = $state('')
   let target = $state(-1)
@@ -76,11 +76,13 @@
     <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : 'Profiles keep their own saves, look, favourites and play time.'}</div>
   {:else if mode === 'pin'}
     <Pin bind:this={pinCmp} title="Enter the PIN for {app.profiles[target].name}" onsubmit={checkPin} oncancel={() => (mode = 'pick')} />
+  {:else if mode === 'setpin'}
+    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; p.pin = code; await api.settingsSet(p.id, 'pin', code); toast('PIN set'); mode = 'pick' }} oncancel={() => (mode = 'menu')} />
   {:else if mode === 'menu'}
     <div class="h1 title">{app.profiles[target].name}</div>
     <div class="menu">
       {#if temp(target)}<button class="btn" data-f data-default onclick={() => keep(target)}><Icon name="heart" size={24} />{t('keep')}</button>{/if}
-      <button class="btn" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; p.pin = p.pin ? null : '1234'; await api.settingsSet(p.id, 'pin', p.pin ?? ''); toast(p.pin ? 'PIN set to 1234. Change it in Settings, Profiles.' : 'PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
+      <button class="btn" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (!p.pin) { mode = 'setpin'; return } p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
       <button class="btn" data-f onclick={() => (picking = target)}><Icon name="image" size={24} />Change picture</button>
       {#if app.profiles.length > 1}<button class="btn danger" data-f onclick={() => remove(target)}><Icon name="x" size={24} />{t('remove')}</button>{/if}
     </div>

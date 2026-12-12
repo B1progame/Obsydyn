@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LANGS, setLanguage } from './lang.svelte'
+  import { LANGS, setLanguage, tr } from './lang.svelte'
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
@@ -23,7 +23,7 @@
     { id: 'pc', title: 'Set up this PC', text: 'Choose the account this PC opens into for the family. It can sign in by itself and go straight into Obsydyn. Your own account stays as it is.' },
     { id: 'startup', title: 'How should Obsydyn start?', text: 'These are the settings people usually want first. You can change them later in Settings, Startup.' },
     { id: 'look', title: 'Pick a look', text: 'Choose a theme. It can follow the seasons by itself.' },
-    { id: 'tabs', title: 'Find your way around', text: 'The top bar holds your tabs. Move with the arrow keys or the D-pad, Q and E (or the shoulder buttons) switch tab.', tour: ['tab-home', 'tab-library', 'tab-minecraft', 'tab-modrinth', 'tab-emulation', 'tab-media', 'tab-store'] },
+    { id: 'tabs', title: 'Find your way around', text: 'The top bar holds your tabs. Move with the arrow keys or the D-pad, Q and E (or the shoulder buttons) switch tab.', tour: ['tab-home', 'tab-emulation', 'tab-media', 'tab-store'] },
     { id: 'tools', title: 'Search, settings and profile', text: 'Search finds games and settings. The gear opens Settings. Your picture switches player. C or the guide button opens the control center.', tour: ['search', 'settings', 'avatar'] },
     { id: 'library', title: 'Bring in your games', text: 'Obsydyn looks for Steam, Epic, Minecraft, PC ports and emulator games, and starts them directly.' },
     { id: 'done', title: 'You are ready', text: 'Press A or Enter on a game to play. Press O on a game for options. You can run this guide again from Settings, Startup.' },
@@ -90,8 +90,8 @@
 
   <div class="card glass" class:low={!!s.tour}>
     <div class="dots">{#each steps as _, n}<i class:on={n === i} class:past={n < i}></i>{/each}</div>
-    <div class="h1">{s.title}</div>
-    <div class="lead">{s.text}</div>
+    <div class="h1">{s.id === 'welcome' ? t('guide.welcome') : tr(s.title)}</div>
+    <div class="lead">{s.id === 'welcome' ? t('guide.welcome.text') : tr(s.text)}</div>
 
     {#if s.id === 'profile'}
       <div class="field"><TextCaret value={name} placeholder="Your name" /></div>

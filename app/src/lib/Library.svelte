@@ -37,7 +37,9 @@
 <section class="lib scroll" class:emb={embedded} class:full>
   <div class="bar">
     {#each [...FILTERS, ...Object.keys(cols).map(c => ['c:' + c, c])] as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
-    <button class="chip plain end" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App'))}>Modrinth</button>
+    {#if app.games.some(x => x.title === 'Modrinth App')}
+    <button class="chip plain end" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App')!)}>Modrinth</button>
+    {/if}
     <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
   </div>
 

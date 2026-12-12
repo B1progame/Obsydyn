@@ -179,7 +179,7 @@
           </button>
         {/if}
       {:else}
-        <button class="card glass plain enter-card" data-f onclick={() => (document.querySelector('.hub.me [data-f]') as HTMLElement | null)?.focus()}>
+        <button class="card glass plain enter-card" data-f onclick={() => (document.querySelector('.hub.me [data-f]') as HTMLElement | null)?.focus({ preventScroll: true })}>
           <span class="eyebrow">{t('stats')}</span>
           <span class="big">{app.games.length}<small>games</small></span>
           <span class="muted small">{app.running.length ? 'A game is running' : 'Nothing running'}</span>

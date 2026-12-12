@@ -21,7 +21,7 @@
   const earned = $derived((tro.list ?? []).reduce((n, g) => n + done(g), 0))
   const cur = $derived(tro.open ? (tro.list ?? []).find(g => g.game === tro.open) ?? null : null)
   const shown = $derived(cur ? [...cur.list].sort((a, b) => (b.earned ?? -1) - (a.earned ?? -1)).filter(t => filter === 'all' || (filter === 'got') === (t.earned !== null)) : [])
-  const pct = (g: GameTrophies) => Math.round((done(g) / g.list.length) * 100)
+  const pct = (g: GameTrophies) => (g.list.length ? Math.round((done(g) / g.list.length) * 100) : 0)
   const gameCounts = (g: GameTrophies) => counts([g])
   const date = (s: number) => s ? new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : 'Earned'
 
@@ -85,7 +85,7 @@
     {@const gc = gameCounts(cur)}
     <div class="detail">
       <aside class="side">
-        <div class="big">{#if x}<Art g={x} />{:else if cur.image && !bad[cur.image]}<img class="gi" src={cur.image} alt="" onerror={() => (bad[cur.image ?? ''] = true)} />{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
+        <div class="big">{#if x}<Art g={x} />{:else if cur.image && !bad[cur.image]}<img class="gi" src={cur.image} alt="" onerror={() => (bad[cur.image ?? ''] = true)} />{:else}<span class="cup"><Cup tier="gold" size={120} dim /></span>{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
         <div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>
@@ -121,7 +121,7 @@
   @keyframes in { from { opacity: 0; transform: translateY(14px); } }
   header { display: flex; align-items: center; gap: 24px; }
   .ttl { flex: 1; min-width: 0; }
-  .h1 { font-size: 3.4rem; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h1 { font-size: 3.4rem; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; padding-bottom: 4px; }
   .lvl { display: flex; align-items: center; gap: 18px; padding: 14px 26px 14px 16px; border-radius: 40px; position: relative; }
   .ring { width: 78px; height: 78px; transform: rotate(-90deg); }
   .ring circle { fill: none; stroke-width: 6; }
@@ -183,4 +183,5 @@
   .gi { width: 100%; height: 100%; object-fit: cover; }
   /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
   .list > :global(*) { flex-shrink: 0; }
+  .big .cup { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 70%); }
 </style>

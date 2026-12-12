@@ -37,10 +37,10 @@
   $effect(() => { if (cat === 'display' && !caps) api.upscaleCaps().then(c => (caps = c)).catch(() => {}) })
   function upDesc(v: string) {
     const gpu = caps?.gpu ? caps.gpu + '. ' : ''
-    if (v === 'dlss') return gpu + (app.platform === 'linux' ? 'Games Obsydyn starts get what DLSS needs and its newest version. Choose DLSS in the game.' : 'Choose DLSS in the game itself; it then looks and runs better than other upscaling.')
-    if (v === 'fsr') return gpu + 'Games Obsydyn starts through Proton are upscaled with FSR when they run below your screen size.'
-    if (v === 'lossless') return gpu + 'Lossless Scaling starts with your game. Press its scale shortcut in the game.'
-    return gpu + 'Only what this PC supports is offered.'
+    if (v === 'dlss') return gpu + tr(app.platform === 'linux' ? 'Games Obsydyn starts get what DLSS needs and its newest version. Choose DLSS in the game.' : 'Choose DLSS in the game itself; it then looks and runs better than other upscaling.')
+    if (v === 'fsr') return gpu + tr('Games Obsydyn starts through Proton are upscaled with FSR when they run below your screen size.')
+    if (v === 'lossless') return gpu + tr('Lossless Scaling starts with your game. Press its scale shortcut in the game.')
+    return gpu + tr('Only what this PC supports is offered.')
   }
   let epic = $state({ name: '', busy: false })
   $effect(() => {
@@ -400,6 +400,8 @@
   .cat:focus { background: #fff; color: #0a0c14; transform: scale(1.04); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
   .cat.close { margin-top: auto; }
   .pane { padding: 84px 110px 70px 20px; display: flex; flex-direction: column; gap: 0; max-width: 1180px; }
+  /* rows keep their own height: in a column that scrolls they would otherwise be squeezed and clip */
+  .pane > :global(*) { flex-shrink: 0; }
   .ph { font-size: 2.75rem; font-weight: 760; letter-spacing: -0.03em; margin: 0 0 26px 6px; }
   .pane :global(.srow) { background: rgba(255, 255, 255, 0.075); backdrop-filter: blur(30px) saturate(1.6); border: 0; border-radius: 0; box-shadow: none; min-height: 92px; margin-top: 2px; }
   .pane :global(.srow::before) { display: none; }

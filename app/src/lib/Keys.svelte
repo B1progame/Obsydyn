@@ -9,14 +9,16 @@
   const LAYERS: Record<string, string[]> = {
     abc: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
     sym: ['1234567890', '@#$%&*()-_', '!?.,:;"\'/+', '=<>[]{}~^|'],
-    de: ['äöüß', 'ÄÖÜ€', '', ''],
   }
+  // letters of the app's language that are not on the plain layout (none in English)
+  const ACCENTS: Record<string, string> = { de: 'äöüß', fr: 'éèàçùê', es: 'ñáéíóú', it: 'àèéìòù', pt: 'ãõçáéê', pl: 'ąćęłńóśźż' }
+  const accents = $derived(ACCENTS[app.lang] ?? '')
   let layer = $state<'abc' | 'sym'>('abc')
   let shift = $state(false)
   let shown = $state(false)
   const visible = $derived(app.input === 'pad' || shown)
   const rows = $derived(LAYERS[layer])
-  const ch = (c: string) => (shift && layer === 'abc' ? c.toUpperCase() : c)
+  const ch = (c: string) => (shift && layer === 'abc' && c !== 'ß' ? c.toUpperCase() : c)
   const add = (c: string) => { if (value.length < max) { value += ch(c); if (shift) shift = false } }
   const del = () => (value = value.slice(0, -1))
 
@@ -24,7 +26,8 @@
     const h = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return // Ctrl+V arrives as a paste event
       if (e.key === 'Backspace') { del(); e.stopPropagation(); e.preventDefault() }
-      else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('.kb')) { onenter?.(); e.stopPropagation(); e.preventDefault() }
+      // Enter on a focused button (a search result) presses that button; anywhere else it is OK
+      else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('.kb') && !(e.target instanceof HTMLButtonElement)) { onenter?.(); e.stopPropagation(); e.preventDefault() }
       else if (e.key.length === 1) { if (value.length < max) value += e.key; e.stopPropagation(); e.preventDefault() }
     }
     // paste works too, for long codes like an API key
@@ -45,7 +48,7 @@
     <div class="r">
       <button class="k mod plain" class:on={shift} data-f onclick={() => (shift = !shift)} aria-label="Shift"><Icon name="up" size={24} /></button>
       <button class="k mod plain" data-f onclick={() => (layer = layer === 'abc' ? 'sym' : 'abc')}>{layer === 'abc' ? '123 #+' : 'ABC'}</button>
-      {#each LAYERS.de[0].split('') as c}<button class="k plain" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}
+      {#each accents.split('') as c}<button class="k plain" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}
       <button class="k space plain" data-f onclick={() => add(' ')}>space</button>
       <button class="k mod plain" data-f onclick={del} aria-label="Delete"><Icon name="left" size={24} /></button>
       <button class="k go plain" data-f onclick={() => onenter?.()}>OK</button>

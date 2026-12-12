@@ -65,7 +65,7 @@
     return () => { delete backHandlers._page }
   })
   function leave() { app.detailFor = null }
-  function close() { api.quitGame(g.id).then(() => toast('Asked the game to close…')) }
+  function close() { api.quitGame(g.id).then(() => toast('Asked the game to close…')).catch(e => toast(String(e))) }
 </script>
 
 {#if g}

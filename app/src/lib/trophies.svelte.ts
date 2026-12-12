@@ -27,7 +27,8 @@ let loadedFor = -1
 // what each source found, put together into tro.list
 let steamList: GameTrophies[] = [], localList: GameTrophies[] = []
 function assemble() {
-  const real = [...steamList, ...localList, ...other()]
+  // a service can list a game with no achievements at all: nothing to show for it
+  const real = [...steamList, ...localList, ...other()].filter(g => g.list.length)
   // one list per game: the first source wins (Steam's own over an emulator save of the same game)
   const seen = new Set<string>(), list = real.filter(g => !seen.has(g.game) && !!seen.add(g.game))
   tro.list = [...list, ...own(seen)]

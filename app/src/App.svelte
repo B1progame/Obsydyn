@@ -117,7 +117,6 @@
 
   onMount(() => {
     initSfx()
-    initSfx()
     fit(); window.addEventListener('resize', fit)
     initNav()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
