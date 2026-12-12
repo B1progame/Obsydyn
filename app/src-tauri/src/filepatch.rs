@@ -48,8 +48,10 @@ pub fn anticheat_found(folder: &Path) -> Option<String> {
 
 /// A target path that stays inside the folder: relative, no `..`, not code, not our own folder.
 pub fn safe_target(t: &str) -> Result<PathBuf, String> {
+    // one separator on every system, and no drive letters (C:/ is not absolute on Linux)
+    let t = &t.replace('\\', "/");
     let p = Path::new(t);
-    if t.trim().is_empty() || p.is_absolute() { return Err("The target must be a path inside the game's folder".into()) }
+    if t.trim().is_empty() || p.is_absolute() || t.contains(':') { return Err("The target must be a path inside the game's folder".into()) }
     let mut out = PathBuf::new();
     for c in p.components() {
         match c {
@@ -184,7 +186,7 @@ mod tests {
 
     #[test]
     fn targets_cannot_leave_the_folder_or_be_programs() {
-        for bad in ["../x.png", "/etc/x.png", "C:/x.png", "", "data/../../x.png", "game.exe", "a/b.DLL", ".obsydyn-patch/manifest.json"] {
+        for bad in ["../x.png", "/etc/x.png", "C:/x.png", "", "data/../../x.png", "..\\\\x.png", "C:\\\\x.png", "game.exe", "a/b.DLL", ".obsydyn-patch/manifest.json"] {
             assert!(safe_target(bad).is_err(), "{bad}");
         }
         assert!(safe_target("data/glyphs.png").is_ok());
