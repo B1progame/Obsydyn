@@ -1,6 +1,8 @@
 <script lang="ts">
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
+  import { sfx, SOUND_PACKS } from './sfx'
+  import { sentenceCount } from './sentences'
   import Row from './Row.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
@@ -17,7 +19,7 @@
   import Avatar from './Avatar.svelte'
   import { trophyAccounts, loadTrophies } from './trophies.svelte'
   import { pads, net, watchDevices } from './devices.svelte'
-  import { LANGS, setLanguage, tr } from './lang.svelte'
+  import { LANGS, setLanguage, tr, tf } from './lang.svelte'
   import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
@@ -215,7 +217,7 @@
           <Row label="City" kind="button" value={city()?.name ?? 'Choose'} onclick={() => openOv('weather')} />
           <Row label="Temperature" kind="cycle" value={gs('wx_unit', 'auto')} options={pairs([['auto', 'As in your region'], ['c', 'Celsius'], ['f', 'Fahrenheit']])} onchange={G('wx_unit')} />
         {/if}
-        <Row label="Sentence of the day" desc="A short, friendly sentence under your name" kind="cycle" value={pv('sentence', 'day')} options={pairs([['day', 'A new one every day'], ['start', 'A new one at every start'], ['off', 'Off']])} onchange={P('sentence')} />
+        <Row label="Sentence of the day" desc={tf('A short, friendly sentence under your name. {0} on this PC; new ones arrive once a day.', sentenceCount())} kind="cycle" value={pv('sentence', 'day')} options={pairs([['day', 'A new one every day'], ['start', 'A new one at every start'], ['off', 'Off']])} onchange={P('sentence')} />
         <div class="sub">Accent colour</div>
         <div class="swatches">{#each ACCENTS as a}<button class="swc" class:on={pv('accent', 'theme') === a.id} data-f style:background={a.c || 'conic-gradient(#7aa2ff,#b69cff,#ff8fb1,#ffb454,#5eead4,#7aa2ff)'} aria-label={a.id} onclick={() => setP('accent', a.id)}></button>{/each}</div>
         <Row label="Glass style" kind="cycle" value={pv('glass', 'clear')} options={pairs([['clear', 'Clear glass'], ['frosted', 'Frosted'], ['tinted', 'Tinted']])} onchange={P('glass')} />
@@ -239,7 +241,7 @@
         <Row label="Notification sounds" kind="slider" pct={num('vol_note', 0.5)} onchange={P('vol_note')} />
         <Row label="Background music" desc="Calm music made live. It pauses while a game is running." kind="cycle" value={pv('music_pack', 'theme')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={P('music_pack')} />
         <Row label="Music volume" kind="slider" pct={num('vol_music', 0.35)} onchange={P('vol_music')} />
-        <Row label="Sound pack" desc="Interface sound style." kind="cycle" value={pv('sound_pack', 'soft')} options={pairs([['soft', 'Soft'], ['crisp', 'Crisp'], ['off', 'Off']])} onchange={P('sound_pack')} />
+        <Row label="Sound pack" desc="How the menus sound. Each choice plays once so you can hear it." kind="cycle" value={pv('sound_pack', 'soft')} options={pairs(SOUND_PACKS)} onchange={async v => { await setP('sound_pack', String(v)); sfx('open') }} />
 
       {:else if cat === 'controllers'}
         {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc="Connect one with a cable or over Bluetooth, then press a button on it" />{/each}

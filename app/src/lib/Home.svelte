@@ -19,12 +19,15 @@
   import { since, gs } from './state.svelte'
   import { locale } from './lang.svelte'
   import { wx, city, deg, sky, loadWeather, weatherOn } from './weather.svelte'
-  import { sentence } from './sentences'
+  import { sentence, refreshSentences } from './sentences'
 
   // the time, the weather and the sentence of the day
   let now = $state(new Date())
   const town = $derived(city())
-  const says = $derived(pv('sentence', 'day') === 'off' ? '' : sentence(pv('sentence', 'day'), now))
+  // new sentences from the web, once a day; the line changes when they arrive
+  let fresh = $state(0)
+  $effect(() => { refreshSentences().then(n => { if (n) fresh++ }) })
+  const says = $derived(pv('sentence', 'day') === 'off' || fresh < 0 ? '' : sentence(pv('sentence', 'day'), now, app.lang))
   $effect(() => {
     loadWeather()
     const t = setInterval(() => { now = new Date(); if (!app.running.length) loadWeather() }, 10000)

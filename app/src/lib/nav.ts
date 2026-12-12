@@ -220,12 +220,12 @@ export function initNav() {
     if (fromPad(e) || e.ctrlKey || document.body.dataset.noKeys) return
     const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : 0, dx = dy ? 0 : e.deltaX
     if (!dy && !dx) return
-    let inList = false
+    let inList: HTMLElement | null = null
     for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
       const cs = getComputedStyle(el)
       const tall = dy && /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1
       if (tall && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return
-      if (tall) inList = true
+      if (tall && !inList) inList = el
       if (dx && /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) return
     }
     e.preventDefault()
@@ -236,6 +236,16 @@ export function initNav() {
     if (now - wheelAt < 220) return
     wheelAt = now
     app.input = 'mouse'
+    // at the top of a list: the focus may still sit far below (where it was before the wheel scrolled up);
+    // stepping up from there would scroll the list all the way back down. Take the top item instead.
+    if (inList && dy < 0) {
+      const lr = inList.getBoundingClientRect(), a = document.activeElement as HTMLElement | null
+      const ar = a && inList.contains(a) ? a.getBoundingClientRect() : null
+      if (!ar || ar.top < lr.top - 2 || ar.bottom > lr.bottom + 2) {
+        const top = [...inList.querySelectorAll<HTMLElement>('[data-f]')].filter(visible).find(e => e.getBoundingClientRect().top >= lr.top - 2)
+        if (top && top !== a) { top.focus({ preventScroll: true }); return }
+      }
+    }
     move(dy > 0 ? 'down' : dy < 0 ? 'up' : dx > 0 ? 'right' : 'left')
   }, { passive: false })
   // gamepad

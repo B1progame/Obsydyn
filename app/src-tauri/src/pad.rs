@@ -40,6 +40,24 @@ fn touch_of(kind: Kind, bt: bool, r: &[u8]) -> Option<[Point; 2]> {
     Some([one(&r[at..at + 4]), one(&r[at + 4..at + 8])])
 }
 
+/// How the controller is held and turned: gravity in g along its three axes (tilt) and the turn
+/// speed in degrees per second. The six values sit just before the touchpad in the same report.
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Motion { pub accel: [f32; 3], pub gyro: [f32; 3] }
+
+fn motion_of(kind: Kind, bt: bool, r: &[u8]) -> Option<Motion> {
+    let at = match (kind, r.first()?) {
+        (Kind::Ds5, 0x01) if !bt && r.len() >= 64 => 16,
+        (Kind::Ds5, 0x31) if r.len() >= 64 => 17,
+        (Kind::Ds4, 0x01) if !bt && r.len() >= 43 => 13,
+        (Kind::Ds4, 0x11) if r.len() >= 45 => 15,
+        _ => return None,
+    };
+    let v = |i: usize| i16::from_le_bytes([r[at + i * 2], r[at + i * 2 + 1]]) as f32;
+    // 8192 steps per g; the gyro's 2000 degrees per second span the 16 bits
+    Some(Motion { gyro: [v(0) / 16.4, v(1) / 16.4, v(2) / 16.4], accel: [v(3) / 8192.0, v(4) / 8192.0, v(5) / 8192.0] })
+}
+
 /// The CRC32 a Bluetooth output report ends with, over 0xA2 and the report.
 fn crc32(data: &[u8]) -> u32 {
     let mut c = !0u32;
@@ -126,6 +144,7 @@ pub fn start(app: AppHandle) {
         let mut buf = [0u8; 128];
         let mut last: Option<Touch> = None;
         let mut sent = Instant::now();
+        let mut moved = Instant::now();
         loop {
             if PAD.lock().map(|p| p.is_none()).unwrap_or(true) {
                 match open() { Some(c) => { *PAD.lock().unwrap() = Some(c) } None => { std::thread::sleep(Duration::from_secs(3)); continue } }
@@ -135,7 +154,13 @@ pub fn start(app: AppHandle) {
                 let Some(c) = g.as_mut() else { continue };
                 match read(c, &mut buf) {
                     Ok(0) => None,
-                    Ok(n) => touch_of(c.kind, c.bt, &buf[..n]).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p }),
+                    Ok(n) => {
+                        // the motion only 30 times a second: enough to draw, and no flood of events
+                        if moved.elapsed() >= Duration::from_millis(33) {
+                            if let Some(m) = motion_of(c.kind, c.bt, &buf[..n]) { let _ = app.emit("pad-motion", m); moved = Instant::now(); }
+                        }
+                        touch_of(c.kind, c.bt, &buf[..n]).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p })
+                    }
                     Err(_) => { *g = None; None }
                 }
             };
@@ -209,6 +234,22 @@ mod tests {
         assert_eq!(t[1], None);
         // the short Bluetooth report has no touchpad
         assert!(touch_of(Kind::Ds5, true, &[0u8; 78].map(|_| 1)).is_none());
+    }
+
+    #[test]
+    #[ignore = "needs a PlayStation controller"]
+    fn prints_live_motion_and_touch() {
+        let Some(mut c) = super::open() else { println!("no controller"); return };
+        let mut buf = [0u8; 128];
+        let t = Instant::now();
+        let mut n = 0;
+        while t.elapsed() < Duration::from_secs(2) {
+            if let Ok(k) = super::read(&mut c, &mut buf) {
+                if k == 0 { continue }
+                n += 1;
+                if n % 100 == 1 { println!("bt {} id {:02x} len {k} motion {:?} touch {:?}", c.bt, buf[0], super::motion_of(c.kind, c.bt, &buf[..k]), super::touch_of(c.kind, c.bt, &buf[..k])) }
+            }
+        }
     }
 
     #[test]

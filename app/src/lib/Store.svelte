@@ -49,7 +49,7 @@
     if (id.startsWith('steam:')) api.steamTrailer(id.slice(6)).then(u => { if (feat?.id === id) featTrailer = u }).catch(() => {})
     return () => clearTimeout(timer)
   })
-  const cc = (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
+  const cc = (navigator.language.split('-')[1] || (({ de: 'de', fr: 'fr', es: 'es', it: 'it', pt: 'br', pl: 'pl' } as Record<string, string>)[app.lang] ?? 'us')).toLowerCase()
   onMount(async () => {
     const [f, s] = await Promise.all([api.freeGames().catch(() => []), api.storeFeed(cc).catch(() => [] as StoreSection[])])
     free = f.map((g, i): Card => ({ id: g.id, title: g.title, sub: g.sub, store: g.store, img: g.img, url: g.url, when: g.when, price: 'Free', tag: g.when === 'soon' ? 'Soon' : 'Free', ...look(i) }))

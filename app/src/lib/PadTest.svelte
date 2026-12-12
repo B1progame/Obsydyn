@@ -40,6 +40,19 @@
     return () => { cancelAnimationFrame(raf); app.padTest = false }
   })
   $effect(() => { backHandlers.padtest = () => closeOv('padtest'); return () => { delete backHandlers.padtest } })
+  // the motion sensors of a PlayStation controller: how it is tilted (from gravity) and how fast it turns
+  let mo = $state<{ pitch: number; roll: number; turn: number } | null>(null)
+  $effect(() => {
+    let off: (() => void) | undefined, gone = false
+    api.onPadMotion(m => {
+      const [x, y, z] = m.accel
+      const deg = (r: number) => (r * 180) / Math.PI
+      const n = { pitch: deg(Math.atan2(z, Math.hypot(x, y))), roll: deg(Math.atan2(x, Math.hypot(y, z))), turn: Math.hypot(...m.gyro) }
+      // smoothed a little so the drawing glides instead of shivering
+      mo = mo ? { pitch: mo.pitch + (n.pitch - mo.pitch) * 0.4, roll: mo.roll + (n.roll - mo.roll) * 0.4, turn: n.turn } : n
+    }).then(u => { if (gone) u(); else off = u })
+    return () => { gone = true; off?.() }
+  })
 
   async function rumble(strong: number, weak: number) {
     // straight to the controller first: the web view's own rumble often never arrives
@@ -66,7 +79,7 @@
 
   <div class="stage">
     <div class="art" class:idle={!on}>
-      <svg viewBox="0 0 1000 640" class="pad" aria-hidden="true">
+      <svg viewBox="0 0 1000 640" class="pad" aria-hidden="true" style:transform={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined}>
         <defs>
           <linearGradient id="pt-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4166"/><stop offset="0.55" stop-color="#262b48"/><stop offset="1" stop-color="#171a2e"/></linearGradient>
           <linearGradient id="pt-key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f3556"/><stop offset="1" stop-color="#1d2138"/></linearGradient>
@@ -212,6 +225,12 @@
           <div class="tpv">{#each tp.points as f, i (i)}<span>{i === 0 ? 'Finger 1' : 'Finger 2'}<b>{f ? `${Math.round(f[0] * 100)} , ${Math.round(f[1] * 100)}` : '-'}</b></span>{/each}</div>
           {#if !tp.kind}<div class="muted">Touch positions need the Obsydyn app; pressing the pad works everywhere.</div>{/if}
         </div>
+        <div class="card glass">
+          <div class="cap">Motion</div>
+          {#if mo}
+            <div class="tpv"><span>Tilt forward<b>{Math.round(mo.pitch)}°</b></span><span>Tilt sideways<b>{Math.round(mo.roll)}°</b></span><span>Turning<b>{Math.round(mo.turn)}°/s</b></span></div>
+          {:else}<div class="muted">{tp.kind ? 'Move the controller; the drawing follows it.' : 'Motion needs the Obsydyn app.'}</div>{/if}
+        </div>
       {/if}
       <div class="card glass">
         <div class="cap">Last presses</div>
@@ -260,7 +279,7 @@
   .fb.lit-cir { fill: #f87171; filter: drop-shadow(0 0 16px #f87171); }
   .fb.lit-crs { fill: #60a5fa; filter: drop-shadow(0 0 16px #60a5fa); }
   .fb.lit-sqr { fill: #f472b6; filter: drop-shadow(0 0 16px #f472b6); }
-  .tpv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tpv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
   .tpv span { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 0.95rem; }
   .tpv b { color: var(--ink); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
   .lbl { fill: rgba(255, 255, 255, 0.55); font: 700 20px Inter, sans-serif; text-anchor: middle; pointer-events: none; }

@@ -98,7 +98,7 @@ async function loadOther(force: boolean) {
   if (u && k && due('retro')) jobs.push(api.trophiesRetro(u, k).then(list => { setG('trocache:retro', JSON.stringify({ t: Date.now(), list })); trophyAccounts.retro = `${list.length} games` }).catch(e => { trophyAccounts.retro = String(e) }))
   // Epic: the games' namespaces, from the Epic launcher (egl:<namespace>:...) or Heroic (app name)
   const epic = app.games.flatMap(g => { const n = g.native_id ?? ''; return n.startsWith('egl:') ? [[g.id, n.split(':')[1]] as [string, string]] : g.source === 'epic' && n ? [[g.id, 'app:' + (n.split(':').pop() ?? n)] as [string, string]] : [] })
-  if (epic.length && due('epic') && await api.epicAccount().catch(() => null)) jobs.push(api.trophiesEpic(epic, app.lang === 'de' ? 'de-DE' : 'en-US').then(list => { setG('trocache:epic', JSON.stringify({ t: Date.now(), list })); trophyAccounts.epic = `${list.length} games` }).catch(e => { trophyAccounts.epic = String(e) }))
+  if (epic.length && due('epic') && await api.epicAccount().catch(() => null)) jobs.push(api.trophiesEpic(epic, ({ de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', pl: 'pl-PL' } as Record<string, string>)[app.lang] ?? 'en-US').then(list => { setG('trocache:epic', JSON.stringify({ t: Date.now(), list })); trophyAccounts.epic = `${list.length} games` }).catch(e => { trophyAccounts.epic = String(e) }))
   if (!jobs.length) return
   await Promise.all(jobs)
   assemble()

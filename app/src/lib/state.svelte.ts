@@ -119,7 +119,7 @@ export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 
 /** A game's pictures the person chose: cover (tile), background (hero), logo. */
 /** The person's country for store prices (from the system language, e.g. de-DE -> de). */
-export const storeCc = () => (navigator.language.split('-')[1] || (app.lang === 'de' ? 'de' : 'us')).toLowerCase()
+export const storeCc = () => (navigator.language.split('-')[1] || (({ de: 'de', fr: 'fr', es: 'es', it: 'it', pt: 'br', pl: 'pl' } as Record<string, string>)[app.lang] ?? 'us')).toLowerCase()
 
 /** A Steam store item opened in the in-app store page. */
 export function openStoreItem(c: import('./catalog').Card) { app.storeSel = c; openOv('storeitem') }

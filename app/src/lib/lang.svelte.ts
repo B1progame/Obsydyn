@@ -1,7 +1,7 @@
 // The app's language. English is written in the pages themselves; every other language is one file in
 // src/lang with the English text as the key. The build wraps all visible text in tr() and tf()
 // (tools/translate.js), so a page needs nothing special. Text without a translation stays English.
-export const LANGS: [string, string][] = [['en', 'English'], ['de', 'Deutsch']]
+export const LANGS: [string, string][] = [['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pt', 'Português'], ['pl', 'Polski']]
 const files = import.meta.glob<Record<string, string>>('../lang/*.json', { import: 'default' })
 
 type Pattern = { re: RegExp; out: string }

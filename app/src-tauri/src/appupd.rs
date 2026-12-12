@@ -138,6 +138,10 @@ pub fn reason(code: u32, said: &str) -> String {
     if code == 0x8007_0020 || said.to_lowercase().contains("0x80070020") {
         return "RETRY|Another update was using the same file. It is tried again when the others are done.".into()
     }
+    // a portable app whose folder was changed after it was installed: winget only replaces it when forced
+    if said.contains("--force") {
+        return "REINSTALL|Files in its folder were changed after it was installed, so it can't simply be replaced. Reinstall puts in a fresh copy; files you added to its folder are removed.".into()
+    }
     // a line pointing to the installer's log: the log says what went wrong
     if let Some(log) = log_path(said) {
         if let Some(why) = std::fs::read(&log).ok().and_then(|b| from_log(&String::from_utf8_lossy(&b))) { return why }
@@ -153,11 +157,16 @@ fn needs_admin(code: u32, said: &str) -> bool {
     code == 0x8007_3D28 || code == 0x8A15_0056 || low.contains("0x80073d28") || low.contains("administrator privileges") || low.contains("administratorrechte")
 }
 
-/// Runs the update again with administrator rights: Windows asks the person first.
+/// Marks a reason that means: install for all accounts, with administrator rights.
+const MACHINE: &str = "MACHINE|";
+
+/// Runs the update again with administrator rights: Windows asks the person first. `machine`:
+/// installed for every account, so the new version goes there too.
 #[cfg(windows)]
-fn as_admin(id: &str) -> Result<(), String> {
+fn as_admin(id: &str, machine: bool) -> Result<(), String> {
     let exe = winget();
-    let args = format!("'upgrade','--id','{id}','--exact','--silent','--include-unknown','--accept-package-agreements','--accept-source-agreements','--disable-interactivity'");
+    let scope = if machine { ",'--scope','machine'" } else { "" };
+    let args = format!("'upgrade','--id','{id}','--exact','--silent','--include-unknown','--accept-package-agreements','--accept-source-agreements','--disable-interactivity'{scope}");
     let script = format!("try {{ $p = Start-Process -FilePath '{}' -ArgumentList {args} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch {{ exit 1223 }}", exe.display().to_string().replace('\'', "''"));
     let st = quiet(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script])).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())?;
     match st.code().unwrap_or(-1) as u32 {
@@ -180,6 +189,7 @@ pub fn from_log(log: &str) -> Option<String> {
     names.sort(); names.dedup();
     if !names.is_empty() { return Some(format!("In use by {}. Close {}, then try again.", names.join(", "), if names.len() == 1 { "it" } else { "them" })) }
     let low = log.to_lowercase();
+    if low.contains("installed for everyone") || low.contains("allusers=1") || low.contains("per-machine installation") { return Some(format!("{MACHINE}The old version is installed for every account, so the update has to be too. That needs administrator rights.")) }
     if low.contains("1618") || low.contains("another installation is in progress") { return Some("Another installer was running. Try again.".into()) }
     if low.contains("reboot") && low.contains("required") || low.contains("restart is required") { return Some("The update needs a restart of the PC to finish.".into()) }
     if low.contains("access is denied") || low.contains("zugriff verweigert") { return Some("Windows refused access. Close the app and try again.".into()) }
@@ -193,7 +203,7 @@ pub fn reinstall(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     #[cfg(windows)]
     {
         let run = |args: &[&str]| quiet(Command::new(winget()).args(args)).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string());
-        let st = run(&["uninstall", "--id", id, "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity"])?;
+        let st = run(&["uninstall", "--id", id, "--exact", "--silent", "--force", "--accept-source-agreements", "--disable-interactivity"])?;
         if !st.success() { return Err(reason(st.code().unwrap_or(-1) as u32, "")) }
         let st = run(&["install", "--id", id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"])?;
         if !st.success() { return Err(format!("The old version is removed, but the new one did not install: {}", reason(st.code().unwrap_or(-1) as u32, "").trim_start_matches("REINSTALL|"))) }
@@ -311,9 +321,15 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
         #[cfg(windows)]
         if needs_admin(code, &said) {
             tell(Step { phase: "admin", got: 0, total: 0 });
-            return as_admin(id);
+            return as_admin(id, false);
         }
-        return Err(reason(code, &said))
+        let why = reason(code, &said);
+        #[cfg(windows)]
+        if why.starts_with(MACHINE) {
+            tell(Step { phase: "admin", got: 0, total: 0 });
+            return as_admin(id, true);
+        }
+        return Err(why.trim_start_matches(MACHINE).to_string())
     }
     // the installer said yes: is the new version really there?
     #[cfg(windows)]
@@ -391,6 +407,8 @@ Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28     
         assert!(reason(0x8A15_0006, "0x80070020 : The process cannot access the file because it is being used by another process.").starts_with("RETRY|"));
         assert!(needs_admin(0x8A15_0006, "Installation fehlgeschlagen mit Exitcode: 0x80073d28 : The package installation failed because administrator privileges are required."));
         assert!(!needs_admin(0x8A15_0006, "Something else"));
+        assert!(reason(0x8A15_0006, "Das Portable-Paket kann nicht entfernt werden, da es geändert wurde. Um dies außer Kraft zu setzen, verwenden Sie „--force“").starts_with("REINSTALL|"));
+        assert!(from_log("MSI (s): Product: WordCraft -- This app is already installed for everyone. Choose Everyone to update it, or pass ALLUSERS=1 to msiexec.").unwrap().starts_with(MACHINE));
         let log = "x\nDefaulting to Cancel for suppressed message box (Retry/Cancel):\n   The following process(es) use Git for Windows:\n\n   bash.exe (PID 34864)\n   bash.exe (PID 68360)\n   Please terminate those processes and retry.\n";
         assert_eq!(from_log(log).unwrap(), "In use by bash.exe. Close it, then try again.");
         assert_eq!(log_path("Das Protokoll ist verfügbar unter: C:\\Temp\\Git.Git-26.log").unwrap(), std::path::PathBuf::from("C:\\Temp\\Git.Git-26.log"));
