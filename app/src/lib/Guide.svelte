@@ -28,7 +28,7 @@
     { id: 'startup', label: 'Startup', icon: 'power', title: 'How should Obsydyn start?', text: 'These are the settings people usually want first. You can change them later in Settings, Startup.' },
     { id: 'look', label: 'Look', icon: 'palette', title: 'Pick a look', text: 'Choose a theme. It can follow the seasons by itself.' },
     { id: 'tabs', label: 'Tabs', icon: 'home', title: 'Find your way around', text: 'The top bar holds your tabs. Move with the arrow keys or the D-pad, Q and E (or the shoulder buttons) switch tab.', tour: ['tab-home', 'tab-media', 'tab-store'] },
-    { id: 'tools', label: 'Tools', icon: 'sliders', title: 'Search, settings and profile', text: 'Search finds games and settings. The gear opens Settings. Your picture switches player. C or the guide button opens the control center.', tour: ['search', 'settings', 'avatar'] },
+    { id: 'tools', label: 'Tools', icon: 'sliders', title: 'Search, settings and profile', text: 'Search finds games and settings. The gear opens Settings. Your picture switches player. C or the guide button opens the control center. During a game on Windows, hold Esc for 3 seconds.', tour: ['search', 'settings', 'avatar'] },
     { id: 'library', label: 'Games', icon: 'library', title: 'Bring in your games', text: 'Obsydyn looks for Steam, Epic, Minecraft, PC ports and emulator games, and starts them directly.' },
     { id: 'done', label: 'Ready', icon: 'check', title: 'You are ready', text: 'Press A or Enter on a game to play. Press O on a game for options. You can run this guide again from Settings, Startup.' },
   ]

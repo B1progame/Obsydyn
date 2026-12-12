@@ -128,6 +128,13 @@ const OWN: [id: string, name: string, desc: string, rarity: number][] = [
   ['back', 'Welcome back', 'Come back to it after a month away.', 20],
 ]
 const OWN_RARITY = Object.fromEntries(OWN.map(o => [o[0], o[3]]))
+/** The drawn picture of each own trophy: a glyph and a short label (see TrophyArt). */
+export const OWN_ART: Record<string, [glyph: string, label: string]> = {
+  first: ['play', ''], hour: ['clock', '1h'], '5h': ['clock', '5h'], '20h': ['clock', '20h'], '50h': ['clock', '50h'], '100h': ['clock', '100h'],
+  long: ['hourglass', '2h'], marathon: ['bolt', '4h'], days: ['calendar', '7'], back: ['back', ''],
+}
+/** Minecraft's frame for an advancement, from the tier its type was given (challenge gold, goal silver). */
+export const mcFrame = (tier: Tier): 'task' | 'goal' | 'challenge' => (tier === 'gold' ? 'challenge' : tier === 'silver' ? 'goal' : 'task')
 /** A game's own trophies from its play sessions; `live` adds the session running right now. */
 export function ownFor(g: Game, live = 0): Trophy[] {
   const ses = tro.sessions.filter(s => s[0] === g.id).sort((a, b) => a[2] - b[2])

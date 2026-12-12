@@ -60,7 +60,7 @@
   {#if info.patch.applied}
     <Row label="Restore the game's original files" desc="You changed this game's files from here. This puts every file back." kind="button" value="Restore" onclick={restore} />
   {/if}
-  <Row label="Change the game's files" desc={info.patch.allowed ? 'Last resort, only if you want it. ' + info.patch.warning : 'Not offered for this game. ' + info.patch.reason} kind="button" value="Open" disabled={!info.patch.allowed || info.patch.applied} onclick={() => (asking = true)} />
+  <Row label="Change the game's files" desc={info.patch.allowed ? tr('Last resort, only if you want it.') + ' ' + tr(info.patch.warning) : tr('Not offered for this game.') + ' ' + tr(info.patch.reason)} kind="button" value="Open" disabled={!info.patch.allowed || info.patch.applied} onclick={() => (asking = true)} />
 {/if}
 
 {#if asking && info}

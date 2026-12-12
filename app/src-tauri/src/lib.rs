@@ -307,11 +307,13 @@ async fn trophies_retro(user: String, key: String) -> Result<Vec<trophies::GameT
 #[tauri::command]
 async fn trophies_local(h: tauri::AppHandle, lang: String, key: String, skip: Vec<String>, rpcs3: Vec<String>) -> Result<Vec<trophies::GameTrophies>, String> {
     let names = steam_names_file(&h);
+    // pictures fetched or taken from the installed games once are kept here
+    let cache = h.path().app_local_data_dir().map(|d| d.join("cache")).unwrap_or_else(|_| std::env::temp_dir().join("obsydyn_cache"));
     tauri::async_runtime::spawn_blocking(move || {
-        let mut v = achlocal::steam_emu(&lang, key.trim(), &skip);
+        let mut v = achlocal::steam_emu(&lang, key.trim(), &skip, &cache);
         if let Some(f) = names { trophies::name_steam_games(&mut v, &f) }
         v.extend(achlocal::rpcs3(&rpcs3.iter().map(std::path::PathBuf::from).collect::<Vec<_>>()));
-        v.extend(achlocal::minecraft());
+        v.extend(achlocal::minecraft(&cache));
         v
     }).await.map_err(err)
 }
@@ -1007,7 +1009,8 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
         .runs
         .iter()
         .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() })
-        .collect();
+        .collect::<Vec<RunInfo>>();
+    esckey::set_game_running(!info.is_empty());
     Ok((info, ended))
 }
 
@@ -1190,6 +1193,7 @@ fn open_url(url: String) -> Result<(), String> {
     free::open_url(&url)
 }
 mod homekey;
+mod esckey;
 
 /// The Store tab's real lists (Steam's front page), in the person's country's currency.
 #[tauri::command]
@@ -1212,6 +1216,12 @@ async fn free_games() -> Vec<free::FreeGame> {
 #[tauri::command(async)]
 fn set_home_key(on: bool) {
     homekey::set_enabled(on);
+}
+
+/// Holding Esc for 3 seconds during a game opens the control center (Windows).
+#[tauri::command(async)]
+fn set_esc_hold(on: bool) {
+    esckey::set_enabled(on);
 }
 
 pub fn run() {
@@ -1272,6 +1282,7 @@ pub fn run() {
             let store = Store::open(&dir.join("obsydyn.db"))?;
             app.manage(Mutex::new(App { store, runs: HashMap::new() }));
             homekey::install(app.handle().clone());
+            esckey::install();
             if console {
                 if let Some(w) = app.get_webview_window("main") { let _ = w.set_fullscreen(true); }
             }
@@ -1280,7 +1291,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             phone_start, phone_profiles, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

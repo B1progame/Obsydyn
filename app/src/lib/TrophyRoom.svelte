@@ -5,14 +5,18 @@
   import Icon from './Icon.svelte'
   import Art from './Art.svelte'
   import Cup from './Cup.svelte'
+  import TrophyArt from './TrophyArt.svelte'
   import { app, byId, closeOv, toast, profile } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf } from './trophies.svelte'
+  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf, OWN_ART, mcFrame } from './trophies.svelte'
   // pictures that failed to load (offline, a moved file): the drawn trophy stands in
   const bad: Record<string, boolean> = $state({})
   // the first of a game's pictures that has not failed
   const gimg = (g: GameTrophies, tall = false) => imagesOf(g, tall).find(u => !bad[u])
-  const pic = (t: { earned: number | null; icon: string; icon_gray: string }) => (t.earned !== null ? t.icon : t.icon_gray)
+  type Pic = { earned: number | null; icon: string; icon_gray: string }
+  // the picture of a trophy: the colour one once earned, the grey one before (the colour one, dimmed, when a service has no grey one)
+  const pic = (t: Pic) => (t.earned !== null ? t.icon : t.icon_gray || t.icon)
+  const dimmed = (t: Pic) => t.earned === null && (!t.icon_gray || t.icon_gray === t.icon)
   import type { GameTrophies } from './api'
 
   let filter = $state<'all' | 'got' | 'not'>('all')
@@ -102,8 +106,20 @@
           {@const r = rarityOf(cur.game, t)}
           {@const secret = t.hidden && t.earned === null}
           <button class="tro plain" class:got={t.earned !== null} data-f onclick={() => toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000)}>
-            <span class="ic">
-              {#if pic(t) && !bad[pic(t)] && !secret}<img src={pic(t)} alt="" loading="lazy" onerror={() => (bad[pic(t)] = true)} />{:else}<span class="lock"><Icon name={secret ? 'lock' : 'trophy'} size={26} /></span>{/if}
+            <span class="ic" class:grey={dimmed(t)}>
+              {#if cur.source === 'minecraft'}
+                <TrophyArt frame={mcFrame(tier)} src={bad[pic(t)] ? '' : pic(t)} dim={t.earned === null} />
+              {:else if secret}
+                {#if pic(t) && !bad[pic(t)]}<img class="veil" src={pic(t)} alt="" loading="lazy" onerror={() => (bad[pic(t)] = true)} />{/if}<span class="lock"><Icon name="lock" size={26} /></span>
+              {:else if pic(t) && !bad[pic(t)]}
+                <img src={pic(t)} alt="" loading="lazy" onerror={() => (bad[pic(t)] = true)} />
+              {:else if OWN_ART[t.id] && cur.source === 'obsydyn'}
+                <TrophyArt {tier} glyph={OWN_ART[t.id][0]} label={OWN_ART[t.id][1]} dim={t.earned === null} />
+              {:else if x || gimg(cur)}
+                <span class="cvr" class:off={t.earned === null}>{#if x}<Art g={x} />{:else}{@const u = gimg(cur) ?? ''}<img src={u} alt="" onerror={() => (bad[u] = true)} />{/if}</span><span class="tag"><Cup {tier} size={26} dim={t.earned === null} /></span>
+              {:else}
+                <TrophyArt {tier} dim={t.earned === null} />
+              {/if}
             </span>
             <span class="txt"><span class="tn">{secret ? 'Hidden trophy' : t.name}</span><span class="td">{secret ? 'Keep playing to find out' : t.desc}</span></span>
             <span class="meta">
@@ -168,7 +184,14 @@
   .tro.got { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
   .tro:focus { transform: scale(1.015); box-shadow: 0 0 0 3px #fff, 0 18px 40px rgba(0, 0, 0, 0.45); }
   .ic { width: 68px; height: 68px; flex: none; border-radius: 16px; overflow: hidden; background: rgba(255, 255, 255, 0.06); display: grid; place-items: center; }
+  .ic { position: relative; }
   .ic img { width: 100%; height: 100%; object-fit: cover; }
+  .ic.grey img { filter: grayscale(1) brightness(0.7); }
+  .ic .veil { position: absolute; inset: 0; filter: grayscale(1) blur(9px) brightness(0.55); transform: scale(1.3); }
+  .ic .lock { position: relative; }
+  .cvr { position: absolute; inset: 0; display: block; }
+  .cvr.off { filter: grayscale(1) brightness(0.6); }
+  .tag { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(8, 10, 20, 0.72); }
   .lock { color: var(--faint); }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .tn { font-size: 1.2rem; font-weight: 700; }

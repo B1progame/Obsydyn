@@ -194,6 +194,53 @@ pub fn steam_schema(roots: &[PathBuf], appid: &str, lang: &str) -> Vec<Trophy> {
     roots.iter().find_map(|r| std::fs::read(r.join(format!("appcache/stats/UserGameStatsSchema_{appid}.bin"))).ok()).and_then(|b| parse(&b)).map(|s| build(appid, &s, None, lang)).unwrap_or_default()
 }
 
+fn steam_lang(lang: &str) -> &'static str { if lang.starts_with("de") { "german" } else { "english" } }
+
+/// The achievements Steam's public list gives (names, pictures, percent of players), no key needed:
+/// `IPlayerService/GetGameAchievements`. Nothing earned. Also gives the percent of players per achievement.
+fn public_list(v: &serde_json::Value, appid: &str) -> (Vec<Trophy>, BTreeMap<String, f32>) {
+    let pic = |f: &str| if f.is_empty() { String::new() } else { format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{appid}/{f}") };
+    let (mut list, mut rarity) = (Vec::new(), BTreeMap::new());
+    for a in v["response"]["achievements"].as_array().into_iter().flatten() {
+        let Some(id) = a["internal_name"].as_str().filter(|s| !s.is_empty()) else { continue };
+        if let Some(p) = a["player_percent_unlocked"].as_f64().or_else(|| a["player_percent_unlocked"].as_str().and_then(|s| s.parse().ok())) { rarity.insert(id.to_string(), p as f32); }
+        list.push(Trophy {
+            id: id.into(),
+            name: a["localized_name"].as_str().unwrap_or(id).into(),
+            desc: a["localized_desc"].as_str().unwrap_or_default().into(),
+            hidden: a["hidden"].as_bool().unwrap_or(false),
+            icon: pic(a["icon"].as_str().unwrap_or_default()),
+            icon_gray: pic(a["icon_gray"].as_str().unwrap_or_default()),
+            earned: None, tier: None,
+        });
+    }
+    (list, rarity)
+}
+
+/// A Steam game's achievement list with its pictures from Steam's public data, for games whose list is
+/// not in Steam's files on this PC (Steam emulators). Fetched once, then kept in `cache` for a month.
+pub fn steam_public(appid: &str, lang: &str, cache: &std::path::Path) -> (Vec<Trophy>, BTreeMap<String, f32>) {
+    if appid.is_empty() || !appid.chars().all(|c| c.is_ascii_digit()) { return Default::default() }
+    let l = steam_lang(lang);
+    let file = cache.join("steam_schema").join(format!("{appid}_{l}.json"));
+    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() < 30 * 86400).unwrap_or(false);
+    if fresh {
+        if let Some(v) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()) { return public_list(&v, appid) }
+    }
+    let got: Option<serde_json::Value> = ureq::get(&format!("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid={appid}&language={l}"))
+        .timeout(std::time::Duration::from_secs(8)).call().ok().and_then(|r| r.into_json().ok());
+    let Some(v) = got else {
+        // offline: an older copy is better than none
+        return std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).map(|v| public_list(&v, appid)).unwrap_or_default();
+    };
+    let out = public_list(&v, appid);
+    if !out.0.is_empty() {
+        if let Some(d) = file.parent() { let _ = std::fs::create_dir_all(d); }
+        let _ = std::fs::write(&file, v.to_string());
+    }
+    out
+}
+
 /// How many Steam players earned each achievement of a game, in percent, by Steam's name for it.
 pub fn steam_rarity(appid: &str) -> Result<BTreeMap<String, f32>, String> {
     if !appid.chars().all(|c| c.is_ascii_digit()) { return Err("not a Steam game".into()) }
@@ -249,6 +296,22 @@ pub fn name_steam_games(list: &mut [GameTrophies], cache: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_steams_public_achievement_list() {
+        let v: serde_json::Value = serde_json::from_str(r#"{"response":{"achievements":[
+            {"internal_name":"map_discover_60","localized_name":"I Am a GPS","localized_desc":"Discover roads","icon":"aa.jpg","icon_gray":"bb.jpg","hidden":false,"player_percent_unlocked":"13.6"},
+            {"internal_name":"secret","localized_name":"Secret","icon":"cc.jpg","icon_gray":"","hidden":true,"player_percent_unlocked":2.5}]}}"#).unwrap();
+        let (list, rarity) = public_list(&v, "227300");
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "I Am a GPS");
+        assert_eq!(list[0].icon, "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/227300/aa.jpg");
+        assert!(list[0].icon_gray.ends_with("/bb.jpg"));
+        assert!(list[1].hidden && list[1].icon_gray.is_empty());
+        assert_eq!(rarity.get("map_discover_60"), Some(&13.6));
+        assert_eq!(rarity.get("secret"), Some(&2.5));
+        assert_eq!(public_list(&serde_json::json!({}), "1").0.len(), 0);
+    }
 
     #[test]
     fn reads_the_name_of_an_appmanifest() {

@@ -6,9 +6,10 @@
   import Icon from './Icon.svelte'
   import Art from './Art.svelte'
   import Cup from './Cup.svelte'
+  import TrophyArt from './TrophyArt.svelte'
   import { app, byId, openGame, openOv, profile, toast } from './state.svelte'
   import { duration } from './i18n'
-  import { tro, loadTrophies, loadSessions, counts, level, TIERS, recentTrophies, completed, titleOf } from './trophies.svelte'
+  import { tro, loadTrophies, loadSessions, counts, level, TIERS, recentTrophies, completed, titleOf, tierOf, OWN_ART, mcFrame } from './trophies.svelte'
   let { on = false }: { on?: boolean } = $props()
 
   $effect(() => { app.games.length; loadTrophies(); loadSessions() })
@@ -113,7 +114,7 @@
       <div class="lvbar"><i style:width="{lv.pct * 100}%"></i></div>
       <div class="recent">
         {#each recent as r (r.g.game + r.t.id)}
-          <div class="rt">{#if r.t.icon && !bad[r.t.icon]}<img src={r.t.icon} alt="" onerror={() => (bad[r.t.icon] = true)} />{:else}<span class="ri"><Icon name="trophy" size={20} /></span>{/if}<span class="rtt"><b>{r.t.name}</b><small>{titleOf(r.g)}</small></span></div>
+          <div class="rt">{#if r.g.source === 'minecraft'}<span class="ri"><TrophyArt frame={mcFrame(tierOf(r.g.game, r.t))} src={bad[r.t.icon] ? '' : r.t.icon} /></span>{:else if r.t.icon && !bad[r.t.icon]}<img src={r.t.icon} alt="" onerror={() => (bad[r.t.icon] = true)} />{:else if r.g.source === 'obsydyn' && OWN_ART[r.t.id]}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} glyph={OWN_ART[r.t.id][0]} label={OWN_ART[r.t.id][1]} /></span>{:else}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} /></span>{/if}<span class="rtt"><b>{r.t.name}</b><small>{titleOf(r.g)}</small></span></div>
         {:else}<div class="muted">{tro.list ? 'Earn achievements in Steam games and they show up here.' : 'Reading your achievements…'}</div>{/each}
       </div>
       <button class="btn" data-f onclick={() => openOv('trophies')}><Icon name="trophy" size={22} />Open the trophy room</button>
@@ -170,7 +171,7 @@
   .recent { display: flex; flex-direction: column; gap: 10px; flex: 1; }
   .rt { display: flex; align-items: center; gap: 14px; }
   .rt img, .ri { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; }
-  .ri { display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); }
+  .ri { display: block; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
   .rtt { display: flex; flex-direction: column; min-width: 0; }
   .rtt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rtt small { color: var(--dim); }

@@ -186,7 +186,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'audio_info': return structuredClone(AUD) as T
     case 'set_volume': AUD.volume = a.v; return undefined as T
     case 'set_audio_output': AUD.outputs = AUD.outputs.map(o => [o[0], o[1], o[0] === a.id]); return undefined as T
-    case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'power': return undefined as T
+    case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'set_esc_hold': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
 }
@@ -363,6 +363,7 @@ export const api = {
   onPhone: async <T>(event: 'phone-join' | 'phone-seats' | 'phone-key' | 'phone-text' | 'phone-pad', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
   power: (what: string) => core<void>('power', { what }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
+  setEscHold: (on: boolean) => core<void>('set_esc_hold', { on }),
   onProgress: async (cb: (p: { task: string; done: number; total: number; label: string }) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<{ task: string; done: number; total: number; label: string }>('obs-progress', e => cb(e.payload)) },
   onUpdProgress: async (cb: (p: number) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<number>('obs-upd', e => cb(e.payload)) },
   onAppUpd: async (cb: (id: string, s: AppStep) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<[string, AppStep]>('obs-appupd', e => cb(e.payload[0], e.payload[1])) },

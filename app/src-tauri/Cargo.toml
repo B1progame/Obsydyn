@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "system", "component"] }
 ureq = { version = "2", features = ["json"] }
 png = "0.18"
+# reads the textures of the installed Minecraft jar (a zip file) for the advancement pictures
+miniz_oxide = "0.9"
 base64 = "0.22"
 tauri = { version = "2", features = [] }
 obsydyn-core = { path = "../../crates/obsydyn-core" }

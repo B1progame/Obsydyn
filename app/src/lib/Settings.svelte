@@ -90,6 +90,7 @@
   $effect(() => { backHandlers.settings = back; tabHandlers.settings = (d) => { const i = CATS.findIndex(c => c.id === app.settingsCat); app.settingsCat = CATS[(i + d + CATS.length) % CATS.length].id }; return () => { delete backHandlers.settings; delete tabHandlers.settings } })
   async function autostart(v: unknown) { await setG('autostart', String(v)); await api.setAutostart(!!v); toast(v ? 'Obsydyn starts with the system' : 'Autostart off') }
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
+  async function eschold(v: unknown) { await setG('esc_hold', String(v)); await api.setEscHold(!!v); toast(v ? 'Hold Esc for 3 seconds opens the control center in a game' : 'Holding Esc no longer opens the control center') }
   async function fullscreen(v: unknown) { await setG('fullscreen', String(v)); await api.setFullscreen(!!v) }
   async function lang(v: string) { await setG('lang', v); await setLanguage(v); app.lang = v }
   let keyEdit = $state(false)
@@ -254,6 +255,7 @@
         {#each mapKeys as k}
           <Row label="Button {k}" kind="cycle" value={remap[k] ?? k} options={opts(...mapKeys)} onchange={(v) => (remap[k] = String(v))} />
         {/each}
+        {#if app.platform !== 'linux'}<Row label="Hold Esc for the control center" desc="During a game, holding Esc for 3 seconds opens the control center, like the Guide button. A short press still goes to the game." kind="toggle" on={gbool('esc_hold', true)} onchange={eschold} />{/if}
         <Row label="Join with a controller" desc="Press a button on a second controller to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
 
       {:else if cat === 'profiles'}

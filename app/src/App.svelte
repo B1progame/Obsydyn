@@ -119,7 +119,7 @@
     fit(); window.addEventListener('resize', fit)
     initNav()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
-      if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')) }
+      if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')); api.setEscHold(gbool('esc_hold', true)) }
       const m = gs('startup_anim', 'calm')
       // just updated: the update screen comes back instead of the start animation
       updateArrived().catch(() => false).then(ok => { if (ok) back = true; else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast' })
