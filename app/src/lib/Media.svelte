@@ -14,49 +14,61 @@
 </script>
 
 <section class="pg scroll">
-  <div class="lead">Opens in Obsydyn's own browser: fullscreen, nothing around it. Move to the top edge or press Start for back, reload and close. {gs('web_in', 'obsydyn') === 'system' ? 'Right now sites open in your usual browser (Settings, Network and devices).' : ''}</div>
-
   <div class="sec">
     <div class="h2">Watch and listen</div>
-    <div class="tiles">
-      {#each MEDIA as m}
-        <button class="tile2" data-f onclick={() => openSite(m.url, m.name)}>
-          <span class="ic" style="--g:linear-gradient(135deg,{m.pal[1]},{m.pal[2]})"><Icon name={m.icon} size={34} /></span>
-          <span class="tt">{m.name}<small>{m.sub}</small></span>
-        </button>
-      {/each}
+    <div class="cards">
+      {#each MEDIA as m}{@render card(m.name, m.sub, m.icon, m.pal, () => openSite(m.url, m.name))}{/each}
       {#each apps as s (s.id)}{@render site(s)}{/each}
-      <button class="tile2 add" data-f onclick={() => (adding = 'app')}><span class="ic"><Icon name="plus" size={30} /></span><span class="tt">Add a website<small>Any web app or site</small></span></button>
+      <button class="card plain add" data-f onclick={() => (adding = 'app')}><span class="big"><Icon name="plus" size={40} /></span><span class="ct"><b>Add a website</b><small>Any web app or site</small></span></button>
     </div>
   </div>
 
   <div class="sec">
     <div class="h2">Web games</div>
-    <div class="tiles">
+    <div class="cards">
       {#each games as s (s.id)}{@render site(s)}{/each}
-      {#each GAME_SITES as m}
-        <button class="tile2" data-f onclick={() => openSite(m.url, m.name, 'game')}>
-          <span class="ic" style="--g:linear-gradient(135deg,{m.pal[1]},{m.pal[2]})"><Icon name={m.icon} size={34} /></span>
-          <span class="tt">{m.name}<small>{m.sub}</small></span>
-        </button>
-      {/each}
-      <button class="tile2 add" data-f onclick={() => (adding = 'game')}><span class="ic"><Icon name="plus" size={30} /></span><span class="tt">Add a web game<small>Its address, for example a .io game</small></span></button>
+      {#each GAME_SITES as m}{@render card(m.name, m.sub, m.icon, m.pal, () => openSite(m.url, m.name, 'game'))}{/each}
+      <button class="card plain add" data-f onclick={() => (adding = 'game')}><span class="big"><Icon name="plus" size={40} /></span><span class="ct"><b>Add a web game</b><small>Its address, like a .io game</small></span></button>
     </div>
-    <div class="lead small">In a web game the controller belongs to the game: hold View for a second to close it. Y on a site you added removes it.</div>
+  </div>
+
+  <div class="note muted">
+    {gs('web_in', 'obsydyn') === 'system' ? 'Sites open in your usual browser (Settings, Network and devices).' : 'Opens fullscreen in Obsydyn. Press Start for back, reload and close.'}
+    In a web game, hold View to close it. Y removes a site you added.
   </div>
 </section>
 
+{#snippet card(name: string, sub: string, icon: string, pal: string[], go: () => void)}
+  <button class="card plain" data-f onclick={go} style="--g:linear-gradient(140deg,{pal[1]},{pal[2]} 70%,{pal[0]})">
+    <span class="big"><Icon name={icon} size={46} /></span>
+    <span class="ct"><b>{name}</b><small>{sub}</small></span>
+  </button>
+{/snippet}
+
 {#snippet site(s: Site)}
-  <button class="tile2" data-f onclick={() => openSite(s.url, s.name, s.kind === 'game' ? 'game' : 'media')} onoptions={() => removeSite(s.id)}>
-    <span class="ic fav">{#if !bad[s.id]}<img src={iconOf(s.url)} alt="" referrerpolicy="no-referrer" onerror={() => (bad[s.id] = true)} />{:else}<Icon name={s.kind === 'game' ? 'pad' : 'globe'} size={32} />{/if}</span>
-    <span class="tt">{s.name}<small>{new URL(s.url).hostname.replace(/^www\./, '')}</small></span>
+  <button class="card plain mine" data-f onclick={() => openSite(s.url, s.name, s.kind === 'game' ? 'game' : 'media')} onoptions={() => removeSite(s.id)}>
+    <span class="big fav">{#if !bad[s.id]}<img src={iconOf(s.url)} alt="" referrerpolicy="no-referrer" onerror={() => (bad[s.id] = true)} />{:else}<Icon name={s.kind === 'game' ? 'pad' : 'globe'} size={40} />{/if}</span>
+    <span class="ct"><b>{s.name}</b><small>{new URL(s.url).hostname.replace(/^www\./, '')}</small></span>
   </button>
 {/snippet}
 
 {#if adding}<AddSite kind={adding} onclose={() => (adding = null)} />{/if}
 
 <style>
-  .add .ic { background: rgba(255, 255, 255, 0.08); border: 1px dashed var(--line); }
-  .fav img { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; }
-  .small { font-size: 1.0625rem; }
+  .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; padding: 8px 6px; }
+  .card { position: relative; height: 230px; border-radius: 30px; overflow: hidden; text-align: left; isolation: isolate; border: 1px solid var(--line); background: var(--g, rgba(255, 255, 255, 0.06)); }
+  /* a soft light from the top corner, so the flat colour reads as a surface */
+  .card::after { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.18), transparent 55%), linear-gradient(0deg, rgba(0, 0, 0, 0.35), transparent 60%); }
+  .big { position: absolute; z-index: 1; left: 26px; top: 26px; width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); }
+  .ct { position: absolute; z-index: 1; left: 26px; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 1.5rem; font-weight: 750; letter-spacing: -0.01em; }
+  .ct b { font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ct small { font-size: 1rem; font-weight: 550; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card:focus { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6); }
+  .mine { background: rgba(255, 255, 255, 0.07); }
+  .add { border: 2px dashed rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.03); }
+  .add::after, .mine::after { display: none; }
+  .add .big { background: rgba(255, 255, 255, 0.08); }
+  .add:focus { background: rgba(255, 255, 255, 0.1); }
+  .fav img { width: 48px; height: 48px; object-fit: contain; border-radius: 10px; }
+  .note { font-size: 1rem; margin: 0 6px; }
 </style>
