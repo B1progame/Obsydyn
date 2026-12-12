@@ -1,5 +1,5 @@
 export const CATS = [
-  { id: 'look', icon: 'flake', key: 'set.look', kw: 'theme wallpaper background colour accent winter snow glass season top row text size contrast motion' },
+  { id: 'look', icon: 'palette', key: 'set.look', kw: 'theme wallpaper background colour accent winter snow glass season top row text size contrast motion' },
   { id: 'sound', icon: 'volume', key: 'set.sound', kw: 'sound volume mute audio music' },
   { id: 'controllers', icon: 'pad', key: 'set.controllers', kw: 'controller gamepad remap buttons test haptics lightbar dualsense' },
   { id: 'profiles', icon: 'users', key: 'set.profiles', kw: 'profile guest pin limit time family sharing children' },

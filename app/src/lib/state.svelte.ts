@@ -372,7 +372,7 @@ export async function playGame(g: Game, approved = false) {
   if (!approved && (await import('./playing.svelte')).pastBedtime()) { toast('It is past bedtime. A parent can allow one more game.'); app.detailFor = g; openOv('approve'); return }
   app.launching = g
   openOv('launch')
-  await (await import('./appupdates.svelte')).updateLauncherFor(g.source, g.title)
+  { const u = await import('./appupdates.svelte'); await u.updateLauncherFor(u.launcherOf(g), g.title) }
   const started = Date.now()
   const r = await api.launch(g.id, pid(), approved)
   const wait = Math.max(0, 1600 - (Date.now() - started))

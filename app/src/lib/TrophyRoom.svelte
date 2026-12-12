@@ -8,6 +8,9 @@
   import { app, byId, closeOv, toast, profile } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf } from './trophies.svelte'
+  // pictures that failed to load (offline, a moved file): the drawn trophy stands in
+  const bad: Record<string, boolean> = $state({})
+  const pic = (t: { earned: number | null; icon: string; icon_gray: string }) => (t.earned !== null ? t.icon : t.icon_gray)
   import type { GameTrophies } from './api'
 
   let filter = $state<'all' | 'got' | 'not'>('all')
@@ -65,7 +68,7 @@
         {@const gc = gameCounts(g)}
         {@const x = byId(g.game)}
         <button class="row glass plain" data-f data-game={g.game} onclick={() => openGame(g)}>
-          <span class="cov">{#if x}<Art g={x} />{:else if g.image}<img class="gi" src={g.image} alt="" loading="lazy" />{:else}<Cup tier="bronze" size={40} />{/if}</span>
+          <span class="cov">{#if x}<Art g={x} />{:else if g.image && !bad[g.image]}<img class="gi" src={g.image} alt="" loading="lazy" onerror={() => (bad[g.image ?? ''] = true)} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
             <span class="bar"><i style:width="{pct(g)}%"></i></span>
@@ -82,7 +85,7 @@
     {@const gc = gameCounts(cur)}
     <div class="detail">
       <aside class="side">
-        <div class="big">{#if x}<Art g={x} />{:else if cur.image}<img class="gi" src={cur.image} alt="" />{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
+        <div class="big">{#if x}<Art g={x} />{:else if cur.image && !bad[cur.image]}<img class="gi" src={cur.image} alt="" onerror={() => (bad[cur.image ?? ''] = true)} />{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
         <div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>
@@ -98,7 +101,7 @@
           {@const secret = t.hidden && t.earned === null}
           <button class="tro plain" class:got={t.earned !== null} data-f onclick={() => toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000)}>
             <span class="ic">
-              {#if (t.earned !== null ? t.icon : t.icon_gray) && !secret}<img src={t.earned !== null ? t.icon : t.icon_gray} alt="" loading="lazy" />{:else}<span class="lock"><Icon name={secret ? 'lock' : 'trophy'} size={26} /></span>{/if}
+              {#if pic(t) && !bad[pic(t)] && !secret}<img src={pic(t)} alt="" loading="lazy" onerror={() => (bad[pic(t)] = true)} />{:else}<span class="lock"><Icon name={secret ? 'lock' : 'trophy'} size={26} /></span>{/if}
             </span>
             <span class="txt"><span class="tn">{secret ? 'Hidden trophy' : t.name}</span><span class="td">{secret ? 'Keep playing to find out' : t.desc}</span></span>
             <span class="meta">

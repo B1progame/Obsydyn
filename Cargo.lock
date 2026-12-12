@@ -2271,6 +2271,7 @@ dependencies = [
  "obsydyn-adapters",
  "obsydyn-core",
  "png",
+ "rusqlite",
  "serde",
  "serde_json",
  "sysinfo",

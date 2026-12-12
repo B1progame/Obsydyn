@@ -155,7 +155,8 @@ export function ownFor(g: Game, live = 0): Trophy[] {
 }
 function own(taken: Set<string>): GameTrophies[] {
   if (!gbool('own_trophies', true)) return []
-  return app.games.filter(g => !taken.has(g.id)).flatMap(g => {
+  // launcher apps (Modrinth, Discord, ...) are not games of their own: Minecraft's real list covers Modrinth
+  return app.games.filter(g => !taken.has(g.id) && g.source !== 'app').flatMap(g => {
     const list = ownFor(g)
     if (!list.some(t => t.earned !== null)) return []
     tro.rarity[g.id] = OWN_RARITY

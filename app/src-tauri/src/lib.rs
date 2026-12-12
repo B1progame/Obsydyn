@@ -60,6 +60,8 @@ mod xboxauth;
 mod pop;
 mod ytdlp;
 mod appupd;
+#[cfg(windows)]
+mod ghapps;
 mod borderless;
 mod web;
 
@@ -368,10 +370,10 @@ fn play_sessions(app: Shared, profile: i64) -> Result<Vec<(String, u64, u64)>, S
     app.lock().map_err(err)?.store.play_sessions(&ProfileId(profile)).map_err(err)
 }
 
-/// Play time Steam itself counted, per Steam game: (game id, seconds, last played Unix time).
+/// Play time Steam and other launchers counted themselves, per game: (game id, seconds, last played Unix time).
 #[tauri::command]
 async fn steam_play() -> Result<Vec<(String, u64, u64)>, String> {
-    tauri::async_runtime::spawn_blocking(sources::steam_play).await.map_err(err)
+    tauri::async_runtime::spawn_blocking(|| { let mut v = sources::steam_play(); v.extend(sources::other_play()); v }).await.map_err(err)
 }
 
 /// Takes a real screenshot. Obsydyn steps aside for a moment so the game underneath is saved.

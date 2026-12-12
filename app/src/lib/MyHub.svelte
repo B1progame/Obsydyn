@@ -1,4 +1,5 @@
 <script lang="ts">
+  const bad: Record<string, boolean> = $state({})
   import { locale } from './lang.svelte'
   // Below the Home greeting: how you play. Time played, games finished, your week, when you play,
   // your most played games and your trophies.
@@ -112,7 +113,7 @@
       <div class="lvbar"><i style:width="{lv.pct * 100}%"></i></div>
       <div class="recent">
         {#each recent as r (r.g.game + r.t.id)}
-          <div class="rt">{#if r.t.icon}<img src={r.t.icon} alt="" />{:else}<span class="ri"><Icon name="trophy" size={20} /></span>{/if}<span class="rtt"><b>{r.t.name}</b><small>{titleOf(r.g)}</small></span></div>
+          <div class="rt">{#if r.t.icon && !bad[r.t.icon]}<img src={r.t.icon} alt="" onerror={() => (bad[r.t.icon] = true)} />{:else}<span class="ri"><Icon name="trophy" size={20} /></span>{/if}<span class="rtt"><b>{r.t.name}</b><small>{titleOf(r.g)}</small></span></div>
         {:else}<div class="muted">{tro.list ? 'Earn achievements in Steam games and they show up here.' : 'Reading your achievements…'}</div>{/each}
       </div>
       <button class="btn" data-f onclick={() => openOv('trophies')}><Icon name="trophy" size={22} />Open the trophy room</button>

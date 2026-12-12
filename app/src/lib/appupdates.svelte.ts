@@ -142,10 +142,20 @@ export function autoAppUpdates() {
 const LAUNCHER: Record<string, RegExp> = {
   steam: /valve\.steam|^steam$/i, epic: /epicgames|epic games/i, gog: /gog/i, heroic: /heroic/i, legendary: /heroic|legendary/i,
   ubisoft: /ubisoft/i, ea: /electronicarts|ea app/i, xbox: /xbox|gaming ?app/i, prism: /prism/i, minecraft: /prism|modrinth|minecraft/i,
-  recomplauncher: /recomplauncher/i, emulator: /retroarch|dolphin|pcsx2|rpcs3|ryujinx|cemu|xenia|ppsspp|duckstation/i,
+  recomplauncher: /recomp.?launcher/i, lutris: /lutris/i, emulator: /retroarch|dolphin|pcsx2|rpcs3|ryujinx|cemu|xenia|ppsspp|duckstation/i,
 }
 let listedAt = 0
 /** Updates the launcher a game starts through, if an update waits. At most 3 minutes, never blocks the start on errors. */
+/** Which launcher starts a game: its source alone is not enough (a RecompLauncher port is a "recomp" game). */
+export function launcherOf(g: { id: string; source: string; native_id: string | null }): string {
+  const n = g.native_id ?? ''
+  if (g.id.startsWith('recomp:rl:')) return 'recomplauncher'
+  if (n.startsWith('heroic:')) return 'heroic'
+  if (n.startsWith('lutris:')) return 'lutris'
+  if (g.source === 'minecraft_java') return 'prism'
+  if (g.source === 'minecraft_bedrock') return 'minecraft'
+  return g.source
+}
 export async function updateLauncherFor(source: string, title: string) {
   if (!app.native || gs('launcher_upd', 'false') !== 'true') return
   const re = source.startsWith('app') ? new RegExp(title.replace(/[^a-z0-9]+/gi, '.?'), 'i') : LAUNCHER[source.split(':')[0]]

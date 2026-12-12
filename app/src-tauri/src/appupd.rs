@@ -103,7 +103,9 @@ pub fn list() -> Result<Vec<AppUpdate>, String> {
     {
         let o = quiet(Command::new(winget()).args(["upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"]))
             .stderr(Stdio::null()).output().map_err(|_| "winget is not on this PC. Install the App Installer from the Microsoft Store.".to_string())?;
-        Ok(parse_winget(&String::from_utf8_lossy(&o.stdout)))
+        let mut v = parse_winget(&String::from_utf8_lossy(&o.stdout));
+        v.extend(crate::ghapps::list());
+        Ok(v)
     }
     #[cfg(not(windows))]
     {
@@ -199,6 +201,8 @@ pub fn from_log(log: &str) -> Option<String> {
 /// Removes an app and installs its newest version, for updates that can't replace the old one.
 pub fn reinstall(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     if !safe_id(id) { return Err("not a package id".into()) }
+    #[cfg(windows)]
+    if crate::ghapps::is_ours(id) { return crate::ghapps::update(id, tell) }
     tell(Step { phase: "install", got: 0, total: 0 });
     #[cfg(windows)]
     {

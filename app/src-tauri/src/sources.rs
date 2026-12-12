@@ -51,6 +51,49 @@ pub fn steam_play() -> Vec<(String, u64, u64)> {
     best.into_iter().map(|(app, (secs, last))| (format!("steam:{app}"), secs, last)).collect()
 }
 
+/// Play time other launchers counted themselves: (game id, seconds, last played Unix time).
+/// Modrinth App (all its profiles together), each Prism instance, Heroic (Epic and GOG) and Lutris.
+pub fn other_play() -> Vec<(String, u64, u64)> {
+    let h = home();
+    let roaming = env_dir("APPDATA", h.join("AppData/Roaming"));
+    let mut out = Vec::new();
+    let ro = |p: &Path| rusqlite::Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok();
+    // Modrinth App: only its instances table (the rest of that file is the account)
+    for db in [roaming.join("ModrinthApp/app.db"), h.join(".var/app/com.modrinth.ModrinthApp/data/ModrinthApp/app.db"), h.join(".local/share/ModrinthApp/app.db")] {
+        let Some(c) = db.is_file().then(|| ro(&db)).flatten() else { continue };
+        if let Ok((secs, last)) = c.query_row("SELECT COALESCE(SUM(submitted_time_played + recent_time_played), 0), COALESCE(MAX(last_played), 0) FROM instances", [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))) {
+            if secs > 0 { out.push(("app:modrinth".to_string(), secs as u64, last.max(0) as u64)) }
+        }
+    }
+    // Prism Launcher: totalTimePlayed (seconds) and lastLaunchTime (milliseconds) per instance
+    for root in [roaming.join("PrismLauncher/instances"), h.join(".local/share/PrismLauncher/instances"), h.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances")] {
+        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let cfg = std::fs::read_to_string(e.path().join("instance.cfg")).unwrap_or_default();
+            let val = |k: &str| cfg.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+            let secs = val("totalTimePlayed=");
+            if secs > 0 { out.push((format!("mcj:{}", e.file_name().to_string_lossy()), secs, val("lastLaunchTime=") / 1000)) }
+        }
+    }
+    // Heroic: store/timestamp.json, minutes per app name (Epic or GOG: both ids are given)
+    for r in heroic_roots() {
+        let Some(v) = std::fs::read_to_string(r.join("store/timestamp.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { continue };
+        for (app, g) in v.as_object().into_iter().flatten() {
+            let mins = g["totalPlayed"].as_f64().unwrap_or(0.0);
+            if mins > 0.0 { for s in ["epic", "gog"] { out.push((format!("{s}:{app}"), (mins * 60.0) as u64, 0)) } }
+        }
+    }
+    // Lutris: hours and the last start, per game
+    for db in [h.join(".local/share/lutris/pga.db"), h.join(".var/app/net.lutris.Lutris/data/lutris/pga.db")] {
+        let Some(c) = db.is_file().then(|| ro(&db)).flatten() else { continue };
+        let Ok(mut st) = c.prepare("SELECT id, COALESCE(playtime, 0), COALESCE(lastplayed, 0) FROM games") else { continue };
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?, r.get::<_, i64>(2)?)));
+        for (id, hours, last) in rows.into_iter().flatten().flatten() {
+            if hours > 0.0 { out.push((format!("lutris:{id}"), (hours * 3600.0) as u64, last.max(0) as u64)) }
+        }
+    }
+    out
+}
+
 /// Every Steam library, also on other drives, from libraryfolders.vdf.
 pub fn steam_libraries() -> Vec<PathBuf> {
     let mut steam: Vec<PathBuf> = Vec::new();
@@ -331,4 +374,13 @@ fn install_url(key: &str) -> Option<String> {
         "bedrocklauncher" => "https://github.com/BedrockLauncher/BedrockLauncher/releases",
         _ => return None,
     }.to_string())
+}
+
+#[cfg(test)]
+mod play_tests {
+    #[test]
+    #[ignore]
+    fn prints_other_play_on_this_pc() {
+        for (id, s, l) in super::other_play() { println!("{id}: {} h, last {l}", s / 3600) }
+    }
 }
