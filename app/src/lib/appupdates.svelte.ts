@@ -60,6 +60,10 @@ export async function checkApps() {
 const skipped = (): string[] => { try { return JSON.parse(gs('appupd_skip', '[]')) } catch { return [] } }
 const tried = (): Record<string, string> => { try { return JSON.parse(gs('appupd_tried', '{}')) } catch { return {} } }
 
+// apps that ran into another update's file: tried again once nothing else updates
+const clash = new Set<string>()
+const idle = () => new Promise<void>(r => { const t = setInterval(() => { if (!appUpd.busy.length) { clearInterval(t); r() } }, 500) })
+
 async function run(a: AppUpdate, fresh = false) {
   listen()
   appUpd.busy = [...appUpd.busy, a.id]
@@ -71,7 +75,7 @@ async function run(a: AppUpdate, fresh = false) {
     const [kind, text] = String(e).includes('|') ? String(e).split('|', 2) : ['', String(e)]
     if (kind === 'SELF') { await setG('appupd_skip', JSON.stringify([...skipped(), a.id])); drop(); toast(`${a.name} updates itself, so it is off the list`) }
     else if (kind === 'NONE') drop()
-    else { appUpd.failed[a.id] = text; if (kind === 'REINSTALL') appUpd.reinstall[a.id] = true }
+    else { appUpd.failed[a.id] = text; if (kind === 'REINSTALL') appUpd.reinstall[a.id] = true; if (kind === 'RETRY') clash.add(a.id) }
   }
   // tried once for this version: the daily run leaves it alone until a newer one is out, so an
   // app whose version Windows can't read is not installed again every day
@@ -83,7 +87,8 @@ async function run(a: AppUpdate, fresh = false) {
 
 export async function updateApp(a: AppUpdate, quiet = false) {
   if (appUpd.busy.includes(a.id)) return false
-  const ok = await run(a, !!appUpd.reinstall[a.id])
+  let ok = await run(a, !!appUpd.reinstall[a.id])
+  if (!ok && clash.has(a.id)) { clash.delete(a.id); appUpd.queued = [...appUpd.queued, a.id]; await idle(); appUpd.queued = appUpd.queued.filter(x => x !== a.id); ok = await run(a) }
   if (!quiet) toast(ok ? `${a.name} is updated to ${a.available}` : `${a.name}: ${appUpd.failed[a.id]}`)
   return ok
 }
@@ -111,7 +116,8 @@ export async function updateAll(which: AppUpdate[]) {
       return next()
     }
     await Promise.all(Array.from({ length: AT_ONCE }, next))
-    for (const a of again) { if (app.running.length) break; if (await run(a)) n++ }
+    // one after the other now, so nothing reaches for the same file
+    for (const a of again) { if (app.running.length) break; clash.delete(a.id); if (await run(a)) n++ }
     const failed = [...byId.values()].filter(a => appUpd.failed[a.id]).map(a => a.name)
     appUpd.queued = []
     toast([n ? (n === 1 ? 'One app updated' : `${n} apps updated`) : '', failed.length === 1 ? `${failed[0]} was not updated. The reason is on its row in Settings, Updates.` : failed.length ? `${failed.length} apps were not updated. The reason is on their rows in Settings, Updates.` : ''].filter(Boolean).join('. ') || 'Nothing to update', 7000)

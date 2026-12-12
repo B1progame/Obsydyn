@@ -9,7 +9,7 @@
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
-  import { api, type DisplayInfo, type AudioInfo, type Mode } from './api'
+  import { api, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps } from './api'
   import Pin from './Pin.svelte'
   import AskText from './AskText.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
@@ -30,6 +30,16 @@
   let ask = $state<Ask | null>(null)
   let picking = $state(false)
   let xbox = $state({ ready: false, tag: '', open: false })
+  // what upscaling this PC can use: only that is offered
+  let caps = $state<UpscaleCaps | null>(null)
+  $effect(() => { if (cat === 'display' && !caps) api.upscaleCaps().then(c => (caps = c)).catch(() => {}) })
+  function upDesc(v: string) {
+    const gpu = caps?.gpu ? caps.gpu + '. ' : ''
+    if (v === 'dlss') return gpu + (app.platform === 'linux' ? 'Games Obsydyn starts get what DLSS needs and its newest version. Choose DLSS in the game.' : 'Choose DLSS in the game itself; it then looks and runs better than other upscaling.')
+    if (v === 'fsr') return gpu + 'Games Obsydyn starts through Proton are upscaled with FSR when they run below your screen size.'
+    if (v === 'lossless') return gpu + 'Lossless Scaling starts with your game. Press its scale shortcut in the game.'
+    return gpu + 'Only what this PC supports is offered.'
+  }
   let epic = $state({ name: '', busy: false })
   $effect(() => {
     if (cat !== 'accounts') return
@@ -313,7 +323,8 @@
           <Row label="Screen mode" desc={disp?.output === 'gamescope' ? 'Set by gamescope in this session' : 'Not available here'} kind="button" value="Display settings" onclick={() => api.openOs('display')} />
         {/if}
         <Row label="HDR" desc="Turn it on where the system keeps it" kind="button" value="Open" onclick={() => api.openOs('hdr')} />
-        <Row label="Upscaling" desc="FSR, DLSS or Lossless Scaling. Only what your machine supports is offered." kind="cycle" value={gs('upscale', 'off')} options={pairs([['off', 'Off'], ['fsr', 'FSR']])} onchange={G('upscale')} />
+        <Row label="Upscaling" desc={upDesc(gs('upscale', 'off'))} kind="cycle" value={gs('upscale', 'off')} options={pairs([['off', 'Off'], ...(caps?.dlss ? [['dlss', 'DLSS']] : []), ...(caps?.fsr ? [['fsr', 'FSR']] : []), ...(caps?.lossless ? [['lossless', 'Lossless Scaling']] : [])] as [string, string][])} onchange={G('upscale')} />
+        {#if caps?.dlss && caps.nvidia_app}<Row label="Newest DLSS for every game" desc="In the NVIDIA app: Graphics, Global settings, DLSS Override. Games with DLSS then use the latest, sharper model." kind="button" value="Open NVIDIA app" onclick={() => api.openNvidiaApp().catch(e => toast(String(e)))} />{/if}
         <Row label="FPS counter" kind="toggle" on={pbool('fps')} onchange={P('fps')} />
 
       {:else if cat === 'startup'}
@@ -340,7 +351,7 @@
         <Row label="Keep apps up to date" desc={app.platform === 'linux' ? 'Through Flatpak, once a day when no game runs.' : 'Through winget, the app installer built into Windows, once a day when no game runs.'} kind="cycle" value={appMode()} options={pairs([['games', 'Apps for playing'], ['all', 'All apps'], ['off', 'Off']])} onchange={G('appupd_mode')} />
         <Row label={appUpd.checking ? 'Looking for app updates…' : appUpd.list === null ? 'App updates' : appUpd.list.length ? appUpd.list.length + (appUpd.list.length === 1 ? ' app has an update' : ' apps have an update') : 'All apps are up to date'} desc={appUpd.err || 'Modrinth, launchers, emulators and the rest of your apps'} kind="button" value={appUpd.busy.length ? `${appUpd.busy.length + appUpd.queued.length} updating` : appUpd.list?.length ? 'Update all' : 'Check now'} onclick={() => (appUpd.list?.length ? updateAll(appUpd.list) : checkApps())} />
         {#each (appUpd.list ?? []).slice().sort((a, b) => Number(forGames(b)) - Number(forGames(a))) as a (a.id)}
-          <Row label={a.name} desc={appUpd.busy.includes(a.id) ? updDetail(a.id) : appUpd.failed[a.id] ? `Not updated: ${tr(appUpd.failed[a.id])}` : `${a.version || 'Installed'} to ${a.available}${forGames(a) ? ' · for playing' : ''}`} bar={appUpd.busy.includes(a.id) ? updBar(a.id) : undefined} kind="button" value={appUpd.busy.includes(a.id) ? updStep(a.id) : appUpd.queued.includes(a.id) ? 'Waiting' : appUpd.reinstall[a.id] ? 'Reinstall' : appUpd.failed[a.id] ? 'Try again' : 'Update'} disabled={appUpd.queued.includes(a.id)} onclick={() => updateApp(a)} />
+          <Row label={a.name} desc={appUpd.busy.includes(a.id) ? updDetail(a.id) : appUpd.queued.includes(a.id) && appUpd.failed[a.id] ? 'Waiting for the other updates, then it tries again' : appUpd.failed[a.id] ? `Not updated: ${tr(appUpd.failed[a.id])}` : `${a.version || 'Installed'} to ${a.available}${forGames(a) ? ' · for playing' : ''}`} bar={appUpd.busy.includes(a.id) ? updBar(a.id) : undefined} kind="button" value={appUpd.busy.includes(a.id) ? updStep(a.id) : appUpd.queued.includes(a.id) ? 'Waiting' : appUpd.reinstall[a.id] ? 'Reinstall' : appUpd.failed[a.id] ? 'Try again' : 'Update'} disabled={appUpd.queued.includes(a.id)} onclick={() => updateApp(a)} />
         {/each}
         {#if legacy}
           <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />

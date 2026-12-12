@@ -42,6 +42,8 @@
   import News from './lib/News.svelte'
   import { startBackground } from './lib/state.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived, toast } from './lib/state.svelte'
+  // development only: lets tests open cards and set state from the browser console
+  if (import.meta.env.DEV) (window as any).__obs = { app, openOv }
   import { api } from './lib/api'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'

@@ -52,7 +52,7 @@ pub fn steam_play() -> Vec<(String, u64, u64)> {
 }
 
 /// Every Steam library, also on other drives, from libraryfolders.vdf.
-fn steam_libraries() -> Vec<PathBuf> {
+pub fn steam_libraries() -> Vec<PathBuf> {
     let mut steam: Vec<PathBuf> = Vec::new();
     for r in steam_roots().iter().filter(|r| r.exists()) {
         steam.push(r.join("steamapps"));

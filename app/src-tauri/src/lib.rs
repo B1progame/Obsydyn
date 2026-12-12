@@ -50,6 +50,7 @@ mod achx;
 mod achlocal;
 mod epic;
 mod pad;
+mod upscale;
 mod steamx;
 mod sensors;
 mod clip;
@@ -528,6 +529,13 @@ async fn app_update(h: tauri::AppHandle, id: String) -> Result<(), String> {
     }).await.map_err(err)?
 }
 
+/// What upscaling this PC can use.
+#[tauri::command]
+async fn upscale_caps() -> upscale::Caps { tauri::async_runtime::spawn_blocking(upscale::caps).await.unwrap_or_default() }
+
+#[tauri::command]
+fn open_nvidia_app() -> Result<(), String> { upscale::open_nvidia_app() }
+
 /// Rumbles the controller: PlayStation ones directly, Xbox ones through XInput.
 #[tauri::command]
 fn pad_rumble(strong: f32, weak: f32, ms: u64) -> bool { pad::rumble(strong, weak, ms) }
@@ -747,6 +755,13 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
         if let Some(dir) = spec.watch.clone() { tauri::async_runtime::spawn_blocking(move || run::ensure_steam(&dir)).await.map_err(err)? }
     }
     let mut a = app.lock().map_err(err)?;
+    // the chosen upscaler: per game, else for every game
+    let up = a.store.get_setting(None, &format!("upscale:{game}")).ok().flatten().or_else(|| a.store.get_setting(None, "upscale").ok().flatten()).unwrap_or_default();
+    let mut spec = spec;
+    // only programs Obsydyn starts itself take it; a store link starts the game elsewhere
+    let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
+    if !link { spec.env.extend(upscale::env_for(&up)) }
+    if up == "lossless" && cfg!(windows) { std::thread::spawn(upscale::start_lossless); }
     match run::start(&spec) {
         Ok(handle) => {
             // fullscreen windowed: apps by default, every game too when chosen, or per game
@@ -1141,7 +1156,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, web_open, web_close
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

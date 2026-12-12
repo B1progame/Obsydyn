@@ -134,6 +134,10 @@ pub fn reason(code: u32, said: &str) -> String {
         0x8A15_0108 => return "The update needs a restart of the PC to finish.".into(),
         _ => {}
     }
+    // two updates at once reached for the same file: fine again once the other one is done
+    if code == 0x8007_0020 || said.to_lowercase().contains("0x80070020") {
+        return "RETRY|Another update was using the same file. It is tried again when the others are done.".into()
+    }
     // a line pointing to the installer's log: the log says what went wrong
     if let Some(log) = log_path(said) {
         if let Some(why) = std::fs::read(&log).ok().and_then(|b| from_log(&String::from_utf8_lossy(&b))) { return why }
@@ -384,6 +388,7 @@ Uninstall Foo Client    Foo.Client                  3.7.23-ow        3.7.28     
     fn explains_why_an_update_failed() {
         assert!(reason(0x8A15_0114, "").starts_with("SELF|"));
         assert!(reason(0x8A15_008E, "").starts_with("REINSTALL|"));
+        assert!(reason(0x8A15_0006, "0x80070020 : The process cannot access the file because it is being used by another process.").starts_with("RETRY|"));
         assert!(needs_admin(0x8A15_0006, "Installation fehlgeschlagen mit Exitcode: 0x80073d28 : The package installation failed because administrator privileges are required."));
         assert!(!needs_admin(0x8A15_0006, "Something else"));
         let log = "x\nDefaulting to Cancel for suppressed message box (Retry/Cancel):\n   The following process(es) use Git for Windows:\n\n   bash.exe (PID 34864)\n   bash.exe (PID 68360)\n   Please terminate those processes and retry.\n";
