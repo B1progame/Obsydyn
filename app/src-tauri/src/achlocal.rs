@@ -260,3 +260,128 @@ mod tests {
         assert_eq!(got.len(), 1);
     }
 }
+
+// ------------------------------------------------------------------ Minecraft Java
+
+/// Java Edition advancements (not recipes): path under minecraft:, name, description, frame
+const MC_ADV: &str = include_str!("mc_advancements.tsv");
+
+/// "2020-06-07 13:05:40 +0530" as Unix time
+fn mc_time(s: &str) -> Option<u64> {
+    let mut p = s.split_whitespace();
+    let (d, t, z) = (p.next()?, p.next()?, p.next().unwrap_or("+0000"));
+    let n = |v: &str| v.parse::<i64>().ok();
+    let mut d = d.split('-').filter_map(n);
+    let (y, m, day) = (d.next()?, d.next()?, d.next()?);
+    let mut t = t.split(':').filter_map(n);
+    let (hh, mm, ss) = (t.next()?, t.next()?, t.next().unwrap_or(0));
+    // days from 1970-01-01 to the date (proleptic Gregorian)
+    let (y2, m2) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * m2 + 2) / 5 + day - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    let off = z.get(1..3).and_then(n).unwrap_or(0) * 3600 + z.get(3..5).and_then(n).unwrap_or(0) * 60;
+    let off = if z.starts_with('-') { -off } else { off };
+    u64::try_from(days * 86400 + hh * 3600 + mm * 60 + ss - off).ok()
+}
+
+/// Earned advancements in one world's save: path under minecraft: -> when (the last criterion met)
+fn mc_world(world: &Path, got: &mut BTreeMap<String, u64>) {
+    let Ok(dir) = std::fs::read_dir(world.join("advancements")) else { return };
+    for f in dir.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")) {
+        let Some(Value::Object(all)) = std::fs::read_to_string(&f).ok().and_then(|s| serde_json::from_str(&s).ok()) else { continue };
+        for (id, v) in all {
+            let Some(path) = id.strip_prefix("minecraft:") else { continue };
+            if path.starts_with("recipes/") || v.get("done").and_then(Value::as_bool) != Some(true) { continue }
+            let at = v.get("criteria").and_then(Value::as_object).map(|c| c.values().filter_map(|t| t.as_str().and_then(mc_time)).max().unwrap_or(0)).unwrap_or(0);
+            got.entry(path.to_string()).and_modify(|t| if at > 0 && (*t == 0 || at < *t) { *t = at }).or_insert(at);
+        }
+    }
+}
+
+/// One list from the worlds in `saves` folders; None when no world has advancements yet.
+fn mc_list(saves: &[PathBuf], game: String, title: &str) -> Option<GameTrophies> {
+    let mut got = BTreeMap::new();
+    for s in saves {
+        let Ok(dir) = std::fs::read_dir(s) else { continue };
+        for w in dir.filter_map(|e| e.ok()) { mc_world(&w.path(), &mut got) }
+    }
+    if got.is_empty() { return None }
+    let list = MC_ADV.lines().filter_map(|l| {
+        let c: Vec<&str> = l.split('\t').collect();
+        (c.len() == 4).then(|| Trophy {
+            id: c[0].into(),
+            name: c[1].into(),
+            desc: c[2].into(),
+            hidden: false,
+            icon: String::new(),
+            icon_gray: String::new(),
+            earned: got.get(c[0]).copied(),
+            // Minecraft's own frames: a challenge is the hard kind
+            tier: Some(match c[3] { "challenge" => "gold", "goal" => "silver", _ => "bronze" }),
+        })
+    }).collect();
+    Some(GameTrophies { appid: game.clone(), game, list, source: "minecraft".into(), title: title.into(), image: String::new(), rarity: BTreeMap::new() })
+}
+
+/// Minecraft Java advancements from the worlds on this PC: the official launcher (and Lunar, which shares
+/// its folder), each Modrinth and CurseForge profile, and each Prism Launcher instance on its own.
+pub fn minecraft() -> Vec<GameTrophies> {
+    let h = crate::sources::home();
+    let roaming = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| h.join(".local/share"));
+    let sub = |root: PathBuf, inner: &[&str]| -> Vec<PathBuf> {
+        std::fs::read_dir(&root).map(|d| d.filter_map(|e| e.ok()).flat_map(|e| inner.iter().map(move |i| e.path().join(i))).filter(|p| p.is_dir()).collect()).unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    out.extend(mc_list(&[roaming.join(".minecraft/saves"), h.join(".minecraft/saves")], "minecraft:java".into(), "Minecraft: Java Edition"));
+    let modrinth = [roaming.join("ModrinthApp/profiles"), roaming.join("com.modrinth.theseus/profiles"), h.join(".var/app/com.modrinth.ModrinthApp/data/ModrinthApp/profiles")];
+    out.extend(mc_list(&modrinth.into_iter().flat_map(|r| sub(r, &["saves"])).collect::<Vec<_>>(), "minecraft:modrinth".into(), "Modrinth App"));
+    out.extend(mc_list(&sub(h.join("curseforge/minecraft/Instances"), &["saves"]), "minecraft:curseforge".into(), "CurseForge"));
+    for root in [roaming.join("PrismLauncher/instances"), h.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances")] {
+        let Ok(dir) = std::fs::read_dir(&root) else { continue };
+        for e in dir.filter_map(|e| e.ok()) {
+            let id = e.file_name().to_string_lossy().to_string();
+            let name = std::fs::read_to_string(e.path().join("instance.cfg")).ok().and_then(|c| c.lines().find_map(|l| l.strip_prefix("name=")).map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).unwrap_or_else(|| id.clone());
+            out.extend(mc_list(&[e.path().join(".minecraft/saves"), e.path().join("minecraft/saves")], format!("mcj:{id}"), &name));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod mc_tests {
+    use super::*;
+
+    #[test]
+    fn reads_minecraft_time() {
+        assert_eq!(mc_time("1970-01-01 00:00:00 +0000"), Some(0));
+        assert_eq!(mc_time("2020-06-07 13:05:40 +0530"), Some(1591515340));
+    }
+
+    #[test]
+    fn every_advancement_line_has_four_parts() {
+        assert!(MC_ADV.lines().count() > 100);
+        for l in MC_ADV.lines() { assert_eq!(l.split('\t').count(), 4, "{l}") }
+    }
+
+    #[test]
+    fn reads_advancements_from_worlds() {
+        let t = tempfile::tempdir().unwrap();
+        let adv = t.path().join("saves/World/advancements");
+        std::fs::create_dir_all(&adv).unwrap();
+        std::fs::write(adv.join("p.json"), r#"{"minecraft:story/mine_stone":{"criteria":{"get_stone":"2021-01-01 10:00:00 +0000"},"done":true},
+            "minecraft:story/smelt_iron":{"criteria":{},"done":false},"minecraft:recipes/misc/x":{"criteria":{},"done":true},"DataVersion":3465}"#).unwrap();
+        let g = mc_list(&[t.path().join("saves")], "x".into(), "X").unwrap();
+        let stone = g.list.iter().find(|t| t.id == "story/mine_stone").unwrap();
+        assert_eq!(stone.earned, Some(1609495200));
+        assert!(g.list.iter().find(|t| t.id == "story/smelt_iron").unwrap().earned.is_none());
+        assert_eq!(g.list.iter().filter(|t| t.earned.is_some()).count(), 1);
+    }
+
+    #[test]
+    #[ignore]
+    fn prints_minecraft_on_this_pc() {
+        for g in minecraft() { println!("{} ({}): {} of {}", g.title, g.game, g.list.iter().filter(|t| t.earned.is_some()).count(), g.list.len()) }
+    }
+}

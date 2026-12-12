@@ -1,0 +1,122 @@
+story/mine_stone	Stone Age	Mine Stone with your new Pickaxe	task
+story/upgrade_tools	Getting an Upgrade	Construct a better Pickaxe	task
+story/smelt_iron	Acquire Hardware	Smelt an Iron Ingot	task
+story/obtain_armor	Suit Up	Protect yourself with a piece of iron armor	task
+story/lava_bucket	Hot Stuff	Fill a Bucket with lava	task
+story/iron_tools	Isn't It Iron Pick?	Upgrade your Pickaxe	task
+story/deflect_arrow	Not Today, Thank You	Deflect a projectile with a Shield	task
+story/form_obsidian	Ice Bucket Challenge	Obtain a block of Obsidian	task
+story/mine_diamond	Diamonds!	Acquire diamonds	task
+story/enter_the_nether	We Need to Go Deeper	Build, light, and enter a Nether Portal	task
+story/shiny_gear	Cover Me with Diamonds	Diamond armor saves lives	challenge
+story/enchant_item	Enchanter	Enchant an item at an Enchanting Table	task
+story/cure_zombie_villager	Zombie Doctor	Weaken and then cure a Zombie Villager	goal
+story/follow_ender_eye	Eye Spy	Follow an Eye of Ender	task
+story/enter_the_end	The End?	Enter the End Portal	task
+nether/return_to_sender	Return to Sender	Destroy a Ghast with a fireball	challenge
+nether/find_bastion	Those Were the Days	Enter a Bastion Remnant	task
+nether/obtain_ancient_debris	Hidden in the Depths	Obtain Ancient Debris	task
+nether/fast_travel	Subspace Bubble	Use the Nether to travel 7 km in the Overworld	challenge
+nether/find_fortress	A Terrible Fortress	Break your way into a Nether Fortress	task
+nether/obtain_crying_obsidian	Who is Cutting Onions?	Obtain Crying Obsidian	task
+nether/distract_piglin	Oooh, Shiny!	Distract Piglins with gold	task
+nether/ride_strider	This Boat Has Legs	Ride a Strider with a Warped Fungus on a Stick	task
+nether/uneasy_alliance	Uneasy Alliance	Rescue a Ghast from the Nether, bring it safely home to the Overworld... and then kill it	challenge
+nether/loot_bastion	War Pigs	Loot a Chest in a Bastion Remnant	task
+nether/netherite_armor	Cover Me in Debris	Get a full suit of Netherite armor	challenge
+nether/get_wither_skull	Spooky Scary Skeleton	Obtain a Wither Skeleton's skull	task
+nether/obtain_blaze_rod	Into Fire	Relieve a Blaze of its rod	task
+nether/charge_respawn_anchor	Not Quite "Nine" Lives	Charge a Respawn Anchor to the maximum	task
+nether/ride_strider_in_overworld_lava	Feels Like Home	Take a Strider for a long ride on a lava lake in the Overworld	task
+nether/explore_nether	Hot Tourist Destinations	Explore all Nether biomes	challenge
+nether/summon_wither	Withering Heights	Summon the Wither	task
+nether/brew_potion	Local Brewery	Brew a Potion	task
+nether/create_beacon	Bring Home the Beacon	Construct and place a Beacon	task
+nether/all_potions	A Furious Cocktail	Have every potion effect applied at the same time	challenge
+nether/create_full_beacon	Beaconator	Bring a Beacon to full power	goal
+nether/all_effects	How Did We Get Here?	Have every effect applied at the same time	challenge
+end/kill_dragon	Free the End	Kill the Ender Dragon	task
+end/dragon_egg	The Next Generation	Hold the Dragon Egg	goal
+end/enter_end_gateway	Remote Getaway	Escape the island	task
+end/respawn_dragon	The End... Again...	Respawn the Ender Dragon	goal
+end/dragon_breath	You Need a Mint	Collect Dragon's Breath in a Glass Bottle	goal
+end/find_end_city	The City at the End of the Game	Go on in, what could happen?	task
+end/elytra	Sky's the Limit	Find Elytra	goal
+end/levitate	Great View From Up Here	Levitate up 50 blocks from the attacks of a Shulker	challenge
+adventure/heart_transplanter	Heart Transplanter	Place a Creaking Heart with the correct alignment between two Pale Oak Log blocks	task
+adventure/voluntary_exile	Voluntary Exile	Kill a raid captain. Maybe consider staying away from villages for the time being...	task
+adventure/use_lodestone	Country Lode, Take Me Home	Use a Compass on a Lodestone	task
+adventure/spyglass_at_parrot	Is It a Bird?	Look at a Parrot through a Spyglass	task
+adventure/kill_a_mob	Monster Hunter	Kill any hostile monster	task
+adventure/read_power_of_chiseled_bookshelf	The Power of Books	Read the power signal of a Chiseled Bookshelf using a Comparator	task
+adventure/trade	What a Deal!	Successfully trade with a Villager	task
+adventure/trim_with_any_armor_pattern	Crafting a New Look	Craft trimmed armor at a Smithing Table	task
+adventure/honey_block_slide	Sticky Situation	Jump into a Honey Block to break your fall	task
+adventure/ol_betsy	Ol' Betsy	Shoot a Crossbow	task
+adventure/lightning_rod_with_villager_no_fire	Surge Protector	Protect a Villager from an undesired shock without starting a fire	task
+adventure/fall_from_world_height	Caves & Cliffs	Free fall from the top of the world (build limit) to the bottom of the world and survive	task
+adventure/salvage_sherd	Respecting the Remnants	Brush a Suspicious block to obtain a Pottery Sherd	task
+adventure/avoid_vibration	Sneak 100	Sneak near a Sculk Sensor or Warden to prevent it from detecting you	task
+adventure/sleep_in_bed	Sweet Dreams	Sleep in a Bed to change your respawn point	task
+adventure/hero_of_the_village	Hero of the Village	Successfully defend a village from a raid	challenge
+adventure/spyglass_at_ghast	Is It a Balloon?	Look at a Ghast through a Spyglass	task
+adventure/throw_trident	A Throwaway Joke	Throw a Trident at something.	task
+adventure/kill_mob_near_sculk_catalyst	It Spreads	Kill a mob near a Sculk Catalyst	challenge
+adventure/shoot_arrow	Take Aim	Shoot something with an Arrow	task
+adventure/kill_all_mobs	Monsters Hunted	Kill one of every hostile monster	challenge
+adventure/what_goes_around_comes_around	What Goes Around Comes Around	Kill a Frostbite using an Ice Ball	task
+adventure/totem_of_undying	Postmortal	Use a Totem of Undying to cheat death	goal
+adventure/spear_many_mobs	Mob Kabob	Hit five mobs in the same Charge attack using the Spear	goal
+adventure/summon_iron_golem	Hired Help	Summon an Iron Golem to help defend a village	goal
+adventure/trade_at_world_height	Star Trader	Trade with a Villager at the build height limit	task
+adventure/trim_with_all_exclusive_armor_patterns	Smithing with Style	Apply these smithing templates at least once: Spire, Snout, Rib, Ward, Silence, Vex, Tide, Wayfinder	challenge
+adventure/two_birds_one_arrow	Two Birds, One Arrow	Kill two Phantoms with a piercing Arrow	challenge
+adventure/whos_the_pillager_now	Who's the Pillager Now?	Give a Pillager a taste of their own medicine	task
+adventure/arbalistic	Arbalistic	Kill five unique mobs with one crossbow shot	challenge
+adventure/craft_decorated_pot_using_only_sherds	Careful Restoration	Make a Decorated Pot out of 4 Pottery Sherds	task
+adventure/adventuring_time	Adventuring Time	Discover every biome	challenge
+adventure/play_jukebox_in_meadows	Sound of Music	Make the Meadows come alive with the sound of music from a Jukebox	task
+adventure/walk_on_powder_snow_with_leather_boots	Light as a Rabbit	Walk on Powder Snow... without sinking in it	task
+adventure/spyglass_at_dragon	Is It a Plane?	Look at the Ender Dragon through a Spyglass	task
+adventure/very_very_frightening	Very Very Frightening	Strike a Villager with lightning	task
+adventure/sniper_duel	Sniper Duel	Kill a Skeleton from at least 50 meters away	challenge
+adventure/bullseye	Bullseye	Hit the bullseye of a Target block from at least 30 meters away	challenge
+adventure/brush_armadillo	Isn't It Scute?	Get Armadillo Scutes from an Armadillo using a Brush	task
+adventure/minecraft_trials_edition	Minecraft: Trial(s) Edition	Step foot in a Trial Chamber	task
+adventure/crafters_crafting_crafters	Crafters Crafting Crafters	Be near a Crafter when it crafts a Crafter	task
+adventure/lighten_up	Lighten Up	Scrape a Copper Bulb with an Axe to make it brighter	task
+adventure/who_needs_rockets	Who Needs Rockets?	Use a Wind Charge to launch yourself upward 8 blocks	task
+adventure/under_lock_and_key	Under Lock and Key	Unlock a Vault with a Trial Key	task
+adventure/revaulting	Revaulting	Unlock an Ominous Vault with an Ominous Trial Key	goal
+adventure/blowback	Blowback	Kill a Breeze with a deflected Breeze-shot Wind Charge	challenge
+adventure/overoverkill	Over-Overkill	Deal 50 hearts of damage in a single hit using the Mace	challenge
+husbandry/place_dried_ghast_in_water	Stay Hydrated!	Place a Dried Ghast block into water	task
+husbandry/safely_harvest_honey	Bee Our Guest	Use a Campfire to collect Honey from a Beehive using a Glass Bottle without aggravating the Bees	task
+husbandry/breed_an_animal	The Parrots and the Bats	Breed two animals together	task
+husbandry/allay_deliver_item_to_player	You've Got a Friend in Me	Give an Allay an item and then have it return to you with more of that item	task
+husbandry/ride_a_boat_with_a_goat	Whatever Floats Your Goat!	Get in a Boat and float with a Goat	task
+husbandry/tame_an_animal	Best Friends Forever	Tame an animal	task
+husbandry/make_a_sign_glow	Glow and Behold!	Make the text of any kind of sign glow	task
+husbandry/fishy_business	Fishy Business	Catch a fish	task
+husbandry/silk_touch_nest	Total Beelocation	Move a Bee Nest or Beehive, with 3 Bees inside, using Silk Touch	task
+husbandry/tadpole_in_a_bucket	Bukkit Bukkit	Catch a Tadpole in a Bucket	task
+husbandry/uh_oh	Uh-Oh	Have a Sulfur Cube absorb a TNT block	task
+husbandry/obtain_sniffer_egg	Smells Interesting	Obtain a Sniffer Egg	task
+husbandry/plant_seed	A Seedy Place	Plant a seed and watch it grow	task
+husbandry/wax_on	Wax On	Apply Honeycomb to a Copper block!	task
+husbandry/bred_all_animals	Two by Two	Breed all the animals!	challenge
+husbandry/allay_deliver_cake_to_note_block	Birthday Song	Have an Allay drop a Cake at a Note Block	task
+husbandry/complete_catalogue	A Complete Catalogue	Tame all Cat variants!	challenge
+husbandry/tactical_fishing	Tactical Fishing	Catch a Fish... without a Fishing Rod!	task
+husbandry/leash_all_frog_variants	When the Squad Hops into Town	Get each Frog variant on a Lead	task
+husbandry/feed_snifflet	Little Sniffs	Feed a Snifflet	task
+husbandry/balanced_diet	A Balanced Diet	Eat everything that is edible, even if it's not good for you	challenge
+husbandry/obtain_netherite_hoe	Serious Dedication	Use a Netherite Ingot to upgrade a Hoe, and then reevaluate your life choices	challenge
+husbandry/wax_off	Wax Off	Scrape Wax off of a Copper block!	task
+husbandry/axolotl_in_a_bucket	The Cutest Predator	Catch an Axolotl in a Bucket	task
+husbandry/froglights	With Our Powers Combined!	Have all Froglights in your inventory	challenge
+husbandry/plant_any_sniffer_seed	Planting the Past	Plant any Sniffer seed	task
+husbandry/kill_axolotl_target	The Healing Power of Friendship!	Team up with an axolotl and win a fight	task
+husbandry/repair_wolf_armor	Good as New	Fully repair damaged Wolf Armor using Armadillo Scutes	task
+husbandry/whole_pack	The Whole Pack	Tame one of each Wolf variant	challenge
+husbandry/remove_wolf_armor	Shear Brilliance	Remove Wolf Armor from a Wolf using Shears	task

@@ -297,6 +297,7 @@ async fn trophies_local(lang: String, key: String, skip: Vec<String>, rpcs3: Vec
     tauri::async_runtime::spawn_blocking(move || {
         let mut v = achlocal::steam_emu(&lang, key.trim(), &skip);
         v.extend(achlocal::rpcs3(&rpcs3.iter().map(std::path::PathBuf::from).collect::<Vec<_>>()));
+        v.extend(achlocal::minecraft());
         v
     }).await.map_err(err)
 }

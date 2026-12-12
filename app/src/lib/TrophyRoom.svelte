@@ -69,7 +69,7 @@
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
             <span class="bar"><i style:width="{pct(g)}%"></i></span>
-            <span class="sub"><b>{pct(g)}%</b> · {done(g)} of {g.list.length}{g.source === 'xbox' ? ' · Xbox' : g.source === 'retro' ? ' · RetroAchievements' : g.source === 'epic' ? ' · Epic Games' : g.source === 'rpcs3' ? ' · PlayStation 3' : g.source === 'obsydyn' ? ' · Obsydyn' : ''}</span>
+            <span class="sub"><b>{pct(g)}%</b> · {done(g)} of {g.list.length}{g.source === 'xbox' ? ' · Xbox' : g.source === 'retro' ? ' · RetroAchievements' : g.source === 'epic' ? ' · Epic Games' : g.source === 'rpcs3' ? ' · PlayStation 3' : g.source === 'minecraft' ? ' · Minecraft' : g.source === 'obsydyn' ? ' · Obsydyn' : ''}</span>
           </span>
           <span class="mini">
             {#each TIERS as t}{#if t !== 'platinum' || full(g)}<span class="tc"><Cup tier={t} size={22} dim={!gc[t]} /><b>{gc[t]}</b></span>{/if}{/each}
@@ -89,7 +89,7 @@
         <div class="filters">
           {#each [['all', 'All'], ['got', 'Earned'], ['not', 'Not earned']] as [k, l]}<button class="chip plain" class:on={filter === k} data-f onclick={() => (filter = k as typeof filter)}>{l}</button>{/each}
         </div>
-        {#if !tro.rarity[cur.game]}<div class="hint">{app.offline ? 'Offline: trophy grades need the internet once.' : 'Grades follow how rare each one is among Steam players.'}</div>{/if}
+        {#if !tro.rarity[cur.game] && !cur.list.some(t => t.tier)}<div class="hint">{app.offline ? 'Offline: trophy grades need the internet once.' : 'Grades follow how rare each one is among Steam players.'}</div>{/if}
       </aside>
       <div class="list scroll">
         {#each shown as t (t.id)}

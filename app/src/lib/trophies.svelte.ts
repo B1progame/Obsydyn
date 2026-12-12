@@ -75,10 +75,18 @@ async function loadRarity() {
 // ---- Xbox and RetroAchievements: fetched at most every 6 hours, kept between starts ----
 const norm = (t: string) => t.toLowerCase().replace(/\(.*?\)|[^a-z0-9]/g, '')
 /** A service's game that is also in the library takes the library game's id, so its art shows. */
+// Minecraft goes by other names in the library: Xbox's "Minecraft for Windows" is the Bedrock game,
+// Java's own worlds belong to the launcher that starts them
+const MC_BEDROCK = new Set(['minecraft', 'minecraftforwindows', 'minecraftforwindows10', 'minecraftwindows10edition', 'minecraftbedrock', 'minecraftbedrockedition'])
+function alias(t: string): string | undefined {
+  const n = norm(t)
+  if (MC_BEDROCK.has(n)) return app.games.find(g => g.source === 'minecraft_bedrock')?.id
+  if (n === 'minecraftjavaedition') return app.games.find(g => ['minecraftlauncher', 'minecraft', 'minecraftjavaedition', 'lunarclient'].includes(norm(g.title)))?.id
+}
 function match(list: GameTrophies[]): GameTrophies[] {
   const by = new Map(app.games.map(g => [norm(g.title), g.id]))
   return list.map(g => {
-    const id = by.get(norm(g.title ?? ''))
+    const id = by.get(norm(g.title ?? '')) ?? alias(g.title ?? '')
     if (g.rarity) tro.rarity[id ?? g.game] = g.rarity
     return id ? { ...g, game: id } : g
   })
