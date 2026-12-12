@@ -123,6 +123,8 @@
 <style>
   .hub { position: absolute; left: 0; right: 0; top: 1080px; bottom: -1080px; padding: 18px 96px 120px; z-index: 6; overflow-y: auto; transition: top 0.55s var(--ease), bottom 0.55s var(--ease); }
   .hub.on { top: 0; bottom: 0; padding-top: 128px; background: linear-gradient(180deg, rgba(5, 6, 12, 0.55), rgba(5, 6, 12, 0.85) 40%); }
+  /* what scrolls up fades out before the top bar, instead of running underneath it */
+  .hub.on { -webkit-mask-image: linear-gradient(180deg, transparent 96px, #000 150px); mask-image: linear-gradient(180deg, transparent 96px, #000 150px); }
   .peek { position: absolute; top: -52px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 1rem; font-weight: 650; color: var(--dim); }
   .hub.on .peek { display: none; }
   .hh { margin-bottom: 22px; }

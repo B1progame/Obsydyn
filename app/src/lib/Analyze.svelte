@@ -149,4 +149,6 @@
   .how { font-size: 0.82rem; color: var(--faint); }
   footer { display: flex; gap: 12px; justify-content: flex-end; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.07); padding-top: 22px; }
   footer .btn:disabled { opacity: 0.5; }
+  /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
+  .list > :global(*) { flex-shrink: 0; }
 </style>

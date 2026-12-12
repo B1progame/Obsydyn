@@ -134,7 +134,7 @@
   .st { padding: 18px 24px; border-radius: 24px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
   .st b { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; }
   .st span { color: var(--dim); }
-  .games { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; padding: 8px; margin: -8px; }
+  .games { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: 16px; align-content: start; padding: 8px; margin: -8px; }
   .row { display: flex; align-items: center; gap: 20px; padding: 14px 22px 14px 14px; border-radius: 28px; text-align: left; color: var(--ink); transition: transform 0.2s var(--ease), box-shadow 0.2s; }
   .row:focus { transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 22px 50px rgba(0, 0, 0, 0.5); }
   .cov { width: 96px; height: 96px; border-radius: 20px; overflow: hidden; flex: none; position: relative; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); }
@@ -178,4 +178,6 @@
   @keyframes sp { to { transform: rotate(360deg); } }
   .pad { padding: 20px; }
   .gi { width: 100%; height: 100%; object-fit: cover; }
+  /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
+  .list > :global(*) { flex-shrink: 0; }
 </style>

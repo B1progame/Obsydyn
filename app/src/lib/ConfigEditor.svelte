@@ -104,4 +104,6 @@
   .txt:focus { box-shadow: 0 0 0 3px var(--ac); }
   .find { height: 60px; border-radius: 30px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--ink); font-size: 1.1875rem; padding: 0 26px; outline: none; }
   .find:focus { box-shadow: 0 0 0 3px var(--ac); }
+  /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
+  .rows > :global(*) { flex-shrink: 0; }
 </style>

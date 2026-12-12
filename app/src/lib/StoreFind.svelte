@@ -95,4 +95,6 @@
   .chips { display: flex; flex-wrap: wrap; gap: 10px; }
   .chips .chip { display: inline-flex; align-items: center; gap: 8px; }
   .none { font-size: 1.25rem; padding: 10px; }
+  /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
+  .right > :global(*) { flex-shrink: 0; }
 </style>
