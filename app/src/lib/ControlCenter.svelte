@@ -3,6 +3,7 @@
   // between them. Where the light stands, the icon is lit and its name shows above. Order and
   // behaviour follow what console players know: A opens, B goes back, Options rearranges.
   import Icon from './Icon.svelte'
+  import { tf } from './lang.svelte'
   import Row from './Row.svelte'
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
@@ -116,7 +117,7 @@
   let armT: ReturnType<typeof setTimeout> | undefined
   /** Power actions need a second press so a stray click cannot shut the machine down. */
   async function sys(what: string, label: string) {
-    if (armed !== what) { armed = what; clearTimeout(armT); armT = setTimeout(() => (armed = ''), 4000); toast('Press ' + label + ' again to confirm.', 2500); return }
+    if (armed !== what) { armed = what; clearTimeout(armT); armT = setTimeout(() => (armed = ''), 4000); toast(tf('Press {0} again to confirm.', label), 2500); return }
     armed = ''
     if (what === 'desktop') { toDesktop(); return }
     if (!app.native) { toast(label + ' works in the Obsydyn app, not in this browser view'); return }

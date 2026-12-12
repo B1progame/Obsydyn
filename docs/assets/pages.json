@@ -1,0 +1,14 @@
+[
+ {"slug": "Home", "title": "Welcome to Obsydyn", "sub": "Everything about the console screen for your PC", "icon": "home"},
+ {"slug": "Installing", "title": "Installing", "sub": "Windows, Bazzite and every other Linux", "icon": "download"},
+ {"slug": "Adding-Games", "title": "Your games", "sub": "Every launcher, found and started directly", "icon": "library"},
+ {"slug": "Controllers", "title": "Controllers", "sub": "Xbox, PlayStation, Switch and the rest", "icon": "pad"},
+ {"slug": "Profiles", "title": "Profiles and family", "sub": "PINs, guests, play time and 120 pictures", "icon": "users"},
+ {"slug": "Game-Pages", "title": "Game pages", "sub": "Launch options, settings files, news", "icon": "sliders"},
+ {"slug": "Trophies", "title": "Trophies", "sub": "Achievements from every store in one place", "icon": "trophy"},
+ {"slug": "Personalize", "title": "Make it yours", "sub": "Backgrounds, sounds, languages, upscaling", "icon": "wand"},
+ {"slug": "Updates", "title": "Updates", "sub": "Obsydyn itself and the apps on your PC", "icon": "refresh"},
+ {"slug": "Privacy", "title": "Privacy", "sub": "What Obsydyn sends, and when", "icon": "shield"},
+ {"slug": "Building", "title": "Building", "sub": "From source to installer", "icon": "wrench"},
+ {"slug": "FAQ", "title": "Questions", "sub": "Short answers to common questions", "icon": "book"}
+]

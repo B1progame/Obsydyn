@@ -83,7 +83,7 @@
       {:else}<div class="muted none">Start games from Obsydyn and your week shows up here.</div>{/if}
     </div>
     <div class="panel glass">
-      <div class="ph"><span class="h3">When you play</span><span class="muted">{fav ? 'Mostly in the ' + fav.toLowerCase() : ''}</span></div>
+      <div class="ph"><span class="h3">When you play</span><span class="muted">{({ Morning: 'Mostly in the morning', Afternoon: 'Mostly in the afternoon', Evening: 'Mostly in the evening', Night: 'Mostly at night' } as Record<string, string>)[fav] ?? ''}</span></div>
       {#if dated.length}
         <div class="parts">
           {#each parts as p}<div class="pr"><span>{p.l}</span><span class="pb"><i style:width="{(p.secs / partsMax) * 100}%"></i></span><b>{p.secs ? hrs(p.secs) : '–'}</b></div>{/each}

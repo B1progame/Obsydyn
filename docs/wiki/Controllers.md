@@ -1,28 +1,52 @@
+<img src="../assets/wiki/Controllers.jpg" alt="Controllers" width="100%" />
+
 # Controllers
 
-Xbox, PlayStation (DualSense, DualShock 4), Switch Pro and most XInput pads work.
+Xbox, PlayStation (DualSense, DualSense Edge, DualShock 4), Switch Pro and most XInput pads work.
+Mouse and keyboard work everywhere too.
 
-| Button | Does |
-| --- | --- |
-| A / Cross | choose |
-| B / Circle | back |
-| Y / Triangle | options for the selected item |
-| X / Square | the screen's extra action, where it has one |
-| Menu / View | search |
-| Guide / PS | Home, or the control center during a game |
-| LB / RB | switch tabs |
+| Xbox | PlayStation | Does |
+| :---: | :---: | --- |
+| **A** | **Cross** | choose |
+| **B** | **Circle** | back |
+| **Y** | **Triangle** | options for the selected item |
+| **X** | **Square** | the screen's extra action, where it has one |
+| **View** / **Menu** | **Create** / **Options** | search, menus |
+| **Guide** | **PS** | Home, or the control center during a game |
+| **LB** / **RB** | **L1** / **R1** | switch tabs |
+| right stick | right stick | scroll long lists |
 
-The keyboard works too: arrows, Enter, Escape.
+Keyboard: arrows, Enter, Escape. The mouse wheel scrolls a list, then steps between rows.
+
+## PlayStation extras
+
+- **Touchpad:** swipe to move the selection, click it to choose.
+- **Rumble and motion:** Settings, Controllers, **Test buttons** shows every button, the touchpad
+  fingers and the controller's tilt, and lets you feel both rumble motors.
+- Works over USB and Bluetooth.
 
 ## Several pads
+
 The pad you last pressed a button on is the one Obsydyn listens to.
 
 ## Drifting sticks
-A stick that rests away from the middle is measured when it is still and ignored; it only counts
-when moved clearly. If a stick still moves the selection by itself, leave it untouched for 8 seconds
+
+A stick that rests away from the middle is measured while it is still and ignored; it only counts
+when moved clearly. If a stick still moves the selection by itself, leave it alone for 8 seconds
 and Obsydyn learns its new resting point.
 
+## Steam running?
+
+Steam's desktop layout turns a controller into a keyboard and mouse for every window that is not a
+Steam game. Obsydyn reads the controller itself and ignores those doubled presses, so it works with
+Steam open.
+
 ## Desktop mode
-The desktop button in the top bar (next to your picture), or **Switch to desktop** in the control
-center, moves Obsydyn aside so you can use the desktop. Press the **Guide** button on an Xbox-type
-pad, the Windows key (with Home key takeover on), or Obsydyn's taskbar icon to come back.
+
+The desktop button in the top bar, or **Switch to desktop** in the control center, moves Obsydyn
+aside. Press **Guide** / **PS**, the Windows key (with Home key takeover on), or Obsydyn's taskbar
+icon to come back.
+
+---
+
+<div align="center"><sub><a href="Adding-Games.md">← Your games</a> &nbsp;·&nbsp; <a href="Home.md">Wiki home</a> &nbsp;·&nbsp; <a href="Profiles.md">Profiles and family →</a></sub></div>

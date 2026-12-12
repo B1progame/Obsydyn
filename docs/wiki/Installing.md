@@ -1,30 +1,65 @@
+<img src="../assets/wiki/Installing.jpg" alt="Installing" width="100%" />
+
 # Installing
 
-## Windows 10 and 11
+## Windows
+
+> [!TIP]
+> Obsydyn installs for your own account and needs no administrator rights.
+
 1. Open [Releases](https://github.com/B1progame/Obsydyn/releases) and download `Obsydyn_<version>_x64-setup.exe`.
-2. Run it. Windows asks for permission once, because Obsydyn installs for all accounts on the PC
-   (so a family account can use it too).
-3. SmartScreen may say the app is unrecognised; the installer is not code-signed yet. Choose
-   **More info**, then **Run anyway**.
-4. Obsydyn opens when the installer is done.
+2. Run it. SmartScreen may say the app is unrecognised, because the installer is not code-signed
+   yet: choose **More info**, then **Run anyway**.
+3. Obsydyn opens when the installer is done.
 
-WebView2 is needed and is part of Windows 11; on Windows 10 the installer fetches it if missing.
+WebView2 is part of Windows 11; on Windows 10 the installer fetches it if it is missing.
 
-## Bazzite
-Releases contain the Windows installer for now. On Bazzite, build the AppImage (see
-[Building](Building.md)), put it next to `packaging/install-bazzite.sh` and run:
+> [!NOTE]
+> Older versions installed for every account on the PC. If you still have that copy, Settings,
+> Updates shows **Remove the old copy**; it asks for permission once.
 
+## Linux
+
+Every release carries five Linux files. Pick one:
+
+| File | Best for |
+| --- | --- |
+| `Obsydyn_<version>_x86_64.flatpak` | **Bazzite**, SteamOS-like systems, any distribution with Flatpak |
+| `Obsydyn_<version>_amd64.AppImage` | any distribution, no install: make it executable and run it |
+| `Obsydyn_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
+| `Obsydyn-<version>-1.x86_64.rpm` | Fedora and other rpm systems (not Bazzite, which is image-based) |
+
+### Bazzite
+
+```sh
+flatpak install --user Obsydyn_*_x86_64.flatpak
+flatpak run dev.obsydyn.app
 ```
-bash install-bazzite.sh
-```
 
-It installs to `~/Applications`, adds a menu entry and opens Obsydyn.
+Or put the AppImage next to `packaging/install-bazzite.sh` and run `bash install-bazzite.sh`: it
+installs to `~/Applications`, adds a menu entry and opens Obsydyn.
 
 ## First start
-The guide asks for your profile, family members (with a manager PIN and children's daily time),
-the PC setup (optional family account with automatic sign-in), how Obsydyn starts, the look, and
-which games to show. Everything can be changed later in Settings.
+
+The guide walks through, in this order:
+
+| Step | What you choose |
+| --- | --- |
+| You | your name and picture |
+| Family | family members, a manager PIN, children's daily time |
+| This PC | an optional family account that signs in by itself and opens Obsydyn |
+| Start | whether Obsydyn starts with the PC, fullscreen, with the Windows key |
+| Look | background, effects, colours |
+| Games | which launchers and folders to show |
+
+Everything can be changed later in Settings.
 
 ## Uninstalling
-Windows: Settings, Apps, Obsydyn, Uninstall. Profiles and settings stay in
-`%APPDATA%\dev.obsydyn.app` until you delete that folder.
+
+- **Windows:** Settings, Apps, Obsydyn, Uninstall. Profiles and settings stay in
+  `%APPDATA%\dev.obsydyn.app` until you delete that folder.
+- **Flatpak:** `flatpak uninstall dev.obsydyn.app`.
+
+---
+
+<div align="center"><sub><a href="Home.md">← Welcome to Obsydyn</a> &nbsp;·&nbsp; <a href="Home.md">Wiki home</a> &nbsp;·&nbsp; <a href="Adding-Games.md">Your games →</a></sub></div>

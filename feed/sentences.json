@@ -3,124 +3,284 @@
  "about": "Sentences Obsydyn shows on Home. The app fetches this file once a day and keeps every sentence it has seen. Each entry has English (en) and the languages it was written in.",
  "sentences": [
   {
-   "en": "The controller is warm. So is the welcome."
+   "en": "The controller is warm. So is the welcome.",
+   "de": "Der Controller ist warm. Der Empfang auch.",
+   "fr": "La manette est chaude, l’accueil aussi.",
+   "pl": "Kontroler jest ciepły. Powitanie też.",
+   "pt": "O controle está quentinho. A recepção também."
   },
   {
-   "en": "Some saves are worth more than trophies."
+   "en": "Some saves are worth more than trophies.",
+   "de": "Manche Spielstände sind mehr wert als Trophäen.",
+   "fr": "Certaines sauvegardes valent plus que des trophées.",
+   "pl": "Niektóre zapisy są warte więcej niż trofea.",
+   "pt": "Alguns saves valem mais que troféus."
   },
   {
-   "en": "Ten minutes of play still counts as play."
+   "en": "Ten minutes of play still counts as play.",
+   "de": "Zehn Minuten Spielen zählen auch als Spielen.",
+   "fr": "Dix minutes de jeu, ça compte quand même.",
+   "pl": "Dziesięć minut grania to nadal granie.",
+   "pt": "Dez minutos de jogo continuam sendo jogo."
   },
   {
-   "en": "Every world you open was built for someone like you."
+   "en": "Every world you open was built for someone like you.",
+   "de": "Jede Welt, die du öffnest, wurde für jemanden wie dich gebaut.",
+   "fr": "Chaque monde que tu ouvres a été construit pour quelqu’un comme toi.",
+   "pl": "Każdy świat, który otwierasz, powstał dla kogoś takiego jak ty.",
+   "pt": "Cada mundo que você abre foi feito para alguém como você."
   },
   {
-   "en": "Turn the volume down on doubt today."
+   "en": "Turn the volume down on doubt today.",
+   "de": "Dreh heute den Zweifel leiser.",
+   "fr": "Baisse le volume du doute aujourd’hui.",
+   "pl": "Ścisz dziś głos wątpliwości.",
+   "pt": "Baixe o volume da dúvida hoje."
   },
   {
-   "en": "A good evening needs no high score."
+   "en": "A good evening needs no high score.",
+   "de": "Für einen schönen Abend braucht es keinen Highscore.",
+   "fr": "Une bonne soirée n’a pas besoin de meilleur score.",
+   "pl": "Dobry wieczór nie potrzebuje rekordu.",
+   "pt": "Uma boa noite não precisa de recorde."
   },
   {
-   "en": "Lose the round, keep the smile."
+   "en": "Lose the round, keep the smile.",
+   "de": "Verlier die Runde, behalte das Lächeln.",
+   "fr": "Perds la manche, garde le sourire.",
+   "pl": "Przegraj rundę, zachowaj uśmiech.",
+   "pt": "Perca a rodada, guarde o sorriso."
   },
   {
-   "en": "The quiet levels teach the most."
+   "en": "The quiet levels teach the most.",
+   "de": "Die ruhigen Level lehren am meisten.",
+   "fr": "Les niveaux calmes sont ceux qui apprennent le plus.",
+   "pl": "Spokojne poziomy uczą najwięcej.",
+   "pt": "As fases tranquilas ensinam mais."
   },
   {
-   "en": "Wander a little. Side quests are where the stories hide."
+   "en": "Wander a little. Side quests are where the stories hide.",
+   "de": "Lauf ein bisschen herum. In den Nebenquests verstecken sich die Geschichten.",
+   "fr": "Flâne un peu. C’est dans les quêtes annexes que les histoires se cachent.",
+   "pl": "Powłócz się trochę. Historie kryją się w zadaniach pobocznych.",
+   "pt": "Passeie um pouco. As histórias se escondem nas missões secundárias."
   },
   {
-   "en": "Your reflexes are faster than your worries."
+   "en": "Your reflexes are faster than your worries.",
+   "de": "Deine Reflexe sind schneller als deine Sorgen.",
+   "fr": "Tes réflexes sont plus rapides que tes soucis.",
+   "pl": "Twoje refleksy są szybsze niż twoje zmartwienia.",
+   "pt": "Seus reflexos são mais rápidos que suas preocupações."
   },
   {
-   "en": "Even the final boss had to start somewhere."
+   "en": "Even the final boss had to start somewhere.",
+   "de": "Auch der Endgegner hat mal klein angefangen.",
+   "fr": "Même le boss final a dû commencer quelque part.",
+   "pl": "Nawet ostatni boss musiał gdzieś zacząć.",
+   "pt": "Até o chefão final teve que começar de algum lugar."
   },
   {
-   "en": "Some days are for speedruns, some for sightseeing."
+   "en": "Some days are for speedruns, some for sightseeing.",
+   "de": "Manche Tage sind für Speedruns, andere für Sightseeing.",
+   "fr": "Certains jours sont faits pour le speedrun, d’autres pour la balade.",
+   "pl": "Są dni na speedrun i dni na zwiedzanie.",
+   "pt": "Tem dia de speedrun e tem dia de passeio."
   },
   {
-   "en": "A fresh start is only one button away."
+   "en": "A fresh start is only one button away.",
+   "de": "Ein Neustart ist nur einen Knopfdruck entfernt.",
+   "fr": "Un nouveau départ n’est qu’à un bouton d’ici.",
+   "pl": "Nowy start jest o jeden przycisk stąd.",
+   "pt": "Um novo começo está a um botão de distância."
   },
   {
-   "en": "Share the couch, share the fun."
+   "en": "Share the couch, share the fun.",
+   "de": "Teil die Couch, teil den Spaß.",
+   "fr": "Partage le canapé, partage le plaisir.",
+   "pl": "Dziel kanapę, dziel zabawę.",
+   "pt": "Divida o sofá, divida a diversão."
   },
   {
-   "en": "Good games end. Good memories stay."
+   "en": "Good games end. Good memories stay.",
+   "de": "Gute Spiele enden. Gute Erinnerungen bleiben.",
+   "fr": "Les bons jeux se terminent. Les bons souvenirs restent.",
+   "pl": "Dobre gry się kończą. Dobre wspomnienia zostają.",
+   "pt": "Bons jogos acabam. Boas memórias ficam."
   },
   {
-   "en": "Play the game, not the clock."
+   "en": "Play the game, not the clock.",
+   "de": "Spiel das Spiel, nicht die Uhr.",
+   "fr": "Joue au jeu, pas contre la montre.",
+   "pl": "Graj w grę, nie w zegar.",
+   "pt": "Jogue o jogo, não o relógio."
   },
   {
-   "en": "There is no wrong way to enjoy a sunset in a game."
+   "en": "There is no wrong way to enjoy a sunset in a game.",
+   "de": "Einen Sonnenuntergang im Spiel kann man nicht falsch genießen.",
+   "fr": "Il n’y a pas de mauvaise façon d’admirer un coucher de soleil dans un jeu.",
+   "pl": "Nie ma złego sposobu, by cieszyć się zachodem słońca w grze.",
+   "pt": "Não existe jeito errado de curtir um pôr do sol em um jogo."
   },
   {
-   "en": "You found the hidden path before. You will again."
+   "en": "You found the hidden path before. You will again.",
+   "de": "Du hast den versteckten Pfad schon mal gefunden. Du findest ihn wieder.",
+   "fr": "Tu as déjà trouvé le chemin caché. Tu le retrouveras.",
+   "pl": "Ukryta ścieżka już raz się przed tobą odsłoniła. Odsłoni się znowu.",
+   "pt": "Você já achou o caminho escondido antes. Vai achar de novo."
   },
   {
-   "en": "Checkpoints exist for a reason. So do breaks."
+   "en": "Checkpoints exist for a reason. So do breaks.",
+   "de": "Checkpoints gibt es aus gutem Grund. Pausen auch.",
+   "fr": "Les points de contrôle existent pour une raison. Les pauses aussi.",
+   "pl": "Checkpointy są nie bez powodu. Przerwy też.",
+   "pt": "Checkpoints existem por um motivo. Pausas também."
   },
   {
-   "en": "Light the campfire, the night is still young."
+   "en": "Light the campfire, the night is still young.",
+   "de": "Zünd das Lagerfeuer an, die Nacht ist noch jung.",
+   "fr": "Allume le feu de camp, la nuit est encore jeune.",
+   "pl": "Rozpal ognisko, noc jest jeszcze młoda.",
+   "pt": "Acenda a fogueira, a noite ainda é uma criança."
   },
   {
-   "en": "The map is big. You only need the next step."
+   "en": "The map is big. You only need the next step.",
+   "de": "Die Karte ist groß. Du brauchst nur den nächsten Schritt.",
+   "fr": "La carte est grande. Il te suffit du prochain pas.",
+   "pl": "Mapa jest wielka. Potrzebujesz tylko następnego kroku.",
+   "pt": "O mapa é grande. Você só precisa do próximo passo."
   },
   {
-   "en": "Laugh at the glitch and keep going."
+   "en": "Laugh at the glitch and keep going.",
+   "de": "Lach über den Glitch und mach weiter.",
+   "fr": "Ris du bug et continue.",
+   "pl": "Pośmiej się z glitcha i graj dalej.",
+   "pt": "Ria do bug e continue."
   },
   {
-   "en": "Today, explore one corner you have never seen."
+   "en": "Today, explore one corner you have never seen.",
+   "de": "Erkunde heute eine Ecke, die du noch nie gesehen hast.",
+   "fr": "Aujourd’hui, explore un coin que tu n’as jamais vu.",
+   "pl": "Dziś odkryj zakątek, którego jeszcze nie znasz.",
+   "pt": "Hoje, explore um canto que você nunca viu."
   },
   {
-   "en": "Patience is a power-up."
+   "en": "Patience is a power-up.",
+   "de": "Geduld ist ein Power-up.",
+   "fr": "La patience est un bonus.",
+   "pl": "Cierpliwość to power-up.",
+   "pt": "Paciência é um power-up."
   },
   {
-   "en": "High fives count, even through a screen."
+   "en": "High fives count, even through a screen.",
+   "de": "High Fives zählen auch durch den Bildschirm.",
+   "fr": "Les checks comptent, même à travers un écran.",
+   "pl": "Przybicie piątki się liczy, nawet przez ekran.",
+   "pt": "High fives valem, até pela tela."
   },
   {
-   "en": "New day, new seed, new adventure."
+   "en": "New day, new seed, new adventure.",
+   "de": "Neuer Tag, neuer Seed, neues Abenteuer.",
+   "fr": "Nouveau jour, nouvelle seed, nouvelle aventure.",
+   "pl": "Nowy dzień, nowy seed, nowa przygoda.",
+   "pt": "Novo dia, nova seed, nova aventura."
   },
   {
-   "en": "Treat yourself like your favourite character."
+   "en": "Treat yourself like your favourite character.",
+   "de": "Behandle dich wie deine Lieblingsfigur.",
+   "fr": "Traite-toi comme ton personnage préféré.",
+   "pl": "Traktuj siebie jak swoją ulubioną postać.",
+   "pt": "Trate-se como seu personagem favorito."
   },
   {
-   "en": "It takes many tries to make it look easy."
+   "en": "It takes many tries to make it look easy.",
+   "de": "Es braucht viele Versuche, bis es leicht aussieht.",
+   "fr": "Il faut beaucoup d’essais pour que ça paraisse facile.",
+   "pl": "Trzeba wielu prób, żeby wyglądało to łatwo.",
+   "pt": "Leva muitas tentativas para parecer fácil."
   },
   {
-   "en": "The best teammates cheer for the missed shot too."
+   "en": "The best teammates cheer for the missed shot too.",
+   "de": "Die besten Teamkameraden jubeln auch beim verfehlten Schuss.",
+   "fr": "Les meilleurs coéquipiers t’encouragent aussi quand tu rates ton tir.",
+   "pl": "Najlepsi koledzy z drużyny dopingują też po chybionym strzale.",
+   "pt": "Os melhores parceiros torcem até quando você erra."
   },
   {
-   "en": "Even a short session can change the mood of a day."
+   "en": "Even a short session can change the mood of a day.",
+   "de": "Schon eine kurze Session kann die Stimmung eines Tages drehen.",
+   "fr": "Même une courte session peut changer l’humeur d’une journée.",
+   "pl": "Nawet krótka sesja może zmienić nastrój całego dnia.",
+   "pt": "Até uma sessão curta pode mudar o clima do dia."
   },
   {
-   "en": "Not every quest needs to be finished tonight."
+   "en": "Not every quest needs to be finished tonight.",
+   "de": "Nicht jede Quest muss heute Abend fertig werden.",
+   "fr": "Pas besoin de finir chaque quête ce soir.",
+   "pl": "Nie każde zadanie trzeba skończyć dziś wieczorem.",
+   "pt": "Nem toda missão precisa terminar hoje à noite."
   },
   {
-   "en": "A little practice today, a big win later."
+   "en": "A little practice today, a big win later.",
+   "de": "Heute ein bisschen üben, später ein großer Sieg.",
+   "fr": "Un peu d’entraînement aujourd’hui, une grande victoire plus tard.",
+   "pl": "Trochę praktyki dziś, wielka wygrana później.",
+   "pt": "Um pouco de prática hoje, uma grande vitória depois."
   },
   {
-   "en": "Some puzzles only open after a good night's sleep."
+   "en": "Some puzzles only open after a good night's sleep.",
+   "de": "Manche Rätsel lösen sich erst nach einer guten Nacht.",
+   "fr": "Certaines énigmes ne s’ouvrent qu’après une bonne nuit de sommeil.",
+   "pl": "Niektóre zagadki otwierają się dopiero po dobrze przespanej nocy.",
+   "pt": "Alguns quebra-cabeças só se abrem depois de uma boa noite de sono."
   },
   {
-   "en": "Play kind. The lobby remembers."
+   "en": "Play kind. The lobby remembers.",
+   "de": "Spiel freundlich. Die Lobby merkt es sich.",
+   "fr": "Joue gentiment. Le lobby s’en souvient.",
+   "pl": "Graj życzliwie. Lobby pamięta.",
+   "pt": "Jogue com gentileza. O lobby lembra."
   },
   {
-   "en": "The real loot is the time you enjoyed."
+   "en": "The real loot is the time you enjoyed.",
+   "de": "Die wahre Beute ist die Zeit, die du genossen hast.",
+   "fr": "Le vrai butin, c’est le temps que tu as apprécié.",
+   "pl": "Prawdziwy loot to czas, który sprawił ci radość.",
+   "pt": "O verdadeiro loot é o tempo que você curtiu."
   },
   {
-   "en": "Stay curious. Every menu hides a surprise."
+   "en": "Stay curious. Every menu hides a surprise.",
+   "de": "Bleib neugierig. Jedes Menü versteckt eine Überraschung.",
+   "fr": "Reste curieux. Chaque menu cache une surprise.",
+   "pl": "Zachowaj ciekawość. Każde menu kryje niespodziankę.",
+   "pt": "Continue curioso. Todo menu esconde uma surpresa."
   },
   {
-   "en": "Hold steady. The difficult part always ends."
+   "en": "Hold steady. The difficult part always ends.",
+   "de": "Halt durch. Der schwere Teil geht immer vorbei.",
+   "fr": "Tiens bon. La partie difficile finit toujours.",
+   "pl": "Wytrwaj. Trudna część zawsze się kończy.",
+   "pt": "Aguente firme. A parte difícil sempre acaba."
   },
   {
-   "en": "A deep breath is the best pause menu."
+   "en": "A deep breath is the best pause menu.",
+   "de": "Ein tiefer Atemzug ist das beste Pausenmenü.",
+   "fr": "Une grande inspiration, c’est le meilleur menu pause.",
+   "pl": "Głęboki oddech to najlepsze menu pauzy.",
+   "pt": "Uma respiração profunda é o melhor menu de pausa."
   },
   {
-   "en": "Great runs begin with a calm first minute."
+   "en": "Great runs begin with a calm first minute.",
+   "de": "Starke Runs beginnen mit einer ruhigen ersten Minute.",
+   "fr": "Les grandes parties commencent par une première minute calme.",
+   "pl": "Świetne przejścia zaczynają się od spokojnej pierwszej minuty.",
+   "pt": "Grandes runs começam com um primeiro minuto calmo."
   },
   {
-   "en": "Today is a good day to replay an old favourite."
+   "en": "Today is a good day to replay an old favourite.",
+   "de": "Heute ist ein guter Tag, um einen alten Liebling noch mal zu spielen.",
+   "fr": "Aujourd’hui, c’est le bon jour pour rejouer un vieux favori.",
+   "pl": "Dziś dobry dzień, żeby wrócić do starego ulubieńca.",
+   "pt": "Hoje é um bom dia para rejogar um velho favorito."
   }
  ]
 }

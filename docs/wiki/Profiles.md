@@ -1,14 +1,25 @@
+<img src="../assets/wiki/Profiles.jpg" alt="Profiles and family" width="100%" />
+
 # Profiles and family
 
-Each profile keeps its own play time, favourites, look and store sign-ins.
+Each profile keeps its own play time, favourites, look, sounds and store sign-ins.
 
-- **Pictures:** when you create a profile it gets a random drawn picture. Choose **Picture** to pick
-  one of 120 (planets, mountains, waves, gems, flowers, shapes, auroras, creatures), use a photo from
-  this PC, or just your initial. Change it later: on the profile screen press Y on the profile, **Change picture**.
-  Photos are cropped square and stored on this PC only.
-- **PIN:** protects a profile. On the profile screen press Y on the profile.
-- **Guests:** for visitors. Temporary guests are removed when they are done unless you keep them.
-- **Family:** a manager with a PIN can set daily play time for children and allow, ask for or
-  block games. Obsydyn warns before time runs out, then closes the game cleanly.
+<img src="../assets/avatars.jpg" alt="Some of the 120 profile pictures" width="100%" />
 
-![Profile pictures](../screenshots/pictures.jpg)
+| | |
+| --- | --- |
+| **Pictures** | 120 drawn pictures in eight themes: planets, mountains, waves, gems, flowers, shapes, auroras and creatures. Or a photo from this PC (cropped square, stays on this PC), or just your initial. |
+| **PIN** | protects a profile. On the profile screen press **Y** on it. |
+| **Guests** | for visitors. Temporary guests are removed when they are done, unless you keep them. |
+| **Family** | a manager with a PIN sets daily play time for children and allows, asks for or blocks games. Obsydyn warns before time runs out, then closes the game cleanly. |
+
+## Set up this PC
+
+With a family account, the PC can sign in by itself and open Obsydyn straight away, like a console.
+Settings, Startup, **Family account and sign-in**. Your own account stays as it is.
+
+<img src="../assets/shots/pcsetup.jpg" alt="Set up this PC" width="100%" />
+
+---
+
+<div align="center"><sub><a href="Controllers.md">← Controllers</a> &nbsp;·&nbsp; <a href="Home.md">Wiki home</a> &nbsp;·&nbsp; <a href="Game-Pages.md">Game pages →</a></sub></div>
