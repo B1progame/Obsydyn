@@ -149,7 +149,7 @@
   })
   async function recordThat() { try { await api.recordThat(); toast('Saved the last moments as a clip (Windows Game Bar). Background recording must be on in Windows settings, Gaming, Captures.', 7000) } catch (e) { toast(String(e)) } }
   function vol(k: string, d: number) { return parseFloat(pv(k, String(d))) }
-  const pack = $derived(MUSIC_PACKS.find(p => p[0] === pv('music_pack', 'theme'))?.[1] ?? '')
+  const pack = $derived(MUSIC_PACKS.find(p => p[0] === pv('music_pack', 'aurora'))?.[1] ?? '')
   /** The one thing worth knowing about an icon, shown next to its name. */
   const info = (id: string) => id === 'network' ? (app.offline ? 'Offline mode' : net.online ? 'Connected' : 'No connection')
     : id === 'controller' ? (pads.list.length ? `${pads.list.length} connected` : 'None connected')
@@ -209,7 +209,7 @@
           <Row label="Updates" desc="Obsydyn and your other apps" kind="button" onclick={() => settings('updates')} />
         {:else if open === 'music'}
           <div class="h3">Music</div>
-          <Row label="Background music" kind="cycle" value={pv('music_pack', 'theme')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={v => setP('music_pack', String(v))} />
+          <Row label="Background music" kind="cycle" value={pv('music_pack', 'aurora')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={v => setP('music_pack', String(v))} />
           <Row label="Music volume" kind="slider" pct={vol('vol_music', 0.35)} onchange={v => setP('vol_music', String(v))} />
         {:else if open === 'sound'}
           <div class="h3">Sound</div>

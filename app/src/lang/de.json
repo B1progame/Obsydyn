@@ -1505,5 +1505,7 @@
  "Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard.": "Scanne einen Code mit der Handykamera. Quer ist es ein voller Controller, hochkant eine Fernbedienung mit Tastatur.",
  "Choose a PIN for {0}": "Wähle eine PIN für {0}",
  "games found": "Spiele gefunden",
- "Scan again": "Erneut suchen"
+ "Scan again": "Erneut suchen",
+ "Hold Esc or View to close a site. Y removes a site you added.": "Halte Esc oder View gedrückt, um eine Seite zu schließen. Mit Y entfernst du eine hinzugefügte Seite.",
+ "Hold Esc to close": "Esc gedrückt halten zum Schließen"
 }

@@ -1298,5 +1298,7 @@
  "Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard.": "Zeskanuj kod aparatem telefonu. Poziomo to pełny kontroler, pionowo pilot z klawiaturą.",
  "Choose a PIN for {0}": "Wybierz PIN dla: {0}",
  "games found": "znalezionych gier",
- "Scan again": "Szukaj ponownie"
+ "Scan again": "Szukaj ponownie",
+ "Hold Esc or View to close a site. Y removes a site you added.": "Przytrzymaj Esc lub Widok, aby zamknąć stronę. Y usuwa dodaną stronę.",
+ "Hold Esc to close": "Przytrzymaj Esc, aby zamknąć"
 }

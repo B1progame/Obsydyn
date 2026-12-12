@@ -4,6 +4,7 @@
   import Row from './Row.svelte'
   import Entry from './Entry.svelte'
   import ConfigEditor from './ConfigEditor.svelte'
+  import ButtonStyle from './ButtonStyle.svelte'
   import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav } from './state.svelte'
   import { t, duration } from './i18n'
   import { opts } from './Opt'
@@ -113,6 +114,8 @@
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
+
+      <ButtonStyle id={g.id} />
 
       <div class="sub">Settings files</div>
       {#if files === null}<div class="lead">Looking for settings files…</div>

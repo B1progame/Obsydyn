@@ -18,10 +18,17 @@ fn bar_script(mode: &str, title: &str, accent: &str) -> String {
     format!("window.__obsMode={mode};window.__obsTitle={title};window.__obsAccent=\"{ac}\";\n{}", BAR_JS)
 }
 
+/// Holding Escape for 3 seconds closes the browser. Runs in every frame (a key pressed inside an
+/// iframe or video player never reaches the top page); frames pass it up, the top page shows the ring.
+fn esc_script(text: &str) -> String {
+    let text = serde_json::to_string(text).unwrap_or_else(|_| "\"Hold Esc to close\"".into());
+    format!("window.__obsEscText={text};\n{}", ESC_JS)
+}
+
 const TV_AGENT: &str = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 (KHTML, like Gecko) 85.0.4183.93/6.5 TV Safari/537.36";
 
 /// `profile` keeps each profile's sign-ins apart: every profile has its own cookies and storage.
-pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, profile: i64) -> Result<(), String> {
+pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, profile: i64, esc_text: &str) -> Result<(), String> {
     let u: tauri::Url = url.parse().map_err(|_| "Not a web address".to_string())?;
     if u.scheme() != "https" && u.scheme() != "http" { return Err("Only web addresses open here".into()) }
     if let Some(w) = app.get_webview_window(LABEL) { let _ = w.close(); }
@@ -43,6 +50,7 @@ pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, p
         .decorations(!full)
         .focused(true)
         .initialization_script(bar_script(mode, title, accent))
+        .initialization_script_for_all_frames(esc_script(esc_text))
         .on_navigation(move |url| {
             if url.host_str() == Some(CLOSE_HOST) {
                 let h = h.clone();
@@ -194,12 +202,73 @@ const BAR_JS: &str = r##"
 })()
 "##;
 
+const ESC_JS: &str = r##"
+(() => {
+  if (window.__obsEsc) return
+  window.__obsEsc = true
+  const HOLD = 3000
+  const isTop = window.top === window
+  const send = k => { try { window.top.postMessage({ __obsEsc: k }, '*') } catch (e) {} }
+  if (!isTop) {
+    // frames: only report Escape going down and up
+    let held = false
+    const up = () => { if (held) { held = false; send('up') } }
+    addEventListener('keydown', e => { if (e.key === 'Escape') { held = true; send('down') } }, true)
+    addEventListener('keyup', e => { if (e.key === 'Escape') up() }, true)
+    addEventListener('blur', up)
+    return
+  }
+  let host = null, ring = null, label = null, start = 0, last = 0, raf = 0
+  const C = 2 * Math.PI * 15
+  function build() {
+    if (host || !document.documentElement) return !!host
+    host = document.createElement('obsydyn-esc')
+    host.style.cssText = 'all:initial;position:fixed;left:50%;bottom:36px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;display:none'
+    const sh = host.attachShadow({ mode: 'closed' })
+    sh.innerHTML = `<style>
+      .p { display: flex; align-items: center; gap: 12px; padding: 9px 20px 9px 10px; border-radius: 28px; font: 600 15px/1 system-ui, 'Segoe UI', sans-serif; color: #f2f4fa; white-space: nowrap;
+        background: rgba(16, 18, 30, .82); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+      svg { width: 36px; height: 36px; transform: rotate(-90deg); }
+      circle { fill: none; stroke-width: 3; }
+      .t { stroke: rgba(255,255,255,.18); }
+      .f { stroke: ${window.__obsAccent || '#ffffff'}; stroke-linecap: round; stroke-dasharray: ${C}; stroke-dashoffset: ${C}; }
+    </style><div class="p"><svg viewBox="0 0 36 36"><circle class="t" cx="18" cy="18" r="15"/><circle class="f" cx="18" cy="18" r="15"/></svg><span></span></div>`
+    ring = sh.querySelector('.f'); label = sh.querySelector('span')
+    label.textContent = window.__obsEscText || 'Hold Esc to close'
+    document.documentElement.appendChild(host)
+    return true
+  }
+  const stop = () => { start = 0; cancelAnimationFrame(raf); if (host) host.style.display = 'none' }
+  const tick = () => {
+    if (!start) return
+    const now = performance.now()
+    // a missed key release must not leave the countdown running: repeats stop arriving
+    if (now - last > 1500) return stop()
+    const f = Math.min(1, (now - start) / HOLD)
+    // the ring only appears after a moment, so a normal tap never flashes it
+    if (now - start > 400 && build()) { host.style.display = 'block'; ring.style.strokeDashoffset = String(C * (1 - f)) }
+    if (f >= 1) { stop(); location.href = 'https://obsydyn.invalid/close'; return }
+    raf = requestAnimationFrame(tick)
+  }
+  const down = () => { last = performance.now(); if (!start) { start = last; raf = requestAnimationFrame(tick) } }
+  addEventListener('keydown', e => { if (e.key === 'Escape') down() }, true)
+  addEventListener('keyup', e => { if (e.key === 'Escape') stop() }, true)
+  addEventListener('blur', stop)
+  addEventListener('message', e => {
+    const d = e.data
+    if (!d || typeof d !== 'object' || e.source === window) return
+    if (d.__obsEsc === 'down') down(); else if (d.__obsEsc === 'up') stop()
+  })
+})()
+"##;
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_bar_knows_its_mode_and_title_safely() {
         let s = super::bar_script("game", "A \"quoted\" </script> name", "#a5b4fc\";alert(1)//");
         assert!(s.contains("__obsAccent=\"#ffffff\""));
+        assert!(super::esc_script("Hold \"Esc\"").starts_with("window.__obsEscText=\"Hold \\\"Esc\\\"\";"));
         assert!(s.starts_with("window.__obsMode=\"game\";window.__obsTitle=\"A \\\"quoted\\\" </script> name\";"));
     }
 }

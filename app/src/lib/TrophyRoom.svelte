@@ -7,9 +7,11 @@
   import Cup from './Cup.svelte'
   import { app, byId, closeOv, toast, profile } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf } from './trophies.svelte'
+  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf } from './trophies.svelte'
   // pictures that failed to load (offline, a moved file): the drawn trophy stands in
   const bad: Record<string, boolean> = $state({})
+  // the first of a game's pictures that has not failed
+  const gimg = (g: GameTrophies, tall = false) => imagesOf(g, tall).find(u => !bad[u])
   const pic = (t: { earned: number | null; icon: string; icon_gray: string }) => (t.earned !== null ? t.icon : t.icon_gray)
   import type { GameTrophies } from './api'
 
@@ -68,7 +70,7 @@
         {@const gc = gameCounts(g)}
         {@const x = byId(g.game)}
         <button class="row glass plain" data-f data-game={g.game} onclick={() => openGame(g)}>
-          <span class="cov">{#if x}<Art g={x} />{:else if g.image && !bad[g.image]}<img class="gi" src={g.image} alt="" loading="lazy" onerror={() => (bad[g.image ?? ''] = true)} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
+          <span class="cov">{#if x}<Art g={x} />{:else if gimg(g)}{@const u = gimg(g) ?? ''}<img class="gi" src={u} alt="" loading="lazy" onerror={() => (bad[u] = true)} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
             <span class="bar"><i style:width="{pct(g)}%"></i></span>
@@ -85,7 +87,7 @@
     {@const gc = gameCounts(cur)}
     <div class="detail">
       <aside class="side">
-        <div class="big">{#if x}<Art g={x} />{:else if cur.image && !bad[cur.image]}<img class="gi" src={cur.image} alt="" onerror={() => (bad[cur.image ?? ''] = true)} />{:else}<span class="cup"><Cup tier="gold" size={120} dim /></span>{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
+        <div class="big">{#if x}<Art g={x} />{:else if gimg(cur, true)}{@const u = gimg(cur, true) ?? ''}<img class="gi" src={u} alt="" onerror={() => (bad[u] = true)} />{:else}<span class="cup"><Cup tier="gold" size={120} dim /></span>{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
         <div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>

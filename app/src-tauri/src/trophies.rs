@@ -207,9 +207,65 @@ pub fn steam_rarity(appid: &str) -> Result<BTreeMap<String, f32>, String> {
     Ok(out)
 }
 
+/// The "name" of an appmanifest_<id>.acf.
+fn acf_name(text: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let p: Vec<&str> = l.split('"').collect();
+        (p.len() >= 4 && p[1].eq_ignore_ascii_case("name") && !p[3].trim().is_empty()).then(|| p[3].trim().to_string())
+    })
+}
+
+/// A Steam game's name from the appmanifest of any Steam library on this PC (installed games).
+fn manifest_name(appid: &str) -> Option<String> {
+    crate::sources::steam_libraries().iter().find_map(|l| std::fs::read_to_string(l.join(format!("appmanifest_{appid}.acf"))).ok().and_then(|t| acf_name(&t)))
+}
+
+/// A Steam game's name from the public store page data. Only the app id is sent.
+fn store_name(appid: &str) -> Option<String> {
+    let v: serde_json::Value = ureq::get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic"))
+        .timeout(std::time::Duration::from_secs(5)).call().ok()?.into_json().ok()?;
+    v[appid]["data"]["name"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Gives every Steam list without a name its real one: from the game's manifest on this PC, else
+/// from a small cache file, else from Steam's store once (then cached in `cache`).
+pub fn name_steam_games(list: &mut [GameTrophies], cache: &std::path::Path) {
+    let mut names: BTreeMap<String, String> = std::fs::read_to_string(cache).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let (mut changed, mut offline) = (false, false);
+    for g in list.iter_mut().filter(|g| g.source == "steam" && g.title.is_empty() && !g.appid.is_empty() && g.appid.chars().all(|c| c.is_ascii_digit())) {
+        if let Some(n) = manifest_name(&g.appid).or_else(|| names.get(&g.appid).cloned()) { g.title = n; continue }
+        if offline { continue }
+        match store_name(&g.appid) {
+            Some(n) => { names.insert(g.appid.clone(), n.clone()); g.title = n; changed = true }
+            None => offline = true,
+        }
+    }
+    if changed {
+        if let Some(d) = cache.parent() { let _ = std::fs::create_dir_all(d); }
+        if let Ok(t) = serde_json::to_string(&names) { let _ = std::fs::write(cache, t); }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_name_of_an_appmanifest() {
+        assert_eq!(acf_name("\"AppState\"\n{\n\t\"appid\"\t\t\"1817190\"\n\t\"name\"\t\t\"Marvel's Spider-Man: Miles Morales\"\n}\n").as_deref(), Some("Marvel's Spider-Man: Miles Morales"));
+        assert_eq!(acf_name("not a manifest"), None);
+    }
+
+    /// Run with: cargo test --lib names_app_1817190 -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn names_app_1817190() {
+        let t = tempfile::tempdir().unwrap();
+        let mut l = vec![GameTrophies { game: "steam:1817190".into(), appid: "1817190".into(), list: vec![], source: "steam".into(), title: String::new(), image: String::new(), rarity: BTreeMap::new() }];
+        name_steam_games(&mut l, &t.path().join("steam_names.json"));
+        println!("1817190 -> {:?} (cache: {})", l[0].title, std::fs::read_to_string(t.path().join("steam_names.json")).unwrap_or_default());
+        assert!(!l[0].title.is_empty());
+    }
 
     fn kv(out: &mut Vec<u8>, t: u8, k: &str) { out.push(t); out.extend(k.as_bytes()); out.push(0) }
 

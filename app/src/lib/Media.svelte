@@ -36,7 +36,7 @@
 
   <div class="note muted">
     {#if gs('web_in', 'obsydyn') === 'system'}<span>Sites open in your usual browser (Settings, Network and devices).</span>{:else}<span>Opens fullscreen in Obsydyn. Press Start for back, reload and close.</span>{/if}
-    <span>In a web game, hold View to close it. Y removes a site you added.</span>
+    <span>Hold Esc or View to close a site. Y removes a site you added.</span>
   </div>
 </section>
 

@@ -111,7 +111,7 @@
     window.addEventListener('focus', on); window.addEventListener('blur', off); document.addEventListener('visibilitychange', vis)
     return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); document.removeEventListener('visibilitychange', vis) }
   })
-  $effect(() => { setMusic(resolvePack(pv('music_pack', 'theme'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
   $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
 
   onMount(() => {

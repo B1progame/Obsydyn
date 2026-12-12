@@ -1,6 +1,7 @@
 export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number }
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
+export type ButtonInfo = { chosen: string; style: string; pad: string; action: string; sentence: string; detail: string; patch: { applied: boolean; listed: string | null; allowed: boolean; reason: string; warning: string } }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
@@ -149,6 +150,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'web_art': return null as T
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
+    case 'button_info': return { chosen: 'auto', style: 'playstation', pad: 'playstation', action: /hollow/i.test(a.id) ? 'auto' : 'none', sentence: /hollow/i.test(a.id) ? 'This game picks its buttons itself.' : 'This game only knows Xbox buttons.', detail: '', patch: { applied: false, listed: null, allowed: false, reason: 'Obsydyn does not know that this game is free of anti-cheat.', warning: 'This changes the game\'s files. Online play could get you banned; store updates may undo it.' } } as T
+    case 'button_patch_apply': case 'button_patch_restore': return undefined as T
     case 'telemetry_ready': return false as T
     case 'steam_news': return [] as T
     case 'disk_space': return [0, 0] as T
@@ -320,7 +323,7 @@ export const api = {
   appUpdates: () => core<AppUpdate[]>('app_updates'),
   appReinstall: (id: string) => core<void>('app_reinstall', { id }),
   appUpdate: (id: string) => core<void>('app_update', { id }),
-  webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0) => (native ? core<void>('web_open', { url, title, mode, accent, profile }) : Promise.resolve(void window.open(url, '_blank'))),
+  webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0, esc = 'Hold Esc to close') => (native ? core<void>('web_open', { url, title, mode, accent, profile, esc }) : Promise.resolve(void window.open(url, '_blank'))),
   webClose: () => (native ? core<boolean>('web_close') : Promise.resolve(false)),
   pickPath: (folder: boolean, title: string) => core<string | null>('pick_path', { folder, title }),
   updateLegacy: () => core<string | null>('update_legacy'),
@@ -332,6 +335,9 @@ export const api = {
   telemetryTick: () => core<boolean>('telemetry_tick'),
   telemetryReady: () => core<boolean>('telemetry_ready'),
   launchInfo: (id: string) => core<string>('launch_info', { id }),
+  buttonInfo: (id: string) => core<ButtonInfo>('button_info', { id }),
+  buttonPatchApply: (id: string, source: string | null, target: string | null, confirmed: boolean) => core<void>('button_patch_apply', { id, source, target, confirmed }),
+  buttonPatchRestore: (id: string) => core<void>('button_patch_restore', { id }),
   steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
   ytDlpStatus: () => core<string | null>('yt_dlp_status'),
   ytDlpInstall: () => core<string>('yt_dlp_install'),

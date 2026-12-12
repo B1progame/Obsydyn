@@ -1,5 +1,6 @@
 // Sites opened in Obsydyn's own browser: the media list, game sites, and sites the person added.
 import { api } from './api'
+import { tr } from './lang.svelte'
 import { app, gs, setG, toast, pid } from './state.svelte'
 
 export type Site = { id: string; name: string; url: string; kind: 'game' | 'app' }
@@ -22,7 +23,7 @@ export async function removeSite(id: string) {
 export async function openSite(url: string, name: string, kind: 'media' | 'game' = 'media') {
   if (app.offline) { toast('Offline. This needs the internet.'); return }
   if (!app.native || gs('web_in', 'obsydyn') === 'system') { api.openUrl(url).then(() => toast(`${name} opens in your browser`)).catch(e => toast(String(e))); return }
-  try { await api.webOpen(url, name, kind, accentHex(), pid()) } catch (e) { toast(String(e)) }
+  try { await api.webOpen(url, name, kind, accentHex(), pid(), tr('Hold Esc to close')) } catch (e) { toast(String(e)) }
 }
 export const iconOf = (url: string) => { try { return new URL(url).origin + '/favicon.ico' } catch { return '' } }
 

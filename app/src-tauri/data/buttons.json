@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "What Obsydyn does about button pictures, per game. Keys: store + ids (exact), or the title with only letters and digits. action: auto (the game picks its own pictures), config-key (Obsydyn writes the game's own setting, through a writer), env (environment variables at start), hint (tell the person which in-game option to use), none (the game only knows Xbox buttons). anticheat/online: true or false when known; leave out when unknown (unknown counts as unsafe). Facts about prompts come from PCGamingWiki's Input fields (2026-12), research in docs/research/button-prompts.md.",
+  "games": [
+    { "store": "steam", "ids": ["367520"], "title": "Hollow Knight", "action": "auto",
+      "note": "It shows PlayStation and Nintendo buttons when it sees such a controller. Its Nintendo layout is used in menus only.", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["526870"], "title": "Satisfactory", "action": "hint",
+      "hint": "Open Settings, then Controls, turn the controller on, and pick the PlayStation prompts there.",
+      "note": "Its settings file key for this is not known yet, so Obsydyn does not write it.", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["1551360"], "title": "Forza Horizon 5", "action": "none",
+      "note": "Only a community mod or an XInput wrapper changes this. Obsydyn does not install either.", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["255710"], "title": "Cities: Skylines", "action": "none", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["220200"], "title": "Kerbal Space Program", "action": "none", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["945360"], "title": "Among Us", "action": "none", "source": "pcgamingwiki", "verified": "2026-12" },
+    { "store": "steam", "ids": ["322170"], "title": "Geometry Dash", "action": "none", "source": "pcgamingwiki", "verified": "2026-12" },
+
+    { "store": "recomp", "bound": true, "ids": ["zelda64", "rl:zelda64recomp", "rl:zelda64recompiled"], "title": "Zelda 64: Recompiled", "aliases": ["Zelda64Recomp", "Zelda 64 Recompiled"],
+      "action": "config-key", "writer": "zelda64recomp",
+      "note": "It shows N64 button names, not Xbox letters. What changes is which button is A and B (controls.json, verified in its source).", "anticheat": false, "online": false, "source": "github Zelda64Recomp/Zelda64Recomp", "verified": "2026-12" },
+    { "store": "recomp", "bound": true, "ids": ["mk64", "starfox64", "banjo", "rl:mk64recomp", "rl:starfox64recomp"], "title": "N64 recompiled ports", "aliases": ["Mario Kart 64: Recompiled", "Star Fox 64: Recompiled", "Banjo-Kazooie: Recompiled"],
+      "action": "hint", "hint": "Open the game's controller settings and put A and B where your controller has them.",
+      "note": "These may share Zelda 64's controls.json, but that is not checked, so Obsydyn does not write it.", "anticheat": false, "online": false },
+    { "store": "recomp", "bound": true, "ids": ["soh", "2ship", "starship", "sm64", "spaghetti"], "title": "Decompiled PC ports", "aliases": ["Ship of Harkinian", "2 Ship 2 Harkinian", "Starship", "Super Mario 64 PC", "Spaghetti Kart"],
+      "action": "hint", "hint": "Open the game's controller or input editor and map the buttons you want.",
+      "note": "They draw fixed N64 labels. Their config file names are not verified.", "anticheat": false, "online": false },
+
+    { "store": "app", "bound": true, "ids": ["app:retroarch", "retroarch"], "title": "RetroArch", "action": "config-key", "writer": "retroarch",
+      "note": "Sets which face button confirms in its menus (menu_swap_ok_cancel_buttons in retroarch.cfg). Per-controller autoconfig files are not written.", "anticheat": false, "online": false, "source": "retroarch.cfg", "verified": "2026-12" },
+    { "store": "app", "bound": true, "ids": ["app:dolphin", "app:pcsx2", "app:duckstation", "app:ppsspp", "app:cemu", "app:rpcs3", "app:ryujinx"], "title": "Emulators", "aliases": ["Dolphin", "PCSX2", "DuckStation", "PPSSPP", "Cemu", "RPCS3", "Ryujinx"],
+      "action": "hint", "hint": "Open the emulator's controller settings. Many have a setting to swap confirm and cancel.",
+      "note": "Their settings files are not verified, so Obsydyn does not write them.", "anticheat": false, "online": false }
+  ],
+  "patches": []
+}

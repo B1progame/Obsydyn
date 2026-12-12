@@ -40,7 +40,7 @@ export async function loadTrophies(force = false) {
   loadedFor = app.games.length
   try {
     const ids = app.games.filter(g => g.source === 'steam').map(g => g.id)
-    steamList = (await api.trophies(app.lang, ids)).filter(g => g.list.length)
+    steamList = match((await api.trophies(app.lang, ids)).filter(g => g.list.length))
     await loadSessions()
     for (const g of steamList) { try { const c = JSON.parse(gs('rar:' + g.appid, 'null')); if (c) tro.rarity[g.game] = c.p } catch {} }
     assemble()
@@ -87,7 +87,8 @@ function alias(t: string): string | undefined {
 function match(list: GameTrophies[]): GameTrophies[] {
   const by = new Map(app.games.map(g => [norm(g.title), g.id]))
   return list.map(g => {
-    const id = by.get(norm(g.title ?? '')) ?? alias(g.title ?? '')
+    // a Steam list belongs to the library game with the same Steam app id, else the one with its name
+    const id = (g.source === 'steam' ? app.games.find(x => x.source === 'steam' && x.native_id === g.appid)?.id : undefined) ?? by.get(norm(g.title ?? '')) ?? alias(g.title ?? '')
     if (g.rarity) tro.rarity[id ?? g.game] = g.rarity
     return id ? { ...g, game: id } : g
   })
@@ -224,6 +225,11 @@ export function tierOf(game: string, t: Trophy): Tier {
 export const done = (g: GameTrophies) => g.list.filter(t => t.earned !== null).length
 export const full = (g: GameTrophies) => g.list.length > 0 && done(g) === g.list.length
 export const lastEarned = (g: GameTrophies) => Math.max(0, ...g.list.map(t => t.earned ?? 0))
+/** Pictures to try for a game that is not in the library, best first: the service's own, then Steam's public art by app id. */
+export function imagesOf(g: GameTrophies, tall = false): string[] {
+  const st = /^\d+$/.test(g.appid) && (g.source ?? 'steam') === 'steam' ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/` : ''
+  return [...(tall && st ? [st + 'library_600x900_2x.jpg'] : []), g.image ?? '', ...(st ? [st + 'header.jpg'] : [])].filter(Boolean)
+}
 export const titleOf = (g: GameTrophies) => byId(g.game)?.title ?? (g.title || 'Steam game ' + g.appid)
 
 /** Earned trophies per tier, platinum being a game with every achievement. */
