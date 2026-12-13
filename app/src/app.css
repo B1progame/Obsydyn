@@ -84,8 +84,9 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 
 /* shared page layout */
 .pg { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 70px; display: flex; flex-direction: column; gap: 34px; }
-/* scrolling pages fade out at the bottom instead of cutting tiles in half */
-.pg.scroll { mask-image: linear-gradient(180deg, #000 calc(100% - 48px), transparent); }
+/* every scrolling area (.scroll, or .fade for one that scrolls by other rules) fades softly at the top and the
+   bottom edge, only where more content is hidden; src/lib/fade.ts sets data-fade, --ft and --fb. .nofade opts out. */
+:is(.scroll, .fade)[data-fade]:not(.nofade, .hub, [data-ov], pre) { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), transparent 100%); }
 .pg .sec { display: flex; flex-direction: column; gap: 18px; }
 .pg .sec > .h2 { margin-left: 6px; }
 .pg .lead { font-size: 1.3125rem; color: var(--dim); max-width: 900px; line-height: 1.45; margin-left: 6px; }

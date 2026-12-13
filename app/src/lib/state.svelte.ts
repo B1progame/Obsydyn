@@ -535,6 +535,8 @@ export function autoUpdates() {
   // installing at start checks right away, every start
   if (m === 'start' || m === 'both') setTimeout(() => checkUpdates(true, true), 4000)
   const tick = () => { if (gbool('upd_auto', true) && Date.now() - Number(gs('upd_last', '0')) > 20 * 3600 * 1000) checkUpdates(true) }
-  setTimeout(tick, 15000)
+  // once per start the news is fetched even when the last check was recent, so Settings and the power menu
+  // know of a waiting update right away (checkUpdates tells only once per version)
+  setTimeout(() => { if (gbool('upd_auto', true) && !app.updRel && app.upd === 'idle') checkUpdates(true); else tick() }, 15000)
   setInterval(tick, 3600 * 1000)
 }

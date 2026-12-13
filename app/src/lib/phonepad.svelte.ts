@@ -1,7 +1,7 @@
 // The phone controller in the interface: answers phones that want to join (the PIN is checked here,
 // where the profiles live), and turns a phone's input into menu moves when there is no virtual pad.
 import { api, type PhoneSeat } from './api'
-import { app, toast } from './state.svelte'
+import { app, toast, profile } from './state.svelte'
 
 export const phone = $state({ seats: [] as PhoneSeat[], started: false })
 const COLORS = ['#7aa2ff', '#ff8fa8', '#7be0b6', '#ffc66d', '#b79bff', '#6fd3ff', '#ff9e6d']
@@ -17,6 +17,13 @@ export async function startPhone() {
   phone.started = true
   if (!wired) {
     wired = true
+    // the remote belongs to the profile that is playing: Rust is told on every switch (none while "Who is playing?" is up)
+    $effect.root(() => {
+      $effect(() => {
+        const p = app.ov.includes('who') ? undefined : profile()
+        api.phoneActive(p && p.id != null ? p.id : null, p?.name ?? '').catch(() => {})
+      })
+    })
     phone.seats = await api.phoneSeats().catch(() => [])
     api.onPhone<{ id: number; profile: number | 'guest'; pin: string; device: string }>('phone-join', j => join(j))
     api.onPhone<PhoneSeat[]>('phone-seats', s => {
@@ -36,7 +43,7 @@ function join(j: { id: number; profile: number | 'guest'; pin: string; device: s
   const p = app.profiles[j.profile]
   if (!p) { api.phoneReply(j.id, { ok: false, why: 'That profile is gone. Pick again.' }); return }
   if (p.pin && p.pin !== String(j.pin ?? '')) { api.phoneReply(j.id, { ok: false, why: 'Wrong PIN' }); return }
-  api.phoneReply(j.id, { ok: true, name: p.name, color: colorOf(j.profile) })
+  api.phoneReply(j.id, { ok: true, id: p.id, name: p.name, color: colorOf(j.profile) })
 }
 
 // a key the menus understand, sent as if it was typed

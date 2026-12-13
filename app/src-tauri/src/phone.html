@@ -80,6 +80,27 @@
   .type input { flex: 1; height: 56px; border-radius: 20px; border: 1px solid var(--line); background: var(--glass); color: #fff; font: inherit; font-size: 1rem; padding: 0 18px; outline: none; touch-action: auto; user-select: text; -webkit-user-select: text; }
   .type input:focus { border-color: rgba(255,255,255,.5); }
   .type button { width: 56px; height: 56px; }
+  /* mode switch: Selector or Cursor */
+  .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line); flex: none; }
+  .seg .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 16px; background: #fff; transition: transform .22s cubic-bezier(.3,.9,.3,1); }
+  .seg[data-mode=cursor] .thumb { transform: translateX(100%); }
+  .seg button { position: relative; height: 46px; display: flex; align-items: center; justify-content: center; gap: 9px; background: none; border: 0; color: #fff; font: inherit; font-weight: 700; transition: color .2s; }
+  .seg button svg { width: 22px; height: 22px; }
+  .seg button.on { color: #0a0c14; }
+  #hint { max-width: 240px; text-align: center; pointer-events: none; }
+  .pad2.drag { background: rgba(255,255,255,.14); }
+  .gate { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; color: var(--dim); }
+  .gate p { max-width: 280px; }
+  .gate button { height: 52px; padding: 0 28px; border-radius: 18px; background: #fff; color: #0a0c14; border: 0; font: inherit; font-weight: 700; }
+  .gate button[hidden] { display: none; }
+  #remote:not([data-rs=on]) .gate { display: flex; }
+  #remote:not([data-rs=on]) .seg, #remote:not([data-rs=on]) .pad2, #remote:not([data-rs=on]) .rrow, #remote:not([data-rs=on]) .type { display: none !important; }
+  .rb.kbd { display: none; }
+  #remote[data-mode=cursor] .rrow { grid-template-columns: repeat(5, 1fr); }
+  #remote[data-mode=cursor] .rb.kbd { display: grid; }
+  #remote[data-mode=cursor] .type { display: none; }
+  #remote[data-mode=cursor].kb .type { display: flex; }
+  #remote[data-mode=cursor] .pad2 { color: rgba(255,255,255,.3); }
   .note { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; padding: 10px 16px; border-radius: 14px; background: rgba(20,22,30,.92); border: 1px solid var(--line); font-size: .9rem; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 9; }
   .note.on { opacity: 1; }
 </style>
@@ -95,6 +116,9 @@
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dpad" viewBox="0 0 24 24"><path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5.5 3.5 19 13.6l-5.9.9 3.2 6.2-2.7 1.3-3.1-6.3-4.5 4.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 9a6 6 0 0 0-5-5m5 5 1.5-2.5M19 9l-2.7-.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
@@ -122,14 +146,20 @@
   <div class="chip" id="padChip"></div>
 </section>
 
-<section id="remote" class="screen">
+<section id="remote" class="screen" data-mode="selector" data-rs="idle">
+  <div class="seg" id="seg" data-mode="selector" role="tablist" aria-label="Control mode"><i class="thumb"></i>
+    <button data-m="selector" role="tab" class="on"><svg><use href="#i-dpad"/></svg>Selector</button>
+    <button data-m="cursor" role="tab"><svg><use href="#i-cursor"/></svg>Cursor</button>
+  </div>
   <div class="rtop"><div class="who-chip" id="remoteChip"></div><div class="turn"><svg><use href="#i-rotate"/></svg>Turn for the full controller</div></div>
-  <div class="pad2" id="touch">Swipe to move, tap to select</div>
+  <div class="gate"><p id="gateText"></p><button id="gateBtn" hidden></button></div>
+  <div class="pad2" id="touch"><span id="hint">Swipe to move, tap to select</span></div>
   <div class="rrow">
     <button class="rb" data-k="b" aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <button class="rb" data-k="home" aria-label="Home"><svg><use href="#i-gem"/></svg></button>
     <button class="rb" data-k="options" aria-label="Options"><svg><use href="#i-dots"/></svg></button>
     <button class="rb" data-k="menu" aria-label="Control center"><svg><use href="#i-menu"/></svg></button>
+    <button class="rb kbd" id="kbd" aria-label="Keyboard"><svg><use href="#i-kbd"/></svg></button>
   </div>
   <form class="type" id="typeForm"><input id="typeIn" placeholder="Type on the TV" autocomplete="off" enterkeyhint="send"><button class="rb" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
 </section>
@@ -144,6 +174,10 @@
   const show = id => { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id) }
   const note = t => { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(note.t); note.t = setTimeout(() => n.classList.remove('on'), 2600) }
   const device = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : 'Phone' })()
+  const MODE_KEY = 'obsydyn.padmode'
+  let mode = 'selector'
+  try { if (localStorage.getItem(MODE_KEY) === 'cursor') mode = 'cursor' } catch {}
+  let rs = 'idle' // the remote: idle, asking, on, guest (not allowed), other (another profile is playing), nobody (no profile is playing), lost (taken by another phone)
   let ws = null, me = null, profiles = [], chosen = null, pin = '', joined = false
 
   // ---------------- connection ----------------
@@ -152,7 +186,8 @@
     ws.onmessage = e => {
       const m = JSON.parse(e.data)
       if (m.t === 'hello') { profiles = m.profiles || []; if (chosen !== null && !needsPin(chosen)) join(chosen, ''); else { people(); show('who') } }
-      else if (m.t === 'joined') { me = m; joined = true; document.documentElement.style.setProperty('--ac', m.color); chips(); layout(); buzz([10, 40, 10]) }
+      else if (m.t === 'joined') { me = m; joined = true; document.documentElement.style.setProperty('--ac', m.color); chips(); buzz([10, 40, 10]); rs = 'idle'; layout() }
+      else if (m.t === 'remote') setRemote(m.state, m.name)
       else if (m.t === 'denied') { pin = ''; dots(); $('dots').classList.add('shake'); setTimeout(() => $('dots').classList.remove('shake'), 400); buzz(120); if (m.why) note(m.why) }
       else if (m.t === 'bye') { joined = false; chosen = null; $('waitText').textContent = 'Disconnected on the TV. Scan the QR code to join again.'; show('wait'); ws.onclose = null }
     }
@@ -301,9 +336,9 @@
   // ---------------- portrait remote ----------------
   const touch = $('touch')
   let t0 = null
-  touch.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; t0 = { x: t.clientX, y: t.clientY, at: performance.now(), moved: false } }, { passive: false })
+  touch.addEventListener('touchstart', e => { e.preventDefault(); if (mode !== 'selector') return; const t = e.changedTouches[0]; t0 = { x: t.clientX, y: t.clientY, at: performance.now(), moved: false } }, { passive: false })
   touch.addEventListener('touchmove', e => {
-    e.preventDefault(); if (!t0) return
+    e.preventDefault(); if (mode !== 'selector' || !t0) return
     const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y
     // every 60 px of swipe is one step: a long swipe moves several
     if (Math.max(Math.abs(dx), Math.abs(dy)) > 60) {
@@ -312,7 +347,7 @@
     }
   }, { passive: false })
   touch.addEventListener('touchend', e => {
-    e.preventDefault(); const t = e.changedTouches[0]
+    e.preventDefault(); if (mode !== 'selector') { t0 = null; return } const t = e.changedTouches[0]
     if (t0 && !t0.moved && performance.now() - t0.at < 350) {
       send({ t: 'key', k: 'a' }); buzz(10)
       const r = touch.getBoundingClientRect(), p = document.createElement('span'); p.className = 'ripple'; p.style.left = (t.clientX - r.left) + 'px'; p.style.top = (t.clientY - r.top) + 'px'; touch.append(p); setTimeout(() => p.remove(), 420)
@@ -323,13 +358,106 @@
     b.addEventListener('touchstart', e => { e.preventDefault(); b.classList.add('down'); buzz(8); send({ t: 'key', k: b.dataset.k }) }, { passive: false })
     b.addEventListener('touchend', () => b.classList.remove('down'))
   }
-  $('typeForm').onsubmit = e => { e.preventDefault(); const v = $('typeIn').value; if (v) { send({ t: 'text', v }); $('typeIn').value = ''; note('Sent to the TV') } }
+  $('typeForm').onsubmit = e => { e.preventDefault(); if (mode === 'cursor') { send({ t: 'key', k: 'enter' }); return } const v = $('typeIn').value; if (v) { send({ t: 'text', v }); $('typeIn').value = ''; note('Sent to the TV') } }
   $('typeIn').addEventListener('touchstart', e => e.stopPropagation())
 
+  // ---------------- mode: Selector (menus, D-pad style) or Cursor (touchpad) ----------------
+  const remote = $('remote'), seg = $('seg'), hint = $('hint')
+  function setMode(m, tell) {
+    mode = m
+    try { localStorage.setItem(MODE_KEY, m) } catch {}
+    remote.dataset.mode = m; seg.dataset.mode = m
+    for (const b of seg.querySelectorAll('button')) { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on) }
+    hint.textContent = m === 'cursor' ? 'Drag to move, tap to click, two fingers to scroll' : 'Swipe to move, tap to select'
+    if (m !== 'cursor') { remote.classList.remove('kb'); $('typeIn').blur(); $('typeIn').value = ''; prevText = '' }
+    if (tell) { send({ t: 'mode', m }); buzz(10) }
+  }
+  for (const b of seg.querySelectorAll('button')) b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.dataset.m !== mode) setMode(b.dataset.m, true) })
+
+  // ---------------- cursor mode: the whole pad is a touchpad ----------------
+  // one finger moves (sent once a frame, with the time it took, so the PC can accelerate smoothly),
+  // a tap clicks, a two-finger tap is a right click, two fingers scroll, press and hold then drag
+  let tp = null, mvX = 0, mvY = 0, scX = 0, scY = 0, mvAt = 0
+  const ripple = (x, y) => { const r = touch.getBoundingClientRect(), p = document.createElement('span'); p.className = 'ripple'; p.style.left = (x - r.left) + 'px'; p.style.top = (y - r.top) + 'px'; touch.append(p); setTimeout(() => p.remove(), 420) }
+  const mid = ts => { let x = 0, y = 0; for (const t of ts) { x += t.clientX; y += t.clientY } return { x: x / ts.length, y: y / ts.length } }
+  function flush(now) {
+    if (mvX || mvY) { const dt = mvAt && now - mvAt < 120 ? now - mvAt : 16; send({ t: 'mv', dx: +mvX.toFixed(2), dy: +mvY.toFixed(2), dt: Math.round(dt) }); mvX = mvY = 0; mvAt = now }
+    if (scX || scY) { send({ t: 'scroll', dx: +scX.toFixed(1), dy: +scY.toFixed(1) }); scX = scY = 0 }
+  }
+  const frame = now => { if (mode === 'cursor') flush(now); requestAnimationFrame(frame) }
+  requestAnimationFrame(frame)
+  touch.addEventListener('touchstart', e => {
+    e.preventDefault(); if (mode !== 'cursor') return
+    const n = e.touches.length, now = performance.now(), c = mid(e.touches)
+    if (n === 1) {
+      tp = { at: now, sx: c.x, sy: c.y, x: c.x, y: c.y, moved: false, two: false, drag: false, hold: 0, scrolled: 0 }
+      tp.hold = setTimeout(() => { if (tp && !tp.moved && !tp.two) { tp.drag = true; send({ t: 'btn', b: 'l', d: true }); buzz(22); touch.classList.add('drag') } }, 450)
+    } else if (tp && n === 2) { clearTimeout(tp.hold); tp.two = true; tp.x = c.x; tp.y = c.y; tp.twoAt = now }
+  }, { passive: false })
+  touch.addEventListener('touchmove', e => {
+    e.preventDefault(); if (mode !== 'cursor' || !tp) return
+    const c = mid(e.touches), dx = c.x - tp.x, dy = c.y - tp.y
+    tp.x = c.x; tp.y = c.y
+    if (tp.two) { if (e.touches.length >= 2) { scX += dx; scY += dy; tp.scrolled += Math.abs(dx) + Math.abs(dy) } return }
+    if (!tp.moved && Math.hypot(c.x - tp.sx, c.y - tp.sy) > 7) { tp.moved = true; clearTimeout(tp.hold) }
+    if (tp.moved || tp.drag) { mvX += dx; mvY += dy }
+  }, { passive: false })
+  const liftCursor = e => {
+    e.preventDefault(); if (mode !== 'cursor' || !tp) { if (!e.touches.length) tp = null; return }
+    if (e.touches.length) return
+    const now = performance.now(), t = e.changedTouches[0]
+    clearTimeout(tp.hold); flush(now)
+    if (tp.drag) { send({ t: 'btn', b: 'l', d: false }); touch.classList.remove('drag') }
+    else if (tp.two) { if (tp.scrolled < 14 && now - tp.twoAt < 320) { send({ t: 'click', b: 'r' }); buzz(14); ripple(t.clientX, t.clientY) } }
+    else if (!tp.moved && now - tp.at < 320) { send({ t: 'click', b: 'l' }); buzz(10); ripple(t.clientX, t.clientY) }
+    tp = null
+  }
+  touch.addEventListener('touchend', liftCursor, { passive: false })
+  touch.addEventListener('touchcancel', e => { if (tp && tp.drag) { send({ t: 'btn', b: 'l', d: false }); touch.classList.remove('drag') } tp = null }, { passive: false })
+
+  // keyboard: what is typed shows up at once where the cursor is (only the part that changed is sent)
+  let prevText = ''
+  function syncText() {
+    const a = [...prevText], b = [...$('typeIn').value]; let i = 0
+    while (i < a.length && i < b.length && a[i] === b[i]) i++
+    const bs = a.length - i, s = b.slice(i).join('')
+    if (bs || s) send({ t: 'type', bs, s })
+    prevText = $('typeIn').value
+    if (b.length > 120) { $('typeIn').value = ''; prevText = '' }
+  }
+  $('typeIn').addEventListener('input', e => { if (mode === 'cursor' && !e.isComposing) syncText() })
+  $('typeIn').addEventListener('compositionend', () => { if (mode === 'cursor') syncText() })
+  $('kbd').addEventListener('click', () => {
+    const on = remote.classList.toggle('kb')
+    if (on) { $('typeIn').value = ''; prevText = ''; $('typeIn').placeholder = 'Type here, it appears at the cursor'; $('typeIn').focus() } else $('typeIn').blur()
+  })
+
+  // ---------------- the remote belongs to one phone at a time; a gamepad can be any number ----------------
+  const GATE = {
+    guest: ['The remote is for profiles. Turn your phone sideways to use it as a gamepad.', ''],
+    nobody: ['The remote works once a profile is playing on the TV. Turn your phone sideways to use it as a gamepad.', ''],
+    lost: ["This account's remote is now on another phone.", 'Take it back'],
+    asking: ['', ''], idle: ['', ''], on: ['', ''],
+  }
+  function setRemote(state, name) {
+    rs = state; $('remote').dataset.rs = state
+    const g = state === 'other' ? [`The remote belongs to ${name || 'another profile'} right now. Turn your phone sideways to use it as a gamepad.`, ''] : (GATE[state] || GATE.idle)
+    $('gateText').textContent = g[0]; $('gateBtn').hidden = !g[1]; $('gateBtn').textContent = g[1]
+    if (state === 'on') send({ t: 'mode', m: mode })
+    if (state === 'lost') { buzz([30, 60, 30]); $('typeIn').blur() }
+  }
+  $('gateBtn').onclick = () => { setRemote('asking'); send({ t: 'remote' }) }
+
   // ---------------- which screen ----------------
-  function layout() { if (!joined) return; show(innerWidth > innerHeight ? 'pad' : 'remote') }
+  function layout() {
+    if (!joined) return
+    const portrait = innerWidth <= innerHeight
+    if (portrait && rs === 'idle') { setRemote('asking'); send({ t: 'remote' }) }
+    show(portrait ? 'remote' : 'pad')
+  }
   addEventListener('resize', layout)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { st.b = st.lx = st.ly = st.rx = st.ry = st.lt = st.rt = 0; for (const d of els) d.classList.remove('down'); dirty = true } })
+  setMode(mode, false)
   if (!key) { $('waitText').textContent = 'Scan the QR code on the TV to connect.'; return }
   connect()
 })()

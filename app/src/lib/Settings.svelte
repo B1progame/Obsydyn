@@ -2,8 +2,10 @@
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import { sfx, SOUND_PACKS } from './sfx'
+  import { playStartup } from './jingle'
   import { sentenceCount } from './sentences'
   import Row from './Row.svelte'
+  import AdBlock from './AdBlock.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
   import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
@@ -243,6 +245,7 @@
         <Row label="Background music" desc="Calm music made live. It pauses while a game is running." kind="cycle" value={pv('music_pack', 'aurora')} options={pairs(MUSIC_PACKS.map(p => [p[0], p[1]]))} onchange={P('music_pack')} />
         <Row label="Music volume" kind="slider" pct={num('vol_music', 0.35)} onchange={P('vol_music')} />
         <Row label="Sound pack" desc="How the menus sound. Each choice plays once so you can hear it." kind="cycle" value={pv('sound_pack', 'soft')} options={pairs(SOUND_PACKS)} onchange={async v => { await setP('sound_pack', String(v)); sfx('open') }} />
+        <Row label="Startup sound" desc="A short, calm sound when Obsydyn starts, together with the start animation. Needs the start animation on." kind="toggle" on={gbool('startup_sound', true)} onchange={async v => { await setG('startup_sound', String(v)); if (v) playStartup() }} />
 
       {:else if cat === 'controllers'}
         {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc="Connect one with a cable or over Bluetooth, then press a button on it" />{/each}
@@ -315,6 +318,7 @@
       {:else if cat === 'pc'}
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
+        <AdBlock />
         <Row label="Network" desc="Wi-Fi and cable, in your system's settings" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => api.openOs('network').catch(e => toast(String(e)))} />
         <Row label="Bluetooth" desc="Pair and remove devices, in your system's settings" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
@@ -346,9 +350,11 @@
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
 
       {:else if cat === 'updates'}
-        <Row label="Obsydyn {app.version}" desc="{betaOn() ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
         {#if app.updRel}
-          <Row label="Install {app.updRel.version}{app.updRel.prerelease ? ' (beta)' : ''}" desc={notesLine(app.updRel.notes)} kind="button" value={app.updFile && app.updFor === app.updRel.version ? 'Install, downloaded' : 'Install'} onclick={installUpdate} />
+          <Row label="Obsydyn {app.version}" desc={app.upd === 'installing' ? tr('Downloading…') : tf('Update available: {0}{1}', app.updRel.version, app.updRel.prerelease ? ' (beta)' : '')} kind="button" value={app.upd === 'installing' ? tr('Updating…') : tf('Update to {0}', app.updRel.version)} disabled={app.upd === 'installing'} onclick={installUpdate} />
+          {#if notesLine(app.updRel.notes)}<Row label="What is new in {app.updRel.version}" desc={notesLine(app.updRel.notes)} />{/if}
+        {:else}
+          <Row label="Obsydyn {app.version}" desc="{betaOn() ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
         {/if}
         <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={betaOn()} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
         <Row label="Install updates" desc={({ ask: 'Obsydyn tells you about a new version and waits for you.', start: 'A new version installs when Obsydyn starts, before you see Home.', play: 'Downloads during a game you usually play longer than the download takes, then installs when you close it.', both: 'When Obsydyn starts, and during long games.' } as Record<string, string>)[updMode()]} kind="cycle" value={updMode()} options={pairs([['play', 'While I play'], ['start', 'When Obsydyn starts'], ['both', 'Both'], ['ask', 'Ask me']])} onchange={G('upd_mode')} />

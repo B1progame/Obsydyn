@@ -2,6 +2,8 @@
   import { onMount } from 'svelte'
   import { setMusic, resolvePack } from './lib/music'
   import { initSfx, sfx } from './lib/sfx'
+  import { initScrollFade } from './lib/fade'
+  import { playStartup, startupSoundOn, JINGLE_SECS } from './lib/jingle'
   import Fx from './lib/Fx.svelte'
   import WeatherPanel from './lib/WeatherPanel.svelte'
   import Wallpaper from './lib/Wallpaper.svelte'
@@ -111,18 +113,30 @@
     window.addEventListener('focus', on); window.addEventListener('blur', off); document.addEventListener('visibilitychange', vis)
     return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); document.removeEventListener('visibilitychange', vis) }
   })
-  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !app.running.length) })
+  // the start sound plays with the start animation; the music comes in after it. Where the browser still blocks
+  // sound it plays at the first key, click or button, if the start screen is still up.
+  let hush = $state(false), pend = $state(false), chimed = false
+  function hushFor() { hush = true; setTimeout(() => (hush = false), JINGLE_SECS * 1000 + 200) }
+  async function chime() {
+    if (chimed) return
+    chimed = true
+    if (!startupSoundOn()) return
+    hushFor()
+    if (!(await playStartup())) pend = true
+  }
+  $effect(() => { if (pend && gesture) { pend = false; if (app.intro || back) { hushFor(); playStartup() } } })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !hush && !app.running.length) })
   $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
 
   onMount(() => {
-    initSfx()
+    initSfx(); initScrollFade()
     fit(); window.addEventListener('resize', fit)
     initNav()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')); api.setEscHold(gbool('esc_hold', true)) }
       const m = gs('startup_anim', 'calm')
       // just updated: the update screen comes back instead of the start animation
-      updateArrived().catch(() => false).then(ok => { if (ok) back = true; else if (m === 'off') afterStart(); else app.intro = m as 'calm' | 'fast' })
+      updateArrived().catch(() => false).then(ok => { if (ok) { back = true; chime() } else if (m === 'off') afterStart(); else { app.intro = m as 'calm' | 'fast'; chime() } })
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))

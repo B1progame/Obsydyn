@@ -7,7 +7,13 @@ export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
 export interface AppUpdate { id: string; name: string; version: string; available: string }
 export interface StoreSection { name: string; items: StoreItem[] }
-export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string }
+export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string; soon?: boolean; cents?: number; off?: number; modes?: string[] }
+/** A store item with what the lists and filters add: user rating in percent, players now, release date (Unix seconds). */
+export interface Rich extends StoreItem { rating?: number; pop?: number; release?: number }
+export interface Offer { store: string; logo: string; cur: string; price: string; was: string; off: number; cents: number; url: string }
+export interface Compare { game: string; steam_app: string; offers: Offer[]; lowest: string; lowest_cents: number; lowest_when: number }
+export interface Reviews { label: string; percent: number; total: number }
+export interface WishNow { id: string; cents: number; was: number; off: number; text: string; soon: boolean; alert: '' | 'cheaper' | 'free' | 'released' }
 export interface WikiSite { name: string; base: string; icon: string | null }
 export interface WikiPage { title: string; html: string; url: string }
 /** Every picture SteamGridDB has for a game: [full picture, small preview]. */
@@ -18,6 +24,7 @@ export interface FreeGame { id: string; title: string; sub: string; store: strin
 // Backend access. Inside Tauri it calls the Rust core. In a plain browser it uses a small
 // in-memory copy of the same commands, so the whole UI can be developed and tested without the native shell.
 import type { Bootstrap, CoreGame, LaunchResult, Profile, RunInfo } from './types'
+import { storeMock } from './storemock'
 
 export const native = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -124,13 +131,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'poll_runs': return pollDemo() as T
     case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
-    case 'free_games': return [] as T
-    case 'store_feed': return [] as T
-    case 'store_search': return ([['Hollow Path', 1999, 0, true, true, 87], ['Sky Harbor', 0, 0, true, false, 0], ['Iron Tide', 2999, 60, false, true, 78], ['Lantern Fields', 899, 25, true, true, 82], ['Night Courier', 1499, 0, false, false, 71], ['Frost Line', 3999, 0, true, true, 90]] as [string, number, number, boolean, boolean, number][]).map(([title, c, off, linux, pad, score], i) => {
-      const cents = off ? Math.round(c * (100 - off) / 100) : c, eur = (n: number) => n ? (n / 100).toFixed(2).replace('.', ',') + '€' : 'Free'
-      return { id: 'steam:' + (9000 + i), title, sub: 'Steam', store: 'Steam', img: '', small: '', hero: '', url: '', price: eur(cents), was: off ? eur(c) : '', tag: off ? '-' + off + '%' : '', cents, off, linux, pad, score }
-    }) as T
-    case 'store_details': return Promise.reject('Store details need the Obsydyn app') as T
+    case 'store_search': return storeMock(cmd, a) as T
+    case 'store_feed': case 'store_details': case 'store_deals': case 'store_free_more': case 'store_compare': case 'store_reviews': case 'store_genre': case 'store_wish_check': case 'free_games': return storeMock(cmd, a) as T
     case 'sgdb_choices': return Promise.reject('no key') as T
     case 'wiki_find': return { name: a.title + ' Wiki', base: 'https://' + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/td\d+$/, '') + '.fandom.com', icon: null } as T
     case 'wiki_search': return fandom(a.base, 'action=opensearch&limit=12&namespace=0&search=' + encodeURIComponent(a.q)).then(v => v[1]) as T
@@ -168,7 +170,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
     // the phone controller needs the app's own server: the preview shows the screen with a sample code
     case 'phone_start': return { url: 'http://192.168.1.20:47800/?k=preview', qr: SAMPLE_QR, pad: false } as T
-    case 'phone_profiles': case 'phone_reply': case 'phone_kick': return undefined as T
+    case 'phone_profiles': case 'phone_set_active': case 'phone_reply': case 'phone_kick': return undefined as T
     case 'phone_seats': return [] as T
     case 'system_info': return structuredClone(SYS) as T
     case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
@@ -232,6 +234,8 @@ function demoTrophies(ids: string[]): GameTrophies[] {
 }
 
 // ---- public API ----
+/** A filter list for the ad blocker: when it was last downloaded (seconds since 1970), or never. */
+export type AdList = { id: string; name: string; about: string; updated: number | null; bytes: number }
 export const api = {
   bootstrap: () => core<Bootstrap>('bootstrap'),
   scan: () => core<CoreGame[]>('scan'),
@@ -323,7 +327,13 @@ export const api = {
   appUpdates: () => core<AppUpdate[]>('app_updates'),
   appReinstall: (id: string) => core<void>('app_reinstall', { id }),
   appUpdate: (id: string) => core<void>('app_update', { id }),
-  webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0, esc = 'Hold Esc to close') => (native ? core<void>('web_open', { url, title, mode, accent, profile, esc }) : Promise.resolve(void window.open(url, '_blank'))),
+  webOpen: (url: string, title: string, mode: string, accent = '#ffffff', profile = 0, esc = 'Hold Esc to close', block = '') => (native ? core<void>('web_open', { url, title, mode, accent, profile, esc, block }) : Promise.resolve(void window.open(url, '_blank'))),
+  adsLists: () => (native ? core<AdList[]>('ads_lists') : Promise.resolve<AdList[]>([
+    { id: 'easylist', name: 'EasyList', about: 'Banners, pop-ups and ad frames on most websites', updated: Math.floor(Date.now() / 1000) - 86400 * 2, bytes: 1 },
+    { id: 'ubo', name: 'uBlock filters', about: 'Extra ad rules from uBlock Origin, tuned for streaming and video sites', updated: Math.floor(Date.now() / 1000) - 86400 * 2, bytes: 1 },
+    { id: 'easyprivacy', name: 'EasyPrivacy', about: 'Trackers and analytics', updated: null, bytes: 0 },
+  ])),
+  adsUpdate: () => (native ? core<number>('ads_update') : new Promise<number>(r => setTimeout(() => r(3), 900))),
   webClose: () => (native ? core<boolean>('web_close') : Promise.resolve(false)),
   pickPath: (folder: boolean, title: string) => core<string | null>('pick_path', { folder, title }),
   updateLegacy: () => core<string | null>('update_legacy'),
@@ -350,6 +360,12 @@ export const api = {
   storeFeed: (cc: string) => core<StoreSection[]>('store_feed', { cc }),
   storeSearch: (term: string, cc: string) => core<StoreItem[]>('store_search', { term, cc }),
   storeDetails: (appid: string, cc: string) => core<StoreDetails>('store_details', { appid, cc }),
+  storeDeals: (stores: string, term: string, sort: string, upper: number, n: number) => core<Rich[]>('store_deals', { stores, term, sort, upper, n }),
+  storeFreeMore: () => core<FreeGame[]>('store_free_more'),
+  storeCompare: (appid: string, title: string, cc: string) => core<Compare>('store_compare', { appid, title, cc }),
+  storeReviews: (appid: string) => core<Reviews | null>('store_reviews', { appid }),
+  storeGenre: (genre: string, cc: string) => core<Rich[]>('store_genre', { genre, cc }),
+  storeWishCheck: (items: { id: string; cents: number; soon: boolean }[], cc: string) => core<WishNow[]>('store_wish_check', { items, cc }),
   sgdbChoices: (key: string, title: string, steam: string | null) => core<ArtChoices>('sgdb_choices', { key, title, steam }),
   wikiFind: (title: string) => core<WikiSite | null>('wiki_find', { title }),
   wikiPage: (base: string, title: string | null, game: string) => core<WikiPage>('wiki_page', { base, title, game }),
@@ -357,7 +373,8 @@ export const api = {
   openUrl: (url: string) => core<void>('open_url', { url }),
   phoneStart: () => core<PhoneInfo>('phone_start'),
   phoneProfiles: (list: { name: string; color: string; pin: boolean }[]) => core<void>('phone_profiles', { list }),
-  phoneReply: (id: number, answer: { ok: boolean; name?: string; color?: string; why?: string }) => core<void>('phone_reply', { id, answer }),
+  phoneActive: (id: number | null, name: string) => core<void>('phone_set_active', { id, name }),
+  phoneReply: (id: number, answer: { ok: boolean; id?: number | null; name?: string; color?: string; why?: string }) => core<void>('phone_reply', { id, answer }),
   phoneSeats: () => core<PhoneSeat[]>('phone_seats'),
   phoneKick: (id: number) => core<void>('phone_kick', { id }),
   onPhone: async <T>(event: 'phone-join' | 'phone-seats' | 'phone-key' | 'phone-text' | 'phone-pad', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },

@@ -53,7 +53,7 @@
 </script>
 
 {#if mode === 'list'}
-  <div class="list">
+  <div class="list fade">
     {#if manager}
       <div class="mem">
         <span class="av"><Avatar id={manager.id} name={manager.name} /></span>

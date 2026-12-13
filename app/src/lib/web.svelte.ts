@@ -1,7 +1,7 @@
 // Sites opened in Obsydyn's own browser: the media list, game sites, and sites the person added.
 import { api } from './api'
 import { tr } from './lang.svelte'
-import { app, gs, setG, toast, pid } from './state.svelte'
+import { app, gs, gbool, setG, toast, pid } from './state.svelte'
 
 export type Site = { id: string; name: string; url: string; kind: 'game' | 'app' }
 export const sites = (): Site[] => { try { return JSON.parse(gs('web_sites', '[]')) } catch { return [] } }
@@ -23,8 +23,26 @@ export async function removeSite(id: string) {
 export async function openSite(url: string, name: string, kind: 'media' | 'game' = 'media') {
   if (app.offline) { toast('Offline. This needs the internet.'); return }
   if (!app.native || gs('web_in', 'obsydyn') === 'system') { api.openUrl(url).then(() => toast(`${name} opens in your browser`)).catch(e => toast(String(e))); return }
-  try { await api.webOpen(url, name, kind, accentHex(), pid(), tr('Hold Esc to close')) } catch (e) { toast(String(e)) }
+  try {
+    let block = blockers()
+    // the filter lists are downloaded the first time they are needed, not shipped with Obsydyn
+    if (block.some(b => b !== 'youtube')) {
+      const have = new Set((await api.adsLists().catch(() => [])).filter(l => l.updated).map(l => l.id))
+      if (block.some(b => b !== 'youtube' && !have.has(b))) {
+        toast('Downloading the ad block lists')
+        await Promise.race([api.adsUpdate().catch(() => 0), new Promise(r => setTimeout(r, 25000))])
+      }
+    }
+    await api.webOpen(url, name, kind, accentHex(), pid(), tr('Hold Esc to close'), block.join(','))
+  } catch (e) { toast(String(e)) }
 }
+
+/** The ad blockers: the lists (downloaded) and the one for YouTube's player. Each can be switched off. */
+export const BLOCKERS = ['easylist', 'ubo', 'easyprivacy', 'youtube']
+export const adsOn = () => gbool('web_ads', true)
+export const blockerOn = (id: string) => gbool('web_ad_' + id, true)
+/** The blockers that apply to the next site: none when "Block ads" is off. */
+export const blockers = () => (adsOn() ? BLOCKERS.filter(blockerOn) : [])
 export const iconOf = (url: string) => { try { return new URL(url).origin + '/favicon.ico' } catch { return '' } }
 
 /** The theme's accent colour as #rrggbb, for the browser bar. */

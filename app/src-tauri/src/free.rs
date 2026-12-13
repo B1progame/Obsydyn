@@ -248,6 +248,8 @@ pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
                 price: if soon && fin == 0 { "Soon".into() } else { money(fin, cur) },
                 was: if pct > 0 { money(orig, cur) } else { String::new() },
                 tag: if pct > 0 { format!("-{pct}%") } else if soon { "Soon".into() } else if key == "new_releases" { "New".into() } else { String::new() },
+                cents: fin,
+                off: pct,
                 ..Default::default()
             });
         }
@@ -266,7 +268,7 @@ fn enc(s: &str) -> String {
 }
 
 /// Obsydyn has children's profiles: store search leaves out games whose name says they are adult-only.
-fn adult(name: &str) -> bool {
+pub fn adult(name: &str) -> bool {
     let n = name.to_lowercase();
     ["hentai", "brothel", "sex", "porn", "nsfw", "nude", "naked", "lewd", "erotic", "18+", "xxx", "strip"].iter().any(|w| n.contains(w))
 }
@@ -316,6 +318,13 @@ pub struct StoreDetails {
     pub platforms: Vec<String>,
     pub price: String,
     pub was: String,
+    /// not out yet
+    pub soon: bool,
+    /// price in cents (-1 = not known) and discount in percent, for the wishlist
+    pub cents: i64,
+    pub off: i64,
+    /// play modes the page lists: single player, co-op, split screen ...
+    pub modes: Vec<String>,
 }
 
 pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
@@ -338,6 +347,10 @@ pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
         platforms: ["windows", "linux", "mac"].iter().filter(|k| plat[**k].as_bool() == Some(true)).map(|k| k.to_string()).collect(),
         price: if d["is_free"].as_bool() == Some(true) { "Free".into() } else { p["final_formatted"].as_str().unwrap_or_default().into() },
         was: if p["discount_percent"].as_i64().unwrap_or(0) > 0 { p["initial_formatted"].as_str().unwrap_or_default().into() } else { String::new() },
+        soon: d["release_date"]["coming_soon"].as_bool().unwrap_or(false),
+        cents: if d["is_free"].as_bool() == Some(true) { 0 } else { p["final"].as_i64().unwrap_or(-1) },
+        off: p["discount_percent"].as_i64().unwrap_or(0),
+        modes: names(&d["categories"], "description").into_iter().filter(|m| ["Single-player", "Multi-player", "Co-op", "Online Co-op", "LAN Co-op", "Shared/Split Screen Co-op", "Shared/Split Screen", "PvP", "Online PvP", "Cross-Platform Multiplayer", "Remote Play Together"].contains(&m.as_str())).take(5).collect(),
     })
 }
 

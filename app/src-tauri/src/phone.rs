@@ -38,6 +38,70 @@ struct Server {
     waiting: Mutex<HashMap<u32, Sender<Value>>>,
     seats: Mutex<HashMap<u32, PhoneSeat>>,
     kick: Mutex<Vec<u32>>,
+    /// which phone is the remote (touchpad, keyboard, keys outside the menus), see `Remote`
+    remote: Mutex<Remote>,
+}
+
+/// Who may use the remote: only phones of the profile that is playing on the PC right now (the one
+/// the interface says is active), and only one phone of it. The newest phone of that profile takes over;
+/// when the active profile changes the remote moves with it (to that profile's newest phone that asked
+/// for it) or to nobody. Guests and other profiles never get it. Gamepads (the `pad` messages, for split
+/// screen) have nothing to do with this and can be any number. A profile is its stable id, not its place
+/// in the list.
+#[derive(Default)]
+struct Remote {
+    /// the profile playing on the PC: (id, name); none while "Who is playing?" is up
+    active: Option<(i64, String)>,
+    holder: Option<(u32, i64)>,
+    /// phones that asked for the remote, oldest first: (connection, profile)
+    askers: Vec<(u32, i64)>,
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+enum Status {
+    On,
+    /// joined as a guest: gamepad only
+    Guest,
+    /// nobody is playing on the PC yet
+    Nobody,
+    /// another profile is playing; its name
+    Other(String),
+    /// this profile's remote is on another phone
+    Lost,
+}
+
+impl Remote {
+    /// A phone shows its remote page: it is registered, and it takes the remote if its profile is the active one.
+    fn ask(&mut self, conn: u32, account: Option<i64>) {
+        let Some(acc) = account else { return };
+        self.askers.retain(|(c, _)| *c != conn);
+        self.askers.push((conn, acc));
+        if self.active.as_ref().is_some_and(|(id, _)| *id == acc) { self.holder = Some((conn, acc)) }
+    }
+    fn status(&self, conn: u32, account: Option<i64>) -> Status {
+        if self.is(conn) { return Status::On }
+        let Some(acc) = account else { return Status::Guest };
+        match &self.active {
+            None => Status::Nobody,
+            Some((id, _)) if *id == acc => Status::Lost,
+            Some((_, name)) => Status::Other(name.clone()),
+        }
+    }
+    /// The interface's active profile changed. The holder loses the remote unless it is of the new
+    /// active profile; that profile's newest phone that asked gets it.
+    fn set_active(&mut self, active: Option<(i64, String)>) {
+        self.active = active;
+        let id = self.active.as_ref().map(|(i, _)| *i);
+        if self.holder.is_some_and(|(_, a)| Some(a) != id) { self.holder = None }
+        if self.holder.is_none() {
+            if let Some(id) = id { self.holder = self.askers.iter().rev().find(|(_, a)| *a == id).copied() }
+        }
+    }
+    fn is(&self, conn: u32) -> bool { self.holder.is_some_and(|(c, _)| c == conn) }
+    fn release(&mut self, conn: u32) {
+        self.askers.retain(|(c, _)| *c != conn);
+        if self.is(conn) { self.holder = None }
+    }
 }
 
 static SERVER: OnceLock<Arc<Server>> = OnceLock::new();
@@ -70,7 +134,7 @@ pub fn start(app: AppHandle) -> Result<PhoneInfo, String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let key = random_key();
     let url = format!("http://{}:{port}/?k={key}", lan_ip());
-    let s = Arc::new(Server { key, url: url.clone(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default() });
+    let s = Arc::new(Server { key, url: url.clone(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default() });
     let _ = SERVER.set(s.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -85,6 +149,9 @@ pub fn set_profiles(list: Value) { if let Some(s) = SERVER.get() { *s.profiles.l
 
 /// The interface's answer to a join: ok, or why not (a wrong PIN).
 pub fn reply(id: u32, answer: Value) { if let Some(tx) = SERVER.get().and_then(|s| s.waiting.lock().unwrap().remove(&id)) { let _ = tx.send(answer); } }
+
+/// The profile that is playing on the PC now (its stable id and name), or none on "Who is playing?".
+pub fn set_active(id: Option<i64>, name: String) { if let Some(s) = SERVER.get() { s.remote.lock().unwrap().set_active(id.map(|i| (i, name))) } }
 
 pub fn seats() -> Vec<PhoneSeat> { SERVER.get().map(|s| s.seats.lock().unwrap().values().cloned().collect()).unwrap_or_default() }
 
@@ -112,9 +179,15 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let send = |ws: &mut tungstenite::WebSocket<TcpStream>, v: Value| ws.send(tungstenite::Message::Text(v.to_string()));
     send(&mut ws, json!({ "t": "hello", "profiles": *s.profiles.lock().unwrap(), "pad": driver() })).map_err(|e| e.to_string())?;
+    stream_nodelay(&ws);
     let mut pad = Pad::default();
+    let mut touchpad = crate::cursor::Session::default();
+    let mut padkeys = crate::cursor::PadKeys::default();
     let mut wrong = 0;
     let mut joined = false;
+    let mut account: Option<i64> = None;
+    let mut asked = false;
+    let mut last: Option<Status> = None;
     let mut answer: Option<std::sync::mpsc::Receiver<Value>> = None;
     loop {
         if s.kick.lock().unwrap().contains(&id) { let _ = send(&mut ws, json!({ "t": "bye" })); break }
@@ -123,6 +196,7 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                 answer = None;
                 if a["ok"].as_bool() == Some(true) {
                     joined = true;
+                    account = a["id"].as_i64();
                     let seat = PhoneSeat { id, name: a["name"].as_str().unwrap_or("Guest").into(), color: a["color"].as_str().unwrap_or("#7aa2ff").into(), device: a["device"].as_str().unwrap_or("Phone").into() };
                     s.seats.lock().unwrap().insert(id, seat.clone());
                     pad.plug();
@@ -135,6 +209,17 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                 }
             }
         }
+        // the remote moved (another phone, another profile playing): tell this phone, and let go of anything held
+        if asked {
+            let st = s.remote.lock().unwrap().status(id, account);
+            if last.as_ref() != Some(&st) {
+                if last == Some(Status::On) { touchpad.release() }
+                let (state, name) = match &st { Status::On => ("on", String::new()), Status::Guest => ("guest", String::new()), Status::Nobody => ("nobody", String::new()), Status::Other(n) => ("other", n.clone()), Status::Lost => ("lost", String::new()) };
+                let _ = send(&mut ws, json!({ "t": "remote", "state": state, "name": name }));
+                last = Some(st);
+            }
+        }
+        let is_remote = || s.remote.lock().unwrap().is(id);
         match ws.read() {
             Ok(tungstenite::Message::Text(t)) => {
                 let Ok(m) = serde_json::from_str::<Value>(&t) else { continue };
@@ -149,11 +234,15 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                         let v: Vec<i64> = m["s"].as_array().map(|a| a.iter().map(|x| x.as_i64().unwrap_or(0)).collect()).unwrap_or_default();
                         if v.len() == 7 {
                             let st = [v[0] as u16 as i64, v[1], v[2], v[3], v[4], v[5], v[6]];
-                            if !pad.update(&st) { let _ = app.emit("phone-pad", (id, st)); }
+                            // a gamepad only ever feeds the virtual pad or Obsydyn's menus; only the remote phone may press keys elsewhere
+                            if !pad.update(&st) && !(is_remote() && crate::cursor::route_pad(app, &mut padkeys, &st)) { let _ = app.emit("phone-pad", (id, st)); }
                         }
                     }
-                    "key" if joined => { let _ = app.emit("phone-key", m["k"].as_str().unwrap_or("")); }
-                    "text" if joined => { let _ = app.emit("phone-text", m["v"].as_str().unwrap_or("")); }
+                    "remote" if joined => { s.remote.lock().unwrap().ask(id, account); asked = true; }
+                    "key" if joined && is_remote() => { let k = m["k"].as_str().unwrap_or(""); if !crate::cursor::route_key(app, k) { let _ = app.emit("phone-key", k); } }
+                    "text" if joined && is_remote() => { let v = m["v"].as_str().unwrap_or(""); if !touchpad.route_text(app, v) { let _ = app.emit("phone-text", v); } }
+                    // the touchpad: moves, clicks, scrolling, typing (see cursor.rs)
+                    "mv" | "click" | "btn" | "scroll" | "type" | "mode" if joined && is_remote() => { if let Some(c) = crate::cursor::parse(&m) { touchpad.handle(app, c) } }
                     _ => {}
                 }
             }
@@ -164,10 +253,13 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
         }
     }
     s.waiting.lock().unwrap().remove(&id);
+    s.remote.lock().unwrap().release(id);
     s.kick.lock().unwrap().retain(|k| *k != id);
     if s.seats.lock().unwrap().remove(&id).is_some() { let _ = app.emit("phone-seats", seats()); }
     Ok(())
 }
+
+fn stream_nodelay(ws: &tungstenite::WebSocket<TcpStream>) { let _ = ws.get_ref().set_nodelay(true); }
 
 /// The virtual controller of one phone (Windows, with ViGEmBus); nothing elsewhere.
 #[derive(Default)]
@@ -220,11 +312,110 @@ mod tests {
     }
     #[test]
     fn only_the_right_key_opens() {
-        let s = Server { key: "abc".into(), url: String::new(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default() };
+        let s = Server { key: "abc".into(), url: String::new(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default() };
         assert!(key_ok(&s, "/?k=abc"));
         assert!(key_ok(&s, "/ws?x=1&k=abc"));
         assert!(!key_ok(&s, "/?k=abcd"));
         assert!(!key_ok(&s, "/"));
+    }
+    fn active(id: i64) -> Option<(i64, String)> { Some((id, format!("P{id}"))) }
+    #[test]
+    fn guests_never_get_the_remote() {
+        let mut r = Remote::default();
+        r.set_active(active(1));
+        r.ask(1, None);
+        assert!(!r.is(1));
+        assert_eq!(r.status(1, None), Status::Guest);
+    }
+    #[test]
+    fn the_active_profile_gets_it_and_asking_again_is_fine() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        r.ask(1, Some(7));
+        assert!(r.is(1));
+        assert_eq!(r.status(1, Some(7)), Status::On);
+    }
+    #[test]
+    fn a_profile_that_is_not_active_is_refused() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(2, Some(8));
+        assert!(!r.is(2));
+        assert_eq!(r.status(2, Some(8)), Status::Other("P7".into()));
+        // and it cannot take it over by asking again
+        r.ask(2, Some(8));
+        assert!(!r.is(2));
+    }
+    #[test]
+    fn the_newest_phone_of_the_active_profile_takes_over_and_can_be_taken_back() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        r.ask(2, Some(7));
+        assert!(r.is(2) && !r.is(1));
+        assert_eq!(r.status(1, Some(7)), Status::Lost);
+        r.ask(1, Some(7));
+        assert!(r.is(1) && !r.is(2));
+    }
+    #[test]
+    fn nobody_active_means_no_remote() {
+        let mut r = Remote::default();
+        r.ask(1, Some(7));
+        assert!(!r.is(1));
+        assert_eq!(r.status(1, Some(7)), Status::Nobody);
+        r.set_active(active(7));
+        assert!(r.is(1), "the phone that was waiting gets it when its profile starts");
+        r.set_active(None);
+        assert!(!r.is(1));
+        assert_eq!(r.status(1, Some(7)), Status::Nobody);
+    }
+    #[test]
+    fn switching_profile_moves_the_remote() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        r.ask(2, Some(8));
+        r.ask(3, Some(8));
+        assert!(r.is(1));
+        r.set_active(active(8));
+        assert!(!r.is(1) && r.is(3), "the newest phone of the new profile");
+        assert_eq!(r.status(1, Some(7)), Status::Other("P8".into()));
+        assert_eq!(r.status(2, Some(8)), Status::Lost);
+        r.set_active(active(7));
+        assert!(r.is(1) && !r.is(3));
+    }
+    #[test]
+    fn the_same_profile_switching_to_itself_keeps_its_phone() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        r.set_active(active(7));
+        assert!(r.is(1));
+    }
+    #[test]
+    fn gamepads_do_not_touch_the_remote() {
+        // any number of phones can be gamepads: they never ask, so the remote stays where it is
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        for id in 2..8 { assert!(!r.is(id)); }
+        r.ask(9, None);
+        assert!(r.is(1) && !r.is(9));
+    }
+    #[test]
+    fn disconnecting_frees_the_slot() {
+        let mut r = Remote::default();
+        r.set_active(active(7));
+        r.ask(1, Some(7));
+        r.release(2);
+        assert!(r.is(1), "another phone leaving changes nothing");
+        r.release(1);
+        assert!(!r.is(1));
+        r.set_active(active(7));
+        assert!(!r.is(1), "a phone that left does not get it back");
+        r.ask(3, Some(7));
+        assert!(r.is(3));
     }
     #[test]
     fn draws_a_qr_code() { assert!(qr_svg("http://192.168.1.2:47800/?k=x").contains("<svg")); }

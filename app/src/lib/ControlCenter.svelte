@@ -7,7 +7,7 @@
   import Row from './Row.svelte'
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
-  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText } from './state.svelte'
+  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText, installUpdate } from './state.svelte'
   import { api, type AudioInfo, type Reading, type Friend } from './api'
   import { backHandlers, focusEl } from './nav'
   import { t } from './i18n'
@@ -121,6 +121,7 @@
     armed = ''
     if (what === 'desktop') { toDesktop(); return }
     if (!app.native) { toast(label + ' works in the Obsydyn app, not in this browser view'); return }
+    if (what === 'update') { closeOv('control'); installUpdate(); return }
     await api.power(what)
   }
   const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago' }
@@ -245,7 +246,7 @@
           {:else if !fr}<div class="note">Asking Steam…</div>
           {:else if !fr.length}<div class="note">No friends on this Steam account yet.</div>
           {:else}
-            <div class="fl">
+            <div class="fl fade">
               {#each fr.slice(0, 30) as f (f.id)}
                 <button class="fr plain" data-f onclick={() => api.openUrl('steam://friends/message/' + f.id).catch(e => toast(String(e)))}>
                   <span class="av">{#if f.avatar}<img src={f.avatar} alt="" />{:else}{f.name[0]}{/if}<i class="dot {f.state}"></i></span>
@@ -267,7 +268,7 @@
           <Row label="Switch profile" kind="button" onclick={() => { closeOv('control'); openOv('who') }} />
           <Row label="Manage my profile" kind="button" onclick={() => settings('profiles')} />
         {:else if open === 'power'}
-          {#each [['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ['shutdown', 'power', 'Turn off'], ['desktop', 'desktop', 'Switch to desktop'], ['exit', 'left', 'Exit Obsydyn']] as p, i}
+          {#each [['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ...(app.updRel && app.native ? [['update', 'updaterestart', 'Update and restart']] : []), ['shutdown', 'power', 'Turn off'], ['desktop', 'desktop', 'Switch to desktop'], ['exit', 'left', 'Exit Obsydyn']] as p, i}
             <button class="lrow" class:armed={armed === p[0]} data-f data-default={i === 0 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
               <Icon name={p[1]} size={28} /><span class="lt">{p[2]}{#if armed === p[0]}<small>Press again to confirm</small>{/if}</span>
             </button>

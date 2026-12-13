@@ -41,6 +41,7 @@ export const ICONS: Record<string, string> = {
   power: '<path d="M12 4v8"/><path d="M7 6.8a7.5 7.5 0 1 0 10 0"/>',
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-3.6M4 13a8 8 0 0 0 14.3 3.6M5 3.5v4h4M19 20.5v-4h-4"/>',
+  updaterestart: '<path d="M20 11a8 8 0 0 0-14.3-3.6M4 13a8 8 0 0 0 14.3 3.6M5 3.5v4h4M19 20.5v-4h-4"/><path d="M12 15.500v-6.500M9.300 11.700 12 9l2.700 2.700"/>',
   left: '<path d="m15 5-7 7 7 7"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
   up: '<path d="m5 15 7-7 7 7"/>',

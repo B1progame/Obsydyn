@@ -72,10 +72,10 @@
 {/snippet}
 
 <style>
-  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; mask-image: linear-gradient(180deg, #000 calc(100% - 48px), transparent); }
+  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
   .lib.emb { transition: top 0.5s var(--ease); }
   .lib.emb.full { top: 120px; }
-  .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; mask-image: linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 48px), transparent); }
+  .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; }
   .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
   .chip.end { margin-left: auto; }
   .shelf { margin-bottom: 38px; }

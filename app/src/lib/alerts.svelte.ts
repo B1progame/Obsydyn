@@ -1,6 +1,6 @@
 // Once a day, quietly: new free games on Epic and Steam, and wishlist games that got cheaper.
 import { api } from './api'
-import { app, gs, pv, setG, toast, storeCc } from './state.svelte'
+import { app, gs, setG, toast } from './state.svelte'
 import { tr } from './lang.svelte'
 import { notice } from './playing.svelte'
 
@@ -19,24 +19,13 @@ async function freeCheck() {
   say(fresh.length === 1 ? `Free now on ${fresh[0].store}: ${fresh[0].title}` : `${fresh.length} new free games`, fresh.length === 1 ? 'Claim it in the Store' : fresh.map(g => g.title).slice(0, 3).join(', '))
 }
 
-async function wishCheck() {
-  if (gs('wish_alert', 'true') !== 'true') return
-  const ids = pv('wishlist', '').split(',').filter(x => x.startsWith('steam:')).map(x => x.slice(6))
-  if (!ids.length) return
-  const prices = await api.steamPrices(ids, storeCc()).catch(() => [])
-  for (const p of prices) {
-    const k = 'wprice:' + p.appid
-    const before = parseInt(gs(k, '0'))
-    await setG(k, String(p.cents))
-    if (before && p.cents < before) {
-      const title = gs('wname:' + p.appid) || app.games.find(g => g.native_id === p.appid)?.title || 'A game on your wishlist'
-      say(`${title} is cheaper: ${p.text}`, p.off ? `${p.off}% off` : 'Lower than before')
-    }
-  }
-}
+// The wishlist check lives with the Store (storedata.svelte.ts): it also sees releases and free games.
+async function wishCheck() { await (await import('./storedata.svelte')).wishAlerts() }
 
 /** Once per day, a minute after start. */
 export function dailyAlerts() {
+  // the wishlist is looked at soon after start (at most every 6 hours), the free games once a day
+  setTimeout(() => { if (app.native && !app.offline) wishCheck() }, 25000)
   setTimeout(async () => {
     if (!app.native || app.offline) return
     if (Date.now() - parseInt(gs('alerts_at', '0')) < 20 * 3600000) return

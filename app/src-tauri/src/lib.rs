@@ -62,11 +62,14 @@ mod xboxauth;
 mod pop;
 mod ytdlp;
 mod appupd;
+mod storex;
 #[cfg(windows)]
 mod ghapps;
+mod cursor;
 mod phone;
 mod borderless;
 mod web;
+mod ads;
 
 /// A game the person added by hand (any program, from any launcher).
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -396,6 +399,9 @@ fn phone_start(app: tauri::AppHandle) -> Result<phone::PhoneInfo, String> { phon
 /// Who a phone can pick on "who is playing" (names, colours, whether a PIN is asked).
 #[tauri::command]
 fn phone_profiles(list: serde_json::Value) { phone::set_profiles(list) }
+/// The profile that is playing now, or none on "Who is playing?": only it may hold a phone's remote.
+#[tauri::command]
+fn phone_set_active(id: Option<i64>, name: Option<String>) { phone::set_active(id, name.unwrap_or_default()) }
 /// The interface's answer to a phone that wants to join.
 #[tauri::command]
 fn phone_reply(id: u32, answer: serde_json::Value) { phone::reply(id, answer) }
@@ -582,8 +588,8 @@ async fn app_reinstall(h: tauri::AppHandle, id: String) -> Result<(), String> {
 
 /// Opens a site in Obsydyn's own browser window. mode: "media" or "game".
 #[tauri::command(async)]
-fn web_open(app: tauri::AppHandle, url: String, title: String, mode: String, accent: Option<String>, profile: Option<i64>, esc: Option<String>) -> Result<(), String> {
-    web::open(&app, &url, &title, &mode, accent.as_deref().unwrap_or("#ffffff"), profile.unwrap_or(0), esc.as_deref().unwrap_or("Hold Esc to close"))
+fn web_open(app: tauri::AppHandle, url: String, title: String, mode: String, accent: Option<String>, profile: Option<i64>, esc: Option<String>, block: Option<String>) -> Result<(), String> {
+    web::open(&app, &url, &title, &mode, accent.as_deref().unwrap_or("#ffffff"), profile.unwrap_or(0), esc.as_deref().unwrap_or("Hold Esc to close"), block.as_deref().unwrap_or(""))
 }
 
 /// Closes Obsydyn's browser, back to Obsydyn. Returns whether it was open.
@@ -1201,6 +1207,37 @@ async fn store_feed(cc: String) -> Vec<free::StoreSection> {
     tauri::async_runtime::spawn_blocking(move || free::store_feed(&cc).unwrap_or_default()).await.unwrap_or_default()
 }
 
+/// Deals in other stores (CheapShark), prices in US dollars.
+#[tauri::command]
+async fn store_deals(stores: String, term: String, sort: String, upper: i64, n: u32) -> Result<Vec<storex::Rich>, String> {
+    tauri::async_runtime::spawn_blocking(move || storex::deals(&stores, &term, &sort, upper, n)).await.map_err(err)?
+}
+/// Games that are free right now in stores other than Steam and Epic.
+#[tauri::command]
+async fn store_free_more() -> Vec<free::FreeGame> {
+    tauri::async_runtime::spawn_blocking(|| storex::free_more().unwrap_or_default()).await.unwrap_or_default()
+}
+/// One game's price in every store, and the lowest price it ever had.
+#[tauri::command]
+async fn store_compare(appid: String, title: String, cc: String) -> Result<storex::Compare, String> {
+    tauri::async_runtime::spawn_blocking(move || storex::compare(&appid, &title, &cc)).await.map_err(err)?
+}
+/// How Steam players rate a game.
+#[tauri::command]
+async fn store_reviews(appid: String) -> Result<Option<storex::Reviews>, String> {
+    tauri::async_runtime::spawn_blocking(move || storex::reviews(&appid)).await.map_err(err)?
+}
+/// The most played games of one genre.
+#[tauri::command]
+async fn store_genre(genre: String, cc: String) -> Result<Vec<storex::Rich>, String> {
+    tauri::async_runtime::spawn_blocking(move || storex::genre(&genre, &cc)).await.map_err(err)?
+}
+/// Wishlist check: today's price and release state of wishlisted Steam games, and what changed since the last look.
+#[tauri::command]
+async fn store_wish_check(items: Vec<storex::WishIn>, cc: String) -> Vec<storex::WishNow> {
+    tauri::async_runtime::spawn_blocking(move || storex::wish_check(&items, &cc)).await.unwrap_or_default()
+}
+
 /// Free games right now from Epic and Steam. One store failing does not hide the other.
 #[tauri::command]
 async fn free_games() -> Vec<free::FreeGame> {
@@ -1225,6 +1262,15 @@ fn set_esc_hold(on: bool) {
 }
 
 pub fn run() {
+    // WebView2 blocks sound before the first click or key press. Obsydyn starts by itself with the PC
+    // and plays its start sound then, so the web view is told to allow it (every web view of this
+    // process, whatever its data folder, gets the same flag).
+    #[cfg(windows)]
+    {
+        let flag = "--autoplay-policy=no-user-gesture-required";
+        let old = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        if !old.contains(flag) { std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("{old} {flag}").trim()); }
+    }
     let args: Vec<String> = std::env::args().collect();
     // the machine-wide start entry passes --autostart: only the family accounts keep it
     if args.iter().any(|a| a == "--autostart") && !setup::autostart_allowed() {
@@ -1289,9 +1335,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            phone_start, phone_profiles, phone_reply, phone_seats, phone_kick,
+            phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");
