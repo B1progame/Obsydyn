@@ -325,6 +325,39 @@ pub struct StoreDetails {
     pub off: i64,
     /// play modes the page lists: single player, co-op, split screen ...
     pub modes: Vec<String>,
+    /// small pictures for the gallery tiles (same order as `shots`), and the trailer's still picture
+    pub thumbs: Vec<String>,
+    pub movie_thumb: Option<String>,
+    /// Steam achievements (0 = none), age rating text ("" = none given), number of DLC, minimum PC requirements as plain text
+    pub achievements: i64,
+    pub age: String,
+    pub dlc: i64,
+    pub reqs: String,
+}
+
+/// Steam's HTML snippets (requirements) as plain text with one line per item.
+pub fn strip_html(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = String::new();
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => { in_tag = true; tag.clear() }
+            '>' if in_tag => { in_tag = false; let t = tag.to_lowercase(); if t.starts_with("br") || t.starts_with("/li") || t.starts_with("li") || t.starts_with("/p") { if !out.ends_with('\n') { out.push('\n') } } }
+            _ if in_tag => tag.push(c),
+            _ => out.push(c),
+        }
+    }
+    out.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// The age rating a page shows: PEGI where Steam has it, then USK, otherwise the plain required age.
+pub fn age_of(d: &Value) -> String {
+    for (k, label) in [("pegi", "PEGI"), ("usk", "USK")] {
+        if let Some(r) = d["ratings"][k]["rating"].as_str().filter(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit())) { return format!("{label} {r}") }
+    }
+    let a = d["required_age"].as_i64().or_else(|| d["required_age"].as_str().and_then(|x| x.parse().ok())).unwrap_or(0);
+    if a > 0 { format!("{a}+") } else { String::new() }
 }
 
 pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
@@ -350,6 +383,12 @@ pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
         soon: d["release_date"]["coming_soon"].as_bool().unwrap_or(false),
         cents: if d["is_free"].as_bool() == Some(true) { 0 } else { p["final"].as_i64().unwrap_or(-1) },
         off: p["discount_percent"].as_i64().unwrap_or(0),
+        thumbs: d["screenshots"].as_array().into_iter().flatten().filter_map(|x| x["path_thumbnail"].as_str().map(String::from)).take(12).collect(),
+        movie_thumb: d["movies"].as_array().and_then(|m| m.first()).and_then(|m| m["thumbnail"].as_str()).map(|u| u.replace("http://", "https://")),
+        achievements: d["achievements"]["total"].as_i64().unwrap_or(0),
+        age: age_of(d),
+        dlc: d["dlc"].as_array().map(|a| a.len() as i64).unwrap_or(0),
+        reqs: strip_html(d["pc_requirements"]["minimum"].as_str().unwrap_or_default()).chars().take(900).collect(),
         modes: names(&d["categories"], "description").into_iter().filter(|m| ["Single-player", "Multi-player", "Co-op", "Online Co-op", "LAN Co-op", "Shared/Split Screen Co-op", "Shared/Split Screen", "PvP", "Online PvP", "Cross-Platform Multiplayer", "Remote Play Together"].contains(&m.as_str())).take(5).collect(),
     })
 }
@@ -362,6 +401,16 @@ mod tests {
     fn iso_times_become_unix_seconds() {
         assert_eq!(iso_secs("2026-12-08T09:55:40+00:00"), 1796723740);
         assert_eq!(iso_secs("1970-01-01T00:00:00+00:00"), 0);
+    }
+
+    #[test]
+    fn requirements_become_plain_lines_and_ages_are_read() {
+        let t = strip_html("<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li><strong>OS:</strong> 64-bit Windows 10<br></li><li>Memory: 8 GB &amp; more</li></ul>");
+        assert_eq!(t, "Minimum:\nOS: 64-bit Windows 10\nMemory: 8 GB & more");
+        assert_eq!(age_of(&serde_json::json!({ "ratings": { "pegi": { "rating": "18" }, "usk": { "rating": "16" } } })), "PEGI 18");
+        assert_eq!(age_of(&serde_json::json!({ "ratings": { "usk": { "rating": "12" } } })), "USK 12");
+        assert_eq!(age_of(&serde_json::json!({ "required_age": "17" })), "17+");
+        assert_eq!(age_of(&serde_json::json!({ "required_age": 0 })), "");
     }
 
     #[test]

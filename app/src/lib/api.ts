@@ -7,11 +7,11 @@ export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
 export interface AppUpdate { id: string; name: string; version: string; available: string }
 export interface StoreSection { name: string; items: StoreItem[] }
-export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string; soon?: boolean; cents?: number; off?: number; modes?: string[] }
+export interface StoreDetails { about: string; genres: string[]; developers: string[]; released: string; metacritic: number | null; shots: string[]; trailer: string | null; controller: string; platforms: string[]; price: string; was: string; soon?: boolean; cents?: number; off?: number; modes?: string[]; thumbs?: string[]; movie_thumb?: string | null; achievements?: number; age?: string; dlc?: number; reqs?: string }
 /** A store item with what the lists and filters add: user rating in percent, players now, release date (Unix seconds). */
 export interface Rich extends StoreItem { rating?: number; pop?: number; release?: number }
-export interface Offer { store: string; logo: string; cur: string; price: string; was: string; off: number; cents: number; url: string }
-export interface Compare { game: string; steam_app: string; offers: Offer[]; lowest: string; lowest_cents: number; lowest_when: number }
+export interface Offer { store: string; logo: string; cur: string; note: string; price: string; was: string; off: number; cents: number; url: string }
+export interface Compare { game: string; steam_app: string; offers: Offer[]; lowest: string; lowest_cents: number; lowest_when: number; shots: string[] }
 export interface Reviews { label: string; percent: number; total: number }
 export interface WishNow { id: string; cents: number; was: number; off: number; text: string; soon: boolean; alert: '' | 'cheaper' | 'free' | 'released' }
 export interface WikiSite { name: string; base: string; icon: string | null }
@@ -132,7 +132,7 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'quit_game': { const r = demoRuns.get(a.game); if (r) r.quitAsked = Date.now(); return undefined as T }
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'store_search': return storeMock(cmd, a) as T
-    case 'store_feed': case 'store_details': case 'store_deals': case 'store_free_more': case 'store_compare': case 'store_reviews': case 'store_genre': case 'store_wish_check': case 'free_games': return storeMock(cmd, a) as T
+    case 'store_feed': case 'store_details': case 'store_deals': case 'store_free_more': case 'store_compare': case 'store_reviews': case 'store_genre': case 'store_wish_check': case 'store_ig': case 'store_gamepass': case 'free_games': return storeMock(cmd, a) as T
     case 'sgdb_choices': return Promise.reject('no key') as T
     case 'wiki_find': return { name: a.title + ' Wiki', base: 'https://' + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/td\d+$/, '') + '.fandom.com', icon: null } as T
     case 'wiki_search': return fandom(a.base, 'action=opensearch&limit=12&namespace=0&search=' + encodeURIComponent(a.q)).then(v => v[1]) as T
@@ -365,6 +365,8 @@ export const api = {
   storeCompare: (appid: string, title: string, cc: string) => core<Compare>('store_compare', { appid, title, cc }),
   storeReviews: (appid: string) => core<Reviews | null>('store_reviews', { appid }),
   storeGenre: (genre: string, cc: string) => core<Rich[]>('store_genre', { genre, cc }),
+  storeIg: (title: string) => core<Offer | null>('store_ig', { title }),
+  storeGamepass: () => core<string[]>('store_gamepass'),
   storeWishCheck: (items: { id: string; cents: number; soon: boolean }[], cc: string) => core<WishNow[]>('store_wish_check', { items, cc }),
   sgdbChoices: (key: string, title: string, steam: string | null) => core<ArtChoices>('sgdb_choices', { key, title, steam }),
   wikiFind: (title: string) => core<WikiSite | null>('wiki_find', { title }),

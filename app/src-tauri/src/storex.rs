@@ -157,6 +157,8 @@ pub struct Offer {
     pub logo: String,
     /// currency of `price` and `cents` ("USD" for CheapShark)
     pub cur: String,
+    /// a short remark shown next to the store ("Key reseller")
+    pub note: String,
     pub price: String,
     pub was: String,
     pub off: i64,
@@ -174,6 +176,8 @@ pub struct Compare {
     pub lowest_cents: i64,
     /// Unix seconds
     pub lowest_when: i64,
+    /// pictures of the game from GOG's catalog, for games that are not on Steam
+    pub shots: Vec<String>,
 }
 
 /// `games?id=...`: every store's current price, cheapest first, one line per store, and the lowest price ever.
@@ -187,6 +191,7 @@ pub fn parse_compare(v: &Value) -> Compare {
             store: store_name(sid).into(),
             logo: store_logo(sid),
             cur: "USD".into(),
+            note: String::new(),
             price: usd(price),
             was: if off > 0 { usd(retail) } else { String::new() },
             off,
@@ -207,6 +212,7 @@ pub fn parse_compare(v: &Value) -> Compare {
         lowest: if low["price"].is_null() { String::new() } else { usd(cents_of(&low["price"])) },
         lowest_cents: cents_of(&low["price"]),
         lowest_when: low["date"].as_i64().unwrap_or(0),
+        shots: vec![],
     }
 }
 
@@ -217,7 +223,7 @@ pub fn pick_game(list: &Value, title: &str) -> Option<String> {
 }
 
 /// GOG's own catalog (public, no key): the game with exactly this name, priced in the person's currency.
-pub fn parse_gog(v: &Value, title: &str) -> Option<Offer> {
+pub fn parse_gog(v: &Value, title: &str) -> Option<(Offer, Vec<String>)> {
     let want = norm(title);
     let p = v["products"].as_array()?.iter().find(|p| norm(p["title"].as_str().unwrap_or("")) == want)?;
     let (fin, base) = (&p["price"]["finalMoney"], &p["price"]["baseMoney"]);
@@ -225,7 +231,9 @@ pub fn parse_gog(v: &Value, title: &str) -> Option<Offer> {
     let (c, b) = (cents_of(&fin["amount"]), cents_of(&base["amount"]));
     let off = if b > c && b > 0 { (b - c) * 100 / b } else { 0 };
     let fmt = |x: i64| if x == 0 { "Free".to_string() } else { match cur.as_str() { "EUR" => format!("{},{:02} €", x / 100, x % 100), "USD" => format!("${}.{:02}", x / 100, x % 100), "GBP" => format!("£{}.{:02}", x / 100, x % 100), o => format!("{}.{:02} {o}", x / 100, x % 100) } };
-    Some(Offer { store: "GOG".into(), logo: store_logo("7"), cur: cur.clone(), price: fmt(c), was: if off > 0 { fmt(b) } else { String::new() }, off, cents: c, url: p["storeLink"].as_str().unwrap_or("https://www.gog.com/").into() })
+    // GOG's picture links carry a size placeholder
+    let shots = p["screenshots"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).filter(|u| u.starts_with("https://images.gog-statics.com/")).map(|u| u.replace("{formatter}", "product_card_v2_mobile_slider_639")).take(8).collect();
+    Some((Offer { store: "GOG".into(), logo: store_logo("7"), cur: cur.clone(), note: String::new(), price: fmt(c), was: if off > 0 { fmt(b) } else { String::new() }, off, cents: c, url: p["storeLink"].as_str().unwrap_or("https://www.gog.com/").into() }, shots))
 }
 
 pub fn compare(appid: &str, title: &str, cc: &str) -> Result<Compare, String> {
@@ -243,14 +251,39 @@ pub fn compare(appid: &str, title: &str, cc: &str) -> Result<Compare, String> {
         None => Compare::default(),
     };
     c.game = game.unwrap_or_default();
-    // GOG is also asked directly, when CheapShark has no GOG price for the game: its own price, in the person's currency
-    if !title.trim().is_empty() && !c.offers.iter().any(|o| o.store == "GOG") {
+    // GOG is also asked directly: its own price in the person's currency when CheapShark has none, and its pictures for a game that is not on Steam
+    let has_gog = c.offers.iter().any(|o| o.store == "GOG");
+    if !title.trim().is_empty() && (!has_gog || app.is_empty()) {
         let t: String = title.chars().take(80).collect();
         let country: String = cc.chars().filter(|c| c.is_ascii_alphabetic()).take(2).collect::<String>().to_uppercase();
         let country = if country.is_empty() { "US".to_string() } else { country };
-        if let Some(o) = fetch(&format!("https://catalog.gog.com/v1/catalog?query=like:{}&limit=10&productType=in:game&countryCode={country}&locale=en-US", enc(t.trim()))).ok().and_then(|v| parse_gog(&v, &t)) { c.offers.push(o) }
+        if let Some((o, shots)) = fetch(&format!("https://catalog.gog.com/v1/catalog?query=like:{}&limit=10&productType=in:game&countryCode={country}&locale=en-US", enc(t.trim()))).ok().and_then(|v| parse_gog(&v, &t)) {
+            if !has_gog { c.offers.push(o) }
+            c.shots = shots;
+        }
     }
     Ok(c)
+}
+
+// ---------- Game Pass ----------
+
+pub fn parse_gamepass_ids(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x["id"].as_str()).filter(|i| i.len() < 20 && i.chars().all(|c| c.is_ascii_alphanumeric())).map(String::from).collect()
+}
+
+pub fn parse_gamepass_titles(v: &Value) -> Vec<String> {
+    v["Products"].as_array().into_iter().flatten().filter_map(|p| p["LocalizedProperties"][0]["ProductTitle"].as_str()).map(String::from).collect()
+}
+
+/// The titles on PC Game Pass right now: Microsoft's public catalog list, then the names of those products.
+pub fn gamepass() -> Result<Vec<String>, String> {
+    let ids = parse_gamepass_ids(&fetch("https://catalog.gamepass.com/sigls/v2?id=fdd9e2a7-0fee-49f6-ad69-4354098401ff&language=en-us&market=US")?);
+    if ids.is_empty() { return Err("empty list".into()) }
+    let mut out = vec![];
+    for chunk in ids.chunks(100) {
+        if let Ok(v) = fetch(&format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market=US&languages=en-US&MS-CV=DGU1mcuYo0WMMp%2BF.1", chunk.join(","))) { out.extend(parse_gamepass_titles(&v)) }
+    }
+    if out.is_empty() { Err("no titles".into()) } else { Ok(out) }
 }
 
 // ---------- reviews ----------
@@ -588,11 +621,27 @@ mod tests {
             { "title": "Hades II", "storeLink": "https://www.gog.com/en/game/hades_ii", "price": { "finalMoney": { "amount": "29.99", "currency": "EUR" }, "baseMoney": { "amount": "29.99", "currency": "EUR" } } },
             { "title": "Hades", "storeLink": "https://www.gog.com/en/game/hades", "price": { "finalMoney": { "amount": "12.49", "currency": "EUR" }, "baseMoney": { "amount": "24.99", "currency": "EUR" } } }
         ] });
-        let o = parse_gog(&v, "hades").unwrap();
+        let (o, shots) = parse_gog(&v, "hades").unwrap();
+        assert!(shots.is_empty());
         assert_eq!((o.store.as_str(), o.price.as_str(), o.was.as_str(), o.off, o.cur.as_str()), ("GOG", "12,49 €", "24,99 €", 50, "EUR"));
         assert_eq!(o.url, "https://www.gog.com/en/game/hades");
         assert!(parse_gog(&v, "Hades III").is_none());
         assert!(parse_gog(&json!({}), "x").is_none());
+    }
+
+    #[test]
+    fn gog_pictures_get_a_size() {
+        let v = json!({ "products": [{ "title": "Deadlink", "storeLink": "x", "screenshots": ["https://images.gog-statics.com/ab_{formatter}.jpg", "https://evil.example/x_{formatter}.jpg"], "price": { "finalMoney": { "amount": "5.00", "currency": "USD" }, "baseMoney": { "amount": "5.00", "currency": "USD" } } }] });
+        let (_, shots) = parse_gog(&v, "Deadlink").unwrap();
+        assert_eq!(shots, vec!["https://images.gog-statics.com/ab_product_card_v2_mobile_slider_639.jpg"]);
+    }
+
+    #[test]
+    fn game_pass_lists_give_ids_and_titles() {
+        let l = json!([{ "siglId": "x", "title": "All PC Games" }, { "id": "9AAA" }, { "id": "9BBB" }, { "nope": 1 }]);
+        assert_eq!(parse_gamepass_ids(&l), vec!["9AAA", "9BBB"]);
+        let p = json!({ "Products": [{ "LocalizedProperties": [{ "ProductTitle": "Hades" }] }, { "LocalizedProperties": [] }] });
+        assert_eq!(parse_gamepass_titles(&p), vec!["Hades"]);
     }
 
     #[test]

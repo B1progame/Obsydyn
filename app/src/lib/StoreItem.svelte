@@ -10,8 +10,8 @@
   import { openSite } from './web.svelte'
   import { tick } from 'svelte'
   import { backHandlers } from './nav'
-  import { api, type StoreDetails, type Compare, type Reviews } from './api'
-  import { isWished, toggleWish, owned, viewed, loadDetails, loadReviews, loadCompare, type Pick } from './storedata.svelte'
+  import { api, type StoreDetails, type Compare, type Reviews, type Offer } from './api'
+  import { isWished, toggleWish, owned, viewed, loadDetails, loadReviews, loadCompare, loadIg, loadGamepass, norm, type Pick } from './storedata.svelte'
   import { locale } from './lang.svelte'
 
   const c = $derived(app.storeSel)
@@ -20,6 +20,15 @@
   let cmp = $state<Compare | null>(null)
   let rev = $state<Reviews | null>(null)
   let shot = $state<string | null>(null)
+  let ig = $state<Offer | null | undefined>(undefined)
+  let pass = $state(false)
+  // the game's own pictures: Steam's screenshots, or GOG's for a game that is not on Steam. Never the cover repeated.
+  const pics = $derived.by(() => {
+    const full = d?.shots?.length ? d.shots : cmp?.shots ?? []
+    const thumbs = d?.shots?.length && d.thumbs?.length === d.shots.length ? d.thumbs : full
+    return full.map((f, i) => ({ full: f, thumb: thumbs[i] }))
+  })
+  const trailerThumb = $derived(d?.trailer ? (d.movie_thumb ?? pics[0]?.thumb ?? c?.img ?? '') : '')
   // a game from another store may still be on Steam: its page and reviews come from there
   const appid = $derived(appid0 || cmp?.steam_app || '')
   const mine = $derived(c ? owned(c.id, c.title) : undefined)
@@ -28,10 +37,12 @@
 
   $effect(() => {
     const id = c?.id
-    d = null; cmp = null; rev = null; shot = null; menu = false
+    d = null; cmp = null; rev = null; shot = null; menu = false; ig = undefined; pass = false
     if (!c || !id) return
     viewed({ id, title: c.title, store: c.store, img: c.img, small: c.small, url: c.url, price: c.price, was: c.was, tag: c.tag })
     loadCompare(appid0, c.title, v => { if (c?.id === id) cmp = v })
+    loadIg(c.title, v => { if (c?.id === id) ig = v }).catch(() => { if (c?.id === id) ig = null })
+    loadGamepass(set => { if (c?.id === id) pass = set.has(norm(c.title)) }).catch(() => {})
   })
   $effect(() => {
     const id = c?.id, a = appid
@@ -88,14 +99,14 @@
   <div class="top">
     <div class="media">
       {#if shot}<img class="im" src={shot} alt="" />
-      {:else if d?.trailer}<Trailer src={d.trailer} poster={d.shots[0] ?? c.img} delay={600} />
-      {:else if c.img}<img class="im" src={d?.shots[0] ?? c.img} alt="" use:fallback={c.small} />
+      {:else if d?.trailer}<Trailer src={d.trailer} poster={trailerThumb} delay={600} />
+      {:else if c.img}<img class="im" src={pics[0]?.full ?? c.img} alt="" use:fallback={c.small} />
       {:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
     </div>
     <div class="info">
       <div class="eyebrow">{c.store}{d?.developers.length ? ' · ' + d.developers.join(', ') : ''}</div>
       <div class="h1">{c.title}</div>
-      {#if d?.genres.length}<div class="tags">{#each d.genres.slice(0, 4) as x}<i>{x}</i>{/each}</div>{/if}
+      {#if d?.genres.length || pass || d?.age}<div class="tags">{#each d?.genres.slice(0, 4) ?? [] as x}<i>{x}</i>{/each}{#if pass}<i class="gp">Included with Game Pass</i>{/if}{#if d?.age}<i>{d.age}</i>{/if}</div>{/if}
       <div class="pr">{#if d?.was || c.was}<s>{d?.was || c.was}</s>{/if}{d?.price || c.price || ''}{#if c.tag && c.tag.startsWith('-')}<b>{c.tag}</b>{/if}</div>
       {#if cmp?.lowest && cmp.lowest_cents > 0}<div class="low">Lowest price ever: {cmp.lowest + (cmp.lowest_when ? ' (' + day(cmp.lowest_when) + ')' : '')}</div>{/if}
       {#if rev}
@@ -106,6 +117,8 @@
         {#if d?.controller}<span><Icon name="pad" size={20} />{CTRL[d.controller] ?? d.controller}</span>{/if}
         {#if d?.platforms.length}<span><Icon name="desktop" size={20} />{d.platforms.map(p => (p === 'windows' ? 'Windows' : p === 'linux' ? 'Linux, SteamOS' : 'Mac')).join(', ')}</span>{/if}
         {#if d?.modes?.length}<span><Icon name="users" size={20} />{d.modes.join(', ')}</span>{/if}
+        {#if d?.achievements}<span><Icon name="trophy" size={20} />{d.achievements} achievements</span>{/if}
+        {#if d?.dlc}<span><Icon name="plus" size={20} />{#if d.dlc === 1}1 add-on{:else}{d.dlc} add-ons{/if}</span>{/if}
         {#if d?.metacritic}<span><Icon name="star" size={20} />Metacritic {d.metacritic}</span>{/if}
       </div>
       <div class="acts" data-hint="pick">
@@ -129,9 +142,10 @@
       </div>
     </div>
   </div>
-  {#if d?.shots.length}
+  {#if pics.length}
     <div class="shots" data-hint="pick">
-      {#each d.shots as s, i}<button class="sh plain" class:on={shot === s} data-f onclick={() => (shot = shot === s ? null : s)} aria-label="Screenshot {i + 1}"><img src={s} alt="" loading="lazy" /></button>{/each}
+      {#if trailerThumb}<button class="sh plain" class:on={!shot} data-f onclick={() => (shot = null)} aria-label="Trailer"><img src={trailerThumb} alt="" loading="lazy" /><span class="pl"><Icon name="play" size={28} /></span></button>{/if}
+      {#each pics as s, i}<button class="sh plain" class:on={shot === s.full} data-f onclick={() => (shot = shot === s.full ? null : s.full)} aria-label="Screenshot {i + 1}"><img src={s.thumb} alt="" loading="lazy" /></button>{/each}
     </div>
   {/if}
   <div class="cols">
@@ -144,7 +158,7 @@
       <div class="note">{cmp && cmp.offers.length ? "Prices from CheapShark and GOG, each in its store's currency. A row opens that store's page." : 'Choose a store to open its page.'}</div>
       {#each cmp?.offers ?? [] as o, i}
         <button class="of plain" class:best={i === 0 && o.cur === 'USD'} data-f onclick={() => site(o.url, o.store)}>
-          <span class="lg">{#if o.logo}<img src={o.logo} alt="" loading="lazy" onerror={e => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} />{/if}</span>
+          <span class="lg"><b>{o.store.slice(0, 1)}</b>{#if o.logo}<img src={o.logo} alt="" loading="lazy" onerror={e => (e.currentTarget as HTMLElement).remove()} />{/if}</span>
           <span class="os">{o.store}{#if i === 0 && o.cur === 'USD'}<em>Cheapest</em>{/if}</span>
           <span class="ow">{#if o.was}<s>{o.was}</s>{/if}</span>
           <span class="op">{o.price}</span>
@@ -152,13 +166,23 @@
           <Icon name="external" size={20} />
         </button>
       {/each}
-      <button class="of plain" data-f onclick={() => site('https://www.instant-gaming.com/en/search/?q=' + q, 'Instant Gaming')}>
-        <span class="lg"></span>
-        <span class="os">Check price on Instant Gaming</span>
-        <span class="ow"></span><span class="op"></span><span class="od"></span>
-        <Icon name="external" size={20} />
-      </button>
-      <div class="note">Instant Gaming is a key reseller. Obsydyn does not read its prices; its own search opens for this game.</div>
+      {#if ig}
+        <button class="of plain" data-f onclick={() => site(ig!.url, 'Instant Gaming')}>
+          <span class="lg"><b>I</b></span>
+          <span class="os wide">Instant Gaming<em class="soft">Key reseller</em></span>
+          <span class="op">{ig.price}</span>
+          <span class="od"></span>
+          <Icon name="external" size={20} />
+        </button>
+      {:else if ig === null}
+        <button class="of plain" data-f onclick={() => site('https://www.instant-gaming.com/en/search/?q=' + q, 'Instant Gaming')}>
+          <span class="lg"><b>I</b></span>
+          <span class="os">Check price on Instant Gaming</span>
+          <span class="ow"></span><span class="op"></span><span class="od"></span>
+          <Icon name="external" size={20} />
+        </button>
+      {/if}
+      <div class="note">{ig ? 'Instant Gaming sells keys, read from its public product page. Prices there are in euros.' : ig === null ? 'Instant Gaming has no PC key for this exact title that Obsydyn could find; its own search opens.' : 'Looking up Instant Gaming...'}</div>
     </div>
   </div>
  </div>
@@ -172,6 +196,7 @@
   @keyframes in { from { opacity: 0; } }
   .top { display: grid; grid-template-columns: 1040px 1fr; gap: 48px; align-items: start; }
   .media { position: relative; aspect-ratio: 16 / 9; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+  .media::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
   .im { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .info { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; min-width: 0; }
   .h1 { font-size: 3rem; line-height: 1.05; }
@@ -199,12 +224,18 @@
   .about { font-size: 1.3125rem; line-height: 1.6; color: var(--dim); max-width: 900px; margin: 0; }
   .cmp { display: flex; flex-direction: column; gap: 8px; }
   .note { font-size: 0.9375rem; color: var(--faint); margin-bottom: 8px; }
-  .lg { width: 34px; height: 34px; display: grid; place-items: center; }
-  .lg img { max-width: 34px; max-height: 34px; border-radius: 8px; }
+  .lg { position: relative; width: 34px; height: 34px; display: grid; place-items: center; }
+  .lg b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9px; background: rgba(255, 255, 255, 0.12); font-size: 1rem; font-weight: 750; }
+  .lg img { position: relative; max-width: 34px; max-height: 34px; border-radius: 8px; background: #0a0c14; }
+  .os em.soft { background: rgba(255, 255, 255, 0.12); color: var(--dim); }
+  .tags i.gp { background: var(--ac2, var(--ac)); color: #0a0c14; border-color: transparent; }
+  .sh { position: relative; }
+  .pl { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
   .of { display: grid; grid-template-columns: 34px 1fr 110px 120px 70px 28px; align-items: center; gap: 14px; padding: 14px 22px; border-radius: 22px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-size: 1.1875rem; }
   .of.best { background: rgba(255, 255, 255, 0.1); }
   .of:focus { background: #fff; color: #0a0c14; transform: scale(1.02); }
-  .os { font-weight: 680; display: flex; align-items: center; gap: 12px; }
+  .os { font-weight: 680; white-space: nowrap; display: flex; align-items: center; gap: 12px; }
+  .os.wide { grid-column: 2 / 4; }
   .os em { font-style: normal; font-size: 0.75rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 10px; border-radius: 10px; background: var(--ac2, var(--ac)); color: #0a0c14; }
   .ow s { color: var(--faint); font-size: 1rem; }
   .op { font-weight: 750; text-align: right; }

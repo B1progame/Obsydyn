@@ -63,6 +63,7 @@ mod pop;
 mod ytdlp;
 mod appupd;
 mod storex;
+mod igx;
 #[cfg(windows)]
 mod ghapps;
 mod cursor;
@@ -1238,6 +1239,18 @@ async fn store_wish_check(items: Vec<storex::WishIn>, cc: String) -> Vec<storex:
     tauri::async_runtime::spawn_blocking(move || storex::wish_check(&items, &cc)).await.unwrap_or_default()
 }
 
+/// The game's price at Instant Gaming (a key reseller), read from its product page.
+#[tauri::command]
+async fn store_ig(app: tauri::AppHandle, title: String) -> Result<Option<storex::Offer>, String> {
+    let dir = app.path().app_data_dir().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || igx::offer(&dir, &title)).await.map_err(err)?
+}
+/// The titles included with PC Game Pass.
+#[tauri::command]
+async fn store_gamepass() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(storex::gamepass).await.map_err(err)?
+}
+
 /// Free games right now from Epic and Steam. One store failing does not hide the other.
 #[tauri::command]
 async fn free_games() -> Vec<free::FreeGame> {
@@ -1337,7 +1350,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

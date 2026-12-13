@@ -43,6 +43,7 @@
     return [...sale.slice(0, 3), ...top.slice(0, 2), ...sale.slice(3), ...top.slice(2)].filter(i => !seen.has(i.id) && seen.add(i.id)).slice(0, 10)
   })
   let fi = $state(0)
+  const cheap = $derived(list('On sale').filter(i => (i.cents ?? 0) > 0 && (i.cents ?? 0) <= 1000).sort((a, b) => (b.off ?? 0) - (a.off ?? 0)).slice(0, 14))
   const feat = $derived(feats.length ? feats[fi % feats.length] : undefined)
   let heroBad = $state(false)
   let featTrailer = $state<string | null>(null)
@@ -136,6 +137,7 @@
 
       {#each ['On sale', 'Top sellers', 'New releases', 'Coming soon'] as name}
         <StoreRow title={name} items={list(name).slice(0, 14)} onpick={openItem} />
+        {#if name === 'On sale' && cheap.length}<StoreRow title="Sale picks under 10" note="Discounted and cheap, in your store's currency" items={cheap} onpick={openItem} />{/if}
       {/each}
       <StoreRow title="Deals in other stores" note="Prices in US dollars" items={deals.slice(0, 14)} onpick={openItem} />
 
@@ -179,8 +181,8 @@
   @keyframes pulse { 50% { opacity: 0.55; } }
   .feat:focus { transform: scale(1.015); box-shadow: 0 0 0 4px #fff, 0 40px 90px rgba(0, 0, 0, 0.6); }
   .mov { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
-  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-  .fs { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 5, 9, 0.9), rgba(4, 5, 9, 0.35) 55%, transparent 80%); }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; border-radius: inherit; }
+  .fs { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(4, 5, 9, 0.7), transparent 45%), linear-gradient(90deg, rgba(4, 5, 9, 0.9), rgba(4, 5, 9, 0.35) 55%, transparent 80%); }
   .ft { position: absolute; left: 56px; bottom: 48px; display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
   .ft .lead { margin: 0; }
   .tag { font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 6px 14px; border-radius: 16px; background: #fff; color: #0a0c14; width: fit-content; }

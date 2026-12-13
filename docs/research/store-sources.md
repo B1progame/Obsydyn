@@ -31,3 +31,20 @@ person typed, the country code and the client name `Obsydyn/<version> (game laun
 - https://store.steampowered.com/api/ (Steam store endpoints)
 - https://steamspy.com/api.php (SteamSpy)
 - https://www.instant-gaming.com/robots.txt
+
+## Round 2: Instant Gaming, read automatically (checked 2026-12-13)
+
+- robots.txt disallows search (`/en/search/` and its translations, `/?q=`, `/?query=`), account, cart, `/tools/`, `/*/docs/api`, `/affgames/`, `/igr/` and similar. It does NOT disallow product pages or the sitemaps, and it lists `Sitemap: https://www.instant-gaming.com/sitemap_ig.xml`.
+- Terms of Use (`/en/terms-of-use/`, English, 2023 version): about buying Codes. No clause about crawlers, robots or automated access was found (searched for robot, scrap, crawl, automat, extract, bot). The only restriction near "extract" is about the site's software ("extract the source code"). No public price feed or affiliate API was found without joining their affiliate programme (it needs an account, so not used).
+- Therefore Obsydyn reads, within robots.txt: the sitemap index (kept 4 days on disk), the product sitemaps (French URLs `/fr/<id>-acheter-<slug>/`), and ONE product page when a game page is opened (price kept 3 hours in memory plus 3 hours in the UI cache).
+- The price is read from the page's schema.org Offer (`itemprop="price"` and `"priceCurrency"`, EUR), with JSON-LD as a second try. Product JSON-LD is not present, only a BreadcrumbList, so microdata is the source.
+- Matching: the title's slug must be followed by `pc` (no console keys, no DLC or editions), Steam keys preferred, then the lowest id. If nothing matches, the "Check price on Instant Gaming" search button stays.
+- Politeness: User-Agent `Obsydyn/<version> (game launcher)`, no cookies, nothing about the person, at most one request every 3 seconds, only `https://www.instant-gaming.com/` addresses are fetched, sizes are capped, ids and slugs are validated, and the price must be a number under 1000.
+- The product page is behind Cloudflare; a plain request with that User-Agent returned 200 in testing. If Cloudflare ever blocks it, the row falls back to the search button (no workaround is attempted).
+
+## Round 2: other sources checked
+
+- PC Game Pass: `catalog.gamepass.com/sigls/v2` (list of product ids) plus `displaycatalog.mp.microsoft.com/v7.0/products` (titles). Keyless, about 520 titles. Used for the "Included with Game Pass" tag, cached 3 days.
+- GOG catalog: pictures (`screenshots`, with `{formatter}`), used for games not on Steam.
+- Steam appdetails: `screenshots`, `movies[].thumbnail`, `achievements.total`, `ratings.pegi/usk`, `dlc`.
+- GOG giveaway filter (`price=between:0,0`) returned 0 results, and Prime Gaming / itch.io / Ubisoft+ / EA Play have no keyless public list, so they were not added.

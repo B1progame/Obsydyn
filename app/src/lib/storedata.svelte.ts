@@ -1,6 +1,6 @@
 // The Store's memory: the wishlist and recently viewed games (per profile), the network cache that lets
 // the Store open at once and keep working offline, and the wishlist alerts. See docs/design/store.md.
-import { api, type FreeGame, type Rich, type StoreSection } from './api'
+import { api, type FreeGame, type Offer, type Rich, type StoreSection } from './api'
 import { app, gs, pv, setG, setP, toast, storeCc, openStoreItem } from './state.svelte'
 import type { Card } from './catalog'
 import type { Scene } from './types'
@@ -58,6 +58,10 @@ export const loadGenre = (g: string, onData: (d: Rich[], fresh: boolean) => void
 export const loadDetails = (appid: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeDetails>>>>[3]) => swr('det:' + appid + cc(), 6 * HOUR, () => api.storeDetails(appid, cc()), onData)
 export const loadReviews = (appid: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeReviews>>>>[3]) => swr('rev:' + appid, 24 * HOUR, () => api.storeReviews(appid), onData)
 export const loadCompare = (appid: string, title: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeCompare>>>>[3]) => swr('cmp:' + cc() + (appid || norm(title)), 6 * HOUR, () => api.storeCompare(appid, title, cc()), onData)
+/** Instant Gaming's price for this title (read from its product page by the app); null when it has no PC key for it. */
+export const loadIg = (title: string, onData: (d: Offer | null, fresh: boolean) => void) => swr('ig:' + norm(title), 3 * HOUR, () => api.storeIg(title), onData)
+/** Titles on PC Game Pass, as normalised names. */
+export const loadGamepass = (onData: (d: Set<string>, fresh: boolean) => void) => swr('gamepass', 3 * 24 * HOUR, () => api.storeGamepass().then(nonEmpty), (d, f) => onData(new Set(d.map(norm)), f))
 export const searchCached = (term: string, onData: (d: Rich[], fresh: boolean) => void) => swr('q:' + cc() + ':' + norm(term), 15 * MIN, () => api.storeSearch(term, cc()), onData)
 export const searchOthers = (term: string, stores: string, onData: (d: Rich[], fresh: boolean) => void) => swr('qd:' + stores + ':' + norm(term), 30 * MIN, () => api.storeDeals(stores, term, 'Deal Rating', -1, 30), onData)
 
