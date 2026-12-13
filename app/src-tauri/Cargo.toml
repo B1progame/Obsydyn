@@ -33,13 +33,15 @@ adblock = { version = "0.13", default-features = false, features = ["embedded-do
 
 [target.'cfg(windows)'.dependencies]
 # a phone becomes a real Xbox controller through the ViGEmBus driver, when it is installed
-vigem-client = "0.1"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController"] }
+vigem-client = { version = "0.1", features = ["unstable_xtarget_notification"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis"] }
 # the same WebView2 bindings Tauri uses, to cancel ad requests
 webview2-com = "0.39"
 # PlayStation controllers read and written directly (touchpad, rumble), without extra system libraries
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
-windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Devices_Radios", "Devices_Bluetooth", "Devices_Bluetooth_Rfcomm", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_SpeechRecognition", "Globalization"] }
+# a list of words for the speech recognizer (voice search)
+windows-collections = "0.3"
 
 [dev-dependencies]
 tempfile.workspace = true

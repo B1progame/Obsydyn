@@ -2406,6 +2406,7 @@ dependencies = [
  "vigem-client",
  "webview2-com",
  "windows",
+ "windows-collections",
  "windows-sys 0.59.0",
 ]
 

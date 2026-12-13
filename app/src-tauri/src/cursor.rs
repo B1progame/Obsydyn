@@ -240,6 +240,70 @@ impl Drop for Session {
     fn drop(&mut self) { if let Some(b) = self.held.take() { os::button(b, false); } }
 }
 
+// ---------------- the controller's touchpad as a mouse ----------------
+
+/// Whether the touchpad of a PlayStation controller should move the pointer now. On Windows that is
+/// whenever Obsydyn's own screens are not the ones in front (the desktop, web apps, other windows: the
+/// pad moves the real pointer); elsewhere only in a web app window, where the overlay arrow is drawn.
+pub fn pad_mouse_wanted(app: &AppHandle) -> bool {
+    let web = app.get_webview_window("web").is_some();
+    if cfg!(windows) { web || !main_focused(app) } else { web }
+}
+
+/// A DualSense or DualShock 4 touchpad turned into the same messages a phone's touchpad sends:
+/// one finger moves the pointer, a short tap is a click, two fingers scroll, pressing the pad down is
+/// the left button held. Positions are 0 to 1 across the pad; `aspect` is its height over its width.
+#[derive(Default)]
+pub struct PadMouse { prev: [Option<(f32, f32)>; 2], last_ms: u64, down_ms: u64, travel: f32, solo: bool, pressed: bool, clicked: bool }
+
+/// Pixels of finger movement for the whole width of the pad. A phone is about 400 wide; the pad is
+/// smaller, so crossing it goes the same way as a long stroke on a phone.
+const PAD_PX: f32 = 900.0;
+
+impl PadMouse {
+    pub fn reset(&mut self) { *self = PadMouse::default() }
+
+    pub fn step(&mut self, pts: &[Option<(f32, f32)>; 2], click: bool, aspect: f32, now_ms: u64) -> Vec<Msg> {
+        let mut out = vec![];
+        let dt = now_ms.saturating_sub(self.last_ms).clamp(1, 64) as f32;
+        self.last_ms = now_ms;
+        if click != self.pressed {
+            self.pressed = click;
+            if click { self.clicked = true }
+            out.push(Msg::Button(Btn::Left, click));
+        }
+        let now: Vec<(usize, (f32, f32))> = pts.iter().enumerate().filter_map(|(i, p)| p.map(|p| (i, p))).collect();
+        let before = self.prev.iter().flatten().count();
+        match now.len() {
+            2 => {
+                if before == 2 {
+                    let (dx, dy) = ((now[0].1 .0 - self.prev[0].unwrap().0 + now[1].1 .0 - self.prev[1].unwrap().0) / 2.0, (now[0].1 .1 - self.prev[0].unwrap().1 + now[1].1 .1 - self.prev[1].unwrap().1) / 2.0);
+                    if dx != 0.0 || dy != 0.0 { out.push(Msg::Scroll { dx: dx * PAD_PX, dy: dy * PAD_PX * aspect }) }
+                }
+                self.solo = false;
+            }
+            1 => {
+                let (i, p) = now[0];
+                if before == 1 && self.prev[i].is_some() {
+                    let q = self.prev[i].unwrap();
+                    let (dx, dy) = (p.0 - q.0, p.1 - q.1);
+                    self.travel += dx.abs() + dy.abs() * aspect;
+                    if dx != 0.0 || dy != 0.0 { out.push(Msg::Move { dx: dx * PAD_PX, dy: dy * PAD_PX * aspect, dt }) }
+                } else if before == 0 {
+                    self.down_ms = now_ms; self.travel = 0.0; self.solo = true; self.clicked = self.pressed;
+                } else { self.solo = false }
+            }
+            _ => {
+                // all fingers up: a short touch that hardly moved is a tap
+                if before == 1 && self.solo && now_ms.saturating_sub(self.down_ms) < 250 && self.travel < 0.03 && !self.clicked { out.push(Msg::Click(Btn::Left)) }
+                self.solo = false;
+            }
+        }
+        self.prev = *pts;
+        out
+    }
+}
+
 // ---------------- operating system input ----------------
 
 #[cfg(windows)]
@@ -398,5 +462,34 @@ mod tests {
     #[test]
     fn page_calls_quote_text() {
         assert_eq!(type_call(2, "a\"b"), "type(2,\"a\\\"b\")");
+    }
+
+    #[test]
+    fn the_touchpad_moves_taps_scrolls_and_presses() {
+        let mut m = PadMouse::default();
+        let one = |x: f32, y: f32| [Some((x, y)), None];
+        assert!(m.step(&one(0.5, 0.5), false, 0.5, 0).is_empty());
+        // 0.1 of the width to the right is 90 px; down is scaled by the pad's shape
+        let v = m.step(&one(0.6, 0.5), false, 0.5, 8);
+        assert!(matches!(v[..], [Msg::Move { dx, dy, dt }] if (dx - 90.0).abs() < 0.01 && dy == 0.0 && dt == 8.0), "{v:?}");
+        let v = m.step(&one(0.6, 0.6), false, 0.5, 16);
+        assert!(matches!(v[..], [Msg::Move { dy, .. }] if (dy - 45.0).abs() < 0.01), "{v:?}");
+        // lifting after a long stroke is no tap
+        assert!(m.step(&[None, None], false, 0.5, 24).is_empty());
+        // a short touch that stays put is a tap
+        m.step(&one(0.3, 0.3), false, 0.5, 1000);
+        assert_eq!(m.step(&[None, None], false, 0.5, 1100), vec![Msg::Click(Btn::Left)]);
+        // a long rest is not
+        m.step(&one(0.3, 0.3), false, 0.5, 2000);
+        assert!(m.step(&[None, None], false, 0.5, 2600).is_empty());
+        // pressing the pad is the left button, held until it is let go, and no extra tap click
+        m.step(&one(0.3, 0.3), false, 0.5, 3000);
+        assert_eq!(m.step(&one(0.3, 0.3), true, 0.5, 3010), vec![Msg::Button(Btn::Left, true)]);
+        assert_eq!(m.step(&one(0.3, 0.3), false, 0.5, 3040), vec![Msg::Button(Btn::Left, false)]);
+        assert!(m.step(&[None, None], false, 0.5, 3060).is_empty());
+        // two fingers scroll by their average movement
+        m.step(&[Some((0.4, 0.4)), Some((0.6, 0.4))], false, 0.5, 4000);
+        let v = m.step(&[Some((0.4, 0.5)), Some((0.6, 0.5))], false, 0.5, 4016);
+        assert!(matches!(v[..], [Msg::Scroll { dx, dy }] if dx.abs() < 0.01 && (dy - 45.0).abs() < 0.01), "{v:?}");
     }
 }

@@ -84,18 +84,21 @@ function alias(t: string): string | undefined {
   if (MC_BEDROCK.has(n)) return app.games.find(g => g.source === 'minecraft_bedrock')?.id
   if (n === 'minecraftjavaedition') return app.games.find(g => ['minecraftlauncher', 'minecraft', 'minecraftjavaedition', 'lunarclient'].includes(norm(g.title)))?.id
 }
+/** The library's GOG game with this GOG product id (Galaxy's own, goggame-*.info, or Heroic's). */
+const gogId = (g: Game) => /^(?:gog|heroic:gog):(\d+)$/.exec(g.native_id ?? '')?.[1]
+const gogGame = (pid: string) => app.games.find(g => gogId(g) === pid)
 function match(list: GameTrophies[]): GameTrophies[] {
   const by = new Map(app.games.map(g => [norm(g.title), g.id]))
   return list.map(g => {
     // a Steam list belongs to the library game with the same Steam app id, else the one with its name
-    const id = (g.source === 'steam' ? app.games.find(x => x.source === 'steam' && x.native_id === g.appid)?.id : undefined) ?? by.get(norm(g.title ?? '')) ?? alias(g.title ?? '')
+    const id = (g.source === 'steam' ? app.games.find(x => x.source === 'steam' && x.native_id === g.appid)?.id : g.source === 'gog' ? gogGame(g.appid)?.id : undefined) ?? by.get(norm(g.title ?? '')) ?? alias(g.title ?? '')
     if (g.rarity) tro.rarity[id ?? g.game] = g.rarity
     return id ? { ...g, game: id } : g
   })
 }
 const cached = (k: string): GameTrophies[] => { try { return JSON.parse(gs('trocache:' + k, 'null'))?.list ?? [] } catch { return [] } }
-const other = () => match([...cached('epic'), ...cached('xbox'), ...cached('retro')])
-export const trophyAccounts = $state({ xbox: '', retro: '', epic: '' })
+const other = () => match([...cached('epic'), ...cached('gog'), ...cached('xbox'), ...cached('retro')])
+export const trophyAccounts = $state({ xbox: '', retro: '', epic: '', gog: '' })
 async function loadOther(force: boolean) {
   if (app.offline) return
   const due = (k: string) => { try { return force || Date.now() - (JSON.parse(gs('trocache:' + k, 'null'))?.t ?? 0) > 6 * 3600000 } catch { return true } }
@@ -109,6 +112,9 @@ async function loadOther(force: boolean) {
   // Epic: the games' namespaces, from the Epic launcher (egl:<namespace>:...) or Heroic (app name)
   const epic = app.games.flatMap(g => { const n = g.native_id ?? ''; return n.startsWith('egl:') ? [[g.id, n.split(':')[1]] as [string, string]] : g.source === 'epic' && n ? [[g.id, 'app:' + (n.split(':').pop() ?? n)] as [string, string]] : [] })
   if (epic.length && due('epic') && await api.epicAccount().catch(() => null)) jobs.push(api.trophiesEpic(epic, ({ de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', pl: 'pl-PL' } as Record<string, string>)[app.lang] ?? 'en-US').then(list => { setG('trocache:epic', JSON.stringify({ t: Date.now(), list })); trophyAccounts.epic = `${list.length} games` }).catch(e => { trophyAccounts.epic = String(e) }))
+  // GOG: Galaxy's own file when it is on this PC, GOG's list when signed in
+  const gogGames = app.games.flatMap(g => { const p = gogId(g); return p ? [[g.id, p, g.title] as [string, string, string]] : [] })
+  if (due('gog') && (await api.gogGalaxy().catch(() => false) || await api.gogAccount().catch(() => null))) jobs.push(api.trophiesGog(gogGames).then(list => { setG('trocache:gog', JSON.stringify({ t: Date.now(), list })); trophyAccounts.gog = `${list.length} games` }).catch(e => { trophyAccounts.gog = String(e) }))
   if (!jobs.length) return
   await Promise.all(jobs)
   assemble()

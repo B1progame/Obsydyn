@@ -7,7 +7,7 @@
   import Row from './Row.svelte'
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
-  import { app, closeOv, openOv, gs, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText, installUpdate } from './state.svelte'
+  import { app, closeOv, openOv, gs, gbool, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText, installUpdate } from './state.svelte'
   import { api, type AudioInfo, type Reading, type Friend } from './api'
   import { backHandlers, focusEl } from './nav'
   import { t } from './i18n'
@@ -16,8 +16,10 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { party } from './playing.svelte'
   import { pads, net, watchDevices } from './devices.svelte'
-  import { appUpd, updStep, updDetail, updBar } from './appupdates.svelte'
+  import { fx } from './padfx.svelte'
+  import { seatOf, playerNumber, leave } from './players.svelte'
   import ProgressBar from './ProgressBar.svelte'
+  import { rows, detail, openCount, totalSpeed, speedText, STORE_NAME } from './dl.svelte'
 
   type Item = { id: string; icon: string; l: string; fixed?: boolean }
   const ALL: Item[] = [
@@ -156,7 +158,7 @@
     : id === 'controller' ? (pads.list.length ? `${pads.list.length} connected` : 'None connected')
     : id === 'music' ? pack
     : id === 'notes' ? (pbool('dnd') ? 'Do not disturb' : news ? `${news} new` : '')
-    : id === 'downloads' ? (appUpd.busy.length ? updStep().replace('…', '') : '')
+    : id === 'downloads' ? (totalSpeed() > 0 ? speedText(totalSpeed()) : openCount() ? openCount() + ' in the queue' : '')
     : id === 'switcher' ? (rg?.title ?? '')
     : id === 'party' ? (party() ? 'On' : 'Off')
     : id === 'profile' ? (profile()?.name ?? '') : ''
@@ -203,10 +205,10 @@
           {#each app.notes.slice(0, 6) as n}<div class="item"><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
         {:else if open === 'downloads'}
           <div class="h3">Downloads</div>
-          {#if appUpd.busy.length}
-            {#each appUpd.busy as id}<div class="item"><span class="tx">{appUpd.list?.find(i => i.id === id)?.name ?? id}<small>{updDetail(id)}</small><ProgressBar value={updBar(id)} /></span></div>{/each}
-            {#if appUpd.queued.length}<div class="muted">{appUpd.queued.length} more waiting</div>{/if}
-          {:else}<div class="muted">Nothing is downloading. Games install and update through their own store.</div>{/if}
+          {#each rows().filter(r => r.state === 'active' || r.state === 'queued' || r.state === 'paused').slice(0, 4) as r (r.id)}<div class="item"><span class="tx">{r.title}<small>{STORE_NAME[r.store] ?? r.store}  ·  {detail(r)}</small><ProgressBar value={r.state === 'queued' ? 0 : r.pct} /></span></div>
+          {:else}<div class="muted">Nothing is downloading. Install a game from its page or the Store and it shows up here.</div>{/each}
+          {#if openCount() > 4}<div class="muted">{openCount() - 4} more in the queue</div>{/if}
+          <Row label="Downloads page" desc="Queue, install location and settings" kind="button" value="Open" onclick={() => { closeOv('control'); openOv('downloads') }} />
           <Row label="Updates" desc="Obsydyn and your other apps" kind="button" onclick={() => settings('updates')} />
         {:else if open === 'music'}
           <div class="h3">Music</div>
@@ -220,13 +222,14 @@
           <Row label="Interface sounds" kind="slider" pct={vol('vol_ui', 0.6)} onchange={v => setP('vol_ui', String(v))} />
         {:else if open === 'network'}
           <div class="h3">Network</div>
-          <Row label="Connection" desc="Wi-Fi and cable, in your system's settings" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => api.openOs('network').catch(e => toast(String(e)))} />
+          <Row label="Wi-Fi and cable" desc="Networks, passwords and signal" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => { closeOv('control'); openOv('network') }} />
           <Row label="Offline mode" desc="Hide things that need the internet" kind="toggle" on={app.offline} onchange={v => (app.offline = !!v)} />
         {:else if open === 'controller'}
           <div class="h3">Controllers</div>
-          {#each pads.list as p, i (p.index)}<div class="item"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>Player {i + 1}</small></span></div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
+          {#each pads.list as p, i (p.index)}<div class="item"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>{seatOf(p.index) ? `Player ${playerNumber(p.index)}: ${seatOf(p.index)?.name}` : playerNumber(p.index) === 1 || pads.list.length < 2 ? `Player ${i + 1}` : gbool('pad_join', true) ? 'Press A on Home to join' : 'Not playing'}</small></span>{#if seatOf(p.index)}<button class="btn sm" data-f onclick={() => leave(p.index)}>Leave</button>{/if}</div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
+          {#each fx.batteries as b (b.id)}<div class="item"><span class="batt" class:low={(b.pct ?? 100) <= 20 && !b.charging && !b.wired}><i style:width="{b.wired ? 100 : (b.pct ?? 0)}%"></i></span><span class="tx">{b.name}<small>{b.wired ? 'Wired' : `${b.pct ?? '?'}%${b.charging ? ', charging' : ''}`}</small></span></div>{/each}
           <Row label="Use a phone" desc="Scan a code and play with your phone" kind="button" value="Connect" onclick={() => openOv('phone')} />
-          <Row label="Bluetooth" desc="Pair a controller or headphones" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
+          <Row label="Bluetooth" desc="Pair a controller or headphones" kind="button" value="Open" onclick={() => { closeOv('control'); openOv('bluetooth') }} />
           <Row label="Controller settings" kind="button" value="Open" onclick={() => settings('controllers')} />
         {:else if open === 'perf'}
           <div class="h3">Performance</div>
@@ -377,6 +380,11 @@
   .pane :global(.srow::before) { display: none; }
   .pane :global(.srow:focus) { background: #f3f5fc; transform: none; }
   .muted, .note { font-size: 1.125rem; color: var(--dim); line-height: 1.45; padding: 0 18px 14px; }
+  /* a small drawn battery: the fill is the charge, amber when it is low */
+  .batt { position: relative; width: 38px; height: 20px; flex: none; margin: 0 6px 0 -2px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.55); padding: 2px; box-sizing: border-box; }
+  .batt::after { content: ''; position: absolute; right: -6px; top: 4px; width: 3px; height: 8px; border-radius: 0 2px 2px 0; background: rgba(255, 255, 255, 0.55); }
+  .batt i { display: block; height: 100%; border-radius: 2px; background: #9fe3b3; }
+  .batt.low { border-color: #ffb454; } .batt.low i { background: #ffb454; }
   .item { display: flex; align-items: center; gap: 20px; padding: 12px 18px; font-size: 1.25rem; font-weight: 600; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .tx small, .lt small { font-size: 1.0625rem; color: var(--dim); font-weight: 500; }

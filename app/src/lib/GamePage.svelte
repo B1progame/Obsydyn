@@ -12,6 +12,8 @@
   import { focusFirst, backHandlers } from './nav'
   import AskText from './AskText.svelte'
   import { collections, toggleIn, addCollection, isCouch } from './playing.svelte'
+  import ProgressBar from './ProgressBar.svelte'
+  import { install, jobFor, pause as dlPause, resume as dlResume, cancel as dlCancel, detail as dlDetail, rows as dlRows } from './dl.svelte'
 
   const g = $derived(app.detailFor!)
   const run = $derived(app.running.find(r => r.game === g.id))
@@ -19,6 +21,10 @@
   let newCol = $state(false)
   const cols = $derived(collections())
   const steamUrl = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
+  // the install queue: this game's download, when there is one
+  const store = $derived(g.source === 'steam' ? 'steam' : g.source === 'epic' || g.source === 'gog' ? g.source : '')
+  const job = $derived(store && g.native_id ? jobFor(store, g.native_id) : undefined)
+  const jobRow = $derived(job ? dlRows().find(r => r.id === job.id) : undefined)
   const k = (key: string, d: string) => pv(`${g.id}:${key}`, d)
   const set = (key: string, v: string | boolean | number) => setP(`${g.id}:${key}`, String(v))
 
@@ -81,8 +87,13 @@
     <div class="eyebrow">{g.sub}</div>
     <h1 class="h1">{g.title}</h1>
     <div class="acts">
-      {#if !g.installed && steamId}<button class="btn primary" data-f data-default onclick={() => steamUrl('steam://install/' + steamId)}><Icon name="download" size={26} />Install with Steam</button>
+      {#if !g.installed && job}<button class="btn primary" data-f data-default onclick={() => openOv('downloads')}><Icon name="download" size={26} />Downloading</button>
+      {:else if !g.installed && store && g.native_id}<button class="btn primary" data-f data-default onclick={() => install({ store, app: g.native_id!, title: g.title, game: g.id })}><Icon name="download" size={26} />Install</button>
       {:else}<button class="btn primary" data-f data-default onclick={() => playGame(g)}><Icon name="play" size={26} />{run || playSecs(g) > 0 ? t('resume') : t('play')}</button>{/if}
+      {#if jobRow && job}
+        <div class="dlbox"><ProgressBar value={job.state === 'queued' ? 0 : jobRow.pct} label={job.state === 'paused' ? 'Install paused' : 'Installing'} detail={dlDetail(jobRow)} />
+          {#if !job.external}{#if job.state === 'paused'}<button class="btn sm" data-f onclick={() => dlResume(job.id)}><Icon name="play" size={20} />Resume</button>{:else}<button class="btn sm" data-f onclick={() => dlPause(job.id)}><Icon name="pause" size={20} />Pause</button>{/if}<button class="btn sm" data-f onclick={() => dlCancel(job.id)}>Cancel</button>{/if}</div>
+      {/if}
       {#if run}
         <button class="btn" data-f onclick={close}><Icon name="x" size={24} />{t('quit')}</button>
         {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id)}>{t('force')}</button>{/if}
@@ -167,6 +178,7 @@
   .head .eyebrow { margin-left: 0; }
   .head h1 { margin-left: 0; }
   .acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+  .dlbox { display: flex; align-items: center; gap: 14px; min-width: 460px; }
   .facts { display: flex; gap: 40px; margin-left: 24px; }
   .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
   .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }

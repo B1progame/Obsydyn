@@ -13,7 +13,7 @@
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
-  import { api, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps } from './api'
+  import { api, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps, type SteamAccount } from './api'
   import Pin from './Pin.svelte'
   import AskText from './AskText.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
@@ -21,6 +21,8 @@
   import Avatar from './Avatar.svelte'
   import { trophyAccounts, loadTrophies } from './trophies.svelte'
   import { pads, net, watchDevices } from './devices.svelte'
+  import { fx } from './padfx.svelte'
+  import { changes, globalLayout } from './remap'
   import { LANGS, setLanguage, tr, tf } from './lang.svelte'
   import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
@@ -45,9 +47,27 @@
     return gpu + tr('Only what this PC supports is offered.')
   }
   let epic = $state({ name: '', busy: false })
+  let gog = $state({ name: '', busy: false, galaxy: false })
+  let steamAcc = $state<SteamAccount[]>([])
+  const steamOpts = $derived([{ v: '', l: tr('Whatever Steam is signed in as') }, ...steamAcc.filter(a => a.remembered).map(a => ({ v: a.account, l: a.persona === a.account ? a.account : `${a.persona} (${a.account})` }))])
+  // GOG's own sign-in page opens in a window; when it is done the account's name comes back
+  $effect(() => {
+    let off = () => {}
+    api.onGog(async (name, error) => {
+      gog.busy = false
+      if (!name) { toast('GOG sign-in did not work: ' + error); return }
+      gog.name = name; await setG('trocache:gog', ''); loadTrophies(true); toast(`Signed in to GOG as ${name}`)
+    }).then(f => (off = f))
+    return () => off()
+  })
+  async function gogIn() { try { gog.busy = true; await api.gogSignin() } catch (e) { gog.busy = false; toast(String(e)) } }
+  async function gogOut() { await api.gogSignout(); gog.name = ''; await setG('trocache:gog', ''); loadTrophies(true); toast('Signed out of GOG') }
   $effect(() => {
     if (cat !== 'accounts') return
-    api.xboxReady().then(r => (xbox.ready = r)).catch(() => {})
+    api.xboxReady(gs('xbox_client_id')).then(r => (xbox.ready = r)).catch(() => {})
+    api.gogAccount().then(a => (gog.name = a ?? '')).catch(() => {})
+    api.gogGalaxy().then(r => (gog.galaxy = r)).catch(() => {})
+    api.steamAccounts().then(a => (steamAcc = a)).catch(() => {})
     api.xboxAccount().then(a => (xbox.tag = a ?? '')).catch(() => {})
     api.epicAccount().then(a => (epic.name = a ?? '')).catch(() => {})
   })
@@ -79,8 +99,8 @@
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
   $effect(watchDevices)
-  const mapKeys = ['A', 'B', 'X', 'Y']
-  let remap = $state<Record<string, string>>({})
+  const hasPs = $derived(pads.list.some(p => /054c|dualsense|dualshock|wireless controller|playstation/i.test(p.name)))
+  const battText = (b: { pct: number | null; charging: boolean; wired: boolean }) => (b.wired ? tr('Wired') : (b.pct ?? '?') + '%' + (b.charging ? ', ' + tr('charging') : ''))
   const full = $derived(profile()?.kind.kind === 'full')
 
   function pickCat(id: string) { app.settingsCat = id }
@@ -252,14 +272,21 @@
         <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Use a phone as a controller" desc="Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard." kind="button" value="Connect" onclick={() => openOv('phone')} />
         <Row label="Button style" desc="Which buttons games should show. Each game can have its own on its game page. Automatic follows the controller you hold." kind="cycle" value={gs('buttons', 'auto')} options={pairs([['auto', 'Automatic'], ['xbox', 'Xbox'], ['playstation', 'PlayStation'], ['nintendo', 'Nintendo']])} onchange={G('buttons')} />
-        <Row label="Vibration" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
-        <Row label="Low battery warning" desc="Toast first, then pause with a reconnect card if it disconnects" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
-        <div class="sub">Remap</div>
-        {#each mapKeys as k}
-          <Row label="Button {k}" kind="cycle" value={remap[k] ?? k} options={opts(...mapKeys)} onchange={(v) => (remap[k] = String(v))} />
-        {/each}
+        {#each fx.batteries as b (b.id)}<Row label={b.name} desc="Battery" value={battText(b)} />{/each}
+        <Row label="Vibration" desc="Rumble from Obsydyn: the test, warnings, and a game's rumble that is passed on through a remap" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
+        <Row label="Low battery warning" desc="A calm notice at about 20 and again at about 10 percent, also over a running game" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
+        <Row label="Join with a controller" desc="Press A or Start on a second controller on the Home screen to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
         {#if app.platform !== 'linux'}<Row label="Hold Esc for the control center" desc="During a game, holding Esc for 3 seconds opens the control center, like the Guide button. A short press still goes to the game." kind="toggle" on={gbool('esc_hold', true)} onchange={eschold} />{/if}
-        <Row label="Join with a controller" desc="Press a button on a second controller to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
+        <div class="sub">Remap</div>
+        <Row label="Remap buttons" desc={changes(globalLayout()).length ? `${changes(globalLayout()).length} changed. In Obsydyn, and in games with ViGEmBus on Windows.` : 'Change what a button does, for you or for one game'} kind="button" value="Open" onclick={() => openOv('remap')} />
+        {#if hasPs}
+          <div class="sub">DualSense and DualShock</div>
+          <Row label="Light bar in my color" desc="The light bar shows this profile's color" kind="toggle" on={pbool('ds_light', true)} onchange={P('ds_light')} />
+          <Row label="Player lights" desc="Shows which player this controller is" kind="toggle" on={pbool('ds_leds', true)} onchange={P('ds_leds')} />
+          <Row label="Mute button" desc="Mutes and unmutes the microphone of this PC, and its light shows it" kind="toggle" on={pbool('ds_mute', false)} onchange={P('ds_mute')} />
+          <Row label="Trigger click" desc="A soft click in L2 and R2 while Obsydyn is in front. DualSense only." kind="toggle" on={pbool('ds_click', false)} onchange={P('ds_click')} />
+          <Row label="Touchpad as a mouse" desc={app.platform === 'linux' ? 'Moves the pointer in web apps. Tap to click, two fingers scroll.' : 'Moves the pointer on the desktop and in web apps, when no game runs. Tap to click, two fingers scroll.'} kind="toggle" on={pbool('ds_mouse', false)} onchange={P('ds_mouse')} />
+        {/if}
 
       {:else if cat === 'profiles'}
         <div class="me">
@@ -284,13 +311,19 @@
 
       {:else if cat === 'accounts'}
         <Row label="Steam" desc="One shared default account for the whole family. Protected games always go through Steam." value={gs('steam_acc', 'Shared account')} />
-        <Row label="Personal Steam accounts" desc="Optional, per profile" kind="toggle" on={gbool('steam_personal')} onchange={G('steam_personal')} />
+        <Row label="Personal Steam accounts" desc="Each profile can use its own Steam account. When a profile starts a Steam game and Steam is signed in as someone else, Obsydyn closes Steam, signs in the profile's account and starts Steam again. Obsydyn never sees a password." kind="toggle" on={gbool('steam_personal')} onchange={G('steam_personal')} />
+        {#if gbool('steam_personal')}
+        <Row label={`Steam account of ${profile()?.name ?? 'this profile'}`} desc={steamAcc.some(a => a.remembered) ? 'Steam remembers these accounts on this PC. Changing it needs the family PIN when one is set.' : 'Steam does not remember any account yet. Open Steam, sign in with "Remember me" ticked, then come back.'} kind="cycle" value={pv('steam_user', '')} options={steamOpts} onchange={v => setP('steam_user', String(v))} />
+        <Row label="Add a Steam account" desc="Opens Steam. Sign in with &quot;Remember me&quot; ticked once, then close Steam. The account shows up in the list above." kind="button" value="Open Steam" onclick={() => { api.steamOpen().then(() => toast('Steam is opening')).catch(e => toast(String(e))); setTimeout(() => api.steamAccounts().then(a => (steamAcc = a)).catch(() => {}), 60000) }} />
+        {/if}
         <Row label="Epic Games" desc={epic.name ? 'Your Epic achievements, read every 6 hours' : 'Sign in on Epic\'s own page for your Epic achievements. Obsydyn never sees your password.'} value={epic.name ? `${epic.name}, sign out` : epic.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (epic.name ? epicOut() : epicIn())} />
-        <Row label="GOG" desc="Sign in to read your library and achievements" value="Not signed in" kind="button" onclick={() => toast('GOG sign-in arrives with the GOG adapter.')} />
+        <Row label="GOG" desc={gog.name ? 'Your GOG achievements, read every 6 hours' : gog.galaxy ? 'GOG Galaxy is on this PC: its achievements are read from it. Sign in on GOG\'s own page to cover the rest. Obsydyn never sees your password.' : 'Sign in on GOG\'s own page for your GOG achievements. Obsydyn never sees your password.'} value={gog.name ? `${gog.name}, sign out` : gog.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (gog.name ? gogOut() : gogIn())} />
         <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Steam Web API key', desc: 'steamcommunity.com/dev/apikey', value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
         <div class="sub">Trophies from other places</div>
-        {#if xbox.ready}<Row label="Xbox" desc={xbox.tag ? 'Your Xbox achievements, read every 6 hours' : 'Sign in with a code on your phone. No key needed.'} value={xbox.tag ? `${xbox.tag}, sign out` : 'Sign in'} kind="button" onclick={() => (xbox.tag ? xboxOut() : (xbox.open = true))} />{/if}
-        {#if !xbox.tag && (!xbox.ready || gs('xbl_key'))}
+        <Row label="Xbox app ID" desc={xbox.ready ? 'Your own Microsoft app. Obsydyn signs in to Xbox through it.' : 'Microsoft asks every app to be registered once, free. 1. Open Azure, App registrations, New registration. 2. Name it Obsydyn, choose personal Microsoft accounts only. 3. Open Authentication, add a Mobile and desktop platform with the first address, and turn on Allow public client flows. 4. Copy the Application (client) ID and paste it here.'} value={gs('xbox_client_id') ? (xbox.ready ? 'ID saved' : 'Check the ID') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Microsoft app ID', desc: 'The Application (client) ID of your Azure app registration, like 3f2b8c1e-5a4d-4e9f-8a1b-0c2d3e4f5a6b', value: gs('xbox_client_id'), placeholder: 'Application (client) ID', save: async v => { await setG('xbox_client_id', v.trim()); xbox.ready = await api.xboxReady(v); toast(v ? (xbox.ready ? 'Saved. You can sign in now.' : 'That does not look like an app ID.') : 'Removed') } })} />
+        {#if !xbox.ready && !xbox.tag}<Row label="Open Azure" desc="App registrations, where the app ID is made" kind="button" value="Open" onclick={() => api.openUrl('https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade').catch(e => toast(String(e)))} />{/if}
+        {#if xbox.ready || xbox.tag}<Row label="Xbox" desc={xbox.tag ? 'Your Xbox achievements, read every 6 hours' : 'Sign in with a code on your phone. No key needed.'} value={xbox.tag ? `${xbox.tag}, sign out` : 'Sign in'} kind="button" onclick={() => (xbox.tag ? xboxOut() : (xbox.open = true))} />{/if}
+        {#if !xbox.tag}
         <Row label="Xbox achievements" desc="Through OpenXBL: sign in at xbl.io with your Xbox account and copy your API key here. Read every 6 hours." value={gs('xbl_key') ? (trophyAccounts.xbox || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your OpenXBL key', desc: 'xbl.io, sign in with Xbox, then copy the key from your profile.', value: gs('xbl_key'), secret: true, placeholder: 'The key', save: saved('xbl_key') })} />
         <Row label="Get an OpenXBL key" desc="Opens xbl.io" kind="button" value="Open" onclick={() => api.openUrl('https://xbl.io/').catch(e => toast(String(e)))} />
         {/if}
@@ -319,8 +352,8 @@
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <AdBlock />
-        <Row label="Network" desc="Wi-Fi and cable, in your system's settings" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => api.openOs('network').catch(e => toast(String(e)))} />
-        <Row label="Bluetooth" desc="Pair and remove devices, in your system's settings" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
+        <Row label="Network" desc="Wi-Fi and cable: pick a network and connect" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => openOv('network')} />
+        <Row label="Bluetooth" desc="Pair a controller or headphones, and remove devices" kind="button" value="Open" onclick={() => openOv('bluetooth')} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
 
       {:else if cat === 'display'}

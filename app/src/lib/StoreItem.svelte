@@ -6,7 +6,8 @@
   import Icon from './Icon.svelte'
   import Trailer from './Trailer.svelte'
   import StoreHints from './StoreHints.svelte'
-  import { app, closeOv, gs, setG, toast, storeCc, playGame, openGame } from './state.svelte'
+  import { app, closeOv, gs, setG, toast, storeCc, playGame, openGame, openOv } from './state.svelte'
+  import { install as dlInstall, jobFor, ownedByTitle, dl } from './dl.svelte'
   import { openSite } from './web.svelte'
   import { tick } from 'svelte'
   import { backHandlers } from './nav'
@@ -62,7 +63,9 @@
   const places = $derived.by((): Where[] => {
     if (!c) return []
     const w: Where[] = []
-    if (appid) w.push({ id: 'steaminstall', label: 'Install with Steam', sub: 'Downloads it in Steam if you own it, otherwise shows where to buy', go: () => api.openUrl('steam://install/' + appid).then(() => toast('Steam is opening the install')).catch(e => toast(String(e))) })
+    if (appid) w.push({ id: 'steaminstall', label: jobFor('steam', appid) ? 'Downloading, see the queue' : 'Install here', sub: jobFor('steam', appid) ? 'It is in your Downloads' : 'Steam installs it in the background and Obsydyn shows the progress. You need to own it.', go: () => { if (jobFor('steam', appid)) { closeOv('storeitem'); openOv('downloads') } else dlInstall({ store: 'steam', app: appid, title: c!.title, game: 'steam:' + appid }) } })
+    const mine = ownedByTitle(c.title)
+    if (mine && !mine.installed) w.push({ id: 'dlown', label: jobFor(mine.store, mine.id) ? 'Downloading, see the queue' : 'Install here', sub: 'You own it in ' + (dl.owned.length ? 'your Heroic library' : 'your library') + '. Installs with the same tool Heroic uses.', go: () => { if (jobFor(mine.store, mine.id)) { closeOv('storeitem'); openOv('downloads') } else dlInstall({ store: mine.store, app: mine.id, title: c!.title }) } })
     if (appid) w.push({ id: 'steamapp', label: 'Steam app', sub: 'Its store page in Steam', go: () => api.openUrl('steam://store/' + appid).then(() => toast('Opening in Steam')).catch(e => toast(String(e))) })
     if (c.url) w.push({ id: 'own', label: c.store + ' website', sub: 'In ' + (gs('web_in', 'obsydyn') === 'system' ? 'your browser' : "Obsydyn's browser"), go: () => site(c.url!, c.store ?? 'Store') })
     if (c.store !== 'Epic') w.push({ id: 'epic', label: 'Epic Games Store', sub: 'Search it there', go: () => site(`https://store.epicgames.com/browse?q=${q}&sortBy=relevancy&sortDir=DESC`, 'Epic Games Store') })

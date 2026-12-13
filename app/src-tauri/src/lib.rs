@@ -50,6 +50,9 @@ mod achx;
 mod achlocal;
 mod epic;
 mod pad;
+mod remap;
+mod battery;
+mod mic;
 mod buttons;
 mod filepatch;
 mod upscale;
@@ -59,10 +62,13 @@ mod clip;
 mod proton;
 mod relocate;
 mod xboxauth;
+mod steamacc;
+mod gog;
 mod pop;
 mod ytdlp;
 mod appupd;
 mod storex;
+mod dl;
 mod igx;
 #[cfg(windows)]
 mod ghapps;
@@ -278,18 +284,18 @@ async fn trophies_xbox(key: String) -> Result<Vec<trophies::GameTrophies>, Strin
 fn xbox_file(h: &tauri::AppHandle) -> Result<std::path::PathBuf, String> { Ok(h.path().app_local_data_dir().map_err(err)?.join("xbox.json")) }
 /// Xbox sign-in, step 1: the code to show (enter it at microsoft.com/link).
 #[tauri::command]
-async fn xbox_signin_start() -> Result<xboxauth::Code, String> {
-    tauri::async_runtime::spawn_blocking(xboxauth::start).await.map_err(err)?
+async fn xbox_signin_start(client_id: String) -> Result<xboxauth::Code, String> {
+    tauri::async_runtime::spawn_blocking(move || xboxauth::start(&client_id)).await.map_err(err)?
 }
 /// Xbox sign-in, step 2, every few seconds: the gamertag once the person finished, else nothing.
 #[tauri::command]
-async fn xbox_signin_poll(h: tauri::AppHandle, device_code: String) -> Result<Option<String>, String> {
+async fn xbox_signin_poll(h: tauri::AppHandle, client_id: String, device_code: String) -> Result<Option<String>, String> {
     let f = xbox_file(&h)?;
-    tauri::async_runtime::spawn_blocking(move || xboxauth::poll(&device_code, &f)).await.map_err(err)?
+    tauri::async_runtime::spawn_blocking(move || xboxauth::poll(&client_id, &device_code, &f)).await.map_err(err)?
 }
-/// Whether this build can sign in to Xbox (it needs Obsydyn's app id from Microsoft).
+/// Whether a Microsoft app (client) ID looks right; the person makes their own, see Settings.
 #[tauri::command]
-fn xbox_ready() -> bool { !xboxauth::CLIENT_ID.is_empty() }
+fn xbox_ready(client_id: String) -> bool { xboxauth::valid_client(&client_id) }
 /// The signed-in gamertag, if any.
 #[tauri::command(async)]
 fn xbox_account(h: tauri::AppHandle) -> Option<String> { xbox_file(&h).ok().and_then(|f| xboxauth::load(&f)).map(|s| if s.gamertag.is_empty() { "Signed in".into() } else { s.gamertag }) }
@@ -321,6 +327,30 @@ async fn trophies_local(h: tauri::AppHandle, lang: String, key: String, skip: Ve
         v
     }).await.map_err(err)
 }
+
+/// GOG sign-in on GOG's own page (a window), like Epic's.
+#[tauri::command]
+fn gog_signin(h: tauri::AppHandle) -> Result<(), String> { gog::start(&h) }
+#[tauri::command]
+fn gog_account(h: tauri::AppHandle) -> Option<String> { gog::file(&h).ok().and_then(|f| gog::load(&f)).map(|s| if s.name.is_empty() { "Signed in".into() } else { s.name }) }
+#[tauri::command]
+fn gog_signout(h: tauri::AppHandle) { if let Ok(f) = gog::file(&h) { gog::sign_out(&f) } }
+/// Whether GOG Galaxy's local database is on this PC.
+#[tauri::command(async)]
+fn gog_galaxy() -> bool { gog::galaxy_db().is_some() }
+/// GOG achievements: Galaxy's local file first, GOG's own list when signed in. Games are (id, GOG product id, title).
+#[tauri::command]
+async fn trophies_gog(h: tauri::AppHandle, games: Vec<(String, String, String)>) -> Result<Vec<trophies::GameTrophies>, String> {
+    let f = gog::file(&h)?;
+    tauri::async_runtime::spawn_blocking(move || gog::trophies(&f, &games)).await.map_err(err)?
+}
+
+/// The Steam accounts this PC remembers (names only, no secrets).
+#[tauri::command(async)]
+fn steam_accounts() -> Vec<steamacc::Remembered> { steamacc::remembered() }
+/// Opens Steam so the person can sign in once with "Remember me".
+#[tauri::command(async)]
+fn steam_open() -> Result<(), String> { steamacc::open() }
 
 #[tauri::command]
 fn epic_signin(h: tauri::AppHandle) -> Result<(), String> { epic::start(&h) }
@@ -865,6 +895,8 @@ fn refuse(status: &'static str, message: &str) -> LaunchResult {
 #[tauri::command]
 async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64, approved: bool) -> Result<LaunchResult, String> {
     let (spec, from_learned) = match plan_launch(&app, &game, profile, approved)? { Ok(s) => s, Err(r) => return Ok(r) };
+    // a profile with its own Steam account: Steam is switched to it first (only after every check above passed)
+    if let Some(r) = steam_account_for(&app, &h, &game, profile, &spec).await { return Ok(r) }
     // a Windows program on Linux: through umu, Proton or Wine, without Steam
     let spec = if cfg!(windows) || !proton::is_windows_program(&spec.program) { spec } else {
         let prefixes = h.path().app_data_dir().map_err(err)?.join("prefixes");
@@ -907,6 +939,35 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
             Ok(LaunchResult { ok: true, status: "started", message: "Started".into() })
         }
         Err(e) => Ok(refuse("error", &format!("Could not start: {e}"))),
+    }
+}
+
+/// Switches Steam to the profile's own account when the game goes through Steam and Steam is signed in as
+/// someone else. None: nothing to do, or done. Some: the reason the game must not start yet.
+async fn steam_account_for(app: &Shared<'_>, h: &tauri::AppHandle, game: &str, profile: i64, spec: &run::LaunchSpec) -> Option<LaunchResult> {
+    use tauri::Emitter;
+    let (account, busy) = {
+        let a = app.lock().ok()?;
+        let g = a.store.get_game(&GameId(game.to_string())).ok().flatten()?;
+        let via_steam = g.source == obsydyn_core::Source::Steam || spec.env.iter().any(|(k, _)| k == "SteamAppId");
+        if !via_steam || a.store.get_setting(None, "steam_personal").ok().flatten().as_deref() != Some("true") { return None }
+        let acc = a.store.get_setting(Some(&ProfileId(profile)), "steam_user").ok().flatten().filter(|s| !s.is_empty())?;
+        (acc, !a.runs.is_empty())
+    };
+    let who = account.clone();
+    let (plan, found) = tauri::async_runtime::spawn_blocking(move || steamacc::plan(&account)).await.ok()?;
+    let name = found.as_ref().map(|f| f.persona.clone()).unwrap_or(who);
+    match plan {
+        steamacc::Plan::Ready | steamacc::Plan::NoSteam => None,
+        steamacc::Plan::NotRemembered => Some(refuse("steam_account", &name)),
+        steamacc::Plan::Switch => {
+            // closing Steam would end the game that runs through it
+            if busy { return Some(refuse("switch_blocked", "Close the running game before Steam switches to another account.")) }
+            let target = found?;
+            let (hh, nm) = (h.clone(), name.clone());
+            let r = tauri::async_runtime::spawn_blocking(move || steamacc::switch(&target, &|pct, step| { let _ = hh.emit("steam-switch", serde_json::json!({ "name": nm, "pct": pct, "step": step })); })).await;
+            match r { Ok(Ok(())) => { let _ = h.emit("steam-switch", serde_json::json!({ "name": name, "pct": 100, "step": "Done" })); None } Ok(Err(e)) => Some(refuse("error", &e)), Err(e) => Some(refuse("error", &e.to_string())) }
+        }
     }
 }
 
@@ -1123,6 +1184,9 @@ X-GNOME-Autostart-enabled=true
 mod free;
 mod setup;
 mod sysctl;
+mod netctl;
+mod btctl;
+mod voice;
 mod art;
 
 /// SteamGridDB artwork for one game, with the person's own key.
@@ -1189,6 +1253,82 @@ async fn create_os_user(name: String) -> Result<(), String> {
 async fn setup_pc(user: Option<String>, mode: String, autologin: bool, session: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || setup::apply(user.as_deref(), &mode, autologin, session.as_deref())).await.map_err(err)?
 }
+
+/// Wi-Fi and cable status with the networks in range. scan = look again (a few seconds).
+#[tauri::command]
+async fn net_info(scan: bool) -> netctl::NetInfo {
+    tauri::async_runtime::spawn_blocking(move || netctl::info(scan)).await.unwrap_or_default()
+}
+
+/// The password is handed to the system and goes no further: not stored, not logged.
+#[tauri::command]
+async fn net_connect(ssid: String, password: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || netctl::connect(&ssid, password.as_deref())).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn net_forget(ssid: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || netctl::forget(&ssid)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn net_disconnect() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(netctl::disconnect).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn net_wifi_power(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || netctl::wifi_power(on)).await.map_err(err)?
+}
+
+/// Bluetooth devices. scan_secs > 0 looks for nearby ones first.
+#[tauri::command]
+async fn bt_info(scan_secs: u32) -> btctl::BtInfo {
+    tauri::async_runtime::spawn_blocking(move || btctl::info(scan_secs)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn bt_power(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btctl::power(on)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn bt_pair(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btctl::pair(&id)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn bt_connect(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btctl::connect(&id)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn bt_disconnect(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btctl::disconnect(&id)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn bt_forget(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btctl::forget(&id)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn voice_info() -> voice::VoiceInfo {
+    tauri::async_runtime::spawn_blocking(voice::info).await.unwrap_or_default()
+}
+
+/// Listens once. Game titles first; free = any words; words = only these (for "yes").
+#[tauri::command]
+async fn voice_listen(titles: Vec<String>, words: Vec<String>, free: bool) -> Result<voice::Heard, String> {
+    tauri::async_runtime::spawn_blocking(move || voice::listen(titles, words, free)).await.map_err(err)?
+}
+
+#[tauri::command]
+fn voice_cancel() { voice::cancel() }
+
+/// 0..1, the microphone's loudness right now (the waveform)
+#[tauri::command]
+fn voice_level() -> f32 { voice::level() }
 
 #[tauri::command(async)]
 fn open_os(what: String) -> Result<(), String> {
@@ -1350,7 +1490,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

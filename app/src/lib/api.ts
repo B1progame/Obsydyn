@@ -62,6 +62,23 @@ export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; use
 export type Mode = { w: number; h: number; hz: number }
 export type DisplayInfo = { current: Mode | null; modes: Mode[]; output: string }
 export type AudioInfo = { volume: number | null; muted: boolean; outputs: [string, string, boolean][] }
+/** Wi-Fi: signal is 0 to 100 */
+export type WifiNet = { ssid: string; signal: number; secure: boolean; connected: boolean; known: boolean }
+export type NetInfo = { wifi_present: boolean; wifi_on: boolean; ssid: string | null; signal: number | null; wired: { present: boolean; connected: boolean; name: string }; networks: WifiNet[] }
+export type BtKind = 'controller' | 'headset' | 'speaker' | 'keyboard' | 'mouse' | 'phone' | 'computer' | 'other'
+export type BtDevice = { id: string; name: string; kind: BtKind; paired: boolean; connected: boolean; rssi: number | null }
+export type BtInfo = { present: boolean; on: boolean; devices: BtDevice[] }
+/** supported: this system can do voice search. state: ready, no_mic, mic_denied, unsupported */
+export type VoiceInfo = { supported: boolean; state: string; detail: string }
+export type Heard = { text: string; confidence: 'high' | 'medium' | 'low' | 'rejected'; matches: { index: number; score: number }[] }
+// browser preview: a small home with a few networks and devices
+const NETM: NetInfo = { wifi_present: true, wifi_on: true, ssid: 'Home 5G', signal: 82, wired: { present: true, connected: false, name: '' }, networks: [
+  { ssid: 'Home 5G', signal: 82, secure: true, connected: true, known: true }, { ssid: 'Home 2.4', signal: 66, secure: true, connected: false, known: true },
+  { ssid: 'Neighbours', signal: 54, secure: true, connected: false, known: false }, { ssid: 'Cafe Guest', signal: 38, secure: false, connected: false, known: false }, { ssid: 'FRITZ!Box 7590 KL', signal: 21, secure: true, connected: false, known: false } ] }
+const BTM: BtInfo = { present: true, on: true, devices: [
+  { id: 'a1', name: 'DualSense Wireless Controller', kind: 'controller', paired: true, connected: true, rssi: -48 }, { id: 'a2', name: 'Pulse 3D Wireless Headset', kind: 'headset', paired: true, connected: false, rssi: null },
+  { id: 'a3', name: 'MX Keys Keyboard', kind: 'keyboard', paired: true, connected: false, rssi: null }, { id: 'a4', name: 'Xbox Wireless Controller', kind: 'controller', paired: false, connected: false, rssi: -61 },
+  { id: 'a5', name: 'JBL Flip 6', kind: 'speaker', paired: false, connected: false, rssi: -72 } ] }
 /** One line of Check this PC. status: ok, warn (found but cannot start), off (not installed), info */
 export type Check = { id: string; group: string; name: string; status: 'ok' | 'warn' | 'off' | 'info'; detail: string; how: string; games: number; install: string | null }
 // browser preview: what the check could say on a Bazzite PC with the usual launchers
@@ -188,6 +205,27 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'audio_info': return structuredClone(AUD) as T
     case 'set_volume': AUD.volume = a.v; return undefined as T
     case 'set_audio_output': AUD.outputs = AUD.outputs.map(o => [o[0], o[1], o[0] === a.id]); return undefined as T
+    case 'net_info': return structuredClone(NETM) as T
+    case 'net_connect': { if (a.ssid === 'Neighbours' && a.password !== 'letmein1') throw new Error('Could not connect. Check the password.'); NETM.networks.forEach(n => { n.connected = n.ssid === a.ssid; if (n.connected) n.known = true }); NETM.ssid = a.ssid; return undefined as T }
+    case 'net_forget': NETM.networks.forEach(n => { if (n.ssid === a.ssid) { n.known = false; n.connected = false } }); NETM.ssid = NETM.networks.find(n => n.connected)?.ssid ?? null; return undefined as T
+    case 'net_disconnect': NETM.networks.forEach(n => (n.connected = false)); NETM.ssid = null; return undefined as T
+    case 'net_wifi_power': NETM.wifi_on = !!a.on; return undefined as T
+    case 'bt_info': return structuredClone(BTM) as T
+    case 'bt_power': BTM.on = !!a.on; return undefined as T
+    case 'bt_pair': { const d = BTM.devices.find(x => x.id === a.id); if (d) { d.paired = true; d.connected = true } return undefined as T }
+    case 'bt_connect': { const d = BTM.devices.find(x => x.id === a.id); if (d) d.connected = true; return undefined as T }
+    case 'bt_disconnect': { const d = BTM.devices.find(x => x.id === a.id); if (d) d.connected = false; return undefined as T }
+    case 'bt_forget': { const d = BTM.devices.find(x => x.id === a.id); if (d) { d.paired = false; d.connected = false } return undefined as T }
+    case 'voice_info': return { supported: true, state: 'ready', detail: '' } as T
+    // the preview "hears" whatever window.__say holds (or the first title), then "yes" for the confirmation
+    case 'voice_listen': return new Promise(done => setTimeout(() => {
+      if (a.words?.length) return done({ text: 'yes', confidence: 'high', matches: [] })
+      const said = (window as any).__say ?? String(a.titles?.[0] ?? '')
+      const i = (a.titles as string[]).findIndex(t => t.toLowerCase() === said.toLowerCase())
+      done({ text: said, confidence: said ? 'high' : 'rejected', matches: i >= 0 ? [{ index: i, score: 1 }] : [] })
+    }, (window as any).__voiceMs ?? 2600)) as T
+    case 'voice_cancel': return undefined as T
+    case 'voice_level': return Math.max(0, 0.32 + 0.3 * Math.sin(Date.now() / 90) * Math.random() + 0.18 * Math.random()) as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'set_esc_hold': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
@@ -209,6 +247,7 @@ function pollDemo(): [RunInfo[], string[]] {
 }
 
 export type Trophy = { id: string; name: string; desc: string; hidden: boolean; icon: string; icon_gray: string; earned: number | null; tier?: 'platinum' | 'gold' | 'silver' | 'bronze' }
+export type SteamAccount = { steamid: string; account: string; persona: string; remembered: boolean; most_recent: boolean }
 export type XboxCode = { user_code: string; url: string; device_code: string; interval: number; expires: number }
 export type GameTrophies = { game: string; appid: string; list: Trophy[]; source?: string; title?: string; image?: string; rarity?: Record<string, number> }
 export type Friend = { id: string; name: string; avatar: string; state: string; game: string; gameid: string }
@@ -216,8 +255,20 @@ export type Price = { appid: string; cents: number; was: number; off: number; te
 export type Reading = { cpu: number | null; cpu_temp: number | null; gpu: number | null; gpu_temp: number | null; gpu_name: string; mem_used: number; mem_total: number }
 export type UpscaleCaps = { gpu: string; dlss: boolean; fsr: boolean; lossless: boolean; nvidia_app: boolean }
 export type PadMotion = { accel: [number, number, number]; gyro: [number, number, number] }
+export type PadBattery = { id: string; name: string; pct: number | null; charging: boolean; wired: boolean }
+export type PadBatteryWarn = { id: string; name: string; pct: number; level: number }
+export type RemapStatus = { vigem: boolean; hidhide: boolean; active: boolean; hidden: boolean; source: string; why: string }
+export type PadConfig = { rumble: boolean; light: [number, number, number] | null; leds: number; mute: boolean; click: boolean; mouse: boolean }
 export type PadTouch = { kind: 'ds5' | 'ds4'; points: ([number, number] | null)[] }
 export type AppStep = { phase: 'start' | 'download' | 'install' | 'check' | 'admin'; got: number; total: number }
+/** One download in the install queue. state: queued, active, paused, done, failed, canceled. store: steam, epic, gog, amazon. */
+export type DlJob = { id: string; game: string; title: string; store: string; app: string; dir: string; state: 'queued' | 'active' | 'paused' | 'done' | 'failed' | 'canceled'; got: number; total: number; pct: number; speed: number; eta: number | null; note: string; added: number; auto_paused: boolean; external: boolean; dlcs: boolean }
+export type DlTool = { bin: string | null; signed_in: boolean; ready: boolean; via: string }
+export type DlTools = { heroic: string | null; epic: DlTool; gog: DlTool; amazon: DlTool; steam_running: boolean; steam: boolean }
+export type DlDrive = { name: string; path: string; games_dir: string; free: number; total: number }
+export type DlOwned = { store: string; id: string; title: string; installed: boolean }
+export type DlRequest = { store: string; app: string; title: string; game?: string; dir?: string; need?: number; dlcs?: boolean }
+export type DlConfig = { pause_playing: boolean; pause_metered: boolean; parallel: number; gentle: boolean }
 export type PhoneInfo = { url: string; qr: string; pad: boolean }
 export type PhoneSeat = { id: number; name: string; color: string; device: string }
 // a QR-like pattern for the preview only (the app draws the real code)
@@ -250,15 +301,33 @@ export const api = {
     return { ...real, ...(mock<Record<string, number>>('play_times', { profile })) }
   },
   trophies: (lang: string, ids: string[]) => (native ? core<GameTrophies[]>('trophies', { lang }) : Promise.resolve(demoTrophies(ids))),
-  xboxReady: () => (native ? core<boolean>('xbox_ready') : Promise.resolve(true)),
-  xboxStart: () => (native ? core<XboxCode>('xbox_signin_start') : Promise.resolve<XboxCode>({ user_code: 'ABCD1234', url: 'https://www.microsoft.com/link', device_code: 'demo', interval: 5, expires: 900 })),
-  xboxPoll: (deviceCode: string) => (native ? core<string | null>('xbox_signin_poll', { deviceCode }) : Promise.resolve<string | null>(null)),
+  xboxReady: (clientId: string) => (native ? core<boolean>('xbox_ready', { clientId }) : Promise.resolve(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clientId.trim()))),
+  xboxStart: (clientId: string) => (native ? core<XboxCode>('xbox_signin_start', { clientId }) : Promise.resolve<XboxCode>({ user_code: 'ABCD1234', url: 'https://www.microsoft.com/link', device_code: 'demo', interval: 5, expires: 900 })),
+  xboxPoll: (clientId: string, deviceCode: string) => (native ? core<string | null>('xbox_signin_poll', { clientId, deviceCode }) : Promise.resolve<string | null>(null)),
   xboxAccount: () => (native ? core<string | null>('xbox_account') : Promise.resolve<string | null>(null)),
   xboxSignout: () => (native ? core<void>('xbox_signout') : Promise.resolve()),
   trophiesXboxLive: () => (native ? core<GameTrophies[]>('trophies_xbox_live') : Promise.reject('Only in the Obsydyn app')),
   trophiesXbox: (key: string) => (native ? core<GameTrophies[]>('trophies_xbox', { key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesRetro: (user: string, key: string) => (native ? core<GameTrophies[]>('trophies_retro', { user, key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesLocal: (lang: string, key: string, skip: string[], rpcs3: string[]) => (native ? core<GameTrophies[]>('trophies_local', { lang, key, skip, rpcs3 }) : Promise.resolve([] as GameTrophies[])),
+  gogSignin: () => (native ? core<void>('gog_signin') : Promise.reject('Only in the Obsydyn app')),
+  gogAccount: () => (native ? core<string | null>('gog_account') : Promise.resolve<string | null>(null)),
+  gogSignout: () => (native ? core<void>('gog_signout') : Promise.resolve()),
+  gogGalaxy: () => (native ? core<boolean>('gog_galaxy') : Promise.resolve(false)),
+  trophiesGog: (games: [string, string, string][]) => (native ? core<GameTrophies[]>('trophies_gog', { games }) : Promise.reject('Only in the Obsydyn app')),
+  onGog: async (cb: (name: string | null, error: string) => void) => {
+    if (!(window as any).__TAURI_INTERNALS__) return () => {}
+    const { listen } = await import('@tauri-apps/api/event')
+    const a = await listen<string>('gog-signed-in', e => cb(e.payload, '')), b = await listen<string>('gog-signin-failed', e => cb(null, e.payload))
+    return () => { a(); b() }
+  },
+  steamAccounts: () => (native ? core<SteamAccount[]>('steam_accounts') : Promise.resolve([] as SteamAccount[])),
+  steamOpen: () => (native ? core<void>('steam_open') : Promise.resolve()),
+  onSteamSwitch: async (cb: (p: { name: string; pct: number; step: string }) => void) => {
+    if (!(window as any).__TAURI_INTERNALS__) return () => {}
+    const { listen } = await import('@tauri-apps/api/event')
+    return await listen<{ name: string; pct: number; step: string }>('steam-switch', e => cb(e.payload))
+  },
   epicSignin: () => (native ? core<void>('epic_signin') : Promise.reject('Only in the Obsydyn app')),
   epicAccount: () => (native ? core<string | null>('epic_account') : Promise.resolve<string | null>(null)),
   epicSignout: () => (native ? core<void>('epic_signout') : Promise.resolve()),
@@ -386,10 +455,33 @@ export const api = {
   onProgress: async (cb: (p: { task: string; done: number; total: number; label: string }) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<{ task: string; done: number; total: number; label: string }>('obs-progress', e => cb(e.payload)) },
   onUpdProgress: async (cb: (p: number) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<number>('obs-upd', e => cb(e.payload)) },
   onAppUpd: async (cb: (id: string, s: AppStep) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<[string, AppStep]>('obs-appupd', e => cb(e.payload[0], e.payload[1])) },
+  // the install queue; the browser preview has its own made-up data (dl.svelte.ts)
+  dlList: () => core<DlJob[]>('dl_list'),
+  dlTools: () => core<DlTools>('dl_tools'),
+  dlDrives: () => core<[DlDrive[], DlDrive[]]>('dl_drives'),
+  dlOwned: () => core<DlOwned[]>('dl_owned'),
+  dlInstall: (r: DlRequest) => core<void>('dl_install', { r }),
+  dlPause: (id: string) => core<void>('dl_pause', { id }),
+  dlResume: (id: string) => core<void>('dl_resume', { id }),
+  dlCancel: (id: string) => core<void>('dl_cancel', { id }),
+  dlTop: (id: string) => core<void>('dl_top', { id }),
+  dlClear: () => core<void>('dl_clear'),
+  dlConfig: (cfg: DlConfig) => core<void>('dl_config', { cfg }),
+  dlPlaying: (on: boolean) => core<void>('dl_playing', { on }),
+  dlSteamPage: () => core<void>('dl_steam_page'),
+  dlUninstall: (store: string, app: string) => core<void>('dl_uninstall', { store, app }),
+  onDl: async (cb: (jobs: DlJob[]) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<DlJob[]>('obs-dl', e => cb(e.payload)) },
   /** Rumble straight to the controller (PlayStation directly, Xbox through XInput); false when none answered. */
   upscaleCaps: () => (native ? core<UpscaleCaps>('upscale_caps') : Promise.resolve<UpscaleCaps>({ gpu: 'Preview GPU (RTX)', dlss: true, fsr: true, lossless: false, nvidia_app: false })),
   openNvidiaApp: () => core<void>('open_nvidia_app'),
   padRumble: (strong: number, weak: number, ms: number) => (native ? core<boolean>('pad_rumble', { strong, weak, ms }) : Promise.resolve(false)),
+  /** What the settings ask of the controller: vibration, light bar, player lights, mute button, trigger click, touchpad mouse. */
+  padConfig: (c: PadConfig) => (native ? core<void>('pad_config', { ...c }) : Promise.resolve()),
+  padBatteries: () => (native ? core<PadBattery[]>('pad_batteries') : Promise.resolve<PadBattery[]>([{ id: 'xi:0', name: 'Xbox controller 1', pct: 15, charging: false, wired: false }, { id: 'hid', name: 'DualSense', pct: 82, charging: true, wired: false }])),
+  /** Starts, changes or stops the virtual remapped controller for games (Windows, ViGEmBus). */
+  remapApply: (layout: string | null, hide: boolean) => (native ? core<RemapStatus>('remap_apply', { layout, hide }) : Promise.resolve<RemapStatus>({ vigem: true, hidhide: false, active: false, hidden: false, source: '', why: '' })),
+  remapStatus: () => (native ? core<RemapStatus>('remap_status') : Promise.resolve<RemapStatus>({ vigem: true, hidhide: false, active: false, hidden: false, source: '', why: '' })),
+  onPadEvent: async <T>(event: 'pad-battery' | 'pad-battery-warn' | 'pad-mute', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
   onPadMotion: async (cb: (m: PadMotion) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadMotion>('pad-motion', e => cb(e.payload)) },
   onPadTouch: async (cb: (t: PadTouch) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadTouch>('pad-touch', e => cb(e.payload)) },
   onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
@@ -411,7 +503,26 @@ export const api = {
   audioInfo: () => core<AudioInfo>('audio_info'),
   setVolume: (v: number) => core<void>('set_volume', { v }),
   setAudioOutput: (id: string) => core<void>('set_audio_output', { id }),
-  openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr' | 'network' | 'bluetooth') => core<void>('open_os', { what }),
+  /** Wi-Fi inside Obsydyn. scan = look again (a few seconds). An error that is exactly "system" means: use the system's own page. */
+  netInfo: (scan = false) => core<NetInfo>('net_info', { scan }),
+  /** The password goes straight to the system. It is not kept. */
+  netConnect: (ssid: string, password: string | null) => core<void>('net_connect', { ssid, password }),
+  netForget: (ssid: string) => core<void>('net_forget', { ssid }),
+  netDisconnect: () => core<void>('net_disconnect'),
+  netWifiPower: (on: boolean) => core<void>('net_wifi_power', { on }),
+  btInfo: (scanSecs = 0) => core<BtInfo>('bt_info', { scanSecs }),
+  btPower: (on: boolean) => core<void>('bt_power', { on }),
+  btPair: (id: string) => core<void>('bt_pair', { id }),
+  btConnect: (id: string) => core<void>('bt_connect', { id }),
+  btDisconnect: (id: string) => core<void>('bt_disconnect', { id }),
+  btForget: (id: string) => core<void>('bt_forget', { id }),
+  voiceInfo: () => core<VoiceInfo>('voice_info'),
+  /** Listens once for a game title (titles), for any words (free), or only for the given words (the "yes") */
+  voiceListen: (titles: string[], words: string[] = [], free = false) => core<Heard>('voice_listen', { titles, words, free }),
+  voiceCancel: () => core<void>('voice_cancel'),
+  /** 0 to 1: how loud the microphone is right now */
+  voiceLevel: () => core<number>('voice_level'),
+  openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr' | 'network' | 'bluetooth' | 'microphone') => core<void>('open_os', { what }),
 
   /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
   async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {

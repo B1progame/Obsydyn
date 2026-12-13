@@ -1,5 +1,8 @@
 // One navigation model for keyboard, mouse and gamepad: move focus between [data-f] elements.
-import { app, closeOv, openOv, topOv, hasOv } from './state.svelte'
+import { app, closeOv, openOv, topOv, hasOv, pv } from './state.svelte'
+import { players, watchJoin } from './players.svelte'
+import { indexMap, pressedMapped } from './remap'
+import { remapState } from './padfx.svelte'
 import { TABS } from './tabs'
 import { sfx } from './sfx'
 import { api } from './api'
@@ -280,6 +283,8 @@ export function initNav() {
       else if (Math.abs(v) > 0.5 && now - a.since > 6000) a.dead = true
     })
   }
+  // the press that opened the "who is playing" card must not also act inside the launcher
+  let joinOpened = false
   const pick = () => {
     const now = performance.now()
     const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
@@ -288,7 +293,13 @@ export function initNav() {
       // the pad in use: the last one with a button pressed or a working stick pushed
       if (p.buttons.some(x => x.pressed) || p.axes.some((_, i) => i < 4 && Math.abs(axis(p, i)) > 0.6)) active = p.index
     }
-    return l.find(p => p.index === active) ?? l.find(p => p.mapping === 'standard') ?? l[0]
+    // a second controller that presses A or Start on Home is asked who it is (see players.svelte.ts)
+    if (watchJoin(l)) joinOpened = true
+    // while one is being asked, only that controller is heard; a controller that joined as another player does not steer the launcher
+    if (players.joining >= 0) { const j = l.find(p => p.index === players.joining); if (j) return j }
+    const mine = l.filter(p => !players.seats.some(s => s.pad === p.index))
+    const pool = mine.length ? mine : l
+    return pool.find(p => p.index === active) ?? pool.find(p => p.mapping === 'standard') ?? pool[0]
   }
   /** An axis's position, or 0 while it is not a working stick axis or is inside the dead zone. */
   const axis = (pad: Gamepad, i: number) => {
@@ -305,7 +316,9 @@ export function initNav() {
     const dt = Math.min(64, t - last); last = t
     const pad = pick()
     if (pad && !app.padTest && !app.intro) {
-      const b = (i: number) => !!pad.buttons[i]?.pressed
+      // the person's own layout for Obsydyn's screens (a running remap for games already did it)
+      const lg = pressedMapped(pad, indexMap(remapState.feeding ? '' : pv('remap')))
+      const b = (i: number) => lg[i]
       const x = axis(pad, 0), y = axis(pad, 1)
       const mag = Math.hypot(x, y)
       let sd = ''
@@ -318,6 +331,7 @@ export function initNav() {
       if (Object.values(st).some(Boolean)) app.input = 'pad'
       // in use: any button, or a stick or trigger off its rest (Steam's mouse is the right stick)
       if (pad.buttons.some((x, i) => i < 18 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
+      if (joinOpened) { joinOpened = false; for (const k of Object.keys(st)) if (st[k]) held[k] = { t, n: 0 } }
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
         const h = held[k]

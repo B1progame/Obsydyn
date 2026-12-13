@@ -8,6 +8,9 @@
   import { setTab } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
+  import { jobFor } from './dl.svelte'
+  const jobOf = (g: Game) => (g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog') ? jobFor(g.source, g.native_id) : undefined)
+  const canInstall = (g: Game) => !g.installed && !!g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog')
 
   const FILTERS: [string, string][] = [['all', 'All'], ['fav', 'Favorites'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together']]
   let filter = $state(gs('party', 'false') === 'true' ? 'coop' : 'all')
@@ -66,7 +69,8 @@
     <span class="cs"></span>
     {#if g.coop}<i class="badge"><Icon name="users" size={18} /></i>{/if}
     {#if isFav(g.id)}<i class="badge heart" class:two={g.coop}><Icon name="heart" size={17} /></i>{/if}
-    {#if !g.installed}<i class="badge lock"><Icon name="lock" size={18} /></i>{/if}
+    {#if !g.installed}<i class="badge lock"><Icon name={canInstall(g) ? 'download' : 'lock'} size={18} /></i>{/if}
+    {#if jobOf(g)}{@const j = jobOf(g)!}<span class="dlbar"><i style:width="{Math.max(3, Math.round((j.total > 0 ? j.got / j.total : j.pct) * 100))}%"></i></span>{/if}
     <span class="ct"><b>{g.title}</b><small>{srcLabel(g.source)}</small></span>
   </button>
 {/snippet}
@@ -93,6 +97,8 @@
   .cover:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--ac) 35%, transparent); }
   .badge { position: absolute; z-index: 2; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
   .badge.heart { color: #ff8fa8; }
+  .dlbar { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(255, 255, 255, 0.15); }
+  .dlbar i { display: block; height: 100%; background: linear-gradient(90deg, #8b7bff, #4fb6ff); }
   .badge.heart.two { right: 56px; }
   .badge.heart :global(svg path) { fill: currentColor; }
   .empty { padding: 80px 0; text-align: center; font-size: 1.5rem; }

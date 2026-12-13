@@ -76,4 +76,10 @@ export const ICONS: Record<string, string> = {
   external: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5.5"/>',
   gem: '<path d="M12 3 5 9l2 11h10l2-11z"/><path d="M5 9h14M9.5 9 12 20l2.5-11M12 3l-2.5 6M12 3l2.5 6"/>',
   palette: '<path d="M12 3.5c-4.9 0-8.5 3.6-8.5 8.2 0 4.5 3.6 8.3 8 8.3 1.3 0 2-.8 2-1.8 0-1.3-1.1-1.6-1.1-2.8 0-1 .8-1.7 1.9-1.7h2.2c2.3 0 4-1.8 4-4.2 0-3.4-3.8-6-8.5-6z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.2" cy="7.6" r="1.1"/><circle cx="14.6" cy="7.8" r="1.1"/>',
+  headset: '<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3.5" y="13.5" width="4" height="6.5" rx="1.7"/><rect x="16.5" y="13.5" width="4" height="6.5" rx="1.7"/>',
+  keyboard: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10.5h.01M10.5 10.5h.01M14 10.5h.01M17.5 10.5h.01M8 14h8"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
+  ethernet: '<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M8 15v3.5h8V15M8.5 8.5v3M12 8.5v3M15.5 8.5v3"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/>',
+  speaker: '<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><circle cx="12" cy="14.5" r="3"/><circle cx="12" cy="7.5" r=".9"/>',
 }

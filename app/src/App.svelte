@@ -13,6 +13,12 @@
   import Toasts from './lib/Toasts.svelte'
   import PadTest from './lib/PadTest.svelte'
   import Phone from './lib/Phone.svelte'
+  import Network from './lib/Network.svelte'
+  import Bluetooth from './lib/Bluetooth.svelte'
+  import Voice from './lib/Voice.svelte'
+  import Remap from './lib/Remap.svelte'
+  import PadJoin from './lib/PadJoin.svelte'
+  import { initPadFx } from './lib/padfx.svelte'
   import Hud from './lib/Hud.svelte'
   import Notices from './lib/Notices.svelte'
   import Captures from './lib/Captures.svelte'
@@ -38,6 +44,8 @@
   import StoreFind from './lib/StoreFind.svelte'
   import LookPicker from './lib/LookPicker.svelte'
   import UpdateScreen from './lib/UpdateScreen.svelte'
+  import Downloads from './lib/Downloads.svelte'
+  import { initDownloads } from './lib/dl.svelte'
   import UpdateNote from './lib/UpdateNote.svelte'
   import { autoAppUpdates } from './lib/appupdates.svelte'
   import ScanBar from './lib/ScanBar.svelte'
@@ -133,6 +141,8 @@
     fit(); window.addEventListener('resize', fit)
     initNav()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
+      initPadFx()
+      initDownloads().catch(() => {})
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')); api.setEscHold(gbool('esc_hold', true)) }
       const m = gs('startup_anim', 'calm')
       // just updated: the update screen comes back instead of the start animation
@@ -191,9 +201,15 @@
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
       {#if hasOv('phone')}<Phone />{/if}
+      {#if hasOv('network')}<Network />{/if}
+      {#if hasOv('bluetooth')}<Bluetooth />{/if}
+      {#if hasOv('voice')}<Voice />{/if}
+      {#if hasOv('remap')}<Remap />{/if}
+      {#if hasOv('padjoin')}<PadJoin />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}
+      {#if hasOv('downloads')}<Downloads />{/if}
       <Hud />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />

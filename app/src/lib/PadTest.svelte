@@ -2,7 +2,7 @@
   // Live controller test: every button, both sticks, both triggers, rumble.
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
-  import { app, closeOv, toast } from './state.svelte'
+  import { app, closeOv, toast, pbool } from './state.svelte'
   import { backHandlers } from './nav'
   import { api } from './api'
   import { tp } from './touchpad.svelte'
@@ -56,6 +56,8 @@
   })
 
   async function rumble(strong: number, weak: number) {
+    // the Vibration switch in Settings decides, for the test too
+    if (!pbool('haptics', true)) { toast('Vibration is off. Turn it on in Settings, Controllers.'); return }
     // straight to the controller first: the web view's own rumble often never arrives
     if (await api.padRumble(strong, weak, 600).catch(() => false)) return
     const p = [...(navigator.getGamepads?.() ?? [])].find(x => x && x.connected) as any

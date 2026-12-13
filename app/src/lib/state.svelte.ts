@@ -377,6 +377,9 @@ export async function playGame(g: Game, approved = false) {
   { const u = await import('./appupdates.svelte'); await u.updateLauncherFor(u.launcherOf(g), g.title) }
   const started = Date.now()
   const r = await api.launch(g.id, pid(), approved)
+  // this profile's Steam account is not remembered by Steam: say how to add it, keep the screen open
+  if (r.status === 'steam_account') { const m = await import('./steamacc.svelte'); m.steamSw.name = ''; m.steamSw.ask = r.message; return }
+  { const m = await import('./steamacc.svelte'); m.steamSwitchReset() }
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null

@@ -3,12 +3,14 @@
   import TextCaret from './TextCaret.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, focusFirst } from './nav'
-  let { title, desc = '', value: v0 = '', placeholder = '', secret = false, onsave, onclose }: { title: string; desc?: string; value?: string; placeholder?: string; secret?: boolean; onsave: (v: string) => void; onclose: () => void } = $props()
+  let { title, desc = '', value: v0 = '', placeholder = '', secret = false, raw = false, peek = false, saveLabel = 'Save', onsave, onclose }: { title: string; desc?: string; value?: string; placeholder?: string; secret?: boolean; raw?: boolean; peek?: boolean; saveLabel?: string; onsave: (v: string) => void; onclose: () => void } = $props()
   let value = $state('')
   $effect.pre(() => { value = v0 })
   $effect(() => { backHandlers.asktext = onclose; setTimeout(() => focusFirst(), 60); return () => { delete backHandlers.asktext } })
-  const shown = $derived(secret && value ? '•'.repeat(Math.min(value.length, 40)) : value)
-  function save() { onsave(value.trim()); onclose() }
+  // raw: spaces are kept as typed (a Wi-Fi password). peek: a button shows what was typed.
+  let reveal = $state(false)
+  const shown = $derived(secret && !reveal && value ? '•'.repeat(Math.min(value.length, 40)) : value)
+  function save() { onsave(raw ? value : value.trim()); onclose() }
 </script>
 
 <div class="at" data-ov>
@@ -19,9 +21,10 @@
     <Keys bind:value onenter={save} max={120} />
     <div class="row">
       {#if v0}<button class="btn" data-f onclick={() => { onsave(''); onclose() }}>Remove</button>{/if}
+      {#if peek}<button class="btn" data-f onclick={() => (reveal = !reveal)}>{reveal ? 'Hide' : 'Show'}</button>{/if}
       <span class="sp"></span>
       <button class="btn" data-f onclick={onclose}>Cancel</button>
-      <button class="btn primary" data-f onclick={save}>Save</button>
+      <button class="btn primary" data-f onclick={save}>{saveLabel}</button>
     </div>
   </div>
 </div>

@@ -8,6 +8,8 @@
   import { api, type StoreItem } from './api'
   import { CATS } from './settings-data'
   import { t } from './i18n'
+  import { tr } from './lang.svelte'
+  import { onMount } from 'svelte'
 
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   function score(q: string, s: string) {
@@ -32,12 +34,16 @@
   })
   function openStore(it: StoreItem) { closeOv('find'); openStoreItem({ ...it, scene: 'space', pal: ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe'], seed: 7 }) }
   function openFound(id: string) { closeOv('find'); openGame(app.games.find(g => g.id === id)); app.tab = 'home' }
+  // voice search: shown where this system can listen (Windows), started with the mic button or Y
+  let canVoice = $state(false)
+  onMount(() => { api.voiceInfo().then(v => (canVoice = v.supported)).catch(() => {}) })
+  const speak = () => { if (canVoice) openOv('voice') }
   function openSet(id: string) { closeOv('find'); app.settingsCat = id; openOv('settings') }
 </script>
 
-<div class="find" data-ov>
+<div class="find" data-ov onoptions={speak}>
   <div class="left">
-    <div class="field glass"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} /></div>
+    <div class="field glass"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} />{#if canVoice}<button class="mic plain" tabindex="-1" aria-label={tr('Voice search')} onclick={speak}><Icon name="mic" size={30} /><span class="yk">Y</span></button>{/if}</div>
     <Keys bind:value={app.findText} onenter={() => closeOv('find')} max={30} />
   </div>
   <div class="right scroll">
@@ -65,6 +71,9 @@
   @keyframes in { from { opacity: 0; } }
   .left { display: flex; flex-direction: column; gap: 36px; align-items: center; justify-content: center; }
   .field { align-self: stretch; height: 88px; border-radius: 44px; display: flex; align-items: center; gap: 18px; padding: 0 34px; font-size: 2rem; font-weight: 600; }
+  .mic { position: relative; flex: none; width: 60px; height: 60px; margin-right: -14px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+  .mic:focus { background: #fff; color: #0a0c14; }
+  .yk { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 750; background: rgba(10, 12, 20, 0.85); color: #fff; border: 1px solid var(--line); }
   .right { display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 40px; margin: 0 -14px; }
   .gap { margin-top: 18px; }
   .res { display: flex; align-items: center; gap: 22px; padding: 12px 22px 12px 12px; border-radius: 28px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }

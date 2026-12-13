@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { api, type XboxCode } from './api'
   import { backHandlers, focusFirst } from './nav'
+  import { gs } from './state.svelte'
   let { onclose, ondone }: { onclose: () => void; ondone: (gamertag: string) => void } = $props()
   let code = $state<XboxCode | null>(null)
   let error = $state('')
@@ -13,14 +14,14 @@
   async function begin() {
     clearTimeout(timer)
     error = ''; code = null
-    try { const c = await api.xboxStart(); if (gone) return; code = c; wait(c, Date.now() + c.expires * 1000) }
+    try { const c = await api.xboxStart(gs('xbox_client_id')); if (gone) return; code = c; wait(c, Date.now() + c.expires * 1000) }
     catch (e) { error = String(e) }
     setTimeout(() => focusFirst(), 60)
   }
   function wait(c: XboxCode, until: number) {
     timer = setTimeout(async () => {
       try {
-        const tag = await api.xboxPoll(c.device_code)
+        const tag = await api.xboxPoll(gs('xbox_client_id'), c.device_code)
         if (gone) return
         if (tag !== null) return ondone(tag || 'Xbox')
         if (Date.now() > until) { error = 'The code ran out'; return }
