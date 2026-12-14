@@ -26,8 +26,8 @@
       <h1 class="h1">{tr('Sign in to Steam as')} {steamSw.ask}</h1>
       <div class="step note">{tr('Steam does not remember this account on this PC yet. Open Steam, sign in with "Remember me" ticked, close Steam, then start the game again.')}</div>
       <div class="acts">
-        <button class="btn primary" data-f data-default onclick={() => api.steamOpen().catch(() => {})}>{tr('Open Steam')}</button>
-        <button class="btn" data-f onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
+        <button class="lg-pill lg-float pri" data-f data-default onclick={() => api.steamOpen().catch(() => {})}>{tr('Open Steam')}</button>
+        <button class="lg-pill lg-float" data-f onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
       </div>
     {:else if steamSw.name}
       <div class="eyebrow">{t('launching')}</div>
@@ -35,13 +35,13 @@
       <div class="step">{tr('Switching Steam to')} {steamSw.name}…</div>
       <div class="step sub">{tr(steamSw.step)}</div>
       <div class="bar"><i class="fill" style:width="{Math.max(4, steamSw.pct)}%"></i></div>
-      <button class="btn" data-f data-default onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
+      <button class="lg-pill lg-float" data-f data-default onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
     {:else}
     <div class="eyebrow">{t('launching')}</div>
     <h1 class="h1">{g.title}</h1>
     <div class="step">{steps[i]}…</div>
     <div class="bar"><i></i></div>
-    <button class="btn" data-f data-default onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
+    <button class="lg-pill lg-float" data-f data-default onclick={cancel}><Icon name="x" size={22} />{t('cancel')}</button>
     {/if}
   </div>
 </div>
@@ -54,10 +54,10 @@
   .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
   .h1 { font-size: 4.4rem; text-align: center; }
   .step { font-size: 1.4rem; color: var(--dim); font-weight: 550; }
-  .bar { width: 520px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 40%; border-radius: 3px; background: linear-gradient(90deg, var(--ac), var(--ac2)); animation: slide 1.4s infinite var(--ease); }
+  .bar { width: 520px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.12); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; border-radius: 4px; background: linear-gradient(90deg, var(--ac), var(--ac2)); animation: slide 1.4s infinite var(--ease); }
   @keyframes slide { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
-  .btn { margin-top: 20px; }
+  .lg-pill { margin-top: 20px; }
   .note { max-width: 760px; text-align: center; line-height: 1.5; }
   .sub { font-size: 1.05rem; margin-top: -10px; }
   .acts { display: flex; gap: 14px; }

@@ -65,12 +65,12 @@
   const online = $derived(!!info?.ssid || !!info?.wired.connected)
 </script>
 
-<div class="nw" data-ov>
-  <div class="panel">
+<div class="nw lg-scrim">
+  <div class="panel lg" data-ov>
     <header>
-      <div class="mark"><Icon name={info?.wired.connected && !info?.ssid ? 'ethernet' : 'wifi'} size={40} /></div>
+      <div class="mark lg-orb"><Icon name={info?.wired.connected && !info?.ssid ? 'ethernet' : 'wifi'} size={40} /></div>
       <div class="head">
-        <div class="eyebrow">Network</div>
+        <div class="lg-cap">Network</div>
         <div class="title">{info?.ssid ?? (info?.wired.connected ? tr('Cable') : info ? tr('Not connected') : tr('Looking'))}</div>
         <div class="sub">
           {#if info?.ssid}<Signal level={info.signal ?? 0} size={22} /> {level(info.signal ?? 0)}{info.wired.connected ? ' · ' + tr('Cable also connected') : ''}
@@ -86,7 +86,7 @@
     <div class="cols">
       <div class="side">
         {#if info?.wifi_present}<Row label="Wi-Fi" desc={info.wifi_on ? 'The adapter is on' : 'The adapter is off'} kind="toggle" on={info.wifi_on} onchange={v => power(!!v)} />{/if}
-        <div class="card">
+        <div class="card lg-inset">
           <Icon name="ethernet" size={30} />
           <div class="ct"><b>Cable</b><small>{!info ? '' : !info.wired.present ? tr('No cable adapter') : info.wired.connected ? (info.wired.name || tr('Connected')) : tr('Not plugged in')}</small></div>
           <i class="dot" class:on={info?.wired.connected}></i>
@@ -99,7 +99,7 @@
         {#if busy}<div class="busy"><ProgressBar value={null} label={tf('Connecting to {0}', busy)} /></div>{/if}
         {#if info && info.wifi_present && info.wifi_on}
           {#each info.networks as n (n.ssid)}
-            <button class="net plain" class:cur={n.connected} data-f onclick={() => pick(n)} onoptions={() => (sheet = n)} disabled={!!busy && busy !== n.ssid}>
+            <button class="net lg-inset" class:cur={n.connected} data-f onclick={() => pick(n)} onoptions={() => (sheet = n)} disabled={!!busy && busy !== n.ssid}>
               <span class="sig"><Signal level={n.signal} size={34} /></span>
               <span class="nm">{n.ssid}<small>{word(n)}</small></span>
               {#if n.secure}<Icon name="lock" size={24} />{/if}
@@ -119,15 +119,15 @@
   </div>
 
   {#if sheet}
-    <div class="sheet" data-ov>
-      <div class="sc glass">
+    <div class="sheet lg-scrim">
+      <div class="sc lg" data-ov>
         <div class="h2">{sheet.ssid}</div>
         <div class="muted">{word(sheet)} · {level(sheet.signal)}{sheet.secure ? ' · ' + tr('Password protected') : ''}</div>
         <div class="sacts">
-          {#if !sheet.connected}<button class="btn primary" data-f data-default onclick={() => { const n = sheet!; if (n.secure && !n.known) { sheet = null; asking = n } else connect(n, null) }}>{tr('Connect')}</button>{/if}
-          {#if sheet.connected}<button class="btn" data-f data-default onclick={drop}>{tr('Disconnect')}</button>{/if}
-          {#if sheet.known}<button class="btn danger" data-f onclick={() => forget(sheet!)}>{tr('Forget this network')}</button>{/if}
-          <button class="btn" data-f onclick={() => (sheet = null)}>{tr('Cancel')}</button>
+          {#if !sheet.connected}<button class="lg-pill pri" data-f data-default onclick={() => { const n = sheet!; if (n.secure && !n.known) { sheet = null; asking = n } else connect(n, null) }}>{tr('Connect')}</button>{/if}
+          {#if sheet.connected}<button class="lg-pill" data-f data-default onclick={drop}>{tr('Disconnect')}</button>{/if}
+          {#if sheet.known}<button class="lg-pill danger" data-f onclick={() => forget(sheet!)}>{tr('Forget this network')}</button>{/if}
+          <button class="lg-pill" data-f onclick={() => (sheet = null)}>{tr('Cancel')}</button>
         </div>
       </div>
     </div>
@@ -140,12 +140,12 @@
 </div>
 
 <style>
-  .nw { position: absolute; inset: 0; z-index: 66; display: grid; place-items: center; background: radial-gradient(70% 60% at 50% 45%, rgba(12, 14, 28, 0.6), rgba(3, 4, 8, 0.88)); backdrop-filter: blur(30px); animation: fade 0.35s var(--ease); }
+  .nw { z-index: 66; }
   @keyframes fade { from { opacity: 0; } }
-  .panel { width: 1500px; height: 860px; border-radius: 48px; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(180deg, rgba(22, 25, 44, 0.94), rgba(12, 14, 26, 0.96)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 60px 140px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08); animation: rise 0.5s var(--ease); }
+  .panel { width: 1500px; height: 860px; display: flex; flex-direction: column; overflow: hidden; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
   header { position: relative; display: flex; align-items: center; gap: 30px; padding: 40px 52px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-  .mark { width: 96px; height: 96px; flex: none; display: grid; place-items: center; border-radius: 30px; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
+  .mark { --s: 96px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -6px rgba(0, 0, 0, 0.5), 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
   .head { flex: 1; min-width: 0; }
   .title { font-size: 2.5rem; font-weight: 760; letter-spacing: -0.01em; line-height: 1.1; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { display: flex; align-items: center; gap: 10px; font-size: 1.1875rem; color: var(--dim); margin-top: 8px; }
@@ -153,27 +153,26 @@
   .pulse.on { background: #5be39b; box-shadow: 0 0 0 8px rgba(91, 227, 155, 0.14), 0 0 30px rgba(91, 227, 155, 0.6); }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 520px 1fr; gap: 36px; padding: 28px 52px 8px; }
   .side { display: flex; flex-direction: column; gap: 14px; }
-  .card { display: flex; align-items: center; gap: 20px; padding: 20px 26px; border-radius: 28px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .card { display: flex; align-items: center; gap: 20px; padding: 20px 28px; border-radius: 30px; }
   .ct { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 1.25rem; }
   .ct small { font-size: 1rem; color: var(--dim); }
   .dot { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
   .dot.on { background: #5be39b; box-shadow: 0 0 20px rgba(91, 227, 155, 0.6); }
   .list { display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 30px; margin: 0 -14px; }
   .busy { padding: 8px 6px 14px; }
-  .net { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 22px; border-radius: 30px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-size: 1.5rem; font-weight: 650; }
-  .net.cur { background: color-mix(in srgb, var(--ac) 16%, rgba(255, 255, 255, 0.06)); border-color: color-mix(in srgb, var(--ac) 40%, transparent); }
-  .net:focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.88)); color: #0a0c14; transform: scale(1.015); }
-  .net:focus small { color: rgba(10, 12, 20, 0.6); }
+  .net { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 22px; border-radius: 34px; font-size: 1.5rem; font-weight: 650; color: var(--ink); }
+  .net.cur:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
   .net:disabled { opacity: 0.45; }
   .sig { width: 44px; display: grid; place-items: center; }
   .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nm small { font-size: 1rem; font-weight: 550; color: var(--dim); }
+  .nm small { font-size: 1rem; font-weight: 550; color: var(--lg-sub); }
+  .danger { color: #ff9a9a; }
   .empty { padding: 60px 20px; color: var(--dim); font-size: 1.375rem; text-align: center; }
-  .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--faint); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot span { display: inline-flex; align-items: center; gap: 10px; }
   .foot i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 750; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
-  .sheet { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(4, 5, 9, 0.6); backdrop-filter: blur(18px); }
-  .sc { width: 760px; border-radius: 40px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
+  .sheet { position: absolute; inset: 0; z-index: 4; }
+  .sc { width: 760px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
   .sacts { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
-  .sacts .btn { justify-content: center; }
+  .sacts .lg-pill { justify-content: center; }
 </style>

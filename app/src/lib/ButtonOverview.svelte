@@ -1,0 +1,105 @@
+<script lang="ts">
+  // "Button style for your games": every installed game checked against Obsydyn's database, in four groups.
+  // Each game can have its own style here (the same choice as on its game page). Restore all undoes every
+  // automatic settings change from the backups.
+  import { onMount } from 'svelte'
+  import Icon from './Icon.svelte'
+  import Row from './Row.svelte'
+  import { closeOv, gs, gbool, setG, toast } from './state.svelte'
+  import { backHandlers } from './nav'
+  import { api, type ButtonRow } from './api'
+  import { tr, tf } from './lang.svelte'
+
+  let rows = $state<ButtonRow[]>([])
+  let busy = $state(true)
+  async function load(refresh: boolean) {
+    busy = true
+    try { rows = await api.buttonsOverview(refresh) } catch (e) { toast(String(e)) }
+    busy = false
+  }
+  onMount(() => { load(false) })
+  $effect(() => { backHandlers.buttons = () => closeOv('buttons'); return () => { delete backHandlers.buttons } })
+
+  const GROUPS = [
+    { id: 'auto', title: 'Set automatically', sub: 'Obsydyn sets the style before the game starts, and can put everything back.' },
+    { id: 'self', title: 'The game picks itself', sub: 'These follow the controller you hold. Nothing to do.' },
+    { id: 'steam', title: 'Steam Input can do it', sub: 'Steam can give the game the buttons of your controller.' },
+    { id: 'none', title: 'Not possible', sub: 'Obsydyn cannot change these safely.' },
+  ]
+  const by = (g: string) => rows.filter(r => r.group === g)
+  const OPTS = [{ v: 'default', l: 'As in Settings' }, { v: 'auto', l: 'Automatic' }, { v: 'xbox', l: 'Xbox' }, { v: 'playstation', l: 'PlayStation' }, { v: 'nintendo', l: 'Nintendo' }]
+  const own = (id: string) => gs('buttons:' + id, 'default') || 'default'
+  // what covers a game: set for it, it picks itself, the helper card (when its prompts are known), the live overlay (when it is on)
+  const LAYOUTS: Record<string, string> = { xbox: 'Xbox', switch: 'Nintendo Switch', n64: 'Nintendo 64', gc: 'GameCube' }
+  const covers = (r: ButtonRow) => [
+    r.group === 'auto' ? tr('Set automatically') : r.group === 'self' ? tr('The game picks itself') : '',
+    r.helper ? tr('Helper card') + ' (' + tr(LAYOUTS[r.helper] ?? r.helper) + ')' : '',
+    gbool('prompt_overlay', false) ? tr('Live overlay') : '',
+  ].filter(Boolean).join(', ')
+  const desc = (r: ButtonRow) => [covers(r) ? tr('Covered by:') + ' ' + covers(r) : '', r.group === 'auto' ? tr(r.method) : tr(r.reason), r.hint && r.group === 'none' ? tr(r.hint) : '', r.engine ? r.engine : '', r.mod_hint ? tr('A community mod changes the buttons:') + ' ' + r.mod_hint.name : ''].filter(Boolean).join(' · ')
+  const open = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
+
+  let restoring = $state(false)
+  async function restoreAll() {
+    restoring = true
+    try {
+      const r = await api.buttonsRestoreAll()
+      toast(r.failed.length ? tf('{0} restored, {1} could not be', r.restored, r.failed.length) : r.restored ? tf('{0} settings files are back as they were', r.restored) : 'Nothing was changed, so there is nothing to restore')
+    } catch (e) { toast(String(e)) }
+    restoring = false
+  }
+  const count = $derived(rows.length)
+</script>
+
+<div class="bo" data-ov>
+  <header>
+    <div>
+      <div class="h1">Button style for your games</div>
+      <div class="sub">{busy ? tr('Checking your games') : tf('{0} games checked against Obsydyn\'s database', count)}</div>
+    </div>
+  </header>
+
+  <div class="acts">
+    <div class="rws">
+    <Row label="Show which buttons to press" desc="When a game's buttons do not match your controller, a calm card tells you which is which a few seconds after it starts. You can show it again from the control center." kind="toggle" on={gbool('buttons_helper', true)} onchange={v => setG('buttons_helper', String(v))} />
+    <Row label="Set button style automatically for all games" desc="Only where a game has a safe setting for it. Games with anti-cheat or online play are never touched." kind="toggle" on={gbool('buttons_auto', true)} onchange={v => setG('buttons_auto', String(v))} />
+    </div>
+    <div class="two">
+      <button class="btn" data-f data-default onclick={() => load(true)} disabled={busy}><Icon name="refresh" size={22} />Check again</button>
+      <button class="btn" data-f onclick={restoreAll} disabled={restoring}><Icon name="left" size={22} />Restore all</button>
+    </div>
+  </div>
+
+  <div class="list">
+    {#each GROUPS as gr (gr.id)}
+      {#if by(gr.id).length}
+        <div class="cap">{gr.title} <i>{by(gr.id).length}</i></div>
+        <div class="gs">{gr.sub}</div>
+        {#each by(gr.id) as r (r.id)}
+          <Row label={r.title} desc={desc(r)} kind="cycle" value={own(r.id)} options={OPTS} onchange={v => setG('buttons:' + r.id, String(v) === 'default' ? '' : String(v))} />
+          {#if r.mod_hint}<Row label="Open the mod page" desc={r.mod_hint.name + '. Obsydyn never downloads or installs mods.'} kind="button" value="Open" onclick={() => open(r.mod_hint!.url)} />{/if}
+          {#if gr.id === 'steam' && r.steam_app}<Row label="Steam controller settings" desc={r.title} kind="button" value="Open" onclick={() => open('steam://controllerconfig/' + r.steam_app)} />{/if}
+        {/each}
+      {/if}
+    {/each}
+    {#if !busy && !rows.length}<div class="gs">No installed games yet. Scan for games first.</div>{/if}
+  </div>
+
+  <div class="foot"><button class="btn" data-f onclick={() => closeOv('buttons')}><Icon name="check" size={22} />Done</button></div>
+</div>
+
+<style>
+  .bo { position: absolute; inset: 0; z-index: 95; background: radial-gradient(90% 80% at 32% 45%, #18204a 0%, #0a0d1f 55%, #05060d 100%); display: flex; flex-direction: column; padding: 64px 96px 48px; gap: 20px; animation: in 0.4s var(--ease); }
+  @keyframes in { from { opacity: 0; transform: scale(1.02); } }
+  .h1 { font-size: 3.25rem; }
+  .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
+  .acts { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; }
+  .rws { display: flex; flex-direction: column; gap: 10px; }
+  .two { display: flex; gap: 12px; }
+  .two .btn { height: 64px; padding: 0 28px; font-size: 1.125rem; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 12px; scroll-padding: 120px 0; }
+  .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-top: 22px; padding-left: 6px; }
+  .cap i { font-style: normal; color: var(--dim); margin-left: 8px; }
+  .gs { color: var(--dim); font-size: 1.0625rem; padding-left: 6px; margin-bottom: 4px; }
+  .foot { display: flex; gap: 20px; }
+</style>

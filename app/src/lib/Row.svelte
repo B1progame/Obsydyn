@@ -27,7 +27,7 @@
   }
 </script>
 
-<button class="srow" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
+<button class="srow lg-inset" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
   {#if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
   <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}{#if bar !== undefined}<span class="bar" class:busy={bar === null}><i style:width={bar === null ? undefined : Math.max(2, Math.round(bar * 100)) + '%'}></i></span>{/if}</span>
   <span class="ctl">
@@ -40,11 +40,9 @@
 </button>
 
 <style>
-  .srow { width: 100%; min-height: 84px; padding: 16px 28px; border-radius: 26px; display: flex; align-items: center; gap: 22px; text-align: left; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
-  /* focused: the bright card with dark text everywhere (the grey background used to win over the
-     app-wide white one and left dark text on grey) */
-  .srow:focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.86)); color: #0a0c14; transform: scale(1.012); }
-  .srow:focus .d, .srow:focus .bt, .srow:focus .val { color: rgba(10, 12, 20, 0.66); }
+  /* the surface is the shared .lg-inset material (fill, rim, lit focus); no blur of its own */
+  .srow { width: 100%; min-height: 84px; padding: 16px 28px; border-radius: 26px; display: flex; align-items: center; gap: 22px; text-align: left; backdrop-filter: none; -webkit-backdrop-filter: none; overflow: hidden; }
+  .srow:focus .d, .srow:focus .bt, .srow:focus .val { color: var(--lg-sub); }
   .srow:focus .cy, .srow:focus .ico { background: rgba(10, 12, 20, 0.08); }
   .srow.danger:focus .l { color: #c0262d; }
   .srow:focus :global(.sw:not(.on)) { background: rgba(10, 12, 20, 0.2); }

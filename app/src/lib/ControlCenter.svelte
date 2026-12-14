@@ -7,7 +7,7 @@
   import Row from './Row.svelte'
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
-  import { app, closeOv, openOv, gs, gbool, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, lastPlayedText, installUpdate } from './state.svelte'
+  import { app, closeOv, openOv, gs, gbool, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, showHelper, lastPlayedText, installUpdate } from './state.svelte'
   import { api, type AudioInfo, type Reading, type Friend } from './api'
   import { backHandlers, focusEl } from './nav'
   import { t } from './i18n'
@@ -178,34 +178,34 @@
       <div class="es">{held ? 'Left and right to move it, select to put it down.' : 'Select an icon below to move or hide it.'}</div>
       <div class="eacts">
         {#if held}
-          {#if !item(held)?.fixed}<button class="btn sm" data-f onclick={() => hide(held)}>Hide {item(held)?.l}</button>{/if}
+          {#if !item(held)?.fixed}<button class="lg-pill lg-float sm" data-f onclick={() => hide(held)}>Hide {item(held)?.l}</button>{/if}
         {:else}
-          {#each off as i (i.id)}<button class="btn sm" data-f onclick={() => show(i.id)}><Icon name={i.icon} size={22} />Show {i.l}</button>{/each}
-          <button class="btn sm primary" data-f onclick={() => setEdit(false)}>{t('done')}</button>
+          {#each off as i (i.id)}<button class="lg-pill lg-float sm" data-f onclick={() => show(i.id)}><Icon name={i.icon} size={22} />Show {i.l}</button>{/each}
+          <button class="lg-pill lg-float sm pri" data-f onclick={() => setEdit(false)}>{t('done')}</button>
         {/if}
       </div>
     </div>
   {:else if open}
     {#key open}
-      <div class="pane" onpointerenter={() => (cur = open)} class:slim={open === 'power'} style:left="clamp({open === 'power' ? 260 : 390}px, {paneX}px, {open === 'power' ? 1660 : 1530}px)">
+      <div class="pane lg" onpointerenter={() => (cur = open)} class:slim={open === 'power'} style:left="clamp({open === 'power' ? 260 : 390}px, {paneX}px, {open === 'power' ? 1660 : 1530}px)">
         {#if open === 'switcher'}
           <div class="h3">Switcher</div>
           {#if running && rg}
             <div class="now"><div class="cover"><Art g={rg} /></div><div class="tx"><b>{rg.title}</b><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small></div></div>
-            <button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button>
+            <button class="lg-pill sm" data-f onclick={closeGame}>{t('quit')}</button>
           {:else}
             <div class="muted">Nothing is running. Start one of your games:</div>
             {#each topRow().slice(0, 4) as g (g.id)}
-              <button class="lrow" data-f onclick={() => { closeOv('control'); playGame(g) }}><span class="cover s"><Art {g} /></span><span class="lt">{g.title}{#if lastPlayedText(g)}<small>{lastPlayedText(g)}</small>{/if}</span></button>
+              <button class="lrow lg-inset quiet" data-f onclick={() => { closeOv('control'); playGame(g) }}><span class="cover s"><Art {g} /></span><span class="lt">{g.title}{#if lastPlayedText(g)}<small>{lastPlayedText(g)}</small>{/if}</span></button>
             {/each}
           {/if}
         {:else if open === 'notes'}
           <div class="h3">Notifications</div>
           <Row label="Do not disturb" desc="No trophy cards over your games. They still show up here." kind="toggle" on={pbool('dnd')} onchange={v => setP('dnd', String(v))} />
-          {#each app.notes.slice(0, 6) as n}<div class="item"><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
+          {#each app.notes.slice(0, 6) as n}<div class="item lg-inset quiet"><span class="tx">{n.text}<small>{ago(n.at)}</small></span></div>{:else}<div class="muted">Nothing new. Messages from Obsydyn show up here.</div>{/each}
         {:else if open === 'downloads'}
           <div class="h3">Downloads</div>
-          {#each rows().filter(r => r.state === 'active' || r.state === 'queued' || r.state === 'paused').slice(0, 4) as r (r.id)}<div class="item"><span class="tx">{r.title}<small>{STORE_NAME[r.store] ?? r.store}  ·  {detail(r)}</small><ProgressBar value={r.state === 'queued' ? 0 : r.pct} /></span></div>
+          {#each rows().filter(r => r.state === 'active' || r.state === 'queued' || r.state === 'paused').slice(0, 4) as r (r.id)}<div class="item lg-inset quiet"><span class="tx">{r.title}<small>{STORE_NAME[r.store] ?? r.store}  ·  {detail(r)}</small><ProgressBar value={r.state === 'queued' ? 0 : r.pct} /></span></div>
           {:else}<div class="muted">Nothing is downloading. Install a game from its page or the Store and it shows up here.</div>{/each}
           {#if openCount() > 4}<div class="muted">{openCount() - 4} more in the queue</div>{/if}
           <Row label="Downloads page" desc="Queue, install location and settings" kind="button" value="Open" onclick={() => { closeOv('control'); openOv('downloads') }} />
@@ -226,8 +226,9 @@
           <Row label="Offline mode" desc="Hide things that need the internet" kind="toggle" on={app.offline} onchange={v => (app.offline = !!v)} />
         {:else if open === 'controller'}
           <div class="h3">Controllers</div>
-          {#each pads.list as p, i (p.index)}<div class="item"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>{seatOf(p.index) ? `Player ${playerNumber(p.index)}: ${seatOf(p.index)?.name}` : playerNumber(p.index) === 1 || pads.list.length < 2 ? `Player ${i + 1}` : gbool('pad_join', true) ? 'Press A on Home to join' : 'Not playing'}</small></span>{#if seatOf(p.index)}<button class="btn sm" data-f onclick={() => leave(p.index)}>Leave</button>{/if}</div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
-          {#each fx.batteries as b (b.id)}<div class="item"><span class="batt" class:low={(b.pct ?? 100) <= 20 && !b.charging && !b.wired}><i style:width="{b.wired ? 100 : (b.pct ?? 0)}%"></i></span><span class="tx">{b.name}<small>{b.wired ? 'Wired' : `${b.pct ?? '?'}%${b.charging ? ', charging' : ''}`}</small></span></div>{/each}
+          {#each pads.list as p, i (p.index)}<div class="item lg-inset quiet"><Icon name="pad" size={30} /><span class="tx">{p.name}<small>{seatOf(p.index) ? `Player ${playerNumber(p.index)}: ${seatOf(p.index)?.name}` : playerNumber(p.index) === 1 || pads.list.length < 2 ? `Player ${i + 1}` : gbool('pad_join', true) ? 'Press A on Home to join' : 'Not playing'}</small></span>{#if seatOf(p.index)}<button class="lg-pill sm" data-f onclick={() => leave(p.index)}>Leave</button>{/if}</div>{:else}<div class="muted">No controller found. Connect one, then press a button on it.</div>{/each}
+          {#each fx.batteries as b (b.id)}<div class="item lg-inset quiet"><span class="batt" class:low={(b.pct ?? 100) <= 20 && !b.charging && !b.wired}><i style:width="{b.wired ? 100 : (b.pct ?? 0)}%"></i></span><span class="tx">{b.name}<small>{b.wired ? 'Wired' : `${b.pct ?? '?'}%${b.charging ? ', charging' : ''}`}</small></span></div>{/each}
+          <Row label="Buttons in this game" desc={rg ? rg.title : 'Which button is which in the game you play'} kind="button" value="Show" disabled={!rg} onclick={() => { closeOv('control'); showHelper(rg!.id) }} />
           <Row label="Use a phone" desc="Scan a code and play with your phone" kind="button" value="Connect" onclick={() => openOv('phone')} />
           <Row label="Bluetooth" desc="Pair a controller or headphones" kind="button" value="Open" onclick={() => { closeOv('control'); openOv('bluetooth') }} />
           <Row label="Controller settings" kind="button" value="Open" onclick={() => settings('controllers')} />
@@ -237,9 +238,9 @@
           <Row label="Stats panel" desc="GPU, CPU and memory" kind="toggle" on={pbool('stats', false)} onchange={v => setP('stats', String(v))} />
           {#if rd}
             <div class="meters">
-              <div class="m"><small>CPU</small><b>{pc(rd.cpu)}</b><span>{rd.cpu_temp === null ? 'Temperature not given by the system' : deg(rd.cpu_temp)}</span></div>
-              <div class="m"><small>GPU</small><b>{pc(rd.gpu)}</b><span>{rd.gpu === null ? 'No reading' : deg(rd.gpu_temp)}</span></div>
-              <div class="m"><small>Memory</small><b>{(rd.mem_used / 1e9).toFixed(1)} GB</b><span>of {(rd.mem_total / 1e9).toFixed(0)} GB</span></div>
+              <div class="m lg-inset"><small>CPU</small><b>{pc(rd.cpu)}</b><span>{rd.cpu_temp === null ? 'Temperature not given by the system' : deg(rd.cpu_temp)}</span></div>
+              <div class="m lg-inset"><small>GPU</small><b>{pc(rd.gpu)}</b><span>{rd.gpu === null ? 'No reading' : deg(rd.gpu_temp)}</span></div>
+              <div class="m lg-inset"><small>Memory</small><b>{(rd.mem_used / 1e9).toFixed(1)} GB</b><span>of {(rd.mem_total / 1e9).toFixed(0)} GB</span></div>
             </div>
             {#if rd.gpu_name}<div class="note">{rd.gpu_name}. A game's own frame rate shows with Steam's overlay or MangoHud; Obsydyn shows its own.</div>{/if}
           {/if}
@@ -251,7 +252,7 @@
           {:else}
             <div class="fl fade">
               {#each fr.slice(0, 30) as f (f.id)}
-                <button class="fr plain" data-f onclick={() => api.openUrl('steam://friends/message/' + f.id).catch(e => toast(String(e)))}>
+                <button class="fr lg-inset quiet" data-f onclick={() => api.openUrl('steam://friends/message/' + f.id).catch(e => toast(String(e)))}>
                   <span class="av">{#if f.avatar}<img src={f.avatar} alt="" />{:else}{f.name[0]}{/if}<i class="dot {f.state}"></i></span>
                   <span class="fn"><b>{f.name}</b><small>{f.state === 'playing' ? 'Playing ' + f.game : f.state[0].toUpperCase() + f.state.slice(1)}</small></span>
                 </button>
@@ -272,7 +273,7 @@
           <Row label="Manage my profile" kind="button" onclick={() => settings('profiles')} />
         {:else if open === 'power'}
           {#each [['sleep', 'moon', 'Sleep'], ['restart', 'refresh', 'Restart'], ...(app.updRel && app.native ? [['update', 'updaterestart', 'Update and restart']] : []), ['shutdown', 'power', 'Turn off'], ['desktop', 'desktop', 'Switch to desktop'], ['exit', 'left', 'Exit Obsydyn']] as p, i}
-            <button class="lrow" class:armed={armed === p[0]} data-f data-default={i === 0 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
+            <button class="lrow lg-inset quiet" class:armed={armed === p[0]} data-f data-default={i === 0 ? '' : undefined} onclick={() => sys(p[0], p[2])}>
               <Icon name={p[1]} size={28} /><span class="lt">{p[2]}{#if armed === p[0]}<small>Press again to confirm</small>{/if}</span>
             </button>
           {/each}
@@ -282,20 +283,20 @@
   {:else}
     <div class="cards">
       {#if running && rg}
-        <div class="card wide">
+        <div class="card wide lg-inset">
           <div class="bg"><Art g={rg} full /></div>
           <div class="ct"><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small><b>{rg.title}</b></div>
           <div class="acts">
-            <button class="btn sm" data-f onclick={() => capture()}><Icon name="camera" size={22} />Screenshot</button>
-            {#if app.platform !== 'linux'}<button class="btn sm" data-f onclick={recordThat}><Icon name="rec" size={22} />Record that</button>{/if}
-            <button class="btn sm" data-f onclick={closeGame}>{t('quit')}</button>
+            <button class="lg-pill lg-float sm" data-f onclick={() => capture()}><Icon name="camera" size={22} />Screenshot</button>
+            {#if app.platform !== 'linux'}<button class="lg-pill lg-float sm" data-f onclick={recordThat}><Icon name="rec" size={22} />Record that</button>{/if}
+            <button class="lg-pill lg-float sm" data-f onclick={closeGame}>{t('quit')}</button>
           </div>
         </div>
       {:else if last}
-        <button class="card hit" data-f onclick={() => { closeOv('control'); playGame(last) }}><div class="bg"><Art g={last} full /></div><div class="ct"><small>Continue playing</small><b>{last.title}</b></div></button>
+        <button class="card hit lg-inset" data-f onclick={() => { closeOv('control'); playGame(last) }}><div class="bg"><Art g={last} full /></div><div class="ct"><small>Continue playing</small><b>{last.title}</b></div></button>
       {/if}
       {#if app.notes[0]}
-        <button class="card hit text" data-f onclick={() => press(item('notes')!)}><Icon name="bell" size={34} sw={1.5} /><div class="ct"><small>{ago(app.notes[0].at)}</small><b>{app.notes[0].text}</b></div></button>
+        <button class="card hit text lg" data-f onclick={() => press(item('notes')!)}><Icon name="bell" size={34} sw={1.5} /><div class="ct"><small>{ago(app.notes[0].at)}</small><b>{app.notes[0].text}</b></div></button>
       {/if}
     </div>
   {/if}
@@ -322,7 +323,7 @@
 <style>
   .cc { position: absolute; inset: 0; z-index: 60; overflow: hidden; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .scrim { position: absolute; inset: 0; width: 100%; cursor: default; background: linear-gradient(0deg, #04050a 0, #04050a 20%, rgba(4, 5, 10, 0.9) 40%, rgba(4, 5, 10, 0.52)); }
+  .scrim { position: absolute; inset: 0; width: 100%; cursor: default; background: linear-gradient(0deg, rgba(4, 5, 10, 0.88) 0, rgba(4, 5, 10, 0.74) 22%, rgba(4, 5, 10, 0.5) 46%, rgba(4, 5, 10, 0.34)); }
 
   /* the icons: no circles, no plates. Grey, lit only by the light */
   .rail { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: flex; animation: rise 0.5s var(--ease) both; }
@@ -359,10 +360,13 @@
 
   /* cards: what is going on */
   .cards { position: absolute; left: 0; right: 0; bottom: 224px; display: flex; justify-content: center; gap: 22px; animation: rise 0.5s 0.05s var(--ease) both; }
-  .card { position: relative; width: 420px; height: 236px; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 24px 26px; text-align: left; background: #11131c; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+  .card { position: relative; width: 420px; height: 236px; border-radius: 38px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 24px 28px; text-align: left; color: var(--ink); background: #11131c; --lg-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
+  .card:not(.text) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
+  .card::before { z-index: 3; }
   .card.wide { width: 720px; }
-  .card.hit:focus { transform: scale(1.03); box-shadow: 0 0 0 3px #fff, 0 24px 70px color-mix(in srgb, var(--ac) 34%, rgba(0, 0, 0, 0.5)); }
-  .card.text { justify-content: space-between; background: linear-gradient(160deg, color-mix(in srgb, var(--ac) 20%, #181c2a), #11131c 72%); }
+  .card.hit:focus { transform: scale(1.03); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 3px rgba(255, 255, 255, 0.4), 0 0 46px color-mix(in srgb, var(--ac) 58%, transparent), 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
+  .card.text { justify-content: space-between; background: none; }
+  .card.text:focus { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)); }
   .bg { position: absolute; inset: 0; }
   .bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5, 6, 12, 0.92), rgba(5, 6, 12, 0.35) 62%, transparent); }
   .ct { position: relative; display: flex; flex-direction: column; gap: 4px; }
@@ -372,46 +376,44 @@
   .card .acts { position: relative; display: flex; gap: 12px; }
 
   /* a panel rises from the light */
-  .pane { position: absolute; bottom: 164px; translate: -50% 0; width: 700px; max-height: 800px; overflow: hidden auto; scrollbar-width: none; padding: 30px 20px 20px; border-radius: 32px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(180deg, #1b1f2d, #12141e); box-shadow: 0 40px 110px rgba(0, 0, 0, 0.7), 0 10px 90px color-mix(in srgb, var(--ac) 16%, transparent); animation: pop 0.36s var(--ease) both; transform-origin: 50% 100%; }
+  .pane { position: absolute; bottom: 164px; translate: -50% 0; width: 700px; max-height: 800px; overflow: hidden auto; scrollbar-width: none; padding: 30px 20px 20px; border-radius: 44px; display: flex; flex-direction: column; gap: 4px; animation: pop 0.36s var(--ease) both; transform-origin: 50% 100%; }
   .pane.slim { width: 440px; padding-top: 20px; }
   @keyframes pop { from { opacity: 0; transform: translateY(34px) scale(0.97); } }
   .h3 { font-size: 1.75rem; font-weight: 720; letter-spacing: -0.02em; padding: 0 18px 14px; }
-  .pane :global(.srow) { background: none; border: 0; border-radius: 20px; box-shadow: none; backdrop-filter: none; min-height: 80px; padding: 14px 18px; flex: none; }
-  .pane :global(.srow::before) { display: none; }
-  .pane :global(.srow:focus) { background: #f3f5fc; transform: none; }
+  .pane :global(.srow:not(:focus)) { background: rgba(255, 255, 255, 0.04); }
+  .pane :global(.srow) { border-radius: 30px; min-height: 80px; padding: 14px 20px; flex: none; }
+  .pane :global(.srow::before) { opacity: 0.45; }
+  .pane :global(.srow:focus) { transform: scale(1.02); }
   .muted, .note { font-size: 1.125rem; color: var(--dim); line-height: 1.45; padding: 0 18px 14px; }
   /* a small drawn battery: the fill is the charge, amber when it is low */
   .batt { position: relative; width: 38px; height: 20px; flex: none; margin: 0 6px 0 -2px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.55); padding: 2px; box-sizing: border-box; }
   .batt::after { content: ''; position: absolute; right: -6px; top: 4px; width: 3px; height: 8px; border-radius: 0 2px 2px 0; background: rgba(255, 255, 255, 0.55); }
   .batt i { display: block; height: 100%; border-radius: 2px; background: #9fe3b3; }
   .batt.low { border-color: #ffb454; } .batt.low i { background: #ffb454; }
-  .item { display: flex; align-items: center; gap: 20px; padding: 12px 18px; font-size: 1.25rem; font-weight: 600; }
+  .item { display: flex; align-items: center; gap: 20px; padding: 12px 20px; border-radius: 30px; font-size: 1.25rem; font-weight: 600; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .tx small, .lt small { font-size: 1.0625rem; color: var(--dim); font-weight: 500; }
-  .pane > .btn { align-self: flex-start; margin: 6px 18px 10px; }
+  .tx small, .lt small { font-size: 1.0625rem; color: var(--lg-sub); font-weight: 500; }
+  .pane > .lg-pill { align-self: flex-start; margin: 6px 18px 10px; }
   .now { display: flex; align-items: center; gap: 22px; padding: 0 18px 16px; }
   .now b { font-size: 1.5rem; font-weight: 700; }
   .cover { position: relative; width: 96px; height: 96px; border-radius: 22px; overflow: hidden; flex: none; }
   .cover.s { width: 56px; height: 56px; border-radius: 14px; }
   .face { position: relative; width: 84px; height: 84px; flex: none; font-size: 2rem; font-weight: 750; }
-  .lrow { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 8px 20px; border-radius: 20px; font-size: 1.3125rem; font-weight: 600; text-align: left; color: var(--ink); flex: none; }
+  .lrow { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 8px 22px; border-radius: 30px; font-size: 1.3125rem; font-weight: 600; flex: none; }
   .lt { display: flex; flex-direction: column; min-width: 0; }
-  .lrow:focus { background: #f3f5fc; color: #0a0c14; box-shadow: none; }
-  .lrow:focus small { color: rgba(10, 12, 20, 0.62); }
   .lrow.armed:not(:focus) { background: color-mix(in srgb, var(--ac) 30%, transparent); }
-  .meters { display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 18px 12px; }
-  .m { display: flex; flex-direction: column; gap: 2px; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 0 12px; }
+  .m { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; border-radius: 30px; }
   .m small { font-size: 1rem; font-weight: 560; color: var(--dim); }
   .m b { font-size: 2.125rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .m span { font-size: 0.9375rem; color: var(--dim); padding-right: 12px; }
   .fl { display: flex; flex-direction: column; max-height: 460px; overflow-y: auto; scrollbar-width: none; }
-  .fr { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-radius: 20px; text-align: left; flex: none; }
-  .fr:focus { background: #f3f5fc; color: #0a0c14; } .fr:focus small { color: rgba(10, 12, 20, 0.62); }
+  .fr { display: flex; align-items: center; gap: 18px; padding: 10px 20px; border-radius: 30px; flex: none; }
   .av { position: relative; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-weight: 750; flex: none; }
   .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-  .dot { position: absolute; right: -1px; bottom: -1px; width: 15px; height: 15px; border-radius: 50%; border: 3px solid #171a26; background: #6b7280; }
+  .dot { position: absolute; right: -1px; bottom: -1px; width: 15px; height: 15px; border-radius: 50%; border: 3px solid #1a1e30; background: #6b7280; }
   .dot.online { background: #4ade80; } .dot.playing { background: #60a5fa; } .dot.away, .dot.snooze, .dot.busy { background: #fbbf24; }
-  .fn { display: flex; flex-direction: column; gap: 1px; font-size: 1.1875rem; } .fn small { color: var(--dim); font-size: 1rem; }
+  .fn { display: flex; flex-direction: column; gap: 1px; font-size: 1.1875rem; } .fn small { color: var(--lg-sub); font-size: 1rem; }
 
   .edit { position: absolute; left: 0; right: 0; bottom: 240px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; animation: rise 0.4s var(--ease) both; }
   .et { font-size: 2.25rem; font-weight: 740; letter-spacing: -0.025em; }

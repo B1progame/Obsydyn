@@ -20,6 +20,7 @@ pub const PORTS: &[(&str, &str, &[&str])] = &[
     ("starfox64", "Star Fox 64: Recompiled", &["starfox64recomp", "sf64recomp"]),
     ("perfectdark", "Perfect Dark", &["perfectdark", "pd.x86_64"]),
     ("marathon", "Marathon", &["alephone"]),
+    ("mkw", "Mario Kart World: Recompiled", &["mkwrecomp", "mkw"]),
 ];
 
 /// Program-like files only: not save files, configs or notes named after the game.

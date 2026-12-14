@@ -14,15 +14,21 @@ pub struct Pop {
     pub icon: String,
     pub tier: String,
     pub game: String,
+    /// the button helper card (helper.rs): a larger card with the buttons of the game and of the controller
+    #[serde(default)]
+    pub card: Option<serde_json::Value>,
 }
 
 pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
+    // the button card is wider and as tall as its rows need, and stays longer
+    let rows = p.card.as_ref().and_then(|c| c["rows"].as_array()).map(|r| r.len()).unwrap_or(0);
+    let (ww, hh, stay) = if p.card.is_some() { (640.0, 150.0 + 46.0 * ((rows + 1) / 2) as f64, 10_500u64) } else { (W, H, 6500u64) };
     if let Some(w) = app.get_webview_window(LABEL) { let _ = w.close(); }
     let data = serde_json::to_string(p).map_err(|e| e.to_string())?;
     let mon = app.get_webview_window("main").and_then(|m| m.current_monitor().ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("pop.html".into()))
         .title("Trophy")
-        .inner_size(W, H)
+        .inner_size(ww, hh)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -36,7 +42,7 @@ pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if let Some(m) = mon {
         let s = m.scale_factor();
-        let x = m.position().x + m.size().width as i32 - ((W + 28.0) * s) as i32;
+        let x = m.position().x + m.size().width as i32 - ((ww + 28.0) * s) as i32;
         let y = m.position().y + (28.0 * s) as i32;
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
@@ -44,7 +50,7 @@ pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
     let _ = w.show();
     let h = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(6500));
+        std::thread::sleep(std::time::Duration::from_millis(stay));
         if let Some(w) = h.get_webview_window(LABEL) { let _ = w.close(); }
     });
     Ok(())

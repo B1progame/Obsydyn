@@ -32,26 +32,26 @@
 <div class="dp" data-ov>
   <div class="in">
     <div class="head">
-      <button class="btn round plain-ring" data-f data-default onclick={() => closeOv('downloads')} aria-label="Back"><Icon name="left" size={28} /></button>
-      <div class="tt"><div class="eyebrow">Install queue</div><h1>Downloads</h1></div>
+      <button class="lg-pill round" data-f data-default onclick={() => closeOv('downloads')} aria-label="Back"><Icon name="left" size={28} /></button>
+      <div class="tt"><div class="lg-cap">Install queue</div><h1>Downloads</h1></div>
       <div class="sum">{#if totalSpeed() > 0}<b>{speedText(totalSpeed())}</b><small>{live.filter(r => r.state === 'active').length} running</small>{:else}<small>{live.length ? live.length + ' waiting' : 'Nothing downloading'}</small>{/if}</div>
     </div>
 
     <div class="cols">
       <div class="main scroll">
         {#each live as r (r.id)}
-          <div class="card" class:run={r.state === 'active'}>
+          <div class="card lg-inset" class:run={r.state === 'active'}>
             <div class="top">
               <span class="st {r.store}">{STORE_NAME[r.store] ?? r.store}</span>
               <b class="nm">{r.title}</b>
               <div class="btns">
                 {#if r.kind === 'game' && !r.external}
-                  {#if r.state === 'paused'}<button class="btn sm" data-f onclick={() => resume(r.id)}><Icon name="play" size={20} />Resume</button>
-                  {:else}<button class="btn sm" data-f onclick={() => pause(r.id)}><Icon name="pause" size={20} />Pause</button>{/if}
-                  {#if r.state === 'queued' && live.filter(x => x.state === 'queued' && !x.external).length > 1}<button class="btn sm" data-f onclick={() => top(r.id)}><Icon name="up" size={20} />First</button>{/if}
-                  <button class="btn sm" data-f onclick={() => cancel(r.id)}><Icon name="x" size={20} />Cancel</button>
+                  {#if r.state === 'paused'}<button class="lg-pill sm" data-f onclick={() => resume(r.id)}><Icon name="play" size={20} />Resume</button>
+                  {:else}<button class="lg-pill sm" data-f onclick={() => pause(r.id)}><Icon name="pause" size={20} />Pause</button>{/if}
+                  {#if r.state === 'queued' && live.filter(x => x.state === 'queued' && !x.external).length > 1}<button class="lg-pill sm" data-f onclick={() => top(r.id)}><Icon name="up" size={20} />First</button>{/if}
+                  <button class="lg-pill sm" data-f onclick={() => cancel(r.id)}><Icon name="x" size={20} />Cancel</button>
                 {:else if r.external}
-                  <button class="btn sm" data-f onclick={() => api.dlSteamPage().catch(e => toast(String(e)))}>Manage in Steam</button>
+                  <button class="lg-pill sm" data-f onclick={() => api.dlSteamPage().catch(e => toast(String(e)))}>Manage in Steam</button>
                 {/if}
               </div>
             </div>
@@ -65,9 +65,9 @@
         {#if past.length}
           <div class="sub">Finished<button class="link" data-f onclick={clearDone}>Clear list</button></div>
           {#each past as r (r.id)}
-            <div class="done" class:bad={r.state === 'failed'}>
+            <div class="done lg-inset quiet" class:bad={r.state === 'failed'}>
               <Icon name={r.state === 'done' ? 'check' : 'x'} size={22} sw={2.4} /><span class="nm2">{r.title}</span><small>{detail(r)}</small>
-              {#if r.state !== 'done' && r.job}<button class="btn sm" data-f onclick={() => resume(r.id)}>Try again</button>{/if}
+              {#if r.state !== 'done' && r.job}<button class="lg-pill sm" data-f onclick={() => resume(r.id)}>Try again</button>{/if}
             </div>
           {/each}
         {/if}
@@ -77,7 +77,7 @@
         <div class="sub">Where games go</div>
         {#each dl.drives as d (d.path)}
           {@const on = d.games_dir === chosenDir()}
-          <button class="drv" class:on data-f onclick={() => setDir(d.games_dir)}>
+          <button class="drv lg-inset" class:on data-f onclick={() => setDir(d.games_dir)}>
             <span class="dn">{d.name}</span>
             <span class="bar"><i style:width="{Math.round((1 - d.free / Math.max(1, d.total)) * 100)}%"></i></span>
             <small>{gb(d.free)} free of {gb(d.total)}</small>
@@ -88,19 +88,19 @@
         <div class="sub">Epic, GOG and Amazon</div>
         {#if dl.tools}
           {#each toolRows as { id, name, t } (id)}
-            <div class="tool"><span>{name}</span><small class:ok={t.ready}>{t.ready ? 'Ready' : !t.bin ? 'Tool not found' : 'Not signed in'}</small></div>
+            <div class="tool lg-inset quiet"><span>{name}</span><small class:ok={t.ready}>{t.ready ? 'Ready' : !t.bin ? 'Tool not found' : 'Not signed in'}</small></div>
           {/each}
           {#if missing}
             <div class="note">To install these here, Obsydyn uses the free tools Heroic uses, and the sign-in you already made in Heroic. Obsydyn never sees your password. Without them, use the store's own launcher.</div>
-            <button class="btn sm" data-f onclick={launchers}>{heroic ? 'Open Heroic to sign in' : 'Get Heroic'}</button>
-            <button class="btn sm" data-f onclick={() => api.openUrl('https://store.epicgames.com/download').catch(e => toast(String(e)))}>Epic Games Launcher</button>
+            <button class="lg-pill sm" data-f onclick={launchers}>{heroic ? 'Open Heroic to sign in' : 'Get Heroic'}</button>
+            <button class="lg-pill sm" data-f onclick={() => api.openUrl('https://store.epicgames.com/download').catch(e => toast(String(e)))}>Epic Games Launcher</button>
           {/if}
         {/if}
 
         {#if other.length}
           <div class="sub">You own, not installed</div>
           {#each (all ? other : other.slice(0, 6)) as o (o.store + o.id)}
-            <div class="own"><span class="st {o.store}">{STORE_NAME[o.store]}</span><span class="nm2">{o.title}</span><button class="btn sm" data-f onclick={() => install({ store: o.store, app: o.id, title: o.title })}><Icon name="download" size={20} />Install</button></div>
+            <div class="own lg-inset quiet"><span class="st {o.store}">{STORE_NAME[o.store]}</span><span class="nm2">{o.title}</span><button class="lg-pill sm" data-f onclick={() => install({ store: o.store, app: o.id, title: o.title })}><Icon name="download" size={20} />Install</button></div>
           {/each}
           {#if other.length > 6 && !all}<button class="link" data-f onclick={() => (all = true)}>Show all {other.length}</button>{/if}
         {/if}
@@ -122,44 +122,42 @@
   .in { height: 100%; display: flex; flex-direction: column; gap: 28px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 24px; }
   .tt { flex: 1; }
-  .eyebrow { font-size: 0.875rem; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
   h1 { font-size: 2.75rem; font-weight: 780; letter-spacing: -0.03em; line-height: 1.05; margin: 4px 0 0; }
   .sum { text-align: right; display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
   .sum b { font-size: 1.75rem; font-weight: 700; }
-  .sum small { color: var(--faint); font-size: 1rem; }
+  .sum small { color: var(--dim); font-size: 1rem; }
+  .round { width: 68px; padding: 0; }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 560px; gap: 40px; }
   .main, .side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px; margin: -6px; min-height: 0; }
   .main > :global(*), .side > :global(*) { flex: none; }
-  .card { border-radius: 26px; padding: 22px 26px 20px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07); display: flex; flex-direction: column; gap: 16px; }
-  .card.run { background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04)); border-color: rgba(255, 255, 255, 0.12); }
+  .card { border-radius: 30px; padding: 22px 26px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .card.run { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 0 34px -10px color-mix(in srgb, var(--ac) 50%, transparent); }
   .top { display: flex; align-items: center; gap: 16px; }
   .nm { flex: 1; font-size: 1.4375rem; font-weight: 680; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .btns { display: flex; gap: 8px; }
   .st { flex: none; font-size: 0.75rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 11px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: var(--dim); }
   .meta { display: flex; justify-content: space-between; gap: 20px; color: var(--dim); font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
-  .where { color: var(--faint); font-size: 0.9375rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .empty { margin: 60px auto; max-width: 560px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--faint); }
+  .where { color: var(--dim); font-size: 0.9375rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { margin: 60px auto; max-width: 560px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--dim); }
   .empty b { font-size: 1.5rem; color: var(--ink); font-weight: 680; }
   .empty span { font-size: 1.125rem; line-height: 1.5; }
-  .sub { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 0.875rem; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
+  .sub { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 0.875rem; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
   .side .sub:first-child { margin-top: 0; }
   .link { font-size: 0.9375rem; font-weight: 650; color: var(--dim); text-transform: none; letter-spacing: 0; padding: 6px 12px; border-radius: 12px; align-self: flex-start; }
-  .link:focus { box-shadow: 0 0 0 3px #fff; }
-  .done { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-radius: 18px; background: rgba(255, 255, 255, 0.035); color: var(--dim); }
+  .done { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-radius: 26px; color: var(--dim); }
   .done.bad { color: #ff9b9b; }
   .nm2 { flex: 1; font-weight: 620; font-size: 1.125rem; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .done small { color: var(--faint); font-size: 0.9375rem; max-width: 280px; text-align: right; }
-  .drv { text-align: left; border-radius: 20px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; }
-  .drv.on { border-color: color-mix(in srgb, var(--ac) 70%, #fff); background: rgba(255, 255, 255, 0.08); }
-  .drv:focus { box-shadow: 0 0 0 3px #fff; }
+  .done small { color: var(--dim); font-size: 0.9375rem; max-width: 280px; text-align: right; }
+  .drv { border-radius: 28px; padding: 14px 20px; display: flex; flex-direction: column; gap: 8px; }
+  .drv.on:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
   .dn { font-weight: 650; font-size: 1.125rem; }
-  .drv small { color: var(--faint); font-size: 0.9375rem; }
+  .drv small { color: var(--lg-sub); font-size: 0.9375rem; }
   .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
   .bar i { display: block; height: 100%; background: rgba(255, 255, 255, 0.5); }
-  .note { color: var(--faint); font-size: 0.9375rem; line-height: 1.5; }
-  .muted { color: var(--faint); }
-  .tool { display: flex; justify-content: space-between; padding: 10px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.035); font-weight: 620; }
-  .tool small { color: var(--faint); font-size: 0.9375rem; align-self: center; }
+  .note { color: var(--dim); font-size: 0.9375rem; line-height: 1.5; }
+  .muted { color: var(--dim); }
+  .tool { display: flex; justify-content: space-between; padding: 12px 22px; border-radius: 26px; font-weight: 620; }
+  .tool small { color: var(--dim); font-size: 0.9375rem; align-self: center; }
   .tool small.ok { color: #8fe3a8; }
-  .own { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.035); }
+  .own { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 20px; border-radius: 30px; }
 </style>

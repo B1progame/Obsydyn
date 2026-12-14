@@ -32,32 +32,31 @@
   onMount(() => { backHandlers.xboxsignin = onclose; begin(); return () => { gone = true; clearTimeout(timer); delete backHandlers.xboxsignin } })
 </script>
 
-<div class="xs" data-ov>
-  <div class="panel glass">
-    <div class="h2">Sign in to Xbox</div>
+<div class="xs lg-scrim">
+  <div class="panel lg" data-ov>
+    <div class="lg-title">Sign in to Xbox</div>
     {#if error}
-      <div class="lead">{error}</div>
+      <div class="lg-sub">{error}</div>
     {:else if code}
-      <div class="lead">On your phone or PC, open <b>{address}</b> and enter this code. You sign in there, Obsydyn never sees your password.</div>
-      <div class="code" aria-label="Code {code.user_code}">{code.user_code}</div>
+      <div class="lg-sub">On your phone or PC, open <b>{address}</b> and enter this code. You sign in there, Obsydyn never sees your password.</div>
+      <div class="code lg-field lg-num" aria-label="Code {code.user_code}">{code.user_code}</div>
       <div class="hint">Waiting for you to finish there</div>
     {:else}
-      <div class="lead">Getting a code from Microsoft</div>
+      <div class="lg-sub">Getting a code from Microsoft</div>
     {/if}
     <div class="row">
-      {#if error}<button class="btn primary" data-f data-default onclick={begin}>Try again</button>{/if}
-      {#if code && !error}<button class="btn" data-f onclick={() => code && api.openUrl(code.url).catch(e => (error = String(e)))}>Open on this PC</button>{/if}
-      <button class="btn" data-f onclick={onclose}>Cancel</button>
+      {#if error}<button class="lg-pill pri" data-f data-default onclick={begin}>Try again</button>{/if}
+      {#if code && !error}<button class="lg-pill" data-f onclick={() => code && api.openUrl(code.url).catch(e => (error = String(e)))}>Open on this PC</button>{/if}
+      <button class="lg-pill" data-f onclick={onclose}>Cancel</button>
     </div>
   </div>
 </div>
 
 <style>
-  .xs { position: absolute; inset: 0; z-index: 80; background: rgba(4, 5, 9, 0.72); backdrop-filter: blur(24px); display: grid; place-items: center; }
-  .panel { width: 940px; border-radius: 44px; padding: 44px 48px; display: flex; flex-direction: column; gap: 22px; }
-  .lead { margin: 0; }
-  .lead b { color: var(--ink); }
-  .code { font-size: 5rem; font-weight: 760; letter-spacing: 0.14em; text-align: center; padding: 22px 0; border-radius: 30px; background: rgba(255, 255, 255, 0.07); font-variant-numeric: tabular-nums; }
+  .xs { z-index: 80; }
+  .panel { width: 940px; padding: 44px 48px; display: flex; flex-direction: column; gap: 22px; }
+  .lg-sub b { color: var(--ink); }
+  .code { font-size: 5rem; font-weight: 760; letter-spacing: 0.14em; justify-content: center; padding: 22px 0; min-height: 0; border-radius: 44px; }
   .hint { color: var(--dim); text-align: center; }
   .row { display: flex; gap: 12px; justify-content: flex-end; }
 </style>

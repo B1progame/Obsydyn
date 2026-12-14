@@ -33,6 +33,14 @@
 
   const cat = $derived(app.settingsCat)
   type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; save: (v: string) => void }
+  let ovStatus = $state({ state: 'off', message: '', found: 0, ms: 0 })
+  $effect(() => {
+    if (app.settingsCat !== 'controllers' || !gbool('prompt_overlay', false)) return
+    let alive = true
+    const tick = () => api.promptOverlayStatus().then(s => { if (alive) ovStatus = s }).catch(() => {})
+    tick(); const t = setInterval(tick, 1500)
+    return () => { alive = false; clearInterval(t) }
+  })
   let ask = $state<Ask | null>(null)
   let picking = $state(false)
   let xbox = $state({ ready: false, tag: '', open: false })
@@ -192,28 +200,28 @@
 
 <div class="st" data-ov>
   {#if keyEdit}
-    <div class="pinov"><div class="keybox">
+    <div class="pinov lg-scrim"><div class="keybox lg" data-ov>
       <div class="h2">SteamGridDB key</div>
       <p class="muted">Free: sign in at steamgriddb.com, open Preferences, API, and copy the key. Paste it here with Ctrl+V.</p>
-      <div class="kfield"><TextCaret value={keyVal ? keyVal.replace(/.(?=.{4})/g, '•') : ''} placeholder="Paste or type the key" /></div>
+      <div class="kfield lg-field"><TextCaret value={keyVal ? keyVal.replace(/.(?=.{4})/g, '•') : ''} placeholder="Paste or type the key" /></div>
       <div class="kacts">
-        <button class="btn primary" data-f data-default onclick={saveKey}><Icon name="check" size={22} />Save</button>
-        <button class="btn" data-f onclick={() => api.openUrl('https://www.steamgriddb.com/profile/preferences/api')}><Icon name="external" size={22} />Get a free key</button>
-        {#if keyVal}<button class="btn" data-f onclick={() => (keyVal = '')}>Clear</button>{/if}
-        <button class="btn" data-f onclick={() => (keyEdit = false)}>Cancel</button>
+        <button class="lg-pill sm pri" data-f data-default onclick={saveKey}><Icon name="check" size={22} />Save</button>
+        <button class="lg-pill sm" data-f onclick={() => api.openUrl('https://www.steamgriddb.com/profile/preferences/api')}><Icon name="external" size={22} />Get a free key</button>
+        {#if keyVal}<button class="lg-pill sm" data-f onclick={() => (keyVal = '')}>Clear</button>{/if}
+        <button class="lg-pill sm" data-f onclick={() => (keyEdit = false)}>Cancel</button>
       </div>
       <Keys bind:value={keyVal} onenter={saveKey} max={64} />
     </div></div>
   {/if}
-  {#if pinPad}<div class="pinov"><Pin title="Choose a 4-digit PIN for {profile()?.name}" onsubmit={savePin} oncancel={() => (pinPad = false)} /></div>{/if}
+  {#if pinPad}<div class="pinov lg-scrim"><div class="keybox lg" data-ov><Pin title="Choose a 4-digit PIN for {profile()?.name}" onsubmit={savePin} oncancel={() => (pinPad = false)} /></div></div>{/if}
   <div class="blob b1"></div><div class="blob b2"></div>
   <div class="shell">
     <nav class="cats" data-col="cats">
       <div class="big">{t('settings')}</div>
       {#each CATS as c, i}
-        <button class="cat" style:--h={i * 41 + 205} class:on={cat === c.id} data-f data-default={cat === c.id ? '' : undefined} onclick={() => pickCat(c.id)}><span class="ci"><Icon name={c.icon} size={26} /></span>{t(c.key)}</button>
+        <button class="cat lg-pill quiet" style:--h={i * 41 + 205} class:on={cat === c.id} data-f data-default={cat === c.id ? '' : undefined} onclick={() => pickCat(c.id)}><span class="ci"><Icon name={c.icon} size={26} /></span>{t(c.key)}</button>
       {/each}
-      <button class="cat close" data-f onclick={back}><span class="ci plainci"><Icon name="left" size={26} /></span>{t('close')}</button>
+      <button class="cat close lg-pill quiet" data-f onclick={back}><span class="ci plainci"><Icon name="left" size={26} /></span>{t('close')}</button>
     </nav>
     <div class="pane scroll" data-pane data-col="pane">
       <div class="ph">{t(CATS.find(c => c.id === cat)?.key ?? '')}</div>
@@ -222,7 +230,7 @@
         <div class="sub">Theme</div>
         <div class="themes">
           {#each THEME_IDS as id}
-            <button class="th" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i>{THEMES[id].name}</button>
+            <button class="th lg-inset" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i>{THEMES[id].name}</button>
           {/each}
         </div>
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
@@ -272,6 +280,13 @@
         <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Use a phone as a controller" desc="Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard." kind="button" value="Connect" onclick={() => openOv('phone')} />
         <Row label="Button style" desc="Which buttons games should show. Each game can have its own on its game page. Automatic follows the controller you hold." kind="cycle" value={gs('buttons', 'auto')} options={pairs([['auto', 'Automatic'], ['xbox', 'Xbox'], ['playstation', 'PlayStation'], ['nintendo', 'Nintendo']])} onchange={G('buttons')} />
+        <Row label="Set button style automatically for all games" desc="Before a game starts, Obsydyn sets its button style where the game has a safe setting for it. Games with anti-cheat or online play are never touched." kind="toggle" on={gbool('buttons_auto', true)} onchange={G('buttons_auto')} />
+        <Row label="Button style for your games" desc="Every game checked: which Obsydyn sets, which pick themselves, and which Steam Input can do" kind="button" value="Open" onclick={() => openOv('buttons')} />
+        <Row label="Button overlay for every game" desc={tr('Experimental. Obsydyn watches the picture of a running game and draws the buttons of your controller over its button prompts, even in games that only show Xbox or Nintendo buttons. Nothing in the game is changed or read; it is a separate window on top. Use borderless or windowed mode.')} kind="toggle" on={gbool('prompt_overlay', false)} onchange={G('prompt_overlay')} />
+        {#if gbool('prompt_overlay', false)}
+          <Row label="Overlay status" desc={ovStatus.message ? tr(ovStatus.message) : ''} value={tr(ovStatus.state === 'running' ? 'Watching' : ovStatus.state === 'exclusive' ? 'Not possible' : ovStatus.state === 'error' ? 'Problem' : ovStatus.state === 'unsupported' ? 'Not available' : 'Waiting for a game')} />
+        {/if}
+        <Row label="Test the button overlay" desc="Shows the buttons of the controller you hold, drawn by the overlay, for a few seconds" kind="button" value="Test it" onclick={() => api.promptOverlayTest(gs('buttons', 'auto'), tr('Button overlay'), tr('These are the buttons it draws in games')).catch(e => toast(String(e)))} />
         {#each fx.batteries as b (b.id)}<Row label={b.name} desc="Battery" value={battText(b)} />{/each}
         <Row label="Vibration" desc="Rumble from Obsydyn: the test, warnings, and a game's rumble that is passed on through a remap" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
         <Row label="Low battery warning" desc="A calm notice at about 20 and again at about 10 percent, also over a running game" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
@@ -422,10 +437,10 @@
 {#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} onsave={ask.save} onclose={() => (ask = null)} />{/if}
 
 <style>
-  .keybox { width: 980px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
-  .kfield { width: 760px; height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 34px; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.08em; }
+  .keybox { width: 980px; padding: 44px 52px 40px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
+  .kfield { width: 760px; height: 76px; min-height: 0; border-radius: 38px; padding: 0 34px; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.08em; justify-content: center; word-break: normal; }
   .kacts { display: flex; gap: 14px; }
-  .pinov { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(30px); }
+  .pinov { z-index: 20; }
   .st { position: absolute; inset: 0; z-index: 62; background: radial-gradient(120% 90% at 20% 0%, #151a33 0%, #080a14 60%, #04050a 100%); animation: in 0.45s var(--ease); overflow: hidden; }
   @keyframes in { from { opacity: 0; transform: scale(1.03); } }
   .blob { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.5; pointer-events: none; animation: blobdrift 24s ease-in-out infinite alternate; }
@@ -435,31 +450,31 @@
   .shell { position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1fr; }
   .cats { padding: 48px 40px 32px 96px; display: flex; flex-direction: column; gap: 4px; }
   .big { font-size: 4rem; font-weight: 800; letter-spacing: -0.04em; margin: 0 0 18px 4px; }
-  .cat { display: flex; align-items: center; gap: 20px; height: 64px; padding: 0 22px 0 12px; border-radius: 40px; font-size: 1.375rem; font-weight: 600; text-align: left; color: var(--dim); }
-  .ci { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, hsl(var(--h) 78% 62%), hsl(calc(var(--h) + 30) 70% 42%)); box-shadow: 0 6px 18px hsl(var(--h) 80% 30% / 0.5); flex: none; }
+  .cat { justify-content: flex-start; gap: 20px; height: 64px; padding: 0 22px 0 12px; border-radius: 40px; font-size: 1.375rem; font-weight: 600; }
+  .ci { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, hsl(var(--h) 78% 62%), hsl(calc(var(--h) + 30) 70% 42%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 18px hsl(var(--h) 80% 30% / 0.5); flex: none; }
   .ci.plainci { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
-  .cat.on { background: rgba(255, 255, 255, 0.12); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-  .cat:focus { background: #fff; color: #0a0c14; transform: scale(1.04); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+  .cat.on:not(:focus) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.22); }
+  .cat.on::before { opacity: 1; }
   .cat.close { margin-top: auto; }
   .pane { padding: 84px 110px 70px 20px; display: flex; flex-direction: column; gap: 0; max-width: 1180px; }
   /* rows keep their own height: in a column that scrolls they would otherwise be squeezed and clip */
   .pane > :global(*) { flex-shrink: 0; }
   .ph { font-size: 2.75rem; font-weight: 760; letter-spacing: -0.03em; margin: 0 0 26px 6px; }
-  .pane :global(.srow) { background: rgba(255, 255, 255, 0.075); backdrop-filter: blur(30px) saturate(1.6); border: 0; border-radius: 0; box-shadow: none; min-height: 92px; margin-top: 2px; }
-  .pane :global(.srow::before) { display: none; }
+  .pane :global(.srow) { border-radius: 0; min-height: 92px; margin-top: 2px; }
+  .pane :global(.srow::before) { opacity: 0.55; }
   .pane :global(.srow:not(.srow + .srow)) { border-radius: 30px 30px 0 0; margin-top: 0; }
   .pane :global(.srow:not(:has(+ .srow))) { border-radius: 0 0 30px 30px; }
   .pane :global(.srow:not(.srow + .srow):not(:has(+ .srow))) { border-radius: 30px; }
-  .pane :global(.srow:focus) { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.88)); border-radius: 30px; transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 24px 60px rgba(0, 0, 0, 0.45); z-index: 3; }
+  .pane :global(.srow:focus) { border-radius: 30px; transform: scale(1.02); z-index: 3; }
   .pane :global(.srow .l) { font-size: 1.4375rem; }
   .pane :global(.sw) { transform: scale(1.12); }
       .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 40px 6px 14px; }
   .note { font-size: 1.0625rem; color: var(--dim); padding: 0 6px 6px; }
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
-  .th { height: 112px; border-radius: 26px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); border: 1px solid var(--line); text-align: left; }
+  .th { height: 112px; border-radius: 30px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); }
   .th i { position: absolute; right: -20px; top: -20px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(var(--c), var(--b) 60%, transparent 70%); opacity: 0.8; }
   .th.on { box-shadow: inset 0 0 0 3px var(--ink); }
-  .th:focus { transform: scale(1.05); }
+  .th:focus { color: var(--ink); background: linear-gradient(160deg, var(--a), #05060a); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5), 0 0 46px color-mix(in srgb, var(--ac) 58%, transparent); }
   .swatches { display: flex; gap: 14px; padding: 6px; }
   .swc { width: 58px; height: 58px; border-radius: 50%; border: 3px solid transparent; }
   .swc.on { border-color: #fff; }

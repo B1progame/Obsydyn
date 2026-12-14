@@ -20,10 +20,13 @@
   import PadJoin from './lib/PadJoin.svelte'
   import { initPadFx } from './lib/padfx.svelte'
   import Hud from './lib/Hud.svelte'
+  import PromptBridge from './lib/PromptBridge.svelte'
   import Notices from './lib/Notices.svelte'
   import Captures from './lib/Captures.svelte'
   import Library from './lib/Library.svelte'
   import GamePage from './lib/GamePage.svelte'
+  import ButtonOverview from './lib/ButtonOverview.svelte'
+  import ButtonHelper from './lib/ButtonHelper.svelte'
   import Minecraft from './lib/Minecraft.svelte'
   import Modrinth from './lib/Modrinth.svelte'
   import Media from './lib/Media.svelte'
@@ -205,12 +208,15 @@
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}
+      {#if hasOv('buttons')}<ButtonOverview />{/if}
+      {#if hasOv('bhelper')}<ButtonHelper />{/if}
       {#if hasOv('padjoin')}<PadJoin />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}
       {#if hasOv('downloads')}<Downloads />{/if}
       <Hud />
+      <PromptBridge />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
       <ScanBar />

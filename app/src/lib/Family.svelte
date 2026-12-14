@@ -68,15 +68,15 @@
     {/each}
   </div>
   <div class="acts">
-    <button class="btn" data-f onclick={() => go('add')}><Icon name="plus" size={22} />Add a family member</button>
-    {#if manager?.pin}<button class="btn" data-f onclick={clearPin}>Remove PIN</button>{/if}
+    <button class="lg-pill lg-float" data-f onclick={() => go('add')}><Icon name="plus" size={22} />Add a family member</button>
+    {#if manager?.pin}<button class="lg-pill lg-float" data-f onclick={clearPin}>Remove PIN</button>{/if}
   </div>
 {:else if mode === 'add'}
-  <div class="field"><span class="avm" style:background={avatarGradient(name || 'x')}>{(name || '?')[0].toUpperCase()}</span><TextCaret value={name} placeholder="Name" /></div>
+  <div class="field lg-field"><span class="avm" style:background={avatarGradient(name || 'x')}>{(name || '?')[0].toUpperCase()}</span><TextCaret value={name} placeholder="Name" /></div>
   <Row label="Child" desc="Two hours a day to start with. You can change it here or in Settings." kind="toggle" on={child} onchange={(v) => (child = !!v)} />
   <div class="acts">
-    <button class="btn primary" data-f data-default onclick={add}><Icon name="check" size={22} />Add</button>
-    <button class="btn" data-f onclick={() => go('list')}>Cancel</button>
+    <button class="lg-pill lg-float pri" data-f data-default onclick={add}><Icon name="check" size={22} />Add</button>
+    <button class="lg-pill lg-float" data-f onclick={() => go('list')}>Cancel</button>
   </div>
   <Keys bind:value={name} onenter={add} max={16} />
 {:else}
@@ -89,6 +89,6 @@
   .mem :global(.srow) { flex: 1; }
   .av { position: relative; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; }
   .acts { display: flex; gap: 14px; }
-  .field { height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 0 30px; font-size: 1.75rem; font-weight: 600; }
+  .field { height: 76px; min-height: 0; border-radius: 38px; padding: 0 30px; font-size: 1.75rem; font-weight: 600; word-break: normal; }
   .avm { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 1.375rem; font-weight: 750; color: #0a0c14; margin: 0 16px 0 -14px; flex: none; }
 </style>

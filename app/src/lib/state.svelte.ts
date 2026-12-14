@@ -22,6 +22,8 @@ export const app = $state({
   notesSeen: 0,
   running: [] as RunInfo[],
   launching: null as Game | null,
+  /** the game whose button helper card is open (ButtonHelper.svelte) */
+  helperFor: null as string | null,
   optionsFor: null as Game | null,
   detailFor: null as Game | null,
   /** a longer task's progress, from the app (scan, Check this PC) */
@@ -383,12 +385,23 @@ export async function playGame(g: Game, approved = false) {
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null
-    if (r.ok) { await pollNow(); updateWhilePlaying(g); import('./trophies.svelte').then(m => m.watchTrophies(g)); import('./playing.svelte').then(m => m.volumeStart(g)) }
+    if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => m.watchTrophies(g)); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; openOv('approve')
     } else toast(r.message)
   }, wait)
 }
+
+/** The button helper card: for a game whose prompts do not match the controller in the hand, a calm card over
+ *  the game a few seconds after it started (not with "Show which buttons to press" off, not in Do Not Disturb). */
+async function helperAtStart(g: Game) {
+  if (!gbool('buttons_helper', true) || pbool('dnd')) return
+  const { layoutFor, layoutText } = await import('./remap')
+  const l = layoutFor(g.id)
+  setTimeout(() => { if (app.running.some(r => r.game === g.id)) api.buttonHelperPop(g.id, Object.keys(l).length ? layoutText(l) : null, false, tr('In this game: {0} prompts')).catch(() => {}) }, 4000)
+}
+/** Shows the card again, on demand: over a running game, else inside Obsydyn. */
+export function showHelper(id: string) { app.helperFor = id; openOv('bhelper') }
 
 const startedAt = new Map<string, number>()
 const quitAsked = new Set<string>()

@@ -104,7 +104,7 @@
       <div class="h1">Remap buttons</div>
       <div class="sub">{scope ? tf('Only for {0}', game?.title ?? '') : 'For you, in Obsydyn and in your games'}</div>
     </div>
-    <div class="who"><Icon name="pad" size={22} />{ps ? 'PlayStation names' : 'Xbox names'}</div>
+    <div class="who lg-inset quiet"><Icon name="pad" size={22} />{ps ? 'PlayStation names' : 'Xbox names'}</div>
   </header>
 
   <div class="cols">
@@ -112,33 +112,33 @@
       <Row label="Applies to" desc="Your layout for everything, or one game with its own" kind="cycle" value={scope} options={pairs([['', 'All games and Obsydyn'], ...games.map(g => [g.id, g.title] as [string, string])])} onchange={v => (scope = String(v))} />
       {#if scope}<Row label="Own layout for this game" desc="Off: the game uses your layout for everything" kind="toggle" on={own} onchange={v => ownToggle(!!v)} />{/if}
 
-      <div class="card glass">
+      <div class="card lg-inset">
         {#if stage === 0}
-          <div class="cap">Change a button</div>
+          <div class="cap lg-cap">Change a button</div>
           <p>Press the button you want to change on your controller, then the button it should act as.</p>
           <div class="acts">
-            <button class="btn primary" data-f data-default onclick={begin}><Icon name="pad" size={24} />Change a button</button>
-            <button class="btn" data-f onclick={() => save({ ...cur, ...NINTENDO })}>Nintendo layout</button>
-            <button class="btn" data-f onclick={reset}><Icon name="refresh" size={22} />{scope && own ? 'Use my layout' : 'Reset to default'}</button>
+            <button class="lg-pill pri" data-f data-default onclick={begin}><Icon name="pad" size={24} />Change a button</button>
+            <button class="lg-pill" data-f onclick={() => save({ ...cur, ...NINTENDO })}>Nintendo layout</button>
+            <button class="lg-pill" data-f onclick={reset}><Icon name="refresh" size={22} />{scope && own ? 'Use my layout' : 'Reset to default'}</button>
           </div>
         {:else}
-          <div class="cap">{stage === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}</div>
+          <div class="cap lg-cap">{stage === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}</div>
           <div class="ask">{stage === 1 ? 'Press the button you want to change' : tf('Now press the button {0} should act as', nm(CTL[from]))}</div>
           <p>{stage === 2 ? 'Press the same button again to take the change back. ' : ''}Esc stops without changing anything.</p>
           <div class="pulse"></div>
         {/if}
       </div>
 
-      <div class="cap pad">Changes</div>
+      <div class="cap pad lg-cap">Changes</div>
       <div class="chips">
         {#each list as [f, t] (f)}
-          <button class="chip" data-f onclick={() => undo(f)} aria-label={tf('Undo {0} acts as {1}', nm(f), nm(t))}><b>{nm(f)}</b><Icon name="right" size={18} /><b>{nm(t)}</b><i>Undo</i></button>
+          <button class="seg lg-pill sm" data-f onclick={() => undo(f)} aria-label={tf('Undo {0} acts as {1}', nm(f), nm(t))}><b>{nm(f)}</b><Icon name="right" size={18} /><b>{nm(t)}</b><i>Undo</i></button>
         {:else}<span class="muted">Nothing changed. Every button does what it says.</span>{/each}
       </div>
     </section>
 
-    <aside class="card glass">
-      <div class="cap">Where this works</div>
+    <aside class="card lg-inset">
+      <div class="cap lg-cap">Where this works</div>
       <div class="w"><b>Obsydyn</b><span>Menus, search and the control center follow the layout, on every controller.</span></div>
       <div class="w"><b>Games on this PC</b><span>{where}</span></div>
       <Row label="Hide the real controller from games" desc={st?.hidhide ? 'Uses HidHide, which is installed, so games only see the remapped one.' : 'Needs HidHide, which is not installed. Without it a game may also see your real controller.'} kind="toggle" on={pbool('remap_hide', false) && !!st?.hidhide} disabled={!st?.hidhide} onchange={v => setP('remap_hide', String(v))} />
@@ -147,7 +147,7 @@
     </aside>
   </div>
 
-  <div class="foot"><button class="btn" data-f onclick={() => closeOv('remap')}><Icon name="check" size={22} />Done</button></div>
+  <div class="foot"><button class="lg-pill pri" data-f onclick={() => closeOv('remap')}><Icon name="check" size={22} />Done</button></div>
 </div>
 
 <style>
@@ -156,24 +156,21 @@
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 30px; }
   .h1 { font-size: 3.25rem; }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
-  .who { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 26px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 1.0625rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
+  .who { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.0625rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 640px; gap: 48px; align-items: start; }
   section { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-  .card { border-radius: 28px; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; }
-  .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  .card { border-radius: 34px; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
   .cap.pad { margin-top: 10px; padding-left: 6px; }
   p { color: var(--dim); font-size: 1.0625rem; line-height: 1.45; margin: 0; }
   .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-  .acts .btn { height: 60px; padding: 0 30px; font-size: 1.1875rem; }
+  .acts .lg-pill { height: 60px; padding: 0 30px; font-size: 1.1875rem; }
   .ask { font-size: 1.875rem; font-weight: 720; letter-spacing: -0.01em; }
   .pulse { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #8b7bff, #4fb6ff); animation: wait 1.6s ease-in-out infinite; transform-origin: left; }
   @keyframes wait { 0%, 100% { transform: scaleX(0.15); opacity: 0.6; } 50% { transform: scaleX(1); opacity: 1; } }
   .chips { display: flex; flex-wrap: wrap; gap: 10px; min-height: 52px; align-content: flex-start; }
-  .chip { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px; border-radius: 27px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); font-size: 1.0625rem; }
-  .chip b { font-weight: 700; }
-  .chip i { font-style: normal; color: var(--faint); font-size: 0.9375rem; margin-left: 6px; }
-  .chip:focus { background: #fff; color: #0a0c14; transform: scale(1.04); }
-  .chip:focus i { color: rgba(10, 12, 20, 0.6); }
+  .seg { gap: 12px; padding: 0 24px; }
+  .seg b { font-weight: 700; }
+  .seg i { font-style: normal; color: var(--lg-sub); font-size: 0.9375rem; margin-left: 6px; }
   .muted { color: var(--dim); font-size: 1.0625rem; padding: 12px 6px; }
   aside { gap: 6px; }
   .w { display: flex; flex-direction: column; gap: 5px; padding: 10px 6px; }

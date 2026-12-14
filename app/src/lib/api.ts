@@ -1,7 +1,10 @@
 export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number }
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
-export type ButtonInfo = { chosen: string; style: string; pad: string; action: string; sentence: string; detail: string; patch: { applied: boolean; listed: string | null; allowed: boolean; reason: string; warning: string } }
+export type ButtonInfo = { chosen: string; style: string; pad: string; action: string; sentence: string; detail: string; patch: { applied: boolean; listed: string | null; allowed: boolean; reason: string; warning: string }; mod_hint: { name: string; url: string } | null }
+export type ButtonRow = { id: string; title: string; store: string; group: 'auto' | 'self' | 'steam' | 'none'; method: string; reason: string; hint: string; engine: string | null; steam_app: string | null; mod_hint: { name: string; url: string } | null; helper?: string | null }
+export type HelperGlyph = { set: string; id: string; label: string }
+export type HelperCard = { layout: string; layout_name: string; pad: string; pad_name: string; known: boolean; needed: boolean; remapped: boolean; says: string; rows: { game: HelperGlyph; pad: HelperGlyph | null }[] }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
@@ -34,6 +37,18 @@ type Mock = {
   settings: Record<string, Record<string, string>>
   plays: { p: number; g: string; s: number; a?: number }[]
 }
+
+const BUTTON_ROWS = [
+  { id: 'recomp:zelda64', title: 'Zelda 64: Recompiled', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, helper: 'n64' },
+  { id: 'recomp:rl:mkw-recomp', title: 'MKW Recomp', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, helper: 'switch' },
+  { id: 'app:retroarch', title: 'RetroArch', store: 'app', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null },
+  { id: 'steam:367520', title: 'Hollow Knight', store: 'steam', group: 'self', method: '', reason: 'It shows PlayStation and Nintendo buttons when it sees such a controller.', hint: '', engine: 'Unity', steam_app: '367520', mod_hint: null },
+  { id: 'steam:1145360', title: 'Hades', store: 'steam', group: 'self', method: '', reason: 'It shows Xbox, PlayStation or Nintendo buttons by the controller in use.', hint: '', engine: null, steam_app: '1145360', mod_hint: null },
+  { id: 'steam:1245620', title: 'Elden Ring', store: 'steam', group: 'steam', method: '', reason: "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.", hint: '', engine: null, steam_app: '1245620', mod_hint: null },
+  { id: 'steam:582010', title: 'Monster Hunter: World', store: 'steam', group: 'none', method: '', reason: "Only the game's own option changes this.", hint: 'Open Interface, then Gamepad Button Icon Selection, and pick Type 2 for PlayStation (Type 1 and 3 are Xbox).', engine: null, steam_app: '582010', mod_hint: null },
+  { id: 'steam:1551360', title: 'Forza Horizon 5', store: 'steam', group: 'none', method: '', reason: 'The game only knows Xbox buttons.', hint: '', engine: null, steam_app: '1551360', mod_hint: { name: 'PlayStation prompts for Forza Horizon 5 (Nexus Mods)', url: 'https://www.nexusmods.com/forzahorizon5/mods/99' } },
+  { id: 'steam:945360', title: 'Among Us', store: 'steam', group: 'none', method: '', reason: 'The game only knows Xbox buttons.', hint: '', engine: 'Unity', steam_app: '945360', mod_hint: null },
+] as const
 
 const KEY = 'obsydyn.mock.v1'
 function load(): Mock {
@@ -169,7 +184,13 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'web_art': return null as T
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
-    case 'button_info': return { chosen: 'auto', style: 'playstation', pad: 'playstation', action: /hollow/i.test(a.id) ? 'auto' : 'none', sentence: /hollow/i.test(a.id) ? 'This game picks its buttons itself.' : 'This game only knows Xbox buttons.', detail: '', patch: { applied: false, listed: null, allowed: false, reason: 'Obsydyn does not know that this game is free of anti-cheat.', warning: 'This changes the game\'s files. Online play could get you banned; store updates may undo it.' } } as T
+    case 'button_info': return { chosen: 'auto', style: 'playstation', pad: 'playstation', action: /hollow/i.test(a.id) ? 'auto' : 'none', sentence: /hollow/i.test(a.id) ? 'This game picks its buttons itself.' : 'This game only knows Xbox buttons.', detail: '', patch: { applied: false, listed: null, allowed: false, reason: 'Obsydyn does not know that this game is free of anti-cheat.', warning: 'This changes the game\'s files. Online play could get you banned; store updates may undo it.' }, mod_hint: null } as T
+    case 'buttons_overview': return BUTTON_ROWS as T
+    case 'button_helper': return { layout: 'switch', layout_name: 'Nintendo Switch', pad: 'playstation', pad_name: 'PlayStation', known: true, needed: true, remapped: false, says: '', rows: [['a', 'A', 'ns', 'circle', 'Circle'], ['b', 'B', 'ns', 'cross', 'Cross'], ['x', 'X', 'ns', 'triangle', 'Triangle'], ['y', 'Y', 'ns', 'square', 'Square'], ['l', 'L', 'ns', 'l1', 'L1'], ['r', 'R', 'ns', 'r1', 'R1'], ['zl', 'ZL', 'ns', 'l2', 'L2'], ['zr', 'ZR', 'ns', 'r2', 'R2'], ['minus', '-', 'ns', 'create', 'Create'], ['plus', '+', 'ns', 'options', 'Options']].map(([id, l, ps, pid, pl]) => ({ game: { set: 'ns', id, label: l }, pad: { set: 'ps', id: pid, label: pl } })) } as T
+    case 'button_helper_pop': return false as T
+    case 'prompt_overlay_config': case 'prompt_overlay_test': return null as T
+    case 'prompt_overlay_status': return { state: 'off', message: '', found: 0, ms: 0 } as T
+    case 'buttons_restore_all': return { restored: 2, failed: [] } as T
     case 'button_patch_apply': case 'button_patch_restore': return undefined as T
     case 'telemetry_ready': return false as T
     case 'steam_news': return [] as T
@@ -414,6 +435,13 @@ export const api = {
   telemetryTick: () => core<boolean>('telemetry_tick'),
   telemetryReady: () => core<boolean>('telemetry_ready'),
   launchInfo: (id: string) => core<string>('launch_info', { id }),
+  buttonsOverview: (refresh: boolean) => core<ButtonRow[]>('buttons_overview', { refresh }),
+  promptOverlayConfig: (cfg: { active: boolean; target: string; mode: string; family: string }) => core<void>('prompt_overlay_config', { cfg }),
+  promptOverlayStatus: () => core<{ state: string; message: string; found: number; ms: number }>('prompt_overlay_status'),
+  promptOverlayTest: (target: string, title: string, hint: string) => core<void>('prompt_overlay_test', { target, title, hint }),
+  buttonsRestoreAll: () => core<{ restored: number; failed: string[] }>('buttons_restore_all'),
+  buttonHelper: (id: string, remap: string | null) => core<HelperCard | null>('button_helper', { id, remap }),
+  buttonHelperPop: (id: string, remap: string | null, force: boolean, heading: string) => core<boolean>('button_helper_pop', { id, remap, force, heading }),
   buttonInfo: (id: string) => core<ButtonInfo>('button_info', { id }),
   buttonPatchApply: (id: string, source: string | null, target: string | null, confirmed: boolean) => core<void>('button_patch_apply', { id, source, target, confirmed }),
   buttonPatchRestore: (id: string) => core<void>('button_patch_restore', { id }),

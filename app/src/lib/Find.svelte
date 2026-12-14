@@ -43,24 +43,24 @@
 
 <div class="find" data-ov onoptions={speak}>
   <div class="left">
-    <div class="field glass"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} />{#if canVoice}<button class="mic plain" tabindex="-1" aria-label={tr('Voice search')} onclick={speak}><Icon name="mic" size={30} /><span class="yk">Y</span></button>{/if}</div>
+    <div class="field lg-field"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} />{#if canVoice}<button class="mic lg-pill sm" tabindex="-1" aria-label={tr('Voice search')} onclick={speak}><Icon name="mic" size={30} /><span class="yk">Y</span></button>{/if}</div>
     <Keys bind:value={app.findText} onenter={() => closeOv('find')} max={30} />
   </div>
   <div class="right scroll">
     {#if games.length}<div class="eyebrow">Games</div>{/if}
     {#each games as g (g.id)}
-      <button class="res plain" data-f onclick={() => openFound(g.id)}>
+      <button class="res lg-inset" data-f onclick={() => openFound(g.id)}>
         <span class="th"><Art {g} /></span>
         <span class="tt">{g.title}<small>{srcLabel(g.source)}</small></span>
       </button>
     {/each}
     {#if sets.length}<div class="eyebrow gap">Settings</div>{/if}
     {#each sets as c}
-      <button class="res plain" data-f onclick={() => openSet(c.id)}><span class="th ic"><Icon name={c.icon} size={30} /></span><span class="tt">{t(c.key)}</span></button>
+      <button class="res lg-inset" data-f onclick={() => openSet(c.id)}><span class="th ic lg-orb"><Icon name={c.icon} size={30} /></span><span class="tt">{t(c.key)}</span></button>
     {/each}
     {#if store.length}<div class="eyebrow gap">In the store</div>{/if}
     {#each store as it (it.id)}
-      <button class="res plain" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" use:fallback={it.small} /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
+      <button class="res lg-inset" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" use:fallback={it.small} /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
     {/each}
     {#if app.findText && !games.length && !sets.length && !store.length}<div class="muted none">Nothing found for "{app.findText}".</div>{/if}
   </div>
@@ -70,18 +70,17 @@
   .find { position: absolute; inset: 0; z-index: 65; background: rgba(4, 5, 9, 0.84); backdrop-filter: blur(40px); display: grid; grid-template-columns: 1fr 760px; gap: 56px; padding: 150px 96px 80px 96px; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .left { display: flex; flex-direction: column; gap: 36px; align-items: center; justify-content: center; }
-  .field { align-self: stretch; height: 88px; border-radius: 44px; display: flex; align-items: center; gap: 18px; padding: 0 34px; font-size: 2rem; font-weight: 600; }
-  .mic { position: relative; flex: none; width: 60px; height: 60px; margin-right: -14px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
-  .mic:focus { background: #fff; color: #0a0c14; }
+  .field { align-self: stretch; height: 88px; border-radius: 44px; gap: 18px; padding: 0 34px; font-size: 2rem; font-weight: 600; word-break: normal; }
+  .mic { flex: none; width: 60px; height: 60px; margin-right: -14px; padding: 0; }
   .yk { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 750; background: rgba(10, 12, 20, 0.85); color: #fff; border: 1px solid var(--line); }
   .right { display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 40px; margin: 0 -14px; }
   .gap { margin-top: 18px; }
-  .res { display: flex; align-items: center; gap: 22px; padding: 12px 22px 12px 12px; border-radius: 28px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
-  .res:focus { background: rgba(255, 255, 255, 0.18); transform: scale(1.02); }
+  .res { display: flex; align-items: center; gap: 22px; padding: 12px 22px 12px 12px; border-radius: 30px; }
   .th { position: relative; width: 84px; height: 84px; border-radius: 20px; overflow: hidden; flex: none; }
-  .th.ic { display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); }
+  .th.ic { border-radius: 50%; overflow: visible; }
+  .res:focus .th.ic { color: #0a0c14; }
   .tt { display: flex; flex-direction: column; gap: 4px; font-size: 1.5rem; font-weight: 650; }
-  .tt small { font-size: 1rem; font-weight: 550; color: var(--dim); }
+  .tt small { font-size: 1rem; font-weight: 550; color: var(--lg-sub); }
   .none { font-size: 1.4rem; padding: 40px 10px; }
   .sti { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 </style>

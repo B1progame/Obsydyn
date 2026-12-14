@@ -75,14 +75,14 @@
       <div class="h1">Controller test</div>
       <div class="sub">Press buttons, move the sticks and pull the triggers. Everything lights up as it reacts.</div>
     </div>
-    <div class="who" class:ok={on}><i></i>{on ? name : 'Waiting for a controller'}</div>
+    <div class="who lg-inset quiet" class:ok={on}><i></i>{on ? name : 'Waiting for a controller'}</div>
   </header>
 
   <div class="stage">
     <div class="art" class:idle={!on}>
       <PadArt {ps} {b} {ax} idle={!on} tilt={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined} />
       {#if !on}
-        <div class="wait glass">
+        <div class="wait lg">
           <span class="ring"><Icon name="pad" size={40} /></span>
           <div class="h3">Press any button on your controller</div>
           <div class="muted">Plugged in or paired, it shows up here as soon as it sends a press.</div>
@@ -91,8 +91,8 @@
     </div>
 
     <aside>
-      <div class="card glass">
-        <div class="cap">Sticks</div>
+      <div class="card lg-inset">
+        <div class="cap lg-cap">Sticks</div>
         <div class="sticks">
           {#each [[0, 1, 'Left', 10], [2, 3, 'Right', 11]] as [x, y, l, btn]}
             <div class="st">
@@ -102,33 +102,33 @@
           {/each}
         </div>
       </div>
-      <div class="card glass">
-        <div class="cap">Triggers</div>
+      <div class="card lg-inset">
+        <div class="cap lg-cap">Triggers</div>
         {#each [[6, ps ? 'L2' : 'LT'], [7, ps ? 'R2' : 'RT']] as [i, l]}
           <div class="trg"><span>{l}</span><i><u style:width="{b[i as number] * 100}%"></u></i><b>{Math.round(b[i as number] * 100)}%</b></div>
         {/each}
       </div>
       {#if ps}
-        <div class="card glass">
-          <div class="cap">Touchpad</div>
+        <div class="card lg-inset">
+          <div class="cap lg-cap">Touchpad</div>
           <div class="tpv">{#each tp.points as f, i (i)}<span>{i === 0 ? 'Finger 1' : 'Finger 2'}<b>{f ? `${Math.round(f[0] * 100)} , ${Math.round(f[1] * 100)}` : '-'}</b></span>{/each}</div>
           {#if !tp.kind}<div class="muted">Touch positions need the Obsydyn app; pressing the pad works everywhere.</div>{/if}
         </div>
-        <div class="card glass">
-          <div class="cap">Motion</div>
+        <div class="card lg-inset">
+          <div class="cap lg-cap">Motion</div>
           {#if mo}
             <div class="tpv"><span>Tilt forward<b>{Math.round(mo.pitch)}°</b></span><span>Tilt sideways<b>{Math.round(mo.roll)}°</b></span><span>Turning<b>{Math.round(mo.turn)}°/s</b></span></div>
           {:else}<div class="muted">{tp.kind ? 'Move the controller; the drawing follows it.' : 'Motion needs the Obsydyn app.'}</div>{/if}
         </div>
       {/if}
-      <div class="card glass">
-        <div class="cap">Last presses</div>
-        <div class="log">{#each log as l, i (l + i)}<span class="pill" class:new={i === 0}>{l}</span>{:else}<span class="muted">Nothing yet</span>{/each}</div>
+      <div class="card lg-inset">
+        <div class="cap lg-cap">Last presses</div>
+        <div class="log">{#each log as l, i (l + i)}<span class="pill lg-inset" class:new={i === 0}>{l}</span>{:else}<span class="muted">Nothing yet</span>{/each}</div>
       </div>
       <div class="acts">
-        <button class="btn" data-f data-default onclick={() => rumble(0.9, 0.2)}><Icon name="bolt" size={22} />Strong rumble</button>
-        <button class="btn" data-f onclick={() => rumble(0.2, 0.9)}>Light rumble</button>
-        <button class="btn" data-f onclick={() => closeOv('padtest')}><Icon name="check" size={22} />Done</button>
+        <button class="lg-pill sm" data-f data-default onclick={() => rumble(0.9, 0.2)}><Icon name="bolt" size={22} />Strong rumble</button>
+        <button class="lg-pill sm" data-f onclick={() => rumble(0.2, 0.9)}>Light rumble</button>
+        <button class="lg-pill sm pri" data-f onclick={() => closeOv('padtest')}><Icon name="check" size={22} />Done</button>
       </div>
       <div class="hint">Hold View and Menu for one second to leave with the controller.</div>
     </aside>
@@ -141,7 +141,7 @@
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 30px; }
   .h1 { font-size: 3.25rem; }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
-  .who { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 26px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 1.125rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
+  .who { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.125rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
   .who i { width: 11px; height: 11px; border-radius: 50%; background: #8a8fa8; animation: blink 1.4s ease-in-out infinite; }
   .who.ok { color: var(--ink); } .who.ok i { background: #4ade80; box-shadow: 0 0 14px #4ade80; animation: none; }
   @keyframes blink { 50% { opacity: 0.3; } }
@@ -150,13 +150,12 @@
   .tpv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
   .tpv span { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 0.95rem; }
   .tpv b { color: var(--ink); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
-  .wait { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 44px; border-radius: 34px; text-align: center; max-width: 560px; }
+  .wait { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 44px; border-radius: 40px; text-align: center; max-width: 560px; }
   .ring { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 123, 255, 0.18); box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.5); animation: ping 2s ease-out infinite; margin-bottom: 6px; }
   @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.45); } 100% { box-shadow: 0 0 0 26px rgba(139, 123, 255, 0); } }
   .h3 { font-size: 1.5rem; font-weight: 700; }
   aside { display: flex; flex-direction: column; gap: 16px; }
-  .card { border-radius: 28px; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; }
-  .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  .card { border-radius: 32px; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; }
   .sticks { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .st { display: flex; align-items: center; gap: 16px; }
   .radar { position: relative; width: 112px; height: 112px; flex: none; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0 1px, transparent 1.5px) 0 0 / 14px 14px, rgba(8, 10, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.14); display: grid; place-items: center; }
@@ -173,8 +172,8 @@
   .trg u { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8b7bff, #4fb6ff); }
   .trg b { text-align: right; font-variant-numeric: tabular-nums; }
   .log { display: flex; gap: 8px; flex-wrap: wrap; min-height: 42px; align-content: flex-start; }
-  .pill { padding: 7px 15px; border-radius: 16px; background: rgba(255, 255, 255, 0.1); font-weight: 650; font-size: 0.95rem; }
-  .pill.new { background: #fff; color: #0a0c14; }
+  .pill { padding: 7px 15px; border-radius: 18px; font-weight: 650; font-size: 0.95rem; }
+  .pill.new { background: linear-gradient(180deg, #fff, rgba(226, 233, 255, 0.82)); color: #0a0c14; }
   .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-  .hint { color: var(--faint); font-size: 0.95rem; }
+  .hint { color: var(--dim); font-size: 0.95rem; }
 </style>

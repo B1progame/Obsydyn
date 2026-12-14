@@ -51,26 +51,26 @@
 
 <div class="who" data-ov>
   {#if mode === 'pick'}
-    <div class="h1 title">{t('who')}</div>
+    <div class="lg-title title">{t('who')}</div>
     <div class="row">
       {#each app.profiles as p, i (p.id)}
-        <button class="prof plain" data-f data-default={i === app.prof ? '' : undefined} onclick={() => pick(i)} onoptions={() => { target = i; mode = 'menu' }}>
+        <button class="prof lg-inset quiet" data-f data-default={i === app.prof ? '' : undefined} onclick={() => pick(i)} onoptions={() => { target = i; mode = 'menu' }}>
           <span class="av"><Avatar id={p.id} name={p.name} />{#if p.pin}<i class="lk"><Icon name="lock" size={18} /></i>{/if}</span>
           <span class="nm">{p.name}</span>
           {#if isGuest(i)}<span class="tag">{temp(i) ? 'Temporary guest' : 'Guest'}</span>{/if}
         </button>
       {/each}
-      <button class="prof plain" data-f onclick={() => { guest = false; mode = 'add' }}><span class="av add"><Icon name="plus" size={54} sw={1.3} /></span><span class="nm">{t('addProfile')}</span></button>
-      <button class="prof plain" data-f onclick={() => { guest = true; mode = 'add' }}><span class="av add"><Icon name="user" size={54} sw={1.3} /></span><span class="nm">{t('addGuest')}</span></button>
+      <button class="prof lg-inset quiet" data-f onclick={() => { guest = false; mode = 'add' }}><span class="av add"><Icon name="plus" size={54} sw={1.3} /></span><span class="nm">{t('addProfile')}</span></button>
+      <button class="prof lg-inset quiet" data-f onclick={() => { guest = true; mode = 'add' }}><span class="av add"><Icon name="user" size={54} sw={1.3} /></span><span class="nm">{t('addGuest')}</span></button>
     </div>
     <div class="hint muted">Press O on a profile for PIN, keep or remove.</div>
   {:else if mode === 'add'}
-    <div class="h1 title">{guest ? t('addGuest') : t('addProfile')}</div>
-    <div class="field glass"><span class="avm"><Avatar name={name} {pic} /></span><TextCaret value={name} placeholder={guest ? 'Guest name' : 'Name'} /></div>
+    <div class="lg-title title">{guest ? t('addGuest') : t('addProfile')}</div>
+    <div class="field lg-field"><span class="avm"><Avatar name={name} {pic} /></span><TextCaret value={name} placeholder={guest ? 'Guest name' : 'Name'} /></div>
     <div class="acts">
-      <button class="btn primary" data-f data-default onclick={create}><Icon name="check" size={24} />{guest ? 'Add guest' : 'Create profile'}</button>
-      <button class="btn" data-f onclick={() => (picking = 'new')}><Icon name="image" size={24} />Picture</button>
-      <button class="btn" data-f onclick={() => { name = ''; mode = 'pick' }}>Cancel</button>
+      <button class="lg-pill pri" data-f data-default onclick={create}><Icon name="check" size={24} />{guest ? 'Add guest' : 'Create profile'}</button>
+      <button class="lg-pill" data-f onclick={() => (picking = 'new')}><Icon name="image" size={24} />Picture</button>
+      <button class="lg-pill" data-f onclick={() => { name = ''; mode = 'pick' }}>Cancel</button>
     </div>
     <Keys bind:value={name} onenter={create} max={16} />
     <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : 'Profiles keep their own saves, look, favourites and play time.'}</div>
@@ -79,12 +79,12 @@
   {:else if mode === 'setpin'}
     <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; p.pin = code; await api.settingsSet(p.id, 'pin', code); toast('PIN set'); mode = 'pick' }} oncancel={() => (mode = 'menu')} />
   {:else if mode === 'menu'}
-    <div class="h1 title">{app.profiles[target].name}</div>
+    <div class="lg-title title">{app.profiles[target].name}</div>
     <div class="menu">
-      {#if temp(target)}<button class="btn" data-f data-default onclick={() => keep(target)}><Icon name="heart" size={24} />{t('keep')}</button>{/if}
-      <button class="btn" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (!p.pin) { mode = 'setpin'; return } p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
-      <button class="btn" data-f onclick={() => (picking = target)}><Icon name="image" size={24} />Change picture</button>
-      {#if app.profiles.length > 1}<button class="btn danger" data-f onclick={() => remove(target)}><Icon name="x" size={24} />{t('remove')}</button>{/if}
+      {#if temp(target)}<button class="lg-pill" data-f data-default onclick={() => keep(target)}><Icon name="heart" size={24} />{t('keep')}</button>{/if}
+      <button class="lg-pill" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (!p.pin) { mode = 'setpin'; return } p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
+      <button class="lg-pill" data-f onclick={() => (picking = target)}><Icon name="image" size={24} />Change picture</button>
+      {#if app.profiles.length > 1}<button class="lg-pill danger" data-f onclick={() => remove(target)}><Icon name="x" size={24} />{t('remove')}</button>{/if}
     </div>
   {/if}
 </div>
@@ -97,17 +97,17 @@
   .who { position: absolute; inset: 0; z-index: 70; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(40px) saturate(1.3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .title { font-size: 3rem; text-align: center; }
+  .danger { color: #ff9a9a; }
   .row { display: flex; gap: 52px; flex-wrap: wrap; justify-content: center; max-width: 1500px; }
   .prof { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 200px; padding: 14px; border-radius: 34px; }
-  .prof:focus { transform: scale(1.08); background: rgba(255, 255, 255, 0.06); box-shadow: none; }
   .av { position: relative; overflow: visible; width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; font-size: 4rem; font-weight: 750; color: #0a0c14; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.4); transition: box-shadow 0.3s; }
-  .prof:focus .av { box-shadow: 0 0 0 5px #fff, 0 0 0 11px rgba(255, 255, 255, 0.16), 0 0 80px color-mix(in srgb, var(--ac) 50%, transparent); }
+  .prof:focus .av { box-shadow: 0 0 0 4px rgba(10, 12, 20, 0.2), 0 14px 34px rgba(0, 0, 0, 0.4); }
   .av.add { background: rgba(255, 255, 255, 0.07); border: 2px dashed rgba(255, 255, 255, 0.28); color: var(--ink); text-shadow: none; }
   .lk { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #0a0c14; color: #fff; }
   .nm { font-size: 1.5rem; font-weight: 650; }
-  .tag { font-size: 0.875rem; font-weight: 650; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: var(--dim); margin-top: -6px; }
+  .tag { font-size: 0.875rem; font-weight: 650; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: var(--lg-sub); margin-top: -6px; }
   .hint { font-size: 1.0625rem; }
-  .field { min-width: 560px; height: 84px; border-radius: 42px; display: flex; align-items: center; padding: 0 36px; font-size: 2rem; font-weight: 600; }
+  .field { min-width: 560px; height: 84px; border-radius: 42px; padding: 0 36px; font-size: 2rem; font-weight: 600; word-break: normal; }
   .avm { position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; margin: 0 18px 0 -16px; flex: none; }
   .menu, .acts { display: flex; gap: 16px; }
   .small { font-size: 1.0625rem; max-width: 700px; text-align: center; }

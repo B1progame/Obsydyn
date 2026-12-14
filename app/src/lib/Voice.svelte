@@ -89,9 +89,9 @@
   const pct = (s: number) => Math.round(s * 100)
 </script>
 
-<div class="vc" data-ov>
-  <div class="card">
-    <div class="orb" class:live={step === 'listen' || step === 'confirm'}>
+<div class="vc lg-scrim">
+  <div class="card lg" data-ov>
+    <div class="orb lg-orb" class:live={step === 'listen' || step === 'confirm'}>
       <Icon name="mic" size={46} />
     </div>
     <div class="wave" aria-hidden="true">{#each wave as v}<i style:height="{Math.round(6 + v * 110)}px" class:hot={step === 'listen' || step === 'confirm'}></i>{/each}</div>
@@ -101,55 +101,55 @@
     {:else if step === 'listen'}
       <div class="say">{free ? tr('Say what you are looking for') : tr('Say the name of a game')}</div>
       <div class="muted">{free ? tr('Any words work. Windows needs Online speech recognition for this.') : tr('For example: open Hollow Skies')}</div>
-      <div class="acts"><button class="btn" data-f data-default onclick={close}>{tr('Cancel')}</button></div>
+      <div class="acts"><button class="lg-pill" data-f data-default onclick={close}>{tr('Cancel')}</button></div>
     {:else if step === 'confirm' && top}
       <div class="heard">{tr('I heard')} "{said}"</div>
-      <button class="best plain" data-f data-default onclick={() => open(top)}>
+      <button class="best lg-inset" data-f data-default onclick={() => open(top)}>
         <span class="th"><Art g={top} /></span>
         <span class="tt">{top.title}<small>{srcLabel(top.source)} · {pct(found[0].score)}%</small></span>
         <span class="go">{tr('Open')}</span>
       </button>
       <div class="muted">{tr('Say "yes", or press A, to open it. Say "no" for the other matches.')}</div>
-      {#if found.length > 1}<div class="acts"><button class="btn sm" data-f onclick={() => { step = 'pick'; setTimeout(() => focusFirst(), 60) }}>{tr('Other matches')}</button><button class="btn sm" data-f onclick={listen}>{tr('Try again')}</button></div>
-      {:else}<div class="acts"><button class="btn sm" data-f onclick={listen}>{tr('Try again')}</button></div>{/if}
+      {#if found.length > 1}<div class="acts"><button class="lg-pill sm" data-f onclick={() => { step = 'pick'; setTimeout(() => focusFirst(), 60) }}>{tr('Other matches')}</button><button class="lg-pill sm" data-f onclick={listen}>{tr('Try again')}</button></div>
+      {:else}<div class="acts"><button class="lg-pill sm" data-f onclick={listen}>{tr('Try again')}</button></div>{/if}
     {:else if step === 'pick'}
       <div class="heard">{tr('I heard')} "{said}"</div>
       <div class="picks">
         {#each found as f (f.g.id)}
-          <button class="best plain" data-f data-default={f === found[0] ? '' : undefined} onclick={() => open(f.g)}>
+          <button class="best lg-inset" data-f data-default={f === found[0] ? '' : undefined} onclick={() => open(f.g)}>
             <span class="th"><Art g={f.g} /></span>
             <span class="tt">{f.g.title}<small>{srcLabel(f.g.source)} · {pct(f.score)}%</small></span>
             <span class="go">{tr('Open')}</span>
           </button>
         {/each}
       </div>
-      <div class="acts"><button class="btn sm" data-f onclick={listen}>{tr('Try again')}</button></div>
+      <div class="acts"><button class="lg-pill sm" data-f onclick={listen}>{tr('Try again')}</button></div>
     {:else if step === 'miss'}
       <div class="say">{said ? tr('No game matches that') : tr('I did not hear anything')}</div>
       {#if said}<div class="heard">{tr('I heard')} "{said}"</div>{/if}
       <div class="acts">
-        <button class="btn primary" data-f data-default onclick={listen}>{tr('Try again')}</button>
-        {#if said}<button class="btn" data-f onclick={search}>{tr('Search for it')}</button>{/if}
-        <button class="btn" data-f onclick={() => { free = !free; listen() }}>{free ? tr('Say a game name') : tr('Any words')}</button>
+        <button class="lg-pill pri" data-f data-default onclick={listen}>{tr('Try again')}</button>
+        {#if said}<button class="lg-pill" data-f onclick={search}>{tr('Search for it')}</button>{/if}
+        <button class="lg-pill" data-f onclick={() => { free = !free; listen() }}>{free ? tr('Say a game name') : tr('Any words')}</button>
       </div>
     {:else if step === 'blocked'}
       <div class="say">{tr('Voice search cannot listen')}</div>
       <div class="muted why">{err}</div>
       <div class="acts">
-        {#if vi?.state === 'mic_denied' || vi?.state === 'no_mic'}<button class="btn primary" data-f data-default onclick={() => api.openOs('microphone').catch(e => toast(String(e)))}>{tr('Open microphone settings')}</button>{/if}
-        {#if !vi || vi.state === 'ready'}<button class="btn primary" data-f data-default onclick={() => { free = false; listen() }}>{tr('Try again')}</button>{/if}
-        <button class="btn" data-f data-default={vi && vi.state !== 'ready' && vi.state !== 'mic_denied' && vi.state !== 'no_mic' ? '' : undefined} onclick={close}>{tr('Close')}</button>
+        {#if vi?.state === 'mic_denied' || vi?.state === 'no_mic'}<button class="lg-pill pri" data-f data-default onclick={() => api.openOs('microphone').catch(e => toast(String(e)))}>{tr('Open microphone settings')}</button>{/if}
+        {#if !vi || vi.state === 'ready'}<button class="lg-pill pri" data-f data-default onclick={() => { free = false; listen() }}>{tr('Try again')}</button>{/if}
+        <button class="lg-pill" data-f data-default={vi && vi.state !== 'ready' && vi.state !== 'mic_denied' && vi.state !== 'no_mic' ? '' : undefined} onclick={close}>{tr('Close')}</button>
       </div>
     {/if}
   </div>
 </div>
 
 <style>
-  .vc { position: absolute; inset: 0; z-index: 68; display: grid; place-items: center; background: radial-gradient(70% 60% at 50% 45%, rgba(12, 14, 28, 0.62), rgba(3, 4, 8, 0.9)); backdrop-filter: blur(30px); animation: fade 0.35s var(--ease); }
+  .vc { z-index: 68; }
   @keyframes fade { from { opacity: 0; } }
-  .card { width: 1000px; display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; padding: 56px 60px 52px; border-radius: 52px; background: linear-gradient(180deg, rgba(22, 25, 44, 0.94), rgba(12, 14, 26, 0.96)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 60px 140px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08); animation: rise 0.5s var(--ease); }
+  .card { width: 1000px; display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; padding: 56px 60px 52px; border-radius: 56px; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
-  .orb { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 255, 255, 0.16); }
+  .orb { --s: 132px; }
   .orb.live { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac) 50%, transparent), 0 0 80px color-mix(in srgb, var(--ac) 40%, transparent); animation: breathe 1.7s ease-out infinite; }
   @keyframes breathe { 100% { box-shadow: 0 0 0 44px transparent, 0 0 80px color-mix(in srgb, var(--ac) 40%, transparent); } }
   .wave { height: 124px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; }
@@ -161,12 +161,10 @@
   .why { max-width: 760px; line-height: 1.5; font-size: 1.25rem; }
   .acts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
   .picks { display: flex; flex-direction: column; gap: 10px; width: 100%; max-height: 380px; overflow: hidden; }
-  .best { display: flex; align-items: center; gap: 22px; width: 100%; padding: 12px 28px 12px 12px; border-radius: 30px; text-align: left; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
-  .best:focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.88)); color: #0a0c14; transform: scale(1.02); }
-  .best:focus small { color: rgba(10, 12, 20, 0.6); }
+  .best { display: flex; align-items: center; gap: 22px; width: 100%; padding: 12px 28px 12px 12px; border-radius: 38px; }
   .th { position: relative; width: 84px; height: 84px; border-radius: 20px; overflow: hidden; flex: none; }
   .tt { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 1.625rem; font-weight: 700; min-width: 0; }
-  .tt small { font-size: 1.0625rem; font-weight: 550; color: var(--dim); }
-  .go { font-size: 1.25rem; font-weight: 700; padding: 10px 24px; border-radius: 22px; background: rgba(255, 255, 255, 0.12); }
+  .tt small { font-size: 1.0625rem; font-weight: 550; color: var(--lg-sub); }
+  .go { font-size: 1.25rem; font-weight: 700; padding: 10px 26px; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
   .best:focus .go { background: #0a0c14; color: #fff; }
 </style>

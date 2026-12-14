@@ -19,10 +19,10 @@
 
 <div class="nw" data-ov>
   <aside class="list scroll">
-    <div class="eyebrow">News</div>
+    <div class="lg-cap">News</div>
     <div class="h2">{news.title}</div>
     {#each news.items as n, i}
-      <button class="it plain" class:on={i === news.at} data-f data-default={i === news.at ? '' : undefined} onclick={() => (news.at = i)}>
+      <button class="it lg-inset quiet" class:on={i === news.at} data-f data-default={i === news.at ? '' : undefined} onclick={() => (news.at = i)}>
         <b>{n.title}</b><small>{n.feed} · {since(n.date)}</small>
       </button>
     {:else}
@@ -40,8 +40,8 @@
         {:else}<p>{b.text}</p>{/if}
       {/each}
       <div class="acts">
-        {#if item.url}<button class="btn" data-f onclick={web}><Icon name="external" size={22} />Open in the browser</button>{/if}
-        <button class="btn" data-f onclick={() => closeOv('news')}>Close</button>
+        {#if item.url}<button class="lg-pill" data-f onclick={web}><Icon name="external" size={22} />Open in the browser</button>{/if}
+        <button class="lg-pill" data-f onclick={() => closeOv('news')}>Close</button>
       </div>
     {/if}
   </article>
@@ -52,11 +52,10 @@
   @keyframes in { from { opacity: 0; } }
   .list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 6px; margin: -6px; }
   .list .h2 { margin-bottom: 12px; }
-  .it { text-align: left; border-radius: 24px; padding: 18px 22px; display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; }
+  .it { border-radius: 30px; padding: 18px 24px; display: flex; flex-direction: column; gap: 6px; }
   .it b { font-size: 1.1875rem; font-weight: 650; line-height: 1.3; }
-  .it small { color: var(--faint); font-size: 0.9375rem; }
-  .it.on { background: rgba(255, 255, 255, 0.08); border-color: var(--line); }
-  .it:focus { box-shadow: 0 0 0 3px #fff; }
+  .it small { color: var(--lg-sub); font-size: 0.9375rem; }
+  .it.on:not(:focus) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
   .read { overflow-y: auto; max-width: 1000px; padding-right: 20px; }
   h1 { font-size: 3rem; font-weight: 780; letter-spacing: -0.03em; line-height: 1.08; margin: 10px 0 26px; }
   h2 { font-size: 1.625rem; font-weight: 700; margin: 30px 0 10px; }

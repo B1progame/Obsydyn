@@ -2,6 +2,7 @@
   // Check this PC: every game source and launcher app, whether it is installed, and whether its games can start.
   import Icon from './Icon.svelte'
   import ProgressBar from './ProgressBar.svelte'
+  import CountUp from './CountUp.svelte'
   import { api, type Check } from './api'
   import { app, closeOv, openOv, gs, rescan, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -52,20 +53,20 @@
   $effect(() => { backHandlers.analyze = () => closeOv('analyze'); return () => { delete backHandlers.analyze } })
 </script>
 
-<div class="an" data-ov>
-  <div class="panel glass">
-    <header>
-      <span class="badge"><Icon name="desktop" size={30} /></span>
+<div class="an lg-scrim">
+  <div class="panel lg" data-ov>
+    <header class="lg-rise">
+      <span class="lg-orb"><Icon name="desktop" size={30} sw={1.5} /></span>
       <div class="ttl">
-        <div class="h2">Check this PC</div>
-        <div class="sub">Your stores and launchers, and whether every game can start.</div>
+        <div class="lg-title">Check this PC</div>
+        <div class="lg-sub">Your stores and launchers, and whether every game can start.</div>
       </div>
       {#if checks && !busy}
-        <div class="chips">
-          <span class="chip ok"><b>{count('ok')}</b>ready</span>
-          {#if count('warn')}<span class="chip warn"><b>{count('warn')}</b>need a look</span>{/if}
-          <span class="chip off"><b>{count('off')}</b>not installed</span>
-          <span class="chip"><b>{games}</b>games</span>
+        <div class="stats">
+          <span class="stat ok"><b><CountUp value={count('ok')} ms={700} /></b>ready</span>
+          {#if count('warn')}<span class="stat warn"><b><CountUp value={count('warn')} ms={700} /></b>need a look</span>{/if}
+          <span class="stat off"><b><CountUp value={count('off')} ms={700} /></b>not installed</span>
+          <span class="stat"><b><CountUp value={games} ms={900} /></b>games</span>
         </div>
       {/if}
     </header>
@@ -73,26 +74,26 @@
     {#if busy || !checks}
       <div class="wait">
         <ProgressBar value={pct} label={phase === 'scan' ? (p?.label ? 'Looking for games: ' + p.label : 'Looking for games') : p?.label ? 'Checking ' + p.label : 'Checking your PC'} detail={p ? `${Math.min(p.done + 1, p.total)} of ${p.total}` : ''} />
-        <div class="ghosts">{#each Array(6) as _, i}<div class="ghost" style:animation-delay="{i * 0.12}s"><i></i><span><u></u><u class="s"></u></span></div>{/each}</div>
+        <div class="ghosts">{#each Array(6) as _, i}<div class="ghost lg-inset" style:animation-delay="{i * 0.12}s"><i></i><span><u></u><u class="s"></u></span></div>{/each}</div>
       </div>
     {:else}
       <div class="list scroll">
-        {#each GROUPS as grp}
+        {#each GROUPS as grp, gi}
           {@const rows = checks.filter(c => c.group === grp)}
           {#if rows.length}
-            <section>
-              <div class="cap">{grp}</div>
-              <div class="rows">
+            <section class="lg-rise" style:--i={gi + 1}>
+              <div class="lg-cap">{grp}</div>
+              <div class="rows lg-inset">
                 {#each rows as c (c.id)}
                   {@const label = actLabel(c)}
                   <div class="row" class:dim={c.status === 'off'}>
-                    <span class="mark {c.status}"><Icon name={MARK[c.status]} size={18} /></span>
+                    <span class="mark lg-orb {c.status}"><Icon name={MARK[c.status]} size={18} sw={1.9} /></span>
                     <span class="txt">
                       <span class="nm">{c.name}{#if c.games > 1}<em>{c.games}</em>{/if}</span>
                       <span class="dt">{c.detail}</span>
                       {#if c.how && c.status !== 'off'}<span class="how">{c.how}</span>{/if}
                     </span>
-                    {#if label}<button class="btn sm" data-f onclick={() => act(c)}>{#if c.install && c.status === 'off'}<Icon name="external" size={18} />{/if}{label}</button>{/if}
+                    {#if label}<button class="lg-pill sm" data-f onclick={() => act(c)}>{#if c.install && c.status === 'off'}<Icon name="external" size={18} />{/if}{label}</button>{/if}
                   </div>
                 {/each}
               </div>
@@ -103,52 +104,49 @@
     {/if}
 
     <footer>
-      <button class="btn" data-f data-default onclick={scanAgain} disabled={busy}><Icon name="refresh" size={22} />Scan and check again</button>
-      <button class="btn" data-f onclick={() => closeOv('analyze')}>Close</button>
+      <button class="lg-pill pri sm" data-f data-default onclick={scanAgain} disabled={busy}><Icon name="refresh" size={22} />Scan and check again</button>
+      <button class="lg-pill sm quiet" data-f onclick={() => closeOv('analyze')}>Close</button>
     </footer>
   </div>
 </div>
 
 <style>
-  .an { position: absolute; inset: 0; z-index: 66; background: rgba(4, 5, 9, 0.72); backdrop-filter: blur(24px); display: grid; place-items: center; animation: in 0.35s var(--ease); }
+  .an { z-index: 66; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1260px; height: 900px; border-radius: 44px; padding: 40px 44px 34px; display: flex; flex-direction: column; gap: 26px; }
+  .panel { width: 1260px; height: 920px; padding: 40px 48px 32px; display: flex; flex-direction: column; gap: 26px; }
   header { display: flex; align-items: center; gap: 22px; }
-  .badge { width: 64px; height: 64px; flex: none; border-radius: 20px; display: grid; place-items: center; background: linear-gradient(140deg, rgba(139, 123, 255, 0.35), rgba(79, 182, 255, 0.2)); border: 1px solid rgba(255, 255, 255, 0.16); }
+  header .lg-orb { --s: 64px; }
   .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .h2 { font-size: 2.25rem; }
-  .sub { color: var(--dim); font-size: 1.0625rem; }
-  .chips { display: flex; gap: 10px; flex: none; }
-  .chip { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--dim); font-size: 0.95rem; }
-  .chip b { color: var(--ink); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-  .chip.ok b { color: #6ee7b7; } .chip.warn b { color: #fbbf24; } .chip.off b { color: var(--faint); }
+  .stats { display: flex; gap: 26px; flex: none; }
+  .stat { display: flex; flex-direction: column; gap: 2px; font-size: 0.9375rem; color: var(--dim); }
+  .stat b { color: var(--ink); font-size: 2rem; font-weight: 680; line-height: 1.1; }
+  .stat.ok b { color: var(--lg-ok); } .stat.warn b { color: var(--lg-warn); } .stat.off b { color: var(--dim); }
   .wait { flex: 1; display: flex; flex-direction: column; gap: 28px; padding-top: 6px; }
   .ghosts { display: flex; flex-direction: column; gap: 10px; }
-  .ghost { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.04); animation: pulse 1.6s ease-in-out infinite; }
-  .ghost i { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); flex: none; }
+  .ghost { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 24px; animation: pulse 1.6s ease-in-out infinite; }
+  .ghost i { width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); flex: none; }
   .ghost span { display: flex; flex-direction: column; gap: 8px; flex: 1; }
-  .ghost u { display: block; height: 14px; width: 34%; border-radius: 7px; background: rgba(255, 255, 255, 0.09); }
-  .ghost u.s { width: 62%; height: 11px; background: rgba(255, 255, 255, 0.05); }
-  @keyframes pulse { 50% { opacity: 0.45; } }
-  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; padding: 4px 8px 4px 0; margin-right: -8px; }
+  .ghost u { display: block; height: 14px; width: 34%; border-radius: 7px; background: rgba(255, 255, 255, 0.11); }
+  .ghost u.s { width: 62%; height: 11px; background: rgba(255, 255, 255, 0.06); }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 4px 8px 4px 0; margin-right: -8px; }
   section { display: flex; flex-direction: column; gap: 10px; }
-  .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-left: 4px; }
-  .rows { display: flex; flex-direction: column; border-radius: 26px; overflow: hidden; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07); }
-  .row { display: flex; align-items: center; gap: 18px; padding: 16px 20px; }
-  .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .lg-cap { margin-left: 6px; }
+  .rows { display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; }
+  .row { display: flex; align-items: center; gap: 18px; padding: 16px 22px; }
+  .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.07); }
   .row.dim .nm { color: var(--dim); }
-  .mark { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; }
-  .mark.ok { background: rgba(110, 231, 183, 0.16); color: #6ee7b7; }
-  .mark.warn { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
-  .mark.off { background: rgba(255, 255, 255, 0.07); color: var(--faint); }
-  .mark.info { background: rgba(147, 168, 255, 0.16); color: #a5b4fc; }
+  .mark { --s: 40px; }
+  .mark.ok { color: var(--lg-ok); background: radial-gradient(120% 120% at 30% 15%, rgba(110, 231, 183, 0.34), rgba(110, 231, 183, 0.08)); }
+  .mark.warn { color: var(--lg-warn); background: radial-gradient(120% 120% at 30% 15%, rgba(251, 191, 36, 0.36), rgba(251, 191, 36, 0.08)); }
+  .mark.off { color: var(--dim); }
+  .mark.info { color: #b4c1ff; background: radial-gradient(120% 120% at 30% 15%, rgba(147, 168, 255, 0.34), rgba(147, 168, 255, 0.08)); }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .nm { font-size: 1.15rem; font-weight: 650; display: flex; align-items: center; gap: 10px; }
-  .nm em { font-style: normal; font-size: 0.8rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.1); color: var(--dim); }
-  .dt { font-size: 0.95rem; color: var(--dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .how { font-size: 0.82rem; color: var(--faint); }
-  footer { display: flex; gap: 12px; justify-content: flex-end; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.07); padding-top: 22px; }
-  footer .btn:disabled { opacity: 0.5; }
+  .nm { font-size: 1.1875rem; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  .nm em { font-style: normal; font-size: 0.8125rem; font-weight: 700; padding: 2px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.12); color: var(--dim); }
+  .dt { font-size: 0.97rem; color: var(--dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .how { font-size: 0.85rem; color: var(--faint); }
+  footer { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
   .list > :global(*) { flex-shrink: 0; }
 </style>

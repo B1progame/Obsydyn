@@ -54,6 +54,10 @@ mod remap;
 mod battery;
 mod mic;
 mod buttons;
+mod helper;
+mod promptdet;
+mod promptcap;
+mod promptov;
 mod filepatch;
 mod upscale;
 mod steamx;
@@ -154,10 +158,16 @@ async fn analyze(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<sources::Ch
 #[tauri::command]
 async fn scan(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<Game>, String> {
     let extra = app.lock().map_err(err)?.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
-    let found = tauri::async_runtime::spawn_blocking(move || sources::scan_all_with(&extra, &progress_to(&h, "scan"))).await.map_err(err)?;
+    let h1 = h.clone();
+    let found = tauri::async_runtime::spawn_blocking(move || sources::scan_all_with(&extra, &progress_to(&h1, "scan"))).await.map_err(err)?;
     let a = app.lock().map_err(err)?;
     store_scan(&a, found)?;
-    a.store.list_games().map_err(err)
+    let games = a.store.list_games().map_err(err)?;
+    drop(a);
+    // the button-style check of the whole library (saved; never blocks the scan's answer for long)
+    let (h2, g2) = (h.clone(), games.clone());
+    tauri::async_runtime::spawn_blocking(move || { buttons_check_save(&h2, &g2); });
+    Ok(games)
 }
 
 #[tauri::command(async)]
@@ -743,6 +753,7 @@ struct ButtonInfo {
     sentence: String,
     detail: String,
     patch: PatchInfo,
+    mod_hint: Option<buttons::ModHint>,
 }
 
 #[tauri::command(async)]
@@ -762,7 +773,53 @@ fn button_info(app: Shared, id: String) -> Result<ButtonInfo, String> {
         Some(f) => match filepatch::refusal(f, ac, on) { Some(r) => (false, r), None => (true, String::new()) },
     };
     let applied = folder.as_deref().map(|f| filepatch::status(f).is_some()).unwrap_or(false);
-    Ok(ButtonInfo { chosen, style: style.key(), pad: pad.key(), action, sentence, detail, patch: PatchInfo { applied, listed, allowed, reason, warning: filepatch::WARNING } })
+    Ok(ButtonInfo { chosen, style: style.key(), pad: pad.key(), action, sentence, detail, patch: PatchInfo { applied, listed, allowed, reason, warning: filepatch::WARNING }, mod_hint: e.as_ref().and_then(|e| e.mod_hint.clone()) })
+}
+
+/// The button helper card for a game: what its prompts mean on the controller in the hand, with the game's remap.
+/// Without `force` only a game whose prompts do not match the controller gets one.
+fn helper_card(a: &App, g: &Game, remap: Option<&str>, force: bool) -> Option<helper::Card> {
+    let (e, style, pad) = button_plan(a, g);
+    let auto_on = a.store.get_setting(None, "buttons_auto").ok().flatten().as_deref() != Some("false");
+    let rm = remap.map(remap::Layout::parse).unwrap_or_else(remap::Layout::identity);
+    match e.as_ref().and_then(|e| helper::layout_now(e, style, pad, auto_on)) {
+        Some((l, swap)) => { let c = helper::card(l, swap, pad, &rm, true); (force || c.needed).then_some(c) }
+        None if !force => None,
+        None => {
+            let mut c = helper::card(helper::Layout::Xbox, false, pad, &rm, false);
+            c.needed = false;
+            if e.as_ref().map(|e| e.action == "auto" || e.action == "config-key" || e.action == "env").unwrap_or(false) {
+                c.says = "This game picks its buttons from the controller you hold.".into();
+                c.rows.clear();
+            } else {
+                c.says = "Obsydyn does not know this game's prompts yet. Most PC games show Xbox buttons.".into();
+            }
+            Some(c)
+        }
+    }
+}
+
+/// "Buttons in this game": the card for the game page and the control center.
+#[tauri::command(async)]
+fn button_helper(app: Shared, id: String, remap: Option<String>) -> Result<Option<helper::Card>, String> {
+    let a = app.lock().map_err(err)?;
+    let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
+    Ok(helper_card(&a, &g, remap.as_deref(), true))
+}
+
+/// Shows the card over the running game, in the trophy pop-up window, when this game needs one.
+/// `force`: also when the prompts match. Returns whether a card was shown.
+#[tauri::command(async)]
+fn button_helper_pop(app: Shared, h: tauri::AppHandle, id: String, remap: Option<String>, force: bool, heading: Option<String>) -> Result<bool, String> {
+    let (card, title) = {
+        let a = app.lock().map_err(err)?;
+        let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
+        (helper_card(&a, &g, remap.as_deref(), force), g.title.clone())
+    };
+    let Some(card) = card else { return Ok(false) };
+    let heading = heading.unwrap_or_else(|| "In this game: {0} prompts".into());
+    let name = if card.says.is_empty() { heading.replace("{0}", card.layout_name) } else { heading };
+    pop::show(&h, &pop::Pop { name, desc: String::new(), icon: String::new(), tier: "buttons".into(), game: title, card: serde_json::to_value(&card).ok() }).map(|_| true)
 }
 
 /// The last resort: puts files from the person (or the listed patch) into the game's folder. Needs `confirmed`.
@@ -791,6 +848,66 @@ fn button_patch_restore(app: Shared, id: String) -> Result<(), String> {
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
     filepatch::restore(&game_folder(&g).ok_or("This game has no folder on this PC.")?)
+}
+
+/// Settings files Obsydyn changed for button styles (each has its backup next to it).
+fn buttons_log(a: &App) -> Vec<std::path::PathBuf> {
+    a.store.get_setting(None, "buttons_log").ok().flatten().and_then(|j| serde_json::from_str::<Vec<String>>(&j).ok()).unwrap_or_default().into_iter().map(std::path::PathBuf::from).collect()
+}
+
+fn buttons_log_add(a: &App, files: &[std::path::PathBuf]) {
+    let mut all = buttons_log(a);
+    for f in files { if !all.contains(f) { all.push(f.clone()) } }
+    let list: Vec<String> = all.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let _ = a.store.set_setting(None, "buttons_log", &serde_json::to_string(&list).unwrap_or_default());
+}
+
+/// Every installed game against the database: what can be done about its buttons.
+fn buttons_rows(games: &[Game]) -> Vec<buttons::Row> {
+    let mut rows: Vec<buttons::Row> = games.iter().filter(|g| g.installed).map(|g| {
+        let who = buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
+        buttons::classify(buttons::lookup(buttons::db(), &who), &who, game_folder(g).as_deref())
+    }).collect();
+    rows.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    rows
+}
+
+fn buttons_cache(h: &tauri::AppHandle) -> Option<std::path::PathBuf> { h.path().app_data_dir().ok().map(|d| d.join("buttons-check.json")) }
+
+/// The library check, saved so the overview opens at once. Runs after every scan and on demand.
+fn buttons_check_save(h: &tauri::AppHandle, games: &[Game]) -> Vec<buttons::Row> {
+    let rows = buttons_rows(games);
+    if let Some(p) = buttons_cache(h) { if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let _ = std::fs::write(p, serde_json::to_string(&rows).unwrap_or_default()); }
+    rows
+}
+
+/// "Button style for your games": the saved check, or a fresh one.
+#[tauri::command]
+async fn buttons_overview(app: Shared<'_>, h: tauri::AppHandle, refresh: bool) -> Result<Vec<buttons::Row>, String> {
+    if !refresh {
+        if let Some(rows) = buttons_cache(&h).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str::<Vec<buttons::Row>>(&t).ok()) { return Ok(rows) }
+    }
+    let games = app.lock().map_err(err)?.store.list_games().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || buttons_check_save(&h, &games)).await.map_err(err)
+}
+
+#[derive(Serialize)]
+struct RestoreReport { restored: usize, failed: Vec<String> }
+
+/// Undoes every automatic settings change, from the backups. Files that failed stay on the list.
+#[tauri::command(async)]
+fn buttons_restore_all(app: Shared) -> Result<RestoreReport, String> {
+    let a = app.lock().map_err(err)?;
+    let files = buttons_log(&a);
+    let mut restored = 0; let mut failed = Vec::new(); let mut left = Vec::new();
+    for f in &files {
+        let (n, bad) = buttons::restore_files(std::slice::from_ref(f));
+        restored += n;
+        // a file whose backup is gone or that vanished has nothing more to undo
+        if !bad.is_empty() { failed.extend(bad); if f.is_file() && crate::configs::backup_of(f).is_file() { left.push(f.to_string_lossy().to_string()) } }
+    }
+    a.store.set_setting(None, "buttons_log", &serde_json::to_string(&left).unwrap_or_default()).map_err(err)?;
+    Ok(RestoreReport { restored, failed })
 }
 
 /// How a game starts now, in words, for the Start settings.
@@ -914,15 +1031,21 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     // only programs Obsydyn starts itself take it; a store link starts the game elsewhere
     let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
     if !link { spec.env.extend(upscale::env_for(&up)) }
-    // button style: the game's own setting is written, or environment variables are added (never fatal)
+    // button style: for every game with a safe, reversible method (when "automatic" is on, or this game has its own choice);
+    // anti-cheat and online games are refused inside apply_auto. Never fatal.
     if let Ok(Some(g)) = a.store.get_game(&GameId(game.clone())) {
+        let auto_on = a.store.get_setting(None, "buttons_auto").ok().flatten().as_deref() != Some("false");
+        let own = a.store.get_setting(None, &format!("buttons:{}", g.id.0)).ok().flatten().map(|v| !v.is_empty()).unwrap_or(false);
         let (e, style, pad) = button_plan(&a, &g);
-        if let Some(e) = e {
+        if let (Some(e), true) = (e, auto_on || own) {
             let folder = game_folder(&g);
             let program = Some(spec.program.clone());
             let mut env = Vec::new();
-            let _ = buttons::before_launch(&e, style, pad, program.as_deref(), folder.as_deref(), &mut env);
+            let o = buttons::apply_auto(&e, style, pad, program.as_deref(), folder.as_deref(), &mut env);
             if !link { spec.env.extend(env) }
+            if !o.files.is_empty() { buttons_log_add(&a, &o.files) }
+            if let Some(why) = &o.refused { eprintln!("button style left alone for {}: {why}", g.title) }
+            for p in &o.problems { eprintln!("button style: {p}") }
         }
     }
     if up == "lossless" && cfg!(windows) { std::thread::spawn(upscale::start_lossless); }
@@ -1490,7 +1613,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_patch_apply, button_patch_restore, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_helper, button_helper_pop, button_patch_apply, button_patch_restore, buttons_overview, buttons_restore_all, read_config, write_config, restore_config, open_game_folder, launch_info, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall, promptov::prompt_overlay_config, promptov::prompt_overlay_status, promptov::prompt_overlay_test
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

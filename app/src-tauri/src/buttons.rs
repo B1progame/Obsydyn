@@ -100,6 +100,24 @@ pub struct Entry {
     pub anticheat: Option<bool>,
     #[serde(default)]
     pub online: Option<bool>,
+    /// the game uses the Steam Input API: Steam's controller settings can give it the right glyphs
+    #[serde(default)]
+    pub steam_input: bool,
+    /// a community mod that changes the prompts; only shown, never downloaded or installed
+    #[serde(default)]
+    pub mod_hint: Option<ModHint>,
+    /// the console the game comes from, for the button helper: "n64", "gc" or "switch"
+    #[serde(default)]
+    pub system: String,
+    /// the game shows only these prompts, whatever the controller: "xbox" or "nintendo"
+    #[serde(default)]
+    pub prompts: String,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
+pub struct ModHint {
+    pub name: String,
+    pub url: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -213,6 +231,15 @@ fn expand(s: &str) -> PathBuf {
     PathBuf::from(out)
 }
 
+/// Like `expand`, and `{program_dir}` is the folder of the game's program (a port's settings file lies beside it).
+pub fn expand_in(s: &str, program: Option<&Path>) -> PathBuf {
+    match (s.strip_prefix("{program_dir}"), program.and_then(|p| p.parent())) {
+        (Some(rest), Some(dir)) => dir.join(rest.trim_start_matches(['/', '\\'])),
+        (Some(_), None) => PathBuf::new(),
+        _ => expand(s),
+    }
+}
+
 /// Sets `key = value` (and `key="value"` style files too) in INI-like text. Without a section the
 /// first match anywhere counts; a missing key is added to the end, or to its section.
 pub fn set_ini(text: &str, section: &str, key: &str, value: &str, quote: bool) -> String {
@@ -318,32 +345,135 @@ pub fn env_for(e: &Entry, style: Style, pad: Style) -> Vec<(String, String)> {
     out
 }
 
-/// Does what the database says for this game before it starts: settings are written (with a
-/// backup), environment variables are added to `env`. Returns what could not be done, in words.
-pub fn before_launch(e: &Entry, style: Style, pad: Style, program: Option<&Path>, folder: Option<&Path>, env: &mut Vec<(String, String)>) -> Vec<String> {
-    let mut problems = Vec::new();
-    match e.action.as_str() {
-        "env" => env.extend(env_for(e, style, pad)),
-        "config-key" => {
-            let nin = style == Style::Nintendo;
-            let r = match e.writer.as_str() {
-                "zelda64recomp" => zelda_file(folder).map(|f| write_zelda(&f, nin)),
-                "retroarch" => retroarch_file(program).map(|f| write_retroarch(&f, nin)),
-                "" if !e.file.is_empty() && !e.key.is_empty() => {
-                    let f = expand(&e.file);
-                    match (f.is_file(), e.values.get(style.key())) {
-                        (true, Some(v)) => Some((|| { let t = crate::configs::read(&f.to_string_lossy())?; let n = set_ini(&t, &e.section, &e.key, v, false); if n == t { return Ok(false) } crate::configs::write(&f.to_string_lossy(), &n).map(|_| true) })()),
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
-            // no settings file yet (the game never ran): nothing to change, and nothing to report
-            if let Some(Err(m)) = r { problems.push(format!("{}: {m}", e.title)) }
+// ---- the whole library ----
+
+/// Why Obsydyn must not change anything for this game by itself, or None when it may. Marked
+/// anti-cheat or online games, and games with anti-cheat files, are always refused; a settings file
+/// is only written when the database says the game has no anti-cheat.
+pub fn auto_refusal(e: &Entry, folder: Option<&Path>) -> Option<String> {
+    if e.anticheat == Some(true) { return Some("This game has anti-cheat. Obsydyn leaves it alone.".into()) }
+    if e.online == Some(true) { return Some("This game is online. Obsydyn leaves it alone.".into()) }
+    if let Some(f) = folder.and_then(crate::filepatch::anticheat_found) { return Some(format!("This game has anti-cheat ({f}). Obsydyn leaves it alone.")) }
+    if e.action == "config-key" && e.anticheat != Some(false) { return Some("Obsydyn does not know that this game is free of anti-cheat.".into()) }
+    None
+}
+
+/// The engine a game folder shows (two levels deep): only a hint for the person, nothing is done with it.
+pub fn engine_of(folder: &Path) -> Option<&'static str> {
+    let mut unity = false; let mut unreal = false; let mut godot = false;
+    for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        if n == "unityplayer.dll" || n == "unitycrashhandler64.exe" || n.ends_with("_data") && e.path().join("globalgamemanagers").is_file() { unity = true }
+        if n == "engine" && e.path().join("Binaries").is_dir() || n.ends_with("-win64-shipping.exe") { unreal = true }
+        if n.ends_with(".pck") { godot = true }
+        if e.path().is_dir() && (n == "binaries" || n.ends_with("_data")) {
+            for f in std::fs::read_dir(e.path().join("Win64")).into_iter().flatten().flatten() {
+                if f.file_name().to_string_lossy().to_lowercase().ends_with("-win64-shipping.exe") { unreal = true }
+            }
         }
-        _ => {}
     }
-    problems
+    if unity { Some("Unity") } else if unreal { Some("Unreal Engine") } else if godot { Some("Godot") } else { None }
+}
+
+/// One game in the library check.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Row {
+    pub id: String,
+    pub title: String,
+    pub store: String,
+    /// auto (Obsydyn sets it) | self (the game follows the controller) | steam (Steam Input) | none
+    pub group: String,
+    /// auto: what Obsydyn does, in one sentence
+    pub method: String,
+    /// none and steam: the short reason
+    pub reason: String,
+    /// the game's own option, when the database names it
+    pub hint: String,
+    pub engine: Option<String>,
+    pub steam_app: Option<String>,
+    pub mod_hint: Option<ModHint>,
+    /// the button helper knows this game's prompts: xbox | switch | n64 | gc
+    #[serde(default)]
+    pub helper: Option<String>,
+}
+
+pub const M_FILE: &str = "Writes the button style into the game's own settings file before it starts.";
+pub const M_ENV: &str = "Sets an environment variable before it starts.";
+pub const M_SDL: &str = "Sets the controller button hint for SDL games before it starts.";
+
+/// Sorts one game into its group, from the database entry and what its folder shows.
+pub fn classify(e: Option<&Entry>, w: &Who, folder: Option<&Path>) -> Row {
+    let steam_app = if w.store == "steam" { Some(w.native_id.map(String::from).unwrap_or_else(|| w.game_id.trim_start_matches("steam:").to_string())).filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())) } else { None };
+    let engine = folder.and_then(engine_of).map(String::from);
+    let mut r = Row { id: w.game_id.into(), title: w.title.into(), store: w.store.into(), group: "none".into(), method: String::new(), reason: String::new(), hint: String::new(), engine, steam_app: steam_app.clone(), mod_hint: e.and_then(|e| e.mod_hint.clone()), helper: e.and_then(crate::helper::layout_static).map(|l| l.key().to_string()) };
+    let Some(e) = e else {
+        if steam_app.is_some() { r.group = "steam".into(); r.reason = "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.".into() }
+        else { r.reason = "Not in Obsydyn's database yet.".into() }
+        return r;
+    };
+    r.hint = e.hint.clone();
+    match e.action.as_str() {
+        "auto" => { r.group = "self".into(); r.reason = e.note.clone() }
+        "config-key" | "env" => match auto_refusal(e, folder) {
+            Some(why) => r.reason = why,
+            None => {
+                r.group = "auto".into();
+                r.method = if e.action == "env" { if e.sdl_labels && e.env.is_empty() { M_SDL } else { M_ENV } } else { M_FILE }.into();
+            }
+        },
+        "hint" => {
+            if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "The game has its own option, and Steam Input can help too.".into() }
+            else { r.reason = "Only the game's own option changes this.".into() }
+        }
+        _ => {
+            if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "Steam Input can show your controller's buttons in this game.".into() }
+            else { r.reason = "The game only knows Xbox buttons.".into() }
+        }
+    }
+    r
+}
+
+/// What a launch did: problems in words, and the settings files that really changed.
+#[derive(Default, Debug)]
+pub struct Outcome { pub problems: Vec<String>, pub files: Vec<PathBuf>, pub refused: Option<String> }
+
+/// The automatic step before a launch: refused for anti-cheat and online games, otherwise the
+/// database's action (settings file written with a backup, or variables added to `env`).
+pub fn apply_auto(e: &Entry, style: Style, pad: Style, program: Option<&Path>, folder: Option<&Path>, env: &mut Vec<(String, String)>) -> Outcome {
+    if let Some(why) = auto_refusal(e, folder) { return Outcome { refused: Some(why), ..Default::default() } }
+    let mut o = Outcome::default();
+    if e.action == "config-key" {
+        let nin = style == Style::Nintendo;
+        let file = match e.writer.as_str() {
+            "zelda64recomp" => zelda_file(folder),
+            "retroarch" => retroarch_file(program),
+            "" if !e.file.is_empty() && !e.key.is_empty() => Some(expand_in(&e.file, program)).filter(|f| f.is_file()),
+            _ => None,
+        };
+        if let Some(f) = file {
+            let r = match e.writer.as_str() {
+                "zelda64recomp" => write_zelda(&f, nin),
+                "retroarch" => write_retroarch(&f, nin),
+                _ => match e.values.get(style.key()) {
+                    Some(v) => crate::configs::read(&f.to_string_lossy()).and_then(|t| { let n = set_ini(&t, &e.section, &e.key, v, false); if n == t { return Ok(false) } crate::configs::write(&f.to_string_lossy(), &n).map(|_| true) }),
+                    None => Ok(false),
+                },
+            };
+            match r { Ok(true) => o.files.push(f), Ok(false) => {}, Err(m) => o.problems.push(format!("{}: {m}", e.title)) }
+        }
+    } else if e.action == "env" {
+        env.extend(env_for(e, style, pad));
+    }
+    o
+}
+
+/// Puts every listed settings file back from its backup. Returns how many were restored and what failed.
+pub fn restore_files(files: &[PathBuf]) -> (usize, Vec<String>) {
+    let mut ok = 0; let mut bad = Vec::new();
+    for f in files {
+        match crate::configs::restore(&f.to_string_lossy()) { Ok(()) => ok += 1, Err(m) => bad.push(format!("{}: {m}", f.display())) }
+    }
+    (ok, bad)
 }
 
 #[cfg(test)]
@@ -470,30 +600,180 @@ mod tests {
     }
 
     #[test]
-    fn before_launch_adds_env_and_writes_through_the_writer() {
+    fn apply_auto_adds_env_and_writes_through_the_writer() {
         let t = tempfile::tempdir().unwrap();
         let mut e = Entry { title: "SDL game".into(), action: "env".into(), sdl_labels: true, ..Default::default() };
         e.env.insert("any".into(), [("X".to_string(), "1".to_string())].into());
         e.env.insert("playstation".into(), [("PS".to_string(), "yes".to_string())].into());
         let mut env = Vec::new();
-        assert!(before_launch(&e, Style::PlayStation, Style::Nintendo, None, None, &mut env).is_empty());
+        assert!(apply_auto(&e, Style::PlayStation, Style::Nintendo, None, None, &mut env).problems.is_empty());
         assert!(env.contains(&("X".into(), "1".into())) && env.contains(&("PS".into(), "yes".into())));
         assert!(env.contains(&("SDL_GAMECONTROLLER_USE_BUTTON_LABELS".into(), "0".into())));
         let mut env2 = Vec::new();
-        before_launch(&e, Style::Nintendo, Style::Nintendo, None, None, &mut env2);
+        apply_auto(&e, Style::Nintendo, Style::Nintendo, None, None, &mut env2);
         assert!(env2.contains(&("SDL_GAMECONTROLLER_USE_BUTTON_LABELS".into(), "1".into())));
 
         // a plain INI key, with the file named in the database
         let f = t.path().join("Game.ini");
         std::fs::write(&f, "[Input]\nPrompts=0\n").unwrap();
-        let mut c = Entry { title: "Cfg".into(), action: "config-key".into(), file: f.to_string_lossy().to_string(), section: "Input".into(), key: "Prompts".into(), ..Default::default() };
+        let mut c = Entry { title: "Cfg".into(), action: "config-key".into(), anticheat: Some(false), file: f.to_string_lossy().to_string(), section: "Input".into(), key: "Prompts".into(), ..Default::default() };
         c.values = [("playstation".to_string(), "1".to_string())].into();
         let mut env3 = Vec::new();
-        assert!(before_launch(&c, Style::PlayStation, Style::PlayStation, None, None, &mut env3).is_empty());
+        assert!(apply_auto(&c, Style::PlayStation, Style::PlayStation, None, None, &mut env3).problems.is_empty());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nPrompts = 1\n");
         assert!(crate::configs::backup_of(&f).is_file());
         // a style with no value in the database writes nothing
-        before_launch(&c, Style::Xbox, Style::Xbox, None, None, &mut env3);
+        apply_auto(&c, Style::Xbox, Style::Xbox, None, None, &mut env3);
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nPrompts = 1\n");
+    }
+    #[test]
+    fn anticheat_and_online_games_are_never_touched() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("Game.ini");
+        std::fs::write(&f, "[Input]\nPrompts=0\n").unwrap();
+        let mk = |ac: Option<bool>, on: Option<bool>| { let mut c = Entry { title: "Cfg".into(), action: "config-key".into(), anticheat: ac, online: on, file: f.to_string_lossy().to_string(), section: "Input".into(), key: "Prompts".into(), ..Default::default() }; c.values = [("playstation".to_string(), "1".to_string())].into(); c };
+        let mut env = Vec::new();
+        for c in [mk(Some(true), Some(false)), mk(Some(false), Some(true)), mk(None, Some(false))] {
+            let o = apply_auto(&c, Style::PlayStation, Style::PlayStation, None, None, &mut env);
+            assert!(o.refused.is_some() && o.files.is_empty());
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nPrompts=0\n");
+            assert!(!crate::configs::backup_of(&f).exists());
+        }
+        // an anti-cheat folder wins over a clean database entry, for settings files and for variables
+        let g = t.path().join("game");
+        std::fs::create_dir_all(g.join("EasyAntiCheat")).unwrap();
+        let ok = mk(Some(false), Some(false));
+        assert!(apply_auto(&ok, Style::PlayStation, Style::PlayStation, None, Some(&g), &mut env).refused.unwrap().contains("anti-cheat"));
+        let mut e = Entry { title: "E".into(), action: "env".into(), ..Default::default() };
+        e.env.insert("any".into(), [("X".to_string(), "1".to_string())].into());
+        assert!(apply_auto(&e, Style::Xbox, Style::Xbox, None, Some(&g), &mut env).refused.is_some());
+        assert!(env.is_empty());
+        // and without any of that it works, naming the file that changed
+        let o = apply_auto(&ok, Style::PlayStation, Style::PlayStation, None, None, &mut env);
+        assert_eq!(o.files, vec![f.clone()]);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nPrompts = 1\n");
+        // restore all: the backup comes back, a second call has nothing left
+        let (n, bad) = restore_files(&o.files);
+        assert_eq!((n, bad.len()), (1, 0));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "[Input]\nPrompts=0\n");
+        assert_eq!(restore_files(&o.files).1.len(), 1);
+    }
+
+    #[test]
+    fn the_library_check_sorts_games_into_groups() {
+        let d = db();
+        let row = |store: &str, id: &str, native: Option<&str>, title: &str| classify(lookup(d, &who(store, id, native, title)), &who(store, id, native, title), None);
+        assert_eq!(row("steam", "steam:367520", Some("367520"), "Hollow Knight").group, "self");
+        assert_eq!(row("steam", "steam:1551360", Some("1551360"), "Forza Horizon 5").group, "none");
+        assert_eq!(row("recomp", "recomp:zelda64", None, "Zelda 64: Recompiled").group, "auto");
+        let u = row("steam", "steam:99999999", Some("99999999"), "Never Heard Of It");
+        assert_eq!((u.group.as_str(), u.steam_app.as_deref()), ("steam", Some("99999999")));
+        assert_eq!(row("gog", "gog:1", None, "Never Heard Of It").group, "none");
+        // a marked anti-cheat game is not "set automatically", whatever its action says
+        let mut e = Entry { title: "X".into(), action: "env".into(), anticheat: Some(true), ..Default::default() };
+        assert_eq!(classify(Some(&e), &who("steam", "steam:5", Some("5"), "X"), None).group, "none");
+        e.anticheat = Some(false);
+        assert_eq!(classify(Some(&e), &who("steam", "steam:5", Some("5"), "X"), None).group, "auto");
+    }
+
+    #[test]
+    fn engines_are_recognised_from_the_folder() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(engine_of(t.path()), None);
+        std::fs::write(t.path().join("UnityPlayer.dll"), "x").unwrap();
+        assert_eq!(engine_of(t.path()), Some("Unity"));
+        let u = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(u.path().join("Engine/Binaries")).unwrap();
+        assert_eq!(engine_of(u.path()), Some("Unreal Engine"));
+    }
+
+    #[test]
+    fn recomps_and_ports_are_found_by_id_and_title_with_their_system() {
+        let d = db();
+        let find = |store: &str, id: &str, native: Option<&str>, title: &str| lookup(d, &who(store, id, native, title));
+        let mkw = find("recomp", "recomp:rl:mkw-recomp", Some("rl:mkw-recomp"), "whatever").unwrap();
+        assert_eq!((mkw.system.as_str(), mkw.key.as_str(), mkw.section.as_str(), mkw.anticheat, mkw.online), ("switch", "BUTTON_ICONS", "input", Some(false), Some(false)));
+        // by the program's own name, and by the launcher's title
+        assert_eq!(find("recomp", "recomp:mkw", None, "mkw").unwrap().key, "BUTTON_ICONS");
+        assert_eq!(find("recomp", "recomp:rl:x", Some("rl:x"), "MKW Recomp").unwrap().key, "BUTTON_ICONS");
+        for (id, title, sys) in [
+            ("recomp:zelda64", "Zelda 64: Recompiled", "n64"), ("recomp:soh", "Ship of Harkinian", "n64"), ("recomp:2ship", "2 Ship 2 Harkinian", "n64"),
+            ("recomp:sm64", "sm64coopdx", "n64"), ("recomp:perfectdark", "Perfect Dark", "n64"), ("recomp:starfox64", "Star Fox 64: Recompiled", "n64"),
+            ("recomp:rl:cv64recomp", "Castlevania 64 Recompiled", "n64"), ("app:dolphin", "Dolphin", "gc"), ("app:ryujinx", "Ryujinx", "switch"),
+        ] {
+            let store = if id.starts_with("app:") { "app" } else { "recomp" };
+            assert_eq!(find(store, id, None, title).unwrap_or_else(|| panic!("{title}")).system, sys, "{title}");
+        }
+        // a port is never found in another store by its id, and only mkw gets a written setting
+        assert!(find("steam", "steam:soh", Some("soh"), "Other").is_none());
+        let writers: Vec<&str> = d.games.iter().filter(|g| g.action == "config-key").map(|g| g.title.as_str()).collect();
+        assert_eq!(writers, ["Zelda 64: Recompiled", "Mario Kart World: Recompiled", "RetroArch"]);
+        // coop can play online: it is not marked offline
+        assert_eq!(find("recomp", "recomp:sm64", None, "x").unwrap().online, None);
+    }
+
+    #[test]
+    fn mkw_gets_its_icon_style_written_beside_the_program_and_is_restorable() {
+        let d = db();
+        let e = lookup(d, &who("recomp", "recomp:rl:mkw-recomp", Some("rl:mkw-recomp"), "MKW Recomp")).unwrap();
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("mkw.exe");
+        let ini = t.path().join("mkw.ini");
+        std::fs::write(&ini, "[launcher]\ngame_dir = games\n# BUTTON_ICONS = auto\n[input]\nMOTION = 1\n").unwrap();
+        let mut env = Vec::new();
+        let o = apply_auto(e, Style::PlayStation, Style::PlayStation, Some(&exe), None, &mut env);
+        assert!(o.problems.is_empty() && o.refused.is_none(), "{:?}", o.problems);
+        assert_eq!(o.files, vec![ini.clone()]);
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), "[launcher]\ngame_dir = games\n# BUTTON_ICONS = auto\n[input]\nMOTION = 1\nBUTTON_ICONS = playstation\n");
+        assert!(crate::configs::backup_of(&ini).is_file());
+        // a new style replaces the value, without a second line
+        apply_auto(e, Style::Nintendo, Style::Nintendo, Some(&exe), None, &mut env);
+        let now = std::fs::read_to_string(&ini).unwrap();
+        assert_eq!(now.matches("BUTTON_ICONS = nintendo").count(), 1);
+        assert!(!now.contains("playstation"));
+        assert!(env.is_empty());
+        // no settings file yet: nothing is created, nothing breaks
+        let other = tempfile::tempdir().unwrap();
+        let o2 = apply_auto(e, Style::Xbox, Style::Xbox, Some(&other.path().join("mkw.exe")), None, &mut env);
+        assert!(o2.files.is_empty() && o2.problems.is_empty() && !other.path().join("mkw.ini").exists());
+        // restore puts the first file back
+        let (n, bad) = restore_files(&o.files);
+        assert_eq!((n, bad.len()), (1, 0));
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), "[launcher]\ngame_dir = games\n# BUTTON_ICONS = auto\n[input]\nMOTION = 1\n");
+        // a game folder with anti-cheat is still refused
+        let g = t.path().join("g");
+        std::fs::create_dir_all(g.join("EasyAntiCheat")).unwrap();
+        assert!(apply_auto(e, Style::Xbox, Style::Xbox, Some(&exe), Some(&g), &mut env).refused.is_some());
+    }
+
+    #[test]
+    fn program_dir_expands_beside_the_program() {
+        assert_eq!(expand_in("{program_dir}/mkw.ini", Some(Path::new("/g/mkw.exe"))), Path::new("/g").join("mkw.ini"));
+        assert_eq!(expand_in("{program_dir}/mkw.ini", None), PathBuf::new());
+        assert_eq!(expand_in("/plain/file.ini", Some(Path::new("/g/mkw.exe"))), PathBuf::from("/plain/file.ini"));
+    }
+
+    #[test]
+    fn the_library_check_names_the_helper_layout() {
+        let d = db();
+        let row = |store: &str, id: &str, title: &str| classify(lookup(d, &who(store, id, None, title)), &who(store, id, None, title), None);
+        assert_eq!(row("recomp", "recomp:rl:mkw-recomp", "MKW Recomp").group, "auto");
+        assert_eq!(row("recomp", "recomp:rl:mkw-recomp", "MKW Recomp").helper.as_deref(), Some("switch"));
+        assert_eq!(row("recomp", "recomp:soh", "x").helper.as_deref(), Some("n64"));
+        assert_eq!(row("steam", "steam:1551360", "Forza Horizon 5").helper.as_deref(), Some("xbox"));
+        assert_eq!(row("steam", "steam:367520", "Hollow Knight").helper, None);
+    }
+
+    #[test]
+    fn database_entries_are_sane() {
+        let d = db();
+        for g in &d.games {
+            assert!(!g.title.is_empty());
+            assert!(matches!(g.action.as_str(), "auto" | "config-key" | "env" | "hint" | "none"), "{}", g.title);
+            if let Some(m) = &g.mod_hint { assert!(m.url.starts_with("https://") && !m.name.is_empty(), "{}", g.title) }
+            if g.store == "steam" { assert!(g.ids.iter().all(|i| i.chars().all(|c| c.is_ascii_digit())), "{}", g.title) }
+            // anything Obsydyn would change by itself must be marked safe
+            if g.action == "config-key" || g.action == "env" { assert_eq!(g.anticheat, Some(false), "{}", g.title) }
+        }
     }
 }

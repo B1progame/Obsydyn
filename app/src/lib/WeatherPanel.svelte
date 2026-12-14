@@ -31,18 +31,18 @@
   const day = (at: number, i: number) => i === 0 ? 'Today' : new Date(at * 1000).toLocaleDateString(locale(), { weekday: 'long', timeZone: 'UTC' })
 </script>
 
-<div class="wx" data-ov>
-  <div class="panel">
+<div class="wx lg-scrim">
+  <div class="panel lg" data-ov>
     {#if picking}
       <div class="h2">Your city</div>
       <div class="muted">For the weather on Home. Only the city's position is sent to the weather service, nothing about you.</div>
-      <div class="field"><TextCaret value={typed} placeholder="Type a city" /></div>
+      <div class="field lg-field"><TextCaret value={typed} placeholder="Type a city" /></div>
       <Keys bind:value={typed} onenter={search} max={60} />
       {#if found}
-        <div class="list">{#each found as p}<button class="hit plain" data-f data-raw onclick={() => pick(p)}><b>{p.name}</b><span>{p.region}</span></button>{:else}<div class="muted">No city found with that name.</div>{/each}</div>
+        <div class="list">{#each found as p}<button class="hit lg-inset quiet" data-f data-raw onclick={() => pick(p)}><b>{p.name}</b><span>{p.region}</span></button>{:else}<div class="muted">No city found with that name.</div>{/each}</div>
       {/if}
       {#if failed}<div class="muted">The weather service could not be reached.</div>{/if}
-      <div class="acts"><button class="btn sm" data-f onclick={back}>Cancel</button><button class="btn sm primary" data-f data-default onclick={search}>{busy ? 'Searching…' : 'Search'}</button></div>
+      <div class="acts"><button class="lg-pill sm" data-f onclick={back}>Cancel</button><button class="lg-pill sm pri" data-f data-default onclick={search}>{busy ? 'Searching…' : 'Search'}</button></div>
     {:else}
       {#if w}
         {@const s = sky(w.code, w.day)}
@@ -55,7 +55,7 @@
             <div><dt>Humidity</dt><dd>{w.humidity}%</dd></div><div><dt>Sunset</dt><dd>{w.sunset}</dd></div>
           </dl>
         </div>
-        <div class="hours">
+        <div class="hours lg-inset quiet">
           {#each w.hours.filter((_, i) => i % 3 === 0).slice(0, 8) as h, i}
             <div><span class="muted">{i === 0 ? 'Now' : hour(h.at)}</span><Icon name={sky(h.code, h.day).icon} size={34} /><b>{deg(h.temp)}</b><span class="r" class:no={h.rain < 10}>{h.rain}%</span></div>
           {/each}
@@ -70,16 +70,14 @@
         <div class="h2" data-raw>{c?.name}</div>
         <div class="muted">{app.offline ? 'Offline. The weather needs the internet.' : wx.failed ? 'The weather service could not be reached.' : 'Looking at the sky…'}</div>
       {/if}
-      <div class="acts"><span class="muted src">Weather data by Open-Meteo.com</span><button class="btn sm" data-f onclick={() => show(true)}>Change city</button><button class="btn sm primary" data-f data-default onclick={back}>Close</button></div>
+      <div class="acts"><span class="muted src">Weather data by Open-Meteo.com</span><button class="lg-pill sm" data-f onclick={() => show(true)}>Change city</button><button class="lg-pill sm pri" data-f data-default onclick={back}>Close</button></div>
     {/if}
   </div>
 </div>
 
 <style>
-  .wx { position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(4, 5, 10, 0.72); backdrop-filter: blur(22px); animation: in 0.3s var(--ease); }
-  @keyframes in { from { opacity: 0; } }
-  .panel { width: 1080px; max-height: 1000px; padding: 48px 54px 40px; border-radius: 40px; display: flex; flex-direction: column; gap: 14px; background: linear-gradient(180deg, #1b1f2d, #12141e); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6); animation: up 0.45s var(--ease); }
-  @keyframes up { from { transform: translateY(26px); opacity: 0; } }
+  .wx { z-index: 70; }
+  .panel { width: 1080px; max-height: 1000px; padding: 48px 54px 40px; display: flex; flex-direction: column; gap: 14px; }
   .muted { font-size: 1.125rem; }
   .now { display: flex; align-items: center; gap: 28px; }
   .big { color: color-mix(in srgb, var(--ac) 60%, #fff); display: grid; }
@@ -88,14 +86,13 @@
   .now .h2 { font-size: 1.875rem; }
   dl { display: grid; grid-template-columns: auto auto; gap: 12px 40px; }
   dt { font-size: 1rem; color: var(--dim); } dd { font-size: 1.25rem; font-weight: 650; }
-  .hours { display: grid; grid-template-columns: repeat(8, 1fr); margin: 26px -10px 14px; }
+  .hours { display: grid; grid-template-columns: repeat(8, 1fr); margin: 22px 0 10px; padding: 18px 10px; border-radius: 34px; }
   .hours > div { display: flex; flex-direction: column; align-items: center; gap: 10px; } .hours b { font-size: 1.375rem; font-weight: 650; } .hours .muted { font-size: 1.0625rem; }
   .r { font-size: 1rem; font-weight: 600; color: var(--ac); } .r.no { visibility: hidden; }
   .d { display: grid; grid-template-columns: 200px 40px 70px 60px 1fr 60px; align-items: center; gap: 14px; height: 54px; font-size: 1.1875rem; font-weight: 600; }
   .d + .d { border-top: 1px solid rgba(255, 255, 255, 0.07); } .d > span:last-child { text-align: right; } .lo { color: var(--dim); text-align: right; }
   .bar { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); } .bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 55%, transparent), var(--ac)); }
   .acts { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 14px; } .src { margin-right: auto; font-size: 1rem; }
-  .field { min-height: 72px; padding: 0 26px; border-radius: 24px; background: rgba(255, 255, 255, 0.07); display: flex; align-items: center; font-size: 1.5rem; margin-top: 8px; }
-  .list { display: flex; flex-direction: column; } .hit { display: flex; align-items: baseline; gap: 16px; padding: 15px 22px; border-radius: 20px; text-align: left; font-size: 1.25rem; } .hit b { font-weight: 650; } .hit span { color: var(--dim); font-size: 1.125rem; }
-  .hit:focus { background: #f3f5fc; color: #0a0c14; } .hit:focus span { color: rgba(10, 12, 20, 0.62); }
+  .field { min-height: 72px; padding: 0 30px; font-size: 1.5rem; margin-top: 8px; word-break: normal; }
+  .list { display: flex; flex-direction: column; gap: 6px; } .hit { display: flex; align-items: baseline; gap: 16px; padding: 15px 24px; border-radius: 28px; font-size: 1.25rem; } .hit b { font-weight: 650; } .hit span { color: var(--lg-sub); font-size: 1.125rem; }
 </style>

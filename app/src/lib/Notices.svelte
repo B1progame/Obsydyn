@@ -20,28 +20,28 @@
 {#if kind === 'padoff'}
   <Sheet eyebrow="Game paused" title="Controller disconnected" sub="Turn your controller back on, or connect another one. The game goes on as soon as it is back." z={88}>
     {#snippet mark()}<Icon name="pad" size={54} />{/snippet}
-    {#snippet actions()}<button class="btn primary" data-f data-default onclick={() => closeOv('padoff')}>Continue with keyboard</button>{/snippet}
+    {#snippet actions()}<button class="lg-pill pri" data-f data-default onclick={() => closeOv('padoff')}>Continue with keyboard</button>{/snippet}
   </Sheet>
 {:else if kind === 'crash'}
   <Sheet tone="warn" eyebrow="Game stopped" title="{app.crash?.title ?? 'The game'} stopped" sub="It closed a few seconds after starting. Your saves are safe; the backup from before this start is kept." z={88}>
     {#snippet mark()}<Icon name="x" size={54} />{/snippet}
     {#snippet actions()}
-      <button class="btn primary" data-f data-default onclick={() => { closeOv('crash'); if (g) playGame(g) }}><Icon name="refresh" size={24} />Try again</button>
-      <button class="btn" data-f onclick={() => toast('Log: Obsydyn/logs/' + (app.crash?.id.replace(/[:/]/g, '-') ?? 'game') + '.log')}>View log</button>
-      <button class="btn" data-f onclick={() => closeOv('crash')}>Close</button>
+      <button class="lg-pill pri" data-f data-default onclick={() => { closeOv('crash'); if (g) playGame(g) }}><Icon name="refresh" size={24} />Try again</button>
+      <button class="lg-pill" data-f onclick={() => toast('Log: Obsydyn/logs/' + (app.crash?.id.replace(/[:/]/g, '-') ?? 'game') + '.log')}>View log</button>
+      <button class="lg-pill" data-f onclick={() => closeOv('crash')}>Close</button>
     {/snippet}
   </Sheet>
 {:else}
   <Sheet eyebrow="Sign-in expired" title="Sign in to {svc} again" sub="On your phone, open the address below and enter this code." foot="{svc.toLowerCase().replace(/\W/g, '')}.com/activate" z={88}>
     {#snippet mark()}<Icon name="key" size={54} />{/snippet}
-    <div class="code">{code}</div>
+    <div class="code lg-field lg-num">{code}</div>
     {#snippet actions()}
-      <button class="btn primary" data-f data-default onclick={() => { closeOv('signin'); toast('Waiting for ' + svc + ' to confirm…') }}>I entered the code</button>
-      <button class="btn" data-f onclick={() => closeOv('signin')}>Later</button>
+      <button class="lg-pill pri" data-f data-default onclick={() => { closeOv('signin'); toast('Waiting for ' + svc + ' to confirm…') }}>I entered the code</button>
+      <button class="lg-pill" data-f onclick={() => closeOv('signin')}>Later</button>
     {/snippet}
   </Sheet>
 {/if}
 
 <style>
-  .code { font-size: 4rem; font-weight: 800; letter-spacing: 0.14em; text-align: center; padding: 14px 34px; border-radius: 28px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .code { font-size: 4rem; font-weight: 800; letter-spacing: 0.14em; justify-content: center; padding: 14px 34px; min-height: 0; border-radius: 40px; }
 </style>

@@ -38,19 +38,18 @@
     {:else}
       <div class="who">
         {#each who as p, i (p.id)}
-          <button class="pick" data-f data-default={i === 0 ? '' : undefined} onclick={() => choose(p)}><span class="av"><Avatar id={p.id} name={p.name} /></span><span class="nm">{p.name}</span>{#if p.pin}<Icon name="lock" size={18} />{/if}</button>
+          <button class="pick lg-inset" data-f data-default={i === 0 ? '' : undefined} onclick={() => choose(p)}><span class="av"><Avatar id={p.id} name={p.name} /></span><span class="nm">{p.name}</span>{#if p.pin}<Icon name="lock" size={18} />{/if}</button>
         {/each}
-        <button class="pick" data-f data-default={who.length === 0 ? '' : undefined} onclick={() => choose(null)}><span class="av guest"><Icon name="user" size={26} /></span><span class="nm">Guest</span></button>
+        <button class="pick lg-inset" data-f data-default={who.length === 0 ? '' : undefined} onclick={() => choose(null)}><span class="av guest"><Icon name="user" size={26} /></span><span class="nm">Guest</span></button>
       </div>
     {/if}
   {/snippet}
-  {#snippet actions()}<button class="btn" data-f onclick={cancelJoin}>Not now</button>{/snippet}
+  {#snippet actions()}<button class="lg-pill" data-f onclick={cancelJoin}>Not now</button>{/snippet}
 </Sheet>
 
 <style>
   .who { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: 330px; overflow: hidden auto; scrollbar-width: none; padding: 8px; margin: -4px; }
-  .pick { display: flex; align-items: center; gap: 18px; height: 84px; padding: 0 24px 0 16px; border-radius: 42px; text-align: left; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); font-size: 1.3125rem; font-weight: 650; }
-  .pick:focus { background: #fff; color: #0a0c14; transform: scale(1.03); }
+  .pick { display: flex; align-items: center; gap: 18px; height: 84px; padding: 0 24px 0 16px; border-radius: 42px; font-size: 1.3125rem; font-weight: 650; color: var(--ink); }
   .av { position: relative; width: 56px; height: 56px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
   .av.guest { background: rgba(255, 255, 255, 0.14); }
   .pick:focus .av.guest { background: rgba(10, 12, 20, 0.12); }

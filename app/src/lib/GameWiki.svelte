@@ -64,26 +64,26 @@
 <div class="wk" data-ov>
   <header>
     <div class="who">
-      <span class="eyebrow">{wiki.game?.title}</span>
+      <span class="lg-cap">{wiki.game?.title}</span>
       <div class="h2">{wiki.site?.name ?? (wiki.kind === 'pc' ? 'PCGamingWiki' : 'Game wiki')}</div>
     </div>
     <div class="chips">
-      <button class="chip plain" class:on={wiki.kind === 'fan'} data-f onclick={() => switchTo('fan')}>Fan wiki</button>
-      <button class="chip plain" class:on={wiki.kind === 'pc'} data-f onclick={() => switchTo('pc')}>PC fixes and settings</button>
+      <button class="seg lg-pill sm quiet" class:on={wiki.kind === 'fan'} data-f onclick={() => switchTo('fan')}>Fan wiki</button>
+      <button class="seg lg-pill sm quiet" class:on={wiki.kind === 'pc'} data-f onclick={() => switchTo('pc')}>PC fixes and settings</button>
     </div>
     <div class="acts">
-      <button class="btn" data-f onclick={() => { searching = !searching; q = ''; setTimeout(() => focusFirst('.wk .res [data-f]'), 60) }}><Icon name="search" size={22} />Search</button>
-      {#if trail.length}<button class="btn" data-f onclick={back}><Icon name="left" size={22} />{trail.at(-1)}</button>{/if}
-      {#if page}<button class="btn" data-f onclick={web}><Icon name="external" size={22} />Browser</button>{/if}
-      <button class="btn" data-f onclick={() => closeOv('wiki')}>Close</button>
+      <button class="lg-pill" data-f onclick={() => { searching = !searching; q = ''; setTimeout(() => focusFirst('.wk .res [data-f]'), 60) }}><Icon name="search" size={22} />Search</button>
+      {#if trail.length}<button class="lg-pill" data-f onclick={back}><Icon name="left" size={22} />{trail.at(-1)}</button>{/if}
+      {#if page}<button class="lg-pill" data-f onclick={web}><Icon name="external" size={22} />Browser</button>{/if}
+      <button class="lg-pill" data-f onclick={() => closeOv('wiki')}>Close</button>
     </div>
   </header>
 
   {#if searching}
     <div class="search">
-      <div class="field glass"><Icon name="search" size={26} /><TextCaret value={q} placeholder={'Search ' + (wiki.site?.name ?? 'the wiki')} /></div>
+      <div class="field lg-field"><Icon name="search" size={26} /><TextCaret value={q} placeholder={'Search ' + (wiki.site?.name ?? 'the wiki')} /></div>
       <div class="res">
-        {#each hits as h}<button class="hit plain" data-f onclick={() => load(h)}><Icon name="book" size={22} />{h}</button>{/each}
+        {#each hits as h}<button class="hit lg-pill sm" data-f onclick={() => load(h)}><Icon name="book" size={22} />{h}</button>{/each}
         {#if q.trim().length >= 2 && !hits.length}<div class="muted">No pages found.</div>{/if}
       </div>
       <Keys bind:value={q} onenter={() => hits[0] && load(hits[0])} max={40} />
@@ -94,10 +94,10 @@
       {#if status === 'loading'}<div class="lead">Opening the wiki…</div>
       {:else if status === 'none'}
         <div class="lead">No fan wiki was found for {wiki.game?.title}.</div>
-        <button class="btn" data-f data-default onclick={() => switchTo('pc')}><Icon name="wrench" size={22} />PC fixes and settings</button>
+        <button class="lg-pill" data-f data-default onclick={() => switchTo('pc')}><Icon name="wrench" size={22} />PC fixes and settings</button>
       {:else if status === 'error'}
         <div class="lead">This page could not be opened. Check the internet connection.</div>
-        <button class="btn" data-f data-default onclick={() => load(null, false)}>Try again</button>
+        <button class="lg-pill" data-f data-default onclick={() => load(null, false)}>Try again</button>
       {:else if page}
         <h1 data-f data-default tabindex="-1">{page.title}</h1>
         <div class="body">{@html html}</div>
@@ -113,9 +113,8 @@
   header { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
   .who { min-width: 360px; }
   .chips { display: flex; gap: 10px; }
-  .chip { height: 50px; padding: 0 22px; border-radius: 25px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); color: var(--dim); font-weight: 650; font-size: 1.0625rem; }
-  .chip.on { background: #fff; color: #0a0c14; }
-  .chip:focus { box-shadow: 0 0 0 3px var(--ac); }
+  .seg.on:not(:focus) { color: var(--ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(0, 0, 0, 0.22); }
+  .seg.on::before { opacity: 1; }
   .acts { display: flex; gap: 12px; margin-left: auto; }
   .read { flex: 1; overflow-y: auto; max-width: 1240px; padding: 0 24px 40px 4px; }
   h1 { font-size: 3rem; font-weight: 780; letter-spacing: -0.03em; margin: 0 0 22px; outline: none; }
@@ -131,14 +130,13 @@
   .body :global(table) { border-collapse: collapse; margin: 14px 0; font-size: 1.05rem; }
   .body :global(td), .body :global(th) { border: 1px solid var(--line); padding: 8px 12px; vertical-align: top; text-align: left; }
   .body :global(th) { color: var(--ink); background: rgba(255, 255, 255, 0.05); }
-  .body :global(.infobox) { float: right; width: 360px; margin: 0 0 20px 30px; padding: 18px; border-radius: 24px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 1rem; }
+  .body :global(.infobox) { float: right; width: 360px; margin: 0 0 20px 30px; padding: 18px; border-radius: 30px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.22); font-size: 1rem; }
   .body :global(.infobox h2) { font-size: 1.25rem; margin: 0 0 10px; }
   .body :global(figure) { margin: 10px 0; }
   .body :global(figcaption) { font-size: 0.95rem; color: var(--faint); }
   .src { color: var(--faint); font-size: 0.95rem; margin-top: 30px; clear: both; }
   .search { display: flex; flex-direction: column; gap: 18px; max-width: 1100px; }
-  .field { height: 76px; border-radius: 38px; display: flex; align-items: center; gap: 16px; padding: 0 28px; font-size: 1.5rem; font-weight: 600; }
+  .field { height: 76px; min-height: 0; border-radius: 38px; gap: 16px; padding: 0 28px; font-size: 1.5rem; font-weight: 600; word-break: normal; }
   .res { display: flex; flex-wrap: wrap; gap: 10px; min-height: 60px; }
-  .hit { height: 56px; padding: 0 22px; border-radius: 28px; display: flex; gap: 12px; align-items: center; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); font-size: 1.125rem; font-weight: 600; }
-  .hit:focus { background: #fff; color: #0a0c14; }
+  .hit { gap: 12px; font-weight: 600; }
 </style>

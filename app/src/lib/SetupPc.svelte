@@ -76,7 +76,7 @@
 {#if !sys}
   <div class="muted">Looking at this PC...</div>
 {:else}
-  <div class="sys"><Icon name="monitor" size={26} /><span><b>{sys.distro}</b> · signed in as {sys.me}{#if sys.autologin} · signs in by itself to {sys.autologin}{/if}</span></div>
+  <div class="sys lg-inset quiet"><Icon name="monitor" size={26} /><span><b>{sys.distro}</b> · signed in as {sys.me}{#if sys.autologin} · signs in by itself to {sys.autologin}{/if}</span></div>
   <div class="rows">
     <Row label="Family account" desc="The account the TV and everyone else use" kind="cycle" value={acct} options={ACCTS} onchange={(v) => (acct = String(v))} />
     {#if acct}
@@ -86,8 +86,8 @@
   </div>
   <p class="sum">{summary}</p>
   <div class="acts">
-    <button class="btn primary" data-f onclick={apply} disabled={busy}><Icon name={ok ? 'check' : 'shield'} size={22} />{busy ? 'Setting up...' : ok ? 'Set up again' : 'Set up this PC'}</button>
-    {#if needPw}<button class="btn" data-f onclick={() => api.openOs('netplwiz')}><Icon name="key" size={22} />Open Windows sign-in</button>{/if}
+    <button class="lg-pill lg-float pri" data-f onclick={apply} disabled={busy}><Icon name={ok ? 'check' : 'shield'} size={22} />{busy ? 'Setting up...' : ok ? 'Set up again' : 'Set up this PC'}</button>
+    {#if needPw}<button class="lg-pill lg-float" data-f onclick={() => api.openOs('netplwiz')}><Icon name="key" size={22} />Open Windows sign-in</button>{/if}
   </div>
   {#if msg}<p class="msg" class:ok>{msg}</p>{/if}
   {#if needPw}<p class="small muted">In the window, pick {user}, untick "Users must enter a user name and password", press OK and type the password there. If the tick box is missing, turn off "Only allow Windows Hello sign-in" in Sign-in options.</p>{/if}
@@ -95,7 +95,7 @@
 {/if}
 
 <style>
-  .sys { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.06); font-size: 1.0625rem; color: var(--dim); }
+  .sys { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-radius: 28px; font-size: 1.0625rem; color: var(--dim); }
   .sys b { color: var(--ink); font-weight: 650; }
   .rows { display: flex; flex-direction: column; gap: 10px; }
   .sum { font-size: 1.125rem; line-height: 1.5; color: var(--ink); margin: 0; }

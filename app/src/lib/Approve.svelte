@@ -16,7 +16,7 @@
     <Pin bind:this={cmp} title="{owner.name} has to approve this game" onsubmit={check} oncancel={() => closeOv('approve')} />
   {:else}
     <div class="h1">{owner?.name} has to approve this game</div>
-    <div class="acts"><button class="btn primary" data-f data-default onclick={ok}>Approve</button><button class="btn" data-f onclick={() => closeOv('approve')}>Cancel</button></div>
+    <div class="acts"><button class="lg-pill pri" data-f data-default onclick={ok}>Approve</button><button class="lg-pill" data-f onclick={() => closeOv('approve')}>Cancel</button></div>
   {/if}
 </div>
 

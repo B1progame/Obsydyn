@@ -13,7 +13,7 @@
   import { backHandlers } from './nav'
   import { api, type StoreDetails, type Compare, type Reviews, type Offer } from './api'
   import { isWished, toggleWish, owned, viewed, loadDetails, loadReviews, loadCompare, loadIg, loadGamepass, norm, type Pick } from './storedata.svelte'
-  import { locale } from './lang.svelte'
+  import { locale, tr } from './lang.svelte'
 
   const c = $derived(app.storeSel)
   const appid0 = $derived(c?.id.startsWith('steam:') ? c.id.slice(6) : '')
@@ -97,162 +97,180 @@
 </script>
 
 {#if c}
-<div class="si" data-ov onoptions={wish}>
- <div class="sc scroll">
-  <div class="top">
-    <div class="media">
-      {#if shot}<img class="im" src={shot} alt="" />
-      {:else if d?.trailer}<Trailer src={d.trailer} poster={trailerThumb} delay={600} />
-      {:else if c.img}<img class="im" src={pics[0]?.full ?? c.img} alt="" use:fallback={c.small} />
-      {:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
-    </div>
-    <div class="info">
-      <div class="eyebrow">{c.store}{d?.developers.length ? ' · ' + d.developers.join(', ') : ''}</div>
-      <div class="h1">{c.title}</div>
-      {#if d?.genres.length || pass || d?.age}<div class="tags">{#each d?.genres.slice(0, 4) ?? [] as x}<i>{x}</i>{/each}{#if pass}<i class="gp">Included with Game Pass</i>{/if}{#if d?.age}<i>{d.age}</i>{/if}</div>{/if}
-      <div class="pr">{#if d?.was || c.was}<s>{d?.was || c.was}</s>{/if}{d?.price || c.price || ''}{#if c.tag && c.tag.startsWith('-')}<b>{c.tag}</b>{/if}</div>
-      {#if cmp?.lowest && cmp.lowest_cents > 0}<div class="low">Lowest price ever: {cmp.lowest + (cmp.lowest_when ? ' (' + day(cmp.lowest_when) + ')' : '')}</div>{/if}
-      {#if rev}
-        <div class="rv"><span class="rl"><b>{rev.label}</b><small>{rev.percent}% of {rev.total.toLocaleString(locale())} reviews</small></span><i class="bar"><u style:width="{rev.percent}%"></u></i></div>
-      {/if}
-      <div class="facts">
-        {#if d?.released}<span><Icon name="calendar" size={20} />{d.released}</span>{/if}
-        {#if d?.controller}<span><Icon name="pad" size={20} />{CTRL[d.controller] ?? d.controller}</span>{/if}
-        {#if d?.platforms.length}<span><Icon name="desktop" size={20} />{d.platforms.map(p => (p === 'windows' ? 'Windows' : p === 'linux' ? 'Linux, SteamOS' : 'Mac')).join(', ')}</span>{/if}
-        {#if d?.modes?.length}<span><Icon name="users" size={20} />{d.modes.join(', ')}</span>{/if}
-        {#if d?.achievements}<span><Icon name="trophy" size={20} />{d.achievements} achievements</span>{/if}
-        {#if d?.dlc}<span><Icon name="plus" size={20} />{#if d.dlc === 1}1 add-on{:else}{d.dlc} add-ons{/if}</span>{/if}
-        {#if d?.metacritic}<span><Icon name="star" size={20} />Metacritic {d.metacritic}</span>{/if}
-      </div>
-      <div class="acts" data-hint="pick">
-        {#if mine}<button class="btn primary" data-f data-default onclick={() => { closeOv('storeitem'); playGame(mine) }}><Icon name="play" size={24} />Play</button>
-          <button class="btn" data-f onclick={() => { closeOv('storeitem'); openGame(mine) }}>In your library</button>
-        {:else if canOpen}
-          <span class="pair">
-            <button class="btn primary" data-f data-default onclick={best}><Icon name={c.price === 'Free' ? 'gift' : 'external'} size={24} />{c.price === 'Free' ? 'Claim' : 'Open'} in {appid0 ? 'Steam' : c.store || 'the store'}</button>
-            <span class="dd">
-              <button class="btn round" data-f onclick={toggle} aria-expanded={menu} aria-label="More stores"><span class="chev" class:up={menu}><Icon name="down" size={24} /></span></button>
-              {#if menu}
-                <div class="menu glass" bind:this={menuEl}>
-                  {#each places as x}<button class="mi plain" data-f onclick={() => choose(x)}><span class="ml">{x.label}</span><span class="ms">{x.sub}</span></button>{/each}
-                </div>
-              {/if}
-            </span>
-          </span>
+<div class="si lg-scrim">
+  {#if c.img || pics[0]}<div class="amb" style:background-image={'url("' + (pics[0]?.thumb ?? c.img) + '")'}></div>{/if}
+  <div class="panel lg" data-ov onoptions={wish}>
+   <div class="sc scroll">
+    <div class="top">
+      <div class="lcol">
+        <div class="media lg-rise" style:--i="0">
+          {#if shot}<img class="im" src={shot} alt="" />
+          {:else if d?.trailer}<Trailer src={d.trailer} poster={trailerThumb} delay={600} />
+          {:else if c.img}<img class="im" src={pics[0]?.full ?? c.img} alt="" use:fallback={c.small} />
+          {:else}<Art scene={c.scene} pal={c.pal} seed={c.seed} />{/if}
+        </div>
+        {#if pics.length}
+          <div class="shots lg-rise" style:--i="2" data-hint="pick">
+            {#if trailerThumb}<button class="sh" class:on={!shot} data-f onclick={() => (shot = null)} aria-label="Trailer"><img src={trailerThumb} alt="" loading="lazy" /><span class="pl"><Icon name="play" size={28} /></span></button>{/if}
+            {#each pics as s, i}<button class="sh" class:on={shot === s.full} data-f onclick={() => (shot = shot === s.full ? null : s.full)} aria-label="Screenshot {i + 1}"><img src={s.thumb} alt="" loading="lazy" /></button>{/each}
+          </div>
         {/if}
-        <button class="btn" data-f data-default={canOpen || mine ? undefined : ''} data-wished={wished} onclick={wish}><Icon name="heart" size={24} />{wished ? 'On wishlist' : 'Wishlist'}</button>
-        <button class="btn" data-f onclick={() => closeOv('storeitem')}>Close</button>
+      </div>
+      <div class="info lg-inset lg-rise" style:--i="1">
+        <div class="lg-cap">{c.store}{d?.developers.length ? ' · ' + d.developers.join(', ') : ''}</div>
+        <div class="h1">{c.title}</div>
+        {#if d?.genres.length || pass || d?.age}<div class="tags">{#each d?.genres.slice(0, 4) ?? [] as x}<i>{x}</i>{/each}{#if pass}<i class="gp">Included with Game Pass</i>{/if}{#if d?.age}<i>{d.age}</i>{/if}</div>{/if}
+        <div class="pr"><span class="lg-num">{d?.price || c.price || ''}</span>{#if d?.was || c.was}<s>{d?.was || c.was}</s>{/if}{#if c.tag && c.tag.startsWith('-')}<b>{c.tag}</b>{/if}</div>
+        {#if cmp?.lowest && cmp.lowest_cents > 0}<div class="low">Lowest price ever: {cmp.lowest + (cmp.lowest_when ? ' (' + day(cmp.lowest_when) + ')' : '')}</div>{/if}
+        {#if rev}
+          <div class="rv"><span class="rl"><b>{rev.label}</b><small>{rev.percent}% of {rev.total.toLocaleString(locale())} reviews</small></span><i class="bar"><u style:width="{rev.percent}%"></u></i></div>
+        {/if}
+        <div class="facts">
+          {#if d?.released}<span><Icon name="calendar" size={20} />{d.released}</span>{/if}
+          {#if d?.controller}<span><Icon name="pad" size={20} />{CTRL[d.controller] ?? d.controller}</span>{/if}
+          {#if d?.platforms.length}<span><Icon name="desktop" size={20} />{d.platforms.map(p => (p === 'windows' ? 'Windows' : p === 'linux' ? 'Linux, SteamOS' : 'Mac')).join(', ')}</span>{/if}
+          {#if d?.modes?.length}<span><Icon name="users" size={20} />{d.modes.join(', ')}</span>{/if}
+          {#if d?.achievements}<span><Icon name="trophy" size={20} />{d.achievements} achievements</span>{/if}
+          {#if d?.dlc}<span><Icon name="plus" size={20} />{#if d.dlc === 1}1 add-on{:else}{d.dlc} add-ons{/if}</span>{/if}
+          {#if d?.metacritic}<span><Icon name="star" size={20} />Metacritic {d.metacritic}</span>{/if}
+        </div>
+        <div class="acts" data-hint="pick">
+          {#if mine}<button class="lg-pill pri main" data-f data-default onclick={() => { closeOv('storeitem'); playGame(mine) }}><Icon name="play" size={24} />Play</button>
+            <button class="lg-pill" data-f onclick={() => { closeOv('storeitem'); openGame(mine) }}>In your library</button>
+          {:else if canOpen}
+            <span class="pair">
+              <button class="lg-pill pri main" data-f data-default onclick={best}><Icon name={c.price === 'Free' ? 'gift' : 'external'} size={24} />{c.price === 'Free' ? 'Claim' : 'Open'} in {appid0 ? 'Steam' : c.store || 'the store'}</button>
+              <span class="dd">
+                <button class="lg-pill round" data-f onclick={toggle} aria-expanded={menu} aria-label="More stores"><span class="chev" class:up={menu}><Icon name="down" size={24} /></span></button>
+                {#if menu}
+                  <div class="menu lg-inset" bind:this={menuEl}>
+                    {#each places as x}<button class="mi lg-pill" data-f onclick={() => choose(x)}><span class="ml">{x.label}</span><span class="ms">{x.sub}</span></button>{/each}
+                  </div>
+                {/if}
+              </span>
+            </span>
+          {/if}
+          <button class="lg-pill" class:wished data-f data-default={canOpen || mine ? undefined : ''} data-wished={wished} onclick={wish}><Icon name="heart" size={24} />{wished ? 'On wishlist' : 'Wishlist'}</button>
+          <button class="lg-pill quiet" data-f onclick={() => closeOv('storeitem')}>Close</button>
+        </div>
       </div>
     </div>
+    <div class="cols">
+      <div class="txt lg-rise" style:--i="3">
+        {#if d?.about}<div class="lg-cap ac">{tr('About this game')}</div><p class="about">{d.about}</p>{/if}
+        {#if appid && !d}<div class="lead">Loading the store page...</div>{/if}
+      </div>
+      <div class="cmp lg-rise" style:--i="4" data-hint="pick">
+        <div class="h2">Where to buy</div>
+        <div class="note">{cmp && cmp.offers.length ? "Prices from CheapShark and GOG, each in its store's currency. A row opens that store's page." : 'Choose a store to open its page.'}</div>
+        {#each cmp?.offers ?? [] as o, i}
+          <button class="of lg-inset" class:best={i === 0 && o.cur === 'USD'} data-f onclick={() => site(o.url, o.store)}>
+            <span class="lo"><b>{o.store.slice(0, 1)}</b>{#if o.logo}<img src={o.logo} alt="" loading="lazy" onerror={e => (e.currentTarget as HTMLElement).remove()} />{/if}</span>
+            <span class="os">{o.store}{#if i === 0 && o.cur === 'USD'}<em>Cheapest</em>{/if}</span>
+            <span class="ow">{#if o.was}<s>{o.was}</s>{/if}</span>
+            <span class="op lg-num">{o.price}</span>
+            <span class="od">{#if o.off > 0}-{o.off}%{/if}</span>
+            <Icon name="external" size={20} />
+          </button>
+        {/each}
+        {#if ig}
+          <button class="of lg-inset" data-f onclick={() => site(ig!.url, 'Instant Gaming')}>
+            <span class="lo"><b>I</b></span>
+            <span class="os wide">Instant Gaming<em class="soft">Key reseller</em></span>
+            <span class="op lg-num">{ig.price}</span>
+            <span class="od"></span>
+            <Icon name="external" size={20} />
+          </button>
+        {:else if ig === null}
+          <button class="of lg-inset" data-f onclick={() => site('https://www.instant-gaming.com/en/search/?q=' + q, 'Instant Gaming')}>
+            <span class="lo"><b>I</b></span>
+            <span class="os">Check price on Instant Gaming</span>
+            <span class="ow"></span><span class="op"></span><span class="od"></span>
+            <Icon name="external" size={20} />
+          </button>
+        {/if}
+        <div class="note">{ig ? 'Instant Gaming sells keys, read from its public product page. Prices there are in euros.' : ig === null ? 'Instant Gaming has no PC key for this exact title that Obsydyn could find; its own search opens.' : 'Looking up Instant Gaming...'}</div>
+      </div>
+    </div>
+   </div>
   </div>
-  {#if pics.length}
-    <div class="shots" data-hint="pick">
-      {#if trailerThumb}<button class="sh plain" class:on={!shot} data-f onclick={() => (shot = null)} aria-label="Trailer"><img src={trailerThumb} alt="" loading="lazy" /><span class="pl"><Icon name="play" size={28} /></span></button>{/if}
-      {#each pics as s, i}<button class="sh plain" class:on={shot === s.full} data-f onclick={() => (shot = shot === s.full ? null : s.full)} aria-label="Screenshot {i + 1}"><img src={s.thumb} alt="" loading="lazy" /></button>{/each}
-    </div>
-  {/if}
-  <div class="cols">
-    <div class="txt">
-      {#if d?.about}<p class="about">{d.about}</p>{/if}
-      {#if appid && !d}<div class="lead">Loading the store page...</div>{/if}
-    </div>
-    <div class="cmp" data-hint="pick">
-      <div class="h2">Where to buy</div>
-      <div class="note">{cmp && cmp.offers.length ? "Prices from CheapShark and GOG, each in its store's currency. A row opens that store's page." : 'Choose a store to open its page.'}</div>
-      {#each cmp?.offers ?? [] as o, i}
-        <button class="of plain" class:best={i === 0 && o.cur === 'USD'} data-f onclick={() => site(o.url, o.store)}>
-          <span class="lg"><b>{o.store.slice(0, 1)}</b>{#if o.logo}<img src={o.logo} alt="" loading="lazy" onerror={e => (e.currentTarget as HTMLElement).remove()} />{/if}</span>
-          <span class="os">{o.store}{#if i === 0 && o.cur === 'USD'}<em>Cheapest</em>{/if}</span>
-          <span class="ow">{#if o.was}<s>{o.was}</s>{/if}</span>
-          <span class="op">{o.price}</span>
-          <span class="od">{#if o.off > 0}-{o.off}%{/if}</span>
-          <Icon name="external" size={20} />
-        </button>
-      {/each}
-      {#if ig}
-        <button class="of plain" data-f onclick={() => site(ig!.url, 'Instant Gaming')}>
-          <span class="lg"><b>I</b></span>
-          <span class="os wide">Instant Gaming<em class="soft">Key reseller</em></span>
-          <span class="op">{ig.price}</span>
-          <span class="od"></span>
-          <Icon name="external" size={20} />
-        </button>
-      {:else if ig === null}
-        <button class="of plain" data-f onclick={() => site('https://www.instant-gaming.com/en/search/?q=' + q, 'Instant Gaming')}>
-          <span class="lg"><b>I</b></span>
-          <span class="os">Check price on Instant Gaming</span>
-          <span class="ow"></span><span class="op"></span><span class="od"></span>
-          <Icon name="external" size={20} />
-        </button>
-      {/if}
-      <div class="note">{ig ? 'Instant Gaming sells keys, read from its public product page. Prices there are in euros.' : ig === null ? 'Instant Gaming has no PC key for this exact title that Obsydyn could find; its own search opens.' : 'Looking up Instant Gaming...'}</div>
-    </div>
-  </div>
- </div>
- <StoreHints sets={{ pick: [['A', 'Select'], ['Y', 'Wishlist'], ['B', 'Back']] }} floor={22} />
+  <StoreHints sets={{ pick: [['A', 'Select'], ['Y', 'Wishlist'], ['B', 'Back']] }} floor={22} />
 </div>
 {/if}
 
 <style>
-  .si { position: absolute; inset: 0; z-index: 64; background: rgba(5, 6, 10, 0.92); backdrop-filter: blur(30px); animation: in 0.3s var(--ease); }
-  .sc { position: absolute; inset: 0 0 64px 0; padding: 64px 96px 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 34px; }
+  .si { z-index: 64; animation: in 0.3s var(--ease); overflow: hidden; }
   @keyframes in { from { opacity: 0; } }
-  .top { display: grid; grid-template-columns: 1040px 1fr; gap: 48px; align-items: start; }
-  .media { position: relative; aspect-ratio: 16 / 9; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
-  .media::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+  /* the game's own picture, blurred, lights the scene behind the glass. A sibling of the panel, never an ancestor */
+  .amb { position: absolute; inset: -80px; background-size: cover; background-position: center; filter: blur(80px) saturate(1.15) brightness(0.42); transform: scale(1.1); pointer-events: none; }
+  .panel { width: 1728px; height: 960px; overflow: hidden; }
+  .sc { height: 100%; padding: 40px 48px 44px; display: flex; flex-direction: column; gap: 40px; }
+  .top { display: grid; grid-template-columns: 1fr 576px; gap: 32px; align-items: start; }
+  .lcol { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .media { position: relative; aspect-ratio: 16 / 9; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1); }
   .im { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .info { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; min-width: 0; }
-  .h1 { font-size: 3rem; line-height: 1.05; }
+  .info { position: relative; z-index: 6; display: flex; flex-direction: column; gap: 16px; padding: 34px 36px 36px; min-width: 0; }
+  .h1 { font-size: 2.75rem; line-height: 1.05; letter-spacing: -0.03em; overflow-wrap: anywhere; }
   .tags { display: flex; gap: 8px; flex-wrap: wrap; }
-  .tags i { font-style: normal; font-size: 0.95rem; font-weight: 650; padding: 6px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); }
-  .pr { font-size: 2rem; font-weight: 750; display: flex; align-items: baseline; gap: 14px; }
-  .pr s { color: var(--dim); font-weight: 500; font-size: 1.4rem; }
-  .pr b { font-size: 1rem; padding: 4px 12px; border-radius: 12px; background: #fff; color: #0a0c14; }
-  .low { margin-top: -8px; font-size: 1rem; color: var(--faint); }
-  .rv { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
-  .rl { display: flex; align-items: baseline; gap: 14px; font-size: 1.125rem; }
+  .tags i { font-style: normal; font-size: 0.9375rem; font-weight: 600; padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); color: var(--dim); }
+  .tags i.gp { background: var(--ac2, var(--ac)); color: #0a0c14; box-shadow: none; font-weight: 700; }
+  .pr { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+  .pr .lg-num { font-size: 2.75rem; font-weight: 700; line-height: 1; }
+  .pr s { color: var(--dim); font-weight: 500; font-size: 1.3rem; }
+  .pr b { font-size: 1rem; padding: 4px 12px; border-radius: 12px; background: var(--ac2, var(--ac)); color: #0a0c14; align-self: center; }
+  .low { margin-top: -6px; font-size: 1rem; color: var(--dim); }
+  .rv { display: flex; flex-direction: column; gap: 9px; }
+  .rl { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; font-size: 1.125rem; }
   .rl b { font-weight: 700; }
   .rl small { font-size: 0.9375rem; color: var(--dim); }
-  .bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-  .bar u { display: block; height: 100%; border-radius: 3px; background: var(--ac2, var(--ac)); text-decoration: none; }
-  .facts { display: flex; flex-direction: column; gap: 9px; color: var(--dim); font-size: 1.0625rem; }
-  .facts span { display: flex; gap: 12px; align-items: center; }
-  .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
-  .shots { display: flex; gap: 16px; overflow-x: auto; padding: 12px; margin: -12px; flex: none; scrollbar-width: none; }
-  .sh { flex: none; width: 300px; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); transition: transform 0.2s var(--ease); }
+  .bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+  .bar u { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--ac), var(--ac2, var(--ac))); text-decoration: none; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; color: var(--dim); font-size: 1rem; padding: 18px 0; border-block: 1px solid rgba(255, 255, 255, 0.1); }
+  .facts:not(:has(span)) { display: none; }
+  .facts span { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+  .acts .lg-pill { height: 64px; padding: 0 28px; font-size: 1.25rem; }
+  .acts .lg-pill.quiet { padding: 0 22px; }
+  .acts .lg-pill.wished :global(svg) { fill: #ff8fb1; stroke: #ff8fb1; }
+  .acts .lg-pill.wished:focus :global(svg) { fill: #d6336c; stroke: #d6336c; }
+  .acts .lg-pill.round { width: 64px; padding: 0; }
+  .pair { display: flex; gap: 10px; flex: 1 1 100%; }
+  .pair .main { flex: 1; }
+  .shots { display: flex; gap: 14px; overflow-x: auto; padding: 12px; margin: -12px; flex: none; scrollbar-width: none; }
+  .sh { position: relative; flex: none; width: 216px; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 10px 22px -10px rgba(0, 0, 0, 0.7); transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease); }
   .sh img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .sh.on { box-shadow: 0 0 0 4px var(--ac); }
-  .sh:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff; }
-  .cols { display: grid; grid-template-columns: 1fr 700px; gap: 56px; align-items: start; }
-  .about { font-size: 1.3125rem; line-height: 1.6; color: var(--dim); max-width: 900px; margin: 0; }
-  .cmp { display: flex; flex-direction: column; gap: 8px; }
-  .note { font-size: 0.9375rem; color: var(--faint); margin-bottom: 8px; }
-  .lg { position: relative; width: 34px; height: 34px; display: grid; place-items: center; }
-  .lg b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9px; background: rgba(255, 255, 255, 0.12); font-size: 1rem; font-weight: 750; }
-  .lg img { position: relative; max-width: 34px; max-height: 34px; border-radius: 8px; background: #0a0c14; }
-  .os em.soft { background: rgba(255, 255, 255, 0.12); color: var(--dim); }
-  .tags i.gp { background: var(--ac2, var(--ac)); color: #0a0c14; border-color: transparent; }
-  .sh { position: relative; }
+  .sh.on { box-shadow: 0 0 0 3px var(--ac), 0 10px 22px -10px rgba(0, 0, 0, 0.7); }
+  .sh:focus { transform: scale(1.06); box-shadow: 0 0 0 3px #fff, 0 0 36px color-mix(in srgb, var(--ac) 55%, transparent); }
   .pl { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
-  .of { display: grid; grid-template-columns: 34px 1fr 110px 120px 70px 28px; align-items: center; gap: 14px; padding: 14px 22px; border-radius: 22px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-size: 1.1875rem; }
-  .of.best { background: rgba(255, 255, 255, 0.1); }
-  .of:focus { background: #fff; color: #0a0c14; transform: scale(1.02); }
-  .os { font-weight: 680; white-space: nowrap; display: flex; align-items: center; gap: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 680px; gap: 56px; align-items: start; }
+  .txt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .about { font-size: 1.25rem; line-height: 1.65; color: var(--ink); opacity: 0.82; max-width: 820px; margin: 0; }
+  .lead { font-size: 1.125rem; color: var(--dim); }
+  .cmp { display: flex; flex-direction: column; gap: 10px; }
+  .h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+  .note { font-size: 0.9375rem; color: var(--dim); line-height: 1.45; margin-bottom: 4px; }
+  .of { display: grid; grid-template-columns: 44px 1fr 100px 110px 64px 24px; align-items: center; gap: 14px; padding: 14px 24px 14px 18px; border-radius: 26px; font-size: 1.1875rem; width: 100%; }
+  .of.best { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+  .lo { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+  .lo b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 13px; background: rgba(255, 255, 255, 0.12); font-size: 1.125rem; font-weight: 750; }
+  .lo img { position: relative; max-width: 44px; max-height: 44px; border-radius: 12px; background: #0a0c14; }
+  .os { font-weight: 660; white-space: nowrap; display: flex; align-items: center; gap: 12px; min-width: 0; }
   .os.wide { grid-column: 2 / 4; }
   .os em { font-style: normal; font-size: 0.75rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 10px; border-radius: 10px; background: var(--ac2, var(--ac)); color: #0a0c14; }
-  .ow s { color: var(--faint); font-size: 1rem; }
-  .op { font-weight: 750; text-align: right; }
-  .od { color: var(--dim); font-size: 1rem; }
-  .of:focus .ow s, .of:focus .od { color: rgba(10, 12, 20, 0.6); }
-  .pair { display: inline-flex; gap: 10px; }
+  .os em.soft { background: rgba(255, 255, 255, 0.14); color: var(--dim); }
+  .of:focus .os em.soft { background: rgba(10, 12, 20, 0.1); color: var(--lg-sub); }
+  .ow s { color: var(--lg-sub); font-size: 1rem; }
+  .op { font-weight: 720; text-align: right; }
+  .od { color: var(--lg-sub); font-size: 1rem; }
+  .of > :global(svg) { color: var(--lg-sub); }
   .dd { position: relative; display: inline-flex; }
   .chev { display: inline-flex; transition: transform 0.2s var(--ease); }
   .chev.up { transform: rotate(180deg); }
-  .menu { position: absolute; left: 0; top: calc(100% + 10px); z-index: 5; min-width: 420px; border-radius: 30px; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: rgba(22, 24, 34, 0.97); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); animation: drop 0.2s var(--ease); }
+  .menu { position: absolute; right: 0; top: calc(100% + 12px); z-index: 5; width: 440px; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03)), #1a1e36; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 34px 70px -10px rgba(0, 0, 0, 0.7); animation: drop 0.2s var(--ease); }
   @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
-  .mi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px; border-radius: 22px; text-align: left; }
-  .ml { font-size: 1.25rem; font-weight: 700; }
-  .ms { font-size: 0.95rem; color: var(--dim); }
-  .mi:focus { background: #fff; color: #0a0c14; }
-  .mi:focus .ms { color: rgba(10, 12, 20, 0.6); }
+  .mi.lg-pill { height: auto; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 14px 22px; border-radius: 24px; text-align: left; white-space: normal; }
+  .mi.lg-pill:not(:focus) { background: transparent; box-shadow: none; }
+  .mi.lg-pill:not(:focus)::before { opacity: 0; }
+  .ml { font-size: 1.1875rem; font-weight: 680; }
+  .ms { font-size: 0.9375rem; font-weight: 450; color: var(--lg-sub); line-height: 1.35; }
 </style>

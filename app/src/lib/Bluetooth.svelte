@@ -86,12 +86,12 @@
   const stateOf = (d: BtDevice) => busy === d.id ? tr('Working...') : d.connected ? tr('Connected') : d.paired ? tr('Paired') : tr('Ready to pair')
 </script>
 
-<div class="bt" data-ov>
-  <div class="panel">
+<div class="bt lg-scrim">
+  <div class="panel lg" data-ov>
     <header>
-      <div class="mark"><Icon name="bluetooth" size={40} /></div>
+      <div class="mark lg-orb"><Icon name="bluetooth" size={40} /></div>
       <div class="head">
-        <div class="eyebrow">Bluetooth</div>
+        <div class="lg-cap">Bluetooth</div>
         <div class="title">{!info ? tr('Looking') : !info.present ? tr('No Bluetooth adapter') : !info.on ? tr('Bluetooth is off') : mine.find(d => d.connected)?.name ?? tr('Nothing connected')}</div>
         <div class="sub">{#if info?.on}{mine.filter(d => d.connected).length ? tf('{0} connected', mine.filter(d => d.connected).length) + ' · ' : ''}{scanning ? tr('Looking for devices nearby...') : tr('Nearby devices are listed below')}{/if}</div>
       </div>
@@ -103,27 +103,27 @@
         <div class="wl">
           <div class="h2">{tr('Pair a controller')}</div>
           <Row label="Which controller" kind="cycle" value={wizKind} options={pairs(PAD_HINTS.map(h => [h.id, h.name]))} onchange={v => (wizKind = String(v))} />
-          <div class="hint"><Icon name="pad" size={30} /><p>{tr(hint.hint)}</p></div>
+          <div class="hint lg-inset quiet"><Icon name="pad" size={30} /><p>{tr(hint.hint)}</p></div>
         </div>
         <div class="wr">
-          <div class="ring" class:go={!wizMsg}><Icon name="bluetooth" size={54} /></div>
+          <div class="ring lg-orb" class:go={!wizMsg}><Icon name="bluetooth" size={54} /></div>
           <div class="wm">{wizMsg || tr('Waiting for your controller...')}</div>
           <div class="muted">{tr('It pairs by itself as soon as it shows up.')}</div>
-          <button class="btn" data-f data-default onclick={() => (wiz = false)}>{tr('Cancel')}</button>
+          <button class="lg-pill" data-f data-default onclick={() => (wiz = false)}>{tr('Cancel')}</button>
         </div>
       </div>
     {:else}
       <div class="cols">
         <div class="side">
           {#if info?.present}<Row label="Bluetooth" desc={info.on ? 'The adapter is on' : 'The adapter is off'} kind="toggle" on={info.on} onchange={v => power(!!v)} />{/if}
-          {#if info?.on}<button class="quick" data-f onclick={startWiz}><Icon name="pad" size={34} /><span>{tr('Pair a controller')}<small>{tr('Shows how, then pairs it for you')}</small></span></button>{/if}
+          {#if info?.on}<button class="quick lg-pill pri" data-f onclick={startWiz}><Icon name="pad" size={34} /><span>{tr('Pair a controller')}<small>{tr('Shows how, then pairs it for you')}</small></span></button>{/if}
           <Row label="System settings" desc="Everything else about Bluetooth" kind="button" value="Open" onclick={() => api.openOs('bluetooth').catch(e => toast(String(e)))} />
         </div>
         <div class="list scroll">
           {#if info?.on}
             <div class="eyebrow">{tr('Your devices')}</div>
             {#each mine as d (d.id)}
-              <button class="dev plain" class:cur={d.connected} data-f onclick={() => pick(d)} onoptions={() => (sheet = d)}>
+              <button class="dev lg-inset" class:cur={d.connected} data-f onclick={() => pick(d)} onoptions={() => (sheet = d)}>
                 <span class="ic"><Icon name={ICON[d.kind] ?? 'bluetooth'} size={34} /></span>
                 <span class="nm">{d.name}<small>{tr(KIND[d.kind] ?? 'Device')} · {stateOf(d)}</small></span>
                 {#if d.connected}<Icon name="check" size={28} />{/if}
@@ -131,7 +131,7 @@
             {:else}<div class="none">{tr('No paired devices yet.')}</div>{/each}
             <div class="eyebrow gap">{tr('Nearby')}</div>
             {#each near as d (d.id)}
-              <button class="dev plain" data-f onclick={() => pick(d)}>
+              <button class="dev lg-inset" data-f onclick={() => pick(d)}>
                 <span class="ic"><Icon name={ICON[d.kind] ?? 'bluetooth'} size={34} /></span>
                 <span class="nm">{d.name}<small>{tr(KIND[d.kind] ?? 'Device')} · {stateOf(d)}</small></span>
                 {#if d.rssi !== null}<Signal level={d.rssi} size={30} />{/if}
@@ -146,16 +146,16 @@
   </div>
 
   {#if sheet}
-    <div class="sheet" data-ov>
-      <div class="sc glass">
+    <div class="sheet lg-scrim">
+      <div class="sc lg" data-ov>
         <div class="h2">{sheet.name}</div>
         <div class="muted">{tr(KIND[sheet.kind] ?? 'Device')} · {stateOf(sheet)}</div>
         <div class="sacts">
-          {#if sheet.connected}<button class="btn primary" data-f data-default onclick={() => run(sheet!, 'disconnect')}>{tr('Disconnect')}</button>
-          {:else if sheet.paired}<button class="btn primary" data-f data-default onclick={() => run(sheet!, 'connect')}>{tr('Connect')}</button>
-          {:else}<button class="btn primary" data-f data-default onclick={() => run(sheet!, 'pair')}>{tr('Pair')}</button>{/if}
-          {#if sheet.paired}<button class="btn danger" data-f onclick={() => run(sheet!, 'forget')}>{tr('Forget this device')}</button>{/if}
-          <button class="btn" data-f onclick={() => (sheet = null)}>{tr('Cancel')}</button>
+          {#if sheet.connected}<button class="lg-pill pri" data-f data-default onclick={() => run(sheet!, 'disconnect')}>{tr('Disconnect')}</button>
+          {:else if sheet.paired}<button class="lg-pill pri" data-f data-default onclick={() => run(sheet!, 'connect')}>{tr('Connect')}</button>
+          {:else}<button class="lg-pill pri" data-f data-default onclick={() => run(sheet!, 'pair')}>{tr('Pair')}</button>{/if}
+          {#if sheet.paired}<button class="lg-pill danger" data-f onclick={() => run(sheet!, 'forget')}>{tr('Forget this device')}</button>{/if}
+          <button class="lg-pill" data-f onclick={() => (sheet = null)}>{tr('Cancel')}</button>
         </div>
       </div>
     </div>
@@ -163,12 +163,12 @@
 </div>
 
 <style>
-  .bt { position: absolute; inset: 0; z-index: 66; display: grid; place-items: center; background: radial-gradient(70% 60% at 50% 45%, rgba(12, 14, 28, 0.6), rgba(3, 4, 8, 0.88)); backdrop-filter: blur(30px); animation: fade 0.35s var(--ease); }
+  .bt { z-index: 66; }
   @keyframes fade { from { opacity: 0; } }
-  .panel { width: 1500px; height: 860px; border-radius: 48px; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(180deg, rgba(22, 25, 44, 0.94), rgba(12, 14, 26, 0.96)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 60px 140px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08); animation: rise 0.5s var(--ease); }
+  .panel { width: 1500px; height: 860px; display: flex; flex-direction: column; overflow: hidden; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
   header { display: flex; align-items: center; gap: 30px; padding: 40px 52px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-  .mark { width: 96px; height: 96px; flex: none; display: grid; place-items: center; border-radius: 30px; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
+  .mark { --s: 96px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -6px rgba(0, 0, 0, 0.5), 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
   .head { flex: 1; min-width: 0; }
   .title { font-size: 2.5rem; font-weight: 760; letter-spacing: -0.01em; line-height: 1.1; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: 1.1875rem; color: var(--dim); margin-top: 8px; min-height: 1.4em; }
@@ -177,35 +177,34 @@
   @keyframes pu { 50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--ac) 20%, transparent); } }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 520px 1fr; gap: 36px; padding: 28px 52px 8px; }
   .side { display: flex; flex-direction: column; gap: 14px; }
-  .quick { display: flex; align-items: center; gap: 22px; padding: 22px 28px; border-radius: 30px; text-align: left; font-size: 1.5rem; font-weight: 700; color: #0a0c14; background: linear-gradient(135deg, #fff, color-mix(in srgb, var(--ac2, var(--ac)) 30%, #fff)); border: 0; }
-  .quick small { display: block; font-size: 1.0625rem; font-weight: 550; color: rgba(10, 12, 20, 0.62); margin-top: 3px; }
-  .quick:focus { transform: scale(1.03); }
+  .quick { height: auto; padding: 22px 30px; border-radius: 38px; justify-content: flex-start; gap: 22px; text-align: left; white-space: normal; font-size: 1.5rem; font-weight: 700; }
+  .quick small { display: block; font-size: 1.0625rem; font-weight: 550; color: rgba(255, 255, 255, 0.8); margin-top: 3px; }
+  .quick:focus small { color: var(--lg-sub); }
   .list { display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 30px; margin: 0 -14px; }
   .gap { margin-top: 18px; }
-  .dev { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 16px; border-radius: 30px; text-align: left; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-size: 1.5rem; font-weight: 650; }
-  .dev.cur { background: color-mix(in srgb, var(--ac) 16%, rgba(255, 255, 255, 0.06)); border-color: color-mix(in srgb, var(--ac) 40%, transparent); }
-  .dev:focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(232, 238, 255, 0.88)); color: #0a0c14; transform: scale(1.015); }
-  .dev:focus small { color: rgba(10, 12, 20, 0.6); }
-  .ic { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.09); flex: none; }
+  .dev { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 16px; border-radius: 34px; font-size: 1.5rem; font-weight: 650; color: var(--ink); }
+  .dev.cur:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
+  .ic { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.09); flex: none; }
   .dev:focus .ic { background: rgba(10, 12, 20, 0.08); }
   .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nm small { font-size: 1rem; font-weight: 550; color: var(--dim); }
+  .nm small { font-size: 1rem; font-weight: 550; color: var(--lg-sub); }
+  .danger { color: #ff9a9a; }
   .none, .empty { padding: 26px 8px; color: var(--dim); font-size: 1.25rem; }
   .empty { padding: 60px 20px; text-align: center; font-size: 1.375rem; }
   .wiz { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 520px; gap: 40px; padding: 30px 52px 8px; }
   .wl { display: flex; flex-direction: column; gap: 18px; }
-  .hint { display: flex; gap: 22px; align-items: flex-start; padding: 26px 30px; border-radius: 30px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .hint { display: flex; gap: 22px; align-items: flex-start; padding: 26px 30px; border-radius: 34px; }
   .hint p { margin: 0; font-size: 1.375rem; line-height: 1.5; }
   .wr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
-  .ring { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); }
+  .ring { --s: 150px; width: 150px; height: 150px; }
   .ring.go { animation: rg 1.8s ease-out infinite; }
   @keyframes rg { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac) 55%, transparent); } 100% { box-shadow: 0 0 0 46px transparent; } }
   .wm { font-size: 1.5rem; font-weight: 700; }
-  .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--faint); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot span { display: inline-flex; align-items: center; gap: 10px; }
   .foot i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 750; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
-  .sheet { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(4, 5, 9, 0.6); backdrop-filter: blur(18px); }
-  .sc { width: 760px; border-radius: 40px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
+  .sheet { position: absolute; inset: 0; z-index: 4; }
+  .sc { width: 760px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
   .sacts { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
-  .sacts .btn { justify-content: center; }
+  .sacts .lg-pill { justify-content: center; }
 </style>

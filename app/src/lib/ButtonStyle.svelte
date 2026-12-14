@@ -3,7 +3,7 @@
   // for this game, and (last resort, only when asked) changing the game's files with a one-click restore.
   import Row from './Row.svelte'
   import Entry from './Entry.svelte'
-  import { gs, setG, toast } from './state.svelte'
+  import { gs, setG, toast, showHelper } from './state.svelte'
   import { api, type ButtonInfo } from './api'
   import { tr } from './lang.svelte'
   import { backHandlers } from './nav'
@@ -57,6 +57,8 @@
       <div class="d">{info.chosen === 'auto' ? tr('Automatic: ') + tr(NAMES[info.pad] ?? 'Xbox') + tr(' buttons, from the controller Obsydyn sees.') : tr('Using ') + tr(NAMES[info.style] ?? 'Xbox') + tr(' buttons.')}</div>
     </div>
   </div>
+  <Row label="Buttons in this game" desc="Which button of your controller each prompt in the game means" kind="button" value="Show" onclick={() => showHelper(id)} />
+  {#if info.mod_hint}<Row label={tr('A community mod changes the buttons:') + ' ' + info.mod_hint.name} desc="Obsydyn never downloads or installs mods. Check the mod's own page first." kind="button" value="Open page" onclick={() => api.openUrl(info!.mod_hint!.url).catch(e => toast(String(e)))} />{/if}
   {#if info.patch.applied}
     <Row label="Restore the game's original files" desc="You changed this game's files from here. This puts every file back." kind="button" value="Restore" onclick={restore} />
   {/if}

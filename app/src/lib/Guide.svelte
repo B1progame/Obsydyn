@@ -99,11 +99,11 @@
 
 {#snippet actions(primary: boolean)}
   <div class="acts">
-    <button class="btn" class:primary={primary} data-f data-default={s.id === 'library' ? undefined : ''} onclick={next}>{primaryLabel}{#if !last}<Icon name="right" size={22} />{/if}</button>
+    <button class="lg-pill lg-float" class:pri={primary} data-f data-default={s.id === 'library' ? undefined : ''} onclick={next}>{primaryLabel}{#if !last}<Icon name="right" size={22} />{/if}</button>
   </div>
   <div class="sub">
-    {#if i > 0}<button class="qb" data-f onclick={prev}><Icon name="left" size={20} />{t('back')}</button>{/if}
-    {#if s.id === 'welcome'}<button class="qb" data-f onclick={skip}>{t('guide.later')}</button>{:else if !last}<button class="qb" data-f onclick={skip}>{t('skip')}</button>{/if}
+    {#if i > 0}<button class="qb lg-pill sm quiet" data-f onclick={prev}><Icon name="left" size={20} />{t('back')}</button>{/if}
+    {#if s.id === 'welcome'}<button class="qb lg-pill sm quiet" data-f onclick={skip}>{t('guide.later')}</button>{:else if !last}<button class="qb lg-pill sm quiet" data-f onclick={skip}>{t('skip')}</button>{/if}
   </div>
 {/snippet}
 
@@ -114,17 +114,17 @@
   {#if s.tour}
     <!-- the tour looks at the real top bar, so the card stays low and small -->
     {#key s.id}
-      <div class="dock glass {dir}">
+      <div class="dock lg {dir}">
         <div class="dl">
           <div class="eyebrow">{tr(s.label)} · {i + 1} / {steps.length}</div>
           <div class="dt">{tr(s.title)}</div>
           <p class="dp">{tr(s.text)}</p>
         </div>
         <div class="da">
-          <button class="btn primary" data-f data-default onclick={next}>{primaryLabel}<Icon name="right" size={22} /></button>
+          <button class="lg-pill pri" data-f data-default onclick={next}>{primaryLabel}<Icon name="right" size={22} /></button>
           <div class="sub">
-            <button class="qb" data-f onclick={prev}><Icon name="left" size={20} />{t('back')}</button>
-            <button class="qb" data-f onclick={skip}>{t('skip')}</button>
+            <button class="qb lg-pill sm quiet" data-f onclick={prev}><Icon name="left" size={20} />{t('back')}</button>
+            <button class="qb lg-pill sm quiet" data-f onclick={skip}>{t('skip')}</button>
           </div>
         </div>
         <i class="dtrack"><i style:width="{pct}%"></i></i>
@@ -165,14 +165,14 @@
       {#key s.id}
         <section class="two {dir}">
           <div class="lhs">
-            <div class="ico"><Icon name={s.icon} size={34} /></div>
+            <div class="ico lg-orb"><Icon name={s.icon} size={34} /></div>
             <h1 class="h1">{tr(s.title)}</h1>
             <p class="lead">{tr(s.text)}</p>
             {@render actions(s.id !== 'library' || !plain)}
           </div>
           <div class="rhs scroll" class:center={s.id === 'library'}>
             {#if s.id === 'profile'}
-              <div class="field"><TextCaret value={name} placeholder="Your name" /></div>
+              <div class="field lg-field"><TextCaret value={name} placeholder="Your name" /></div>
               <Keys bind:value={name} onenter={next} max={16} />
             {:else if s.id === 'family'}
               <Family />
@@ -187,12 +187,12 @@
                 <Row label="Language" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => { setG('lang', String(v)); setLanguage(String(v)).then(() => (app.lang = String(v))) }} />
               </div>
             {:else if s.id === 'look'}
-              <div class="themes">{#each THEME_IDS as id}<button class="th" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i><span>{THEMES[id].name}</span>{#if pv('theme', 'obsidian') === id}<b><Icon name="check" size={20} /></b>{/if}</button>{/each}</div>
+              <div class="themes">{#each THEME_IDS as id}<button class="th lg-inset" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i><span>{THEMES[id].name}</span>{#if pv('theme', 'obsidian') === id}<b><Icon name="check" size={20} /></b>{/if}</button>{/each}</div>
               <Row label="Follow the seasons" kind="toggle" on={pbool('auto_season')} onchange={(v) => setP('auto_season', String(v))} />
             {:else if s.id === 'library'}
               <ul class="srcs">{#each SOURCES as [n, ic]}<li><Icon name={ic} size={26} /><span data-raw>{n}</span></li>{/each}</ul>
               <div class="scanrow">
-                <button class="btn" class:primary={plain} data-f data-default onclick={scan}><Icon name="refresh" size={24} />Find my games</button>
+                <button class="lg-pill lg-float" class:pri={plain} data-f data-default onclick={scan}><Icon name="refresh" size={24} />Find my games</button>
                 {#if found >= 0 || app.games.length > 0}<span class="cnt"><Icon name="check" size={22} />{found >= 0 ? found : app.games.length} games</span>{/if}
               </div>
             {/if}
@@ -230,7 +230,7 @@
   /* hints for the main keys */
   .keys { position: absolute; left: 120px; bottom: 56px; display: flex; gap: 36px; font-size: 1.0625rem; color: var(--faint); }
   .keys span { display: flex; align-items: center; gap: 12px; }
-  kbd { font: inherit; font-size: 0.9375rem; font-weight: 650; min-width: 38px; height: 34px; padding: 0 10px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.22); color: var(--dim); }
+  kbd { font: inherit; font-size: 0.9375rem; font-weight: 650; min-width: 38px; height: 34px; padding: 0 10px; display: grid; place-items: center; border-radius: 17px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.25); color: var(--ink); }
 
   /* centred steps: welcome and ready */
   .mid { position: absolute; inset: 150px 0 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 26px; }
@@ -245,25 +245,23 @@
   /* two columns: the words, and what to do */
   .two { position: absolute; inset: 150px 120px 110px; display: grid; grid-template-columns: 560px 1fr; gap: 110px; align-items: center; }
   .lhs { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
-  .ico { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: var(--ac); border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); }
+  .ico { --s: 72px; color: var(--ac); }
   .h1 { font-size: 3.5rem; line-height: 1.08; text-wrap: balance; }
   .lead { font-size: 1.4375rem; line-height: 1.5; color: var(--dim); margin: 0; }
   .acts { display: flex; gap: 16px; margin-top: 14px; }
   .sub { display: flex; gap: 6px; margin-left: -26px; }
-  .qb { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 26px; border-radius: 28px; font-size: 1.1875rem; font-weight: 600; color: var(--dim); white-space: nowrap; }
-  .qb:focus { background: #fff; color: #0a0c14; }
   .rhs { display: flex; flex-direction: column; gap: 16px; max-height: 980px; padding: 90px 96px; margin: -90px -96px; min-width: 0; align-self: center; }
   .rhs.center { align-self: center; }
   .rows { display: flex; flex-direction: column; gap: 12px; }
-  .field { height: 92px; border-radius: 46px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); display: flex; align-items: center; padding: 0 40px; font-size: 2.125rem; font-weight: 600; flex: none; }
+  .field { height: 92px; border-radius: 46px; padding: 0 40px; font-size: 2.125rem; font-weight: 600; flex: none; word-break: normal; }
 
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 4px; }
-  .th { height: 150px; border-radius: 28px; display: flex; align-items: flex-end; padding: 18px 20px; font-size: 1.25rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a 85%); border: 1px solid var(--line); }
+  .th { height: 150px; border-radius: 30px; display: flex; align-items: flex-end; padding: 18px 20px; font-size: 1.25rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a 85%); }
   .th i { position: absolute; right: -26px; top: -26px; width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(var(--c), var(--b) 60%, transparent 70%); opacity: 0.85; }
   .th span { position: relative; }
   .th b { position: absolute; left: 16px; top: 16px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #0a0c14; }
   .th.on { box-shadow: inset 0 0 0 3px var(--ink); }
-  .th:focus { transform: scale(1.05); }
+  .th:focus { color: var(--ink); background: linear-gradient(160deg, var(--a), #05060a 85%); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5), 0 0 46px color-mix(in srgb, var(--ac) 58%, transparent); }
 
   .srcs { list-style: none; display: flex; flex-direction: column; gap: 0; margin-bottom: 8px; }
   .srcs li { display: flex; align-items: center; gap: 22px; height: 78px; font-size: 1.5rem; font-weight: 600; border-bottom: 1px solid var(--line); color: var(--ink); }
@@ -272,7 +270,7 @@
   .cnt { display: flex; align-items: center; gap: 12px; font-size: 1.375rem; font-weight: 600; color: #7ee2a8; }
 
   /* the tour card */
-  .dock { position: absolute; left: 200px; right: 200px; bottom: 56px; border-radius: 44px; padding: 36px 48px 40px; display: flex; align-items: center; justify-content: space-between; gap: 60px; overflow: hidden; }
+  .dock { position: absolute; left: 200px; right: 200px; bottom: 56px; padding: 36px 48px 40px; display: flex; align-items: center; justify-content: space-between; gap: 60px; overflow: hidden; }
   .dl { max-width: 960px; display: flex; flex-direction: column; gap: 10px; }
   .dt { font-size: 2.25rem; font-weight: 720; letter-spacing: -0.02em; }
   .dp { margin: 0; font-size: 1.25rem; line-height: 1.5; color: var(--dim); }

@@ -208,3 +208,77 @@ Honest limit: for most of the library there is no safe fix. The feature's value 
 ## Not verified (check before building)
 
 Emulator file names and keys in section 2e other than RetroArch; Dolphin and Steam doc pages failed to load. The InputPlumber and Proton notes. Whether Steam Input's Nintendo toggle affects non-Steam shortcuts. The Zelda64Recomp program-id folder and binding syntax. Exact `DualShock4Wired` use in `vigem-client`. Ship of Harkinian's current config path.
+
+## Update 2026-12-13: library-wide check and a larger database
+
+**Steam app ids re-checked** against `https://store.steampowered.com/api/appdetails?appids=<id>`: 367520 Hollow Knight, 526870 Satisfactory, 1551360 Forza Horizon 5, 255710 Cities: Skylines, 220200 Kerbal Space Program, 945360 Among Us and 322170 Geometry Dash all return the right game. No id needed fixing. The ids added now were checked the same way (Death Stranding was left out: its id from PCGamingWiki returned no store data).
+
+**Added games (22).** Each fact is read from the game's PCGamingWiki page (`action=parse&prop=wikitext`, Input section, 2026-12), unless another source is named. Almost none of them have a documented settings-file key: their option lives in the game's own menu, so they are `hint` entries. Obsydyn writes no setting for them. No engine or SDL variable is applied by guessing; engine detection (Unity, Unreal, Godot from the game folder) is shown as information only, because the research above says env variables do not change which pictures a game draws.
+
+| Game (Steam id) | Entry | Where the option is |
+|---|---|---|
+| Monster Hunter: World (582010) | hint | Interface, Gamepad Button Icon Selection (Type 1 and 3 Xbox, Type 2 DualShock 4) |
+| Monster Hunter Wilds (2246340) | hint | Options, Controls, Controller Button Icons (1 and 2 Xbox, 3 and 4 PlayStation, 5 Nintendo) |
+| Monster Hunter Rise (1446780) | hint | Controller Button Icon Type |
+| Resident Evil 4 (2050650) | hint | Button Icon Type |
+| Street Fighter 6 (1364780) | hint | Button Icon Type, added 2024-02-27 (Capcom update notice cited by PCGamingWiki) |
+| Dragon's Dogma 2 (2054970) | hint | System, Options, Controls |
+| Control (870780) | hint | Options, Interface, Controller Button Layout = PS |
+| Borderlands 3 (397540) | hint | Prompt style: Automatic, 1 Xbox, 2 PlayStation |
+| Baldur's Gate 3 (1086940) | hint | Prompt style option, added in patch 1 |
+| Hi-Fi RUSH (1817230) | hint | Options, Accessibility, User Interface, Controller Button Icon |
+| Persona 3 Reload (2161700) | hint | CONFIG, Game System Settings, Button Display |
+| Hades (1145360) | auto | Follows the controller in use |
+| No Man's Sky (275850) | auto | Uses the Steam Input API's controller type |
+| Stardew Valley (413150) | none + mod | Nexus Mods stardewvalley/mods/381, "Playstation Prompts Mod" |
+| Skyrim Special Edition (489830) | none + mod | Nexus Mods skyrimspecialedition/mods/28825, "Playstation 4 Button Icons for SkyUI" |
+| Fallout 4 (377160) | none + mod | Nexus Mods fallout4/mods/395, "Playstation 4 Buttons (Ps3 and Ps4) Mod" |
+| Resident Evil 2 (883710) | none + mod | Nexus Mods residentevil22019/mods/368, "PlayStation Button Layout" |
+| Sonic Mania (584400) | none + mod | GameBanana guis/33337, "PS4 HUD" (needs Mania Mod Loader) |
+| Deep Rock Galactic (548430) | none + mod | mod.io drg ps5-controller-button-prompts (needs Mod Integration) |
+| Terraria (105600) | none + mod | Terraria forum thread, "Halocaster's Custom Controller Button Styles" |
+| Cult of the Lamb (1313140) | none + mod | Thunderstore p1xel8ted Glyph_Override (from the mod examples above) |
+| Forza Horizon 5 (1551360, existing) | none + mod | Nexus Mods forzahorizon5/mods/99, linked from PCGamingWiki as the DualShock prompts mod; the page itself returned 403 to the fetch tool, so its exact title is not confirmed |
+
+**Nintendo games in emulators (mod_hint).** Only one source-backed pair was found: Breath of the Wild in Cemu, "PS4 UI Complete - BNP Version" (https://gamebanana.com/mods/33530) and its twin "Xbox One UI Complete - BNP Version" (https://gamebanana.com/mods/33532). Both pages were fetched and the titles and game (Breath of the Wild, Wii U) match; their descriptions say nothing more. They were found through a Digital Trends article on Breath of the Wild mods (https://digitaltrends.com/?p=2751671). Searches for Super Mario Odyssey and other Switch games found no reputable prompt mod, so none was added. Obsydyn only shows the link. It never downloads or installs a mod.
+
+**Emulator glyph options.** No emulator with a documented prompt-style option in its settings file was verified, so no emulator writer was added beyond RetroArch. A limited web search and PCGamingWiki's Cloudflare challenge on bulk queries stopped a wider sweep; the `cargoquery` and `CargoExport` routes are not usable without passing that challenge, which was not attempted.
+
+**Behaviour.**
+- Automatic apply runs only for `config-key` and `env` entries. It is refused when the entry says `anticheat: true` or `online: true`, when the game folder holds an anti-cheat file (same list as `filepatch`), and, for settings files, unless the database says `anticheat: false`.
+- A settings file is backed up once (`.obsydyn-original`, `configs::write`) before its first change. Changed files are listed in the setting `buttons_log`; "Restore all" puts each back from its backup.
+- `filepatch` is never called automatically.
+- The library check runs after every scan and on demand; the result is saved as `buttons-check.json` in the app data folder.
+
+## Update 2026-12-13: button helper card, recomps and ports
+
+Read from the projects' own source on GitHub (raw files, 2026-12-13). "Verified" means the key was read in code.
+
+### The helper card (`helper.rs`, `ButtonCard.svelte`, `public/glyphs.js`)
+Shown a few seconds after a game starts when its prompts do not match the controller in the hand: the database says the game shows only Xbox or Nintendo prompts (`prompts`, or action `none`), or it is an N64, GameCube or Switch recomp, port or emulator (`system`). It maps by place on the controller (the east button is A in a Switch or GameCube game, Circle on a PlayStation pad) and follows the per-game remap (`remap:<id>`, `remap.rs`). Layouts: Xbox, Switch, N64, GameCube. The setting is `buttons_helper` (default on). It never changes any file.
+
+N64 places follow the default bindings of the N64 recomps: A south, B west, C-left north, C-right east, Z left trigger, L left bumper, R right trigger, Start, the right stick for C
+(`Zelda64Recomp/src/game/input.cpp`, `default_n64_controller_mappings`: https://github.com/Zelda64Recomp/Zelda64Recomp/blob/dev/src/game/input.cpp). With a Nintendo style chosen, Obsydyn's own `controls.json` writer moves A and B and C-right as in `buttons.rs`, and the card follows that. GameCube places (A east, B south, X north, Y west, Z on the right bumper, L and R on the triggers) are the usual pad-by-position arrangement, not read from Dolphin's defaults: not verified.
+
+### mkw-recomp (Mario Kart World, native PC recompilation) - verified, written by Obsydyn
+- Repo: https://github.com/adriadam10/mkw-recomp. README: "There is no online play"; Controls list "Nintendo, Xbox or PlayStation icons" (https://github.com/adriadam10/mkw-recomp/blob/HEAD/README.md).
+- Where it is stored: `mkw.ini` beside the game's program (`find_ini` in `runtime/core/base/cfg.c` puts `mkw.ini` in the executable's folder; https://github.com/adriadam10/mkw-recomp/blob/HEAD/runtime/core/base/cfg.c). Each setting is also an environment variable `MKW_<NAME>` which wins over the file.
+- Key: `BUTTON_ICONS`, section `[input]` (`S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE)`, cfg.c line 132). The file's names are the variable without `MKW_`, any case.
+- Values: `auto` (default; follows the last device and the controller's labels), `nintendo`, `xbox`, `playstation`, `keyboard` (`glyphs_kind` in `runtime/ui/glyphs/glyphs.c`: https://github.com/adriadam10/mkw-recomp/blob/HEAD/runtime/ui/glyphs/glyphs.c). Nintendo uses the game's own sheet; Xbox and PlayStation are redrawn.
+- Related, not written: `PAD_LAYOUT` (`auto|nintendo|xbox`) decides which physical button confirms.
+- Obsydyn writes `BUTTON_ICONS` with the style in force (xbox, playstation or nintendo) into `mkw.ini` when the file exists; it creates nothing. Backed up and restorable like every writer. Marked `anticheat: false`, `online: false` (README).
+- Mods: the start screen's Mods page (GameBanana tab, `.zip/.rar/.7z` import); mods that replace files use `romfs/` of the game folder. No mod_hint added: no pack for prompts was found.
+- The RecompLauncher id of this port is not confirmed (`mkw-recomp` is used in this app's test fixture); the entry also matches the program name `mkw` and the titles "MKW Recomp" and "Mario Kart World: Recompiled".
+
+### Zelda 64: Recompiled - no prompt setting
+Config files `general.json`, `graphics.json`, `controls.json`, `sound.json` (`src/game/config.cpp`: https://github.com/Zelda64Recomp/Zelda64Recomp/blob/dev/src/game/config.cpp). No glyph or prompt style key exists; the PromptFont font (`include/promptfont.h`) draws input names in its own menus only. Obsydyn keeps writing `controls.json` A/B. Mods and texture packs: drag onto the game window, or the Thunderstore community https://thunderstore.io/c/zelda-64-recompiled/ (README). `portable.txt` beside the program keeps config and mods beside it. No prompt pack was found, so no `mod_hint`.
+
+### Ports checked, nothing written
+- Ship of Harkinian (https://github.com/HarbourMasters/Shipwright): settings in `shipofharkinian.json` in `~/.local/share/soh/` or beside the program; asset packs `.o2r/.otr` go in the `mods` folder (README). No prompt style option was found in README or file names; not verified in source.
+- 2 Ship 2 Harkinian (https://github.com/2ship2harkinian/2ship2harkinian), Starship (https://github.com/HarbourMasters/Starship), SpaghettiKart (https://github.com/HarbourMasters/SpaghettiKart): `.o2r` packs in the `mods` folder (READMEs). No prompt style key found.
+- sm64coopdx (https://github.com/coop-deluxe/sm64coopdx): "online multiplayer" per its README, so never changed and not marked offline. sm64ex has no verified key either.
+- Perfect Dark port (https://github.com/perfect-dark-pc-port/perfect_dark): controls rebound in `pd.ini` (README); no prompt key checked.
+- RecompLauncher catalog names used for matching (https://recomplauncher.com/): zelda64recomp, shipwright, spaghettikart, banjorecomp, ghostship, starfox64recomp, super-mario-64-recomp, drmario64-recomp-plus, wave-race-64-recomp, cv64recomp, mariokart64recomp, goemon64recomp.
+
+### Not verified
+Dolphin, Cemu and Ryujinx default pad mappings (the card shows places, the emulator's own profile may differ); the RecompLauncher ids for mkw, 2 Ship, Starship and Perfect Dark; a search of each port's source for a prompt key was partly cut short by the GitHub API rate limit.

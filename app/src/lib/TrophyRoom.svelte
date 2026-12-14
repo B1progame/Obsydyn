@@ -40,12 +40,12 @@
 
 <div class="tr" data-ov>
   <header>
-    <button class="btn round" data-f onclick={back} aria-label="Back"><Icon name="left" size={26} /></button>
+    <button class="lg-pill round" data-f onclick={back} aria-label="Back"><Icon name="left" size={26} /></button>
     <div class="ttl">
       <span class="eyebrow">{cur ? 'Trophies' : profile()?.name ?? ''}</span>
       <div class="h1">{cur ? titleOf(cur) : 'Trophies'}</div>
     </div>
-    <div class="lvl glass">
+    <div class="lvl lg-inset">
       <svg viewBox="0 0 64 64" class="ring"><circle cx="32" cy="32" r="27" class="bg" /><circle cx="32" cy="32" r="27" class="fg" stroke-dasharray="{lv.pct * 169.6} 169.6" /></svg>
       <div class="lvn"><small>Level</small><b>{lv.lv}</b></div>
       <div class="tiers">
@@ -57,23 +57,23 @@
   {#if !tro.list}
     <div class="empty"><span class="spin"></span>Reading your achievements…</div>
   {:else if !tro.list.length}
-    <div class="empty glass card">
+    <div class="empty lg-inset card">
       <Cup tier="gold" size={64} dim />
       <div class="h3">No trophies yet</div>
       <div class="muted">Achievements of Steam games you play on this PC show up here. Play a game with achievements, then come back.</div>
     </div>
   {:else if !cur}
     <div class="sum">
-      <div class="st"><b>{earned}</b><span>trophies earned</span></div>
-      <div class="st"><b>{total ? Math.round((earned / total) * 100) : 0}%</b><span>of all {total}</span></div>
-      <div class="st"><b>{tro.list.length}</b><span>games with trophies</span></div>
-      <div class="st"><b>{c.platinum}</b><span>completed to 100%</span></div>
+      <div class="st lg-inset"><b>{earned}</b><span>trophies earned</span></div>
+      <div class="st lg-inset"><b>{total ? Math.round((earned / total) * 100) : 0}%</b><span>of all {total}</span></div>
+      <div class="st lg-inset"><b>{tro.list.length}</b><span>games with trophies</span></div>
+      <div class="st lg-inset"><b>{c.platinum}</b><span>completed to 100%</span></div>
     </div>
     <div class="games scroll">
       {#each games as g (g.game)}
         {@const gc = gameCounts(g)}
         {@const x = byId(g.game)}
-        <button class="row glass plain" data-f data-game={g.game} onclick={() => openGame(g)}>
+        <button class="row lg-inset" data-f data-game={g.game} onclick={() => openGame(g)}>
           <span class="cov">{#if x}<Art g={x} />{:else if gimg(g)}{@const u = gimg(g) ?? ''}<img class="gi" src={u} alt="" loading="lazy" onerror={() => (bad[u] = true)} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
@@ -96,7 +96,7 @@
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>
         <div class="filters">
-          {#each [['all', 'All'], ['got', 'Earned'], ['not', 'Not earned']] as [k, l]}<button class="chip plain" class:on={filter === k} data-f onclick={() => (filter = k as typeof filter)}>{l}</button>{/each}
+          {#each [['all', 'All'], ['got', 'Earned'], ['not', 'Not earned']] as [k, l]}<button class="seg lg-pill sm quiet" class:on={filter === k} data-f onclick={() => (filter = k as typeof filter)}>{l}</button>{/each}
         </div>
         {#if !tro.rarity[cur.game] && !cur.list.some(t => t.tier)}<div class="hint">{app.offline ? 'Offline: trophy grades need the internet once.' : 'Grades follow how rare each one is among Steam players.'}</div>{/if}
       </aside>
@@ -105,7 +105,7 @@
           {@const tier = tierOf(cur.game, t)}
           {@const r = rarityOf(cur.game, t)}
           {@const secret = t.hidden && t.earned === null}
-          <button class="tro plain" class:got={t.earned !== null} data-f onclick={() => toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000)}>
+          <button class="tro lg-inset" class:got={t.earned !== null} data-f onclick={() => toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000)}>
             <span class="ic" class:grey={dimmed(t)}>
               {#if cur.source === 'minecraft'}
                 <TrophyArt frame={mcFrame(tier)} src={bad[pic(t)] ? '' : pic(t)} dim={t.earned === null} />
@@ -152,16 +152,16 @@
   .tc { display: flex; align-items: center; gap: 7px; }
   .tc b { font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; }
   .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-  .st { padding: 18px 24px; border-radius: 24px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .st { padding: 18px 26px; border-radius: 30px; display: flex; flex-direction: column; gap: 2px; }
   .st b { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; }
   .st span { color: var(--dim); }
   .games { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: 16px; align-content: start; padding: 8px; margin: -8px; }
-  .row { display: flex; align-items: center; gap: 20px; padding: 14px 22px 14px 14px; border-radius: 28px; text-align: left; color: var(--ink); transition: transform 0.2s var(--ease), box-shadow 0.2s; }
-  .row:focus { transform: scale(1.02); box-shadow: 0 0 0 3px #fff, 0 22px 50px rgba(0, 0, 0, 0.5); }
+  .row { display: flex; align-items: center; gap: 20px; padding: 14px 22px 14px 14px; border-radius: 30px; }
+  .round { width: 68px; padding: 0; }
   .cov { width: 96px; height: 96px; border-radius: 20px; overflow: hidden; flex: none; position: relative; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); }
   .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .nm { font-size: 1.3rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub { color: var(--dim); font-size: 0.95rem; } .sub b { color: var(--ink); }
+  .sub { color: var(--lg-sub); font-size: 0.95rem; } .sub b { color: inherit; }
   .bar { display: block; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ac), var(--ac2, #9fb4ff)); }
   .bar.lg { height: 10px; border-radius: 5px; }
@@ -175,14 +175,12 @@
   .mini.col { flex-direction: column; gap: 8px; }
   .mini.col .tc span { flex: 1; color: var(--dim); }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-  .chip { height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); color: var(--dim); font-weight: 650; }
-  .chip.on { background: #fff; color: #0a0c14; }
-  .chip:focus { box-shadow: 0 0 0 3px var(--ac); }
+  .seg.on:not(:focus) { color: var(--ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(0, 0, 0, 0.22); }
+  .seg.on::before { opacity: 1; }
   .hint { color: var(--faint); font-size: 0.9rem; }
   .list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 8px; margin: -8px; }
-  .tro { display: flex; align-items: center; gap: 20px; padding: 14px 22px 14px 14px; border-radius: 24px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06); text-align: left; color: var(--dim); transition: transform 0.18s var(--ease), box-shadow 0.18s; }
-  .tro.got { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
-  .tro:focus { transform: scale(1.015); box-shadow: 0 0 0 3px #fff, 0 18px 40px rgba(0, 0, 0, 0.45); }
+  .tro { display: flex; align-items: center; gap: 20px; padding: 14px 22px 14px 14px; border-radius: 30px; color: var(--lg-sub); }
+  .tro.got:not(:focus) { color: var(--ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)); }
   .ic { width: 68px; height: 68px; flex: none; border-radius: 16px; overflow: hidden; background: rgba(255, 255, 255, 0.06); display: grid; place-items: center; }
   .ic { position: relative; }
   .ic img { width: 100%; height: 100%; object-fit: cover; }
@@ -195,11 +193,11 @@
   .lock { color: var(--faint); }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .tn { font-size: 1.2rem; font-weight: 700; }
-  .td { font-size: 0.98rem; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .td { font-size: 0.98rem; color: var(--lg-sub); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; font-size: 0.9rem; }
-  .rar { color: var(--faint); }
+  .rar { color: var(--lg-sub); }
   .when { font-weight: 650; }
-  .tro:not(.got) .when { color: var(--faint); font-weight: 500; }
+  .tro:not(.got) .when { font-weight: 500; }
   .empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 620px; padding: 40px 50px; border-radius: 34px; color: var(--dim); }
   .h3 { font-size: 1.6rem; font-weight: 750; color: var(--ink); }
   .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #fff; animation: sp 0.9s linear infinite; }

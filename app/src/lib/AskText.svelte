@@ -13,27 +13,26 @@
   function save() { onsave(raw ? value : value.trim()); onclose() }
 </script>
 
-<div class="at" data-ov>
-  <div class="panel glass">
-    <div class="h2">{title}</div>
-    {#if desc}<div class="lead">{desc}</div>{/if}
-    <div class="field"><TextCaret value={shown} {placeholder} /></div>
+<div class="at lg-scrim">
+  <div class="panel lg" data-ov>
+    <div class="lg-title">{title}</div>
+    {#if desc}<div class="lg-sub">{desc}</div>{/if}
+    <div class="field lg-field"><TextCaret value={shown} {placeholder} /></div>
     <Keys bind:value onenter={save} max={120} />
     <div class="row">
-      {#if v0}<button class="btn" data-f onclick={() => { onsave(''); onclose() }}>Remove</button>{/if}
-      {#if peek}<button class="btn" data-f onclick={() => (reveal = !reveal)}>{reveal ? 'Hide' : 'Show'}</button>{/if}
+      {#if v0}<button class="lg-pill" data-f onclick={() => { onsave(''); onclose() }}>Remove</button>{/if}
+      {#if peek}<button class="lg-pill" data-f onclick={() => (reveal = !reveal)}>{reveal ? 'Hide' : 'Show'}</button>{/if}
       <span class="sp"></span>
-      <button class="btn" data-f onclick={onclose}>Cancel</button>
-      <button class="btn primary" data-f onclick={save}>{saveLabel}</button>
+      <button class="lg-pill" data-f onclick={onclose}>Cancel</button>
+      <button class="lg-pill pri" data-f onclick={save}>{saveLabel}</button>
     </div>
   </div>
 </div>
 
 <style>
-  .at { position: absolute; inset: 0; z-index: 80; background: rgba(4, 5, 9, 0.72); backdrop-filter: blur(24px); display: grid; place-items: center; }
-  .panel { width: 1180px; border-radius: 44px; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
-  .lead { margin: 0; }
-  .field { min-height: 76px; border-radius: 38px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; padding: 14px 30px; font-size: 1.375rem; word-break: break-all; }
+  .at { z-index: 80; }
+  .panel { width: 1180px; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
+  .field { min-height: 76px; padding-top: 14px; padding-bottom: 14px; }
   .row { display: flex; align-items: center; gap: 12px; }
   .sp { flex: 1; }
 </style>

@@ -41,36 +41,36 @@
 </script>
 
 {#if visible}
-  <div class="kb glass">
+  <div class="kb lg-inset">
     {#each rows as r}
-      {#if r}<div class="r">{#each r.split('') as c}<button class="k plain" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}</div>{/if}
+      {#if r}<div class="r">{#each r.split('') as c}<button class="k lg-pill" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}</div>{/if}
     {/each}
     <div class="r">
-      <button class="k mod plain" class:on={shift} data-f onclick={() => (shift = !shift)} aria-label="Shift"><Icon name="up" size={24} /></button>
-      <button class="k mod plain" data-f onclick={() => (layer = layer === 'abc' ? 'sym' : 'abc')}>{layer === 'abc' ? '123 #+' : 'ABC'}</button>
-      {#each accents.split('') as c}<button class="k plain" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}
-      <button class="k space plain" data-f onclick={() => add(' ')}>space</button>
-      <button class="k mod plain" data-f onclick={del} aria-label="Delete"><Icon name="left" size={24} /></button>
-      <button class="k go plain" data-f onclick={() => onenter?.()}>OK</button>
+      <button class="k mod lg-pill" class:on={shift} data-f onclick={() => (shift = !shift)} aria-label="Shift"><Icon name="up" size={24} /></button>
+      <button class="k mod lg-pill" data-f onclick={() => (layer = layer === 'abc' ? 'sym' : 'abc')}>{layer === 'abc' ? '123 #+' : 'ABC'}</button>
+      {#each accents.split('') as c}<button class="k lg-pill" data-f onclick={() => add(c)}>{ch(c)}</button>{/each}
+      <button class="k space lg-pill" data-f onclick={() => add(' ')}>space</button>
+      <button class="k mod lg-pill" data-f onclick={del} aria-label="Delete"><Icon name="left" size={24} /></button>
+      <button class="k go lg-pill pri" data-f onclick={() => onenter?.()}>OK</button>
     </div>
     <div class="hint"><b>X</b> delete · <b>A</b> type · <b>B</b> back</div>
   </div>
 {:else}
   <div class="tip">
     <span>Type with your keyboard.</span>
-    <button class="chip plain" data-f onclick={() => (shown = true)}>Show on-screen keyboard</button>
+    <button class="lg-pill sm" data-f onclick={() => (shown = true)}>Show on-screen keyboard</button>
   </div>
 {/if}
 
 <style>
-  .kb { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 22px 26px 16px; border-radius: 36px; }
+  .kb { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 22px 26px 16px; border-radius: 40px; }
   .r { display: flex; gap: 8px; }
-  .k { min-width: 68px; height: 68px; padding: 0 12px; border-radius: 20px; font-size: 1.5rem; font-weight: 600; background: rgba(255, 255, 255, 0.09); border: 1px solid var(--line); display: grid; place-items: center; }
-  .k.mod { background: rgba(255, 255, 255, 0.16); font-size: 1.0625rem; min-width: 96px; }
-  .k.mod.on { background: #fff; color: #0a0c14; }
+  .k { min-width: 68px; height: 68px; padding: 0 12px; border-radius: 24px; font-size: 1.5rem; font-weight: 600; }
+  .k.mod { font-size: 1.0625rem; min-width: 96px; }
+  .k.mod.on { background: linear-gradient(180deg, #fff, rgba(226, 233, 255, 0.82)); color: #0a0c14; }
   .k.space { min-width: 240px; font-size: 1.0625rem; color: var(--dim); }
-  .k.go { background: var(--ac); color: #0a0c14; min-width: 96px; }
-  .k:focus { background: #fff; color: #0a0c14; transform: scale(1.12); z-index: 2; }
+  .k.go { min-width: 96px; }
+  .k:focus { transform: scale(1.1); z-index: 2; }
   .hint { font-size: 0.9375rem; color: var(--dim); margin-top: 4px; } .hint b { color: var(--ink); }
   .tip { display: flex; align-items: center; gap: 18px; font-size: 1.1875rem; color: var(--dim); }
 </style>

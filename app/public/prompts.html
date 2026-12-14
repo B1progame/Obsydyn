@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;pointer-events:none;user-select:none}
+#root{position:fixed;inset:0}
+.b{position:absolute;transform:translate(-50%,-50%) scale(.94);opacity:0;transition:opacity .16s ease,transform .16s ease;will-change:opacity}
+.b.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.b.off{opacity:0;transition:opacity .3s ease}
+.b svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:28px 36px;border-radius:30px;color:#f4f5fa;text-align:center;background:rgba(22,26,48,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 18px 44px -12px rgba(0,0,0,.6);animation:in .4s ease both}
+@keyframes in{from{opacity:0;transform:translate(-50%,-46%)}}
+.card h1{margin:0 0 6px;font-size:21px;font-weight:700}
+.card p{margin:0 0 22px;font-size:14px;color:rgba(230,232,245,.62)}
+.row{display:flex;gap:16px;justify-content:center;align-items:center}
+.row .b{position:relative;left:auto;top:auto;transform:none;opacity:1;width:56px;height:56px}
+.row .pill{width:84px}
+</style></head><body><div id="root"></div>
+<script>
+const NS = 'http://www.w3.org/2000/svg'
+const W = 'rgba(244,245,250,.96)'
+const disc = (fill, inner, stroke) => `<circle cx="50" cy="50" r="47" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="3"` : ''}/>${inner}`
+const letter = (t, c) => `<text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="Inter,Segoe UI,Arial,sans-serif" font-weight="700" font-size="58" fill="${c}">${t}</text>`
+const ink = 'rgba(20,22,32,.92)'
+const dark = 'rgba(24,26,38,.96)'
+const line = (c, w = 7) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`
+const arrow = d => { const r = { up: 0, right: 90, down: 180, left: 270 }[d]; return `<g transform="rotate(${r} 50 50)"><path d="M50 26v36M34 42l16-16 16 16" ${line('#f2c14e', 8)}/></g>` }
+const S = {
+  'xbox-a': () => disc('#5db35f', letter('A', ink)), 'xbox-b': () => disc('#e0574e', letter('B', ink)),
+  'xbox-x': () => disc('#4a86e8', letter('X', ink)), 'xbox-y': () => disc('#ebba3e', letter('Y', ink)),
+  'xbox-menu': () => disc(dark, `<path d="M30 36h40M30 50h40M30 64h40" ${line(W)}/>`),
+  'xbox-view': () => disc(dark, `<rect x="27" y="32" width="30" height="24" rx="4" ${line(W, 6)}/><rect x="43" y="44" width="30" height="24" rx="4" ${line(W, 6)} />`),
+  'ps-cross': () => disc(dark, `<path d="M33 33l34 34M67 33L33 67" ${line('#7aa7ff', 8)}/>`),
+  'ps-circle': () => disc(dark, `<circle cx="50" cy="50" r="19" ${line('#ff6b81', 8)}/>`),
+  'ps-square': () => disc(dark, `<rect x="32" y="32" width="36" height="36" rx="3" ${line('#ea8fd3', 8)}/>`),
+  'ps-triangle': () => disc(dark, `<path d="M50 29l20 35H30z" ${line('#5fd6a0', 8)}/>`),
+  'ps-options': () => `<rect x="4" y="22" width="92" height="56" rx="28" fill="${dark}"/><path d="M30 38h40M30 50h40M30 62h40" ${line(W, 6)}/>`,
+  'ps-create': () => `<rect x="4" y="22" width="92" height="56" rx="28" fill="${dark}"/><path d="M34 62V44a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v18M42 50h16" ${line(W, 6)}/>`,
+  'nin-a': () => disc('#e9eaee', letter('A', ink)), 'nin-b': () => disc('#e9eaee', letter('B', ink)),
+  'nin-x': () => disc('#e9eaee', letter('X', ink)), 'nin-y': () => disc('#e9eaee', letter('Y', ink)),
+  'nin-plus': () => disc('#e9eaee', `<path d="M30 50h40M50 30v40" ${line(ink, 9)}/>`),
+  'nin-minus': () => disc('#e9eaee', `<path d="M30 50h40" ${line(ink, 9)}/>`),
+}
+for (const d of ['up', 'down', 'left', 'right']) S['stick-' + d] = () => disc(dark, `<circle cx="50" cy="50" r="34" ${line('rgba(244,245,250,.35)', 4)}/>${arrow(d)}`)
+const PILL = new Set(['ps-options', 'ps-create'])
+function node(sym) {
+  const el = document.createElement('div'); el.className = 'b'
+  el.innerHTML = `<svg viewBox="0 0 100 100">${(S[sym] || S['xbox-a'])()}</svg>`
+  if (PILL.has(sym)) el.classList.add('pill')
+  return el
+}
+const root = document.getElementById('root'), live = new Map()
+// boxes: [{id, x, y, r, s}] as fractions of the window; r is the badge radius as a fraction of the width
+window.__p = (list) => {
+  document.querySelectorAll('.card').forEach(c => c.remove())
+  const W_ = innerWidth, H_ = innerHeight, seen = new Set()
+  for (const b of list) {
+    seen.add(b.id)
+    let e = live.get(b.id)
+    if (!e || e.sym !== b.s) { if (e) e.el.remove(); e = { el: node(b.s), sym: b.s }; live.set(b.id, e); root.appendChild(e.el); requestAnimationFrame(() => e.el.classList.add('on')) }
+    const d = b.r * W_ * 2 * 1.2, pill = PILL.has(b.s)
+    Object.assign(e.el.style, { left: b.x * W_ + 'px', top: b.y * H_ + 'px', width: d * (pill ? 1.5 : 1) + 'px', height: d + 'px' })
+    e.el.classList.remove('off'); e.el.classList.add('on')
+  }
+  for (const [id, e] of live) if (!seen.has(id)) { live.delete(id); e.el.classList.remove('on'); e.el.classList.add('off'); setTimeout(() => e.el.remove(), 350) }
+}
+window.__test = (t) => {
+  window.__p([])
+  document.querySelectorAll('.card').forEach(c => c.remove())
+  const c = document.createElement('div'); c.className = 'card'
+  c.innerHTML = '<h1></h1><p></p><div class="row"></div>'
+  c.querySelector('h1').textContent = t.title || ''; c.querySelector('p').textContent = t.hint || ''
+  const row = c.querySelector('.row')
+  for (const s of t.symbols) row.appendChild(node(s))
+  root.appendChild(c)
+}
+</script></body></html>
