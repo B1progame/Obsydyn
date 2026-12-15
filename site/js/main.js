@@ -4,6 +4,11 @@
 
   /* reveal on scroll: progressive enhancement. Content is visible by default; only blocks that start
      below the fold are hidden, and a timer reveals anything left, so nothing can stay faded. */
+  /* extra reveal targets, staggered by their position among siblings */
+  document.querySelectorAll('.list .item, .dl .card, .tbl-wrap, .priv, .ticks li, .faq-list details, #faq details, .bars, .pair figure, .mosaic figure, .store-media figure').forEach(function (n) {
+    if (!n.classList.contains('rv')) n.classList.add('rv');
+    if (!n.style.getPropertyValue('--i')) { var k = 0, q = n; while ((q = q.previousElementSibling)) k++; n.style.setProperty('--i', Math.min(k, 6)); }
+  });
   var rv = document.querySelectorAll('.rv');
   function revealAll() { rv.forEach(function (n) { n.classList.add('in'); }); }
   if ('IntersectionObserver' in window && !RM) {
@@ -52,6 +57,55 @@
     st.addEventListener('pointerleave', function () { tilt.style.setProperty('--ry', '0deg'); tilt.style.setProperty('--rx', '0deg'); });
   }
 
+  /* pointer glow on cards, items and buttons; tilt and scroll parallax on the big screenshots (fine pointers, no reduced motion) */
+  if (!RM && window.matchMedia('(pointer:fine)').matches) {
+    document.addEventListener('pointermove', function (e) {
+      var t = e.target.closest && e.target.closest('.card, .item, .btn, .shot.tl');
+      if (!t) return;
+      var r = t.getBoundingClientRect();
+      t.style.setProperty('--mx', (e.clientX - r.left) + 'px'); t.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }, { passive: true });
+    document.querySelectorAll('.pair .shot, .mosaic .shot, .store-media .shot, .split .shot').forEach(function (sh) {
+      if (sh.closest('#tilt')) return;
+      sh.classList.add('tl');
+      sh.addEventListener('pointermove', function (e) {
+        var r = sh.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        sh.style.transform = 'perspective(1400px) rotateY(' + (x * 3.2).toFixed(2) + 'deg) rotateX(' + (-y * 2.6).toFixed(2) + 'deg)';
+      });
+      sh.addEventListener('pointerleave', function () { sh.style.transform = ''; });
+    });
+  }
+  if (!RM && 'IntersectionObserver' in window) {
+    var pars = [], pio = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target._vis = e.isIntersecting; }); upd(); }, { rootMargin: '10% 0px' });
+    document.querySelectorAll('.pair .shot, .mosaic .shot, .split .shot, .store-media .shot').forEach(function (box) {
+      if (box.closest('.storestrip') || !box.querySelector(':scope > img')) return;
+      box.classList.add('par'); pars.push(box); pio.observe(box);
+    });
+    var tick = false;
+    function upd() {
+      tick = false; var h = window.innerHeight;
+      pars.forEach(function (b) {
+        if (!b._vis) return;
+        var r = b.getBoundingClientRect(), d = ((r.top + r.height / 2) - h / 2) / h;
+        b.style.setProperty('--py', (Math.max(-1, Math.min(1, d)) * -14).toFixed(1) + 'px');
+      });
+    }
+    window.addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(upd); } }, { passive: true });
+  }
+
+  /* anchors: smooth scroll with the sticky-nav offset, keeps the URL hash and moves focus */
+  document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var id = a.getAttribute('href').slice(1), t = id && document.getElementById(id);
+      if (!t) return;
+      e.preventDefault();
+      t.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
+      history.pushState(null, '', '#' + id);
+      if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+      t.focus({ preventScroll: true });
+    });
+  });
+
   /* which system is this */
   var ua = navigator.userAgent, isWin = /Windows/.test(ua), isLinux = /Linux|X11/.test(ua) && !/Android/.test(ua);
   var cw = document.getElementById('card-win'), cl = document.getElementById('card-linux');
@@ -77,12 +131,4 @@
       if (main) document.querySelectorAll('[data-dl="auto"]').forEach(function (a) { a.href = main.browser_download_url; });
     })
     .catch(function () { /* offline or rate limited: links already point at the latest release page */ });
-
-  /* sentence feed: the same file the app reads */
-  var sEl = document.getElementById('sentence'), sb = document.getElementById('another'), list = [], k = 0;
-  fetch('feed/sentences.json').then(function (r) { return r.json(); }).then(function (j) {
-    list = (j.sentences || []).map(function (s) { return s.en; }).filter(Boolean);
-    if (list.length) { k = Math.floor(Math.random() * list.length); sEl.textContent = list[k]; }
-  }).catch(function () {});
-  if (sb) sb.addEventListener('click', function () { if (list.length < 2) return; var n; do { n = Math.floor(Math.random() * list.length); } while (n === k); k = n; sEl.textContent = list[k]; });
 })();

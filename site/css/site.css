@@ -205,7 +205,7 @@ details p{padding:0 4px 22px;font-size:1rem}
 
 /* footer */
 footer{padding:clamp(56px,8vw,110px) 0 48px;border-top:1px solid var(--line)}
-.sentence{font-size:clamp(1.5rem,3.2vw,2.6rem);letter-spacing:-.03em;font-weight:700;line-height:1.15;max-width:22ch;min-height:2.4em}
+
 .foot{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;margin-top:48px}
 .foot nav{display:flex;flex-wrap:wrap;gap:6px 22px}
 .foot a{color:var(--dim);text-decoration:none;padding:6px 0;display:inline-block}
@@ -243,9 +243,82 @@ footer{padding:clamp(56px,8vw,110px) 0 48px;border-top:1px solid var(--line)}
 html:not(.js) #dia-find-svg{display:none}
 html:not(.js) .nojs-list{display:flex}
 @media print{.rv.pre:not(.in){opacity:1!important;transform:none!important}}
-.sentence{color:var(--ink)}
+
 .card .opts{grid-template-columns:repeat(auto-fit,minmax(172px,1fr))}
 .card .opts .btn{white-space:nowrap}
 .shot video{width:100%;height:auto;display:block;background:var(--bg1)}
 .vpause{position:absolute;right:14px;bottom:14px;z-index:2;min-height:44px;padding:0 18px;border-radius:999px;font-size:.9rem;font-weight:620;background:rgba(10,12,24,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);color:var(--ink);transition:background .2s}
 .vpause:hover{background:rgba(10,12,24,.92)}
+
+/* ---------- v2: diagram, store media, motion ---------- */
+.dia .n rect{fill:#10132a;stroke:rgba(255,255,255,.16)}
+.dia .pill rect{fill:#0f1224}
+.dia .panel rect{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.14)}
+.dia .pi path{fill:none;stroke:var(--ac);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.dia .pill text{fill:var(--ink)}
+.dia .wire{stroke:rgba(138,164,255,.5);stroke-width:1.3}
+.dia .scan .sbody{fill:rgba(138,164,255,.08);stroke:rgba(255,255,255,.3)}
+.dia .scan .sring{fill:none;stroke:var(--ac);stroke-width:1.2;opacity:0;transform-box:fill-box;transform-origin:center}
+.dia .tile .halo{fill:rgba(138,164,255,.16)}
+.dia .tile .ring{fill:none;stroke:#fff;stroke-width:2.2}
+.dia .pulse{fill:none;stroke:#dbe4ff;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.07 1;stroke-dashoffset:.07;opacity:0}
+.rv.in .dia .pulse{opacity:1}
+@media (prefers-reduced-motion:no-preference){
+  .rv.in .dia .pl{animation:pl 4.4s linear infinite;animation-delay:calc(var(--w,0)*90ms + 1.8s)}
+  .rv.in .dia .pr{animation:pr 4.4s linear infinite;animation-delay:1.8s}
+  .rv.in .dia .sring{animation:sr 4.4s ease-out infinite;animation-delay:1.8s}
+  .rv.in .dia .tile .halo{animation:halo 4.4s ease-in-out infinite;animation-delay:1.8s}
+}
+@keyframes pl{0%{stroke-dashoffset:.07}42%,100%{stroke-dashoffset:-1}}
+@keyframes pr{0%,40%{stroke-dashoffset:.07}72%,100%{stroke-dashoffset:-1}}
+@keyframes sr{0%,36%{opacity:0;transform:scale(1)}40%{opacity:.7}62%,100%{opacity:0;transform:scale(1.7)}}
+@keyframes halo{0%,60%{opacity:.5}78%{opacity:1}100%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.dia .pulse{opacity:0!important}}
+.dia-wrap{overflow:hidden}
+.dia-wrap figcaption{max-width:none;padding-top:16px;border-top:1px solid var(--line);margin-top:clamp(14px,2vw,24px)}
+#dia-find{padding:clamp(20px,4vw,52px)}
+#dia-find-svg{max-width:1000px;margin-inline:auto}
+
+.store-media{display:grid;gap:clamp(20px,3vw,40px);justify-items:center}
+.store-media figure{width:100%}
+.store-media .storegame{max-width:min(100%,900px)}
+.storestrip .shot{background:#0a0d1a}
+
+/* hero glow: two slow blobs behind the headline and the shot */
+.hero::after{content:"";position:absolute;inset:auto -10% 8% 30%;height:60%;z-index:-1;pointer-events:none;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(120,150,255,.16),transparent 70%);filter:blur(10px)}
+@media (prefers-reduced-motion:no-preference){
+  .hero::before{animation:glow1 22s ease-in-out infinite alternate}
+  .hero::after{animation:glow2 28s ease-in-out infinite alternate}
+  .hero h1{background:linear-gradient(100deg,#fff 20%,#c9d5ff 50%,#fff 80%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 14s ease-in-out infinite alternate}
+}
+@keyframes glow1{from{transform:translate3d(-2%,0,0) scale(1)}to{transform:translate3d(3%,4%,0) scale(1.08)}}
+@keyframes glow2{from{transform:translate3d(4%,0,0) scale(1);opacity:.7}to{transform:translate3d(-6%,-6%,0) scale(1.15);opacity:1}}
+@keyframes sheen{from{background-position:100% 0}to{background-position:0 0}}
+
+/* hover and focus glow */
+.card,.item,.btn{--mx:50%;--my:50%}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s var(--ease);
+  background:radial-gradient(360px circle at var(--mx) var(--my),rgba(138,164,255,.16),transparent 60%)}
+.card:hover::before,.card:focus-within::before{opacity:1}
+.card{transition:border-color .3s,transform .5s var(--ease),box-shadow .4s var(--ease)}
+.card:hover{border-color:rgba(138,164,255,.35)}
+.item{border-radius:var(--r-in);transition:transform .5s var(--ease)}
+.item .ico{transition:box-shadow .4s var(--ease),border-color .3s,background .3s}
+.item:hover .ico,.item:focus-within .ico{border-color:rgba(138,164,255,.55);background:rgba(138,164,255,.12);box-shadow:0 0 28px -4px rgba(138,164,255,.5)}
+.btn{position:relative;overflow:hidden;isolation:isolate}
+.btn::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;transition:opacity .3s;
+  background:radial-gradient(120px circle at var(--mx) var(--my),rgba(255,255,255,.22),transparent 70%)}
+.btn:hover::after,.btn:focus-visible::after{opacity:1}
+.btn:not(.pri):hover,.btn:not(.pri):focus-visible{box-shadow:0 0 0 1px rgba(138,164,255,.4),0 12px 36px -14px rgba(138,164,255,.6)}
+.btn.pri:focus-visible{box-shadow:0 0 0 7px rgba(138,164,255,.35),0 18px 54px -8px rgba(138,164,255,.7)}
+.shot{transition:box-shadow .5s var(--ease),transform .6s var(--ease)}
+.shot.tl:hover{box-shadow:0 0 0 1px rgba(138,164,255,.4),0 60px 140px -30px rgba(0,0,0,.9),0 30px 120px -30px rgba(138,164,255,.6)}
+.shot.par>img{transform:translate3d(0,var(--py,0px),0) scale(1.06);will-change:transform}
+details{transition:background .3s}
+details:hover{background:rgba(255,255,255,.02)}
+@media (prefers-reduced-motion:reduce){
+  .shot.par>img{transform:none}
+  .hero h1{background:none;color:inherit}
+}
+#dia-find figcaption{max-width:1000px;margin-inline:auto}
