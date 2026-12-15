@@ -322,3 +322,15 @@ details:hover{background:rgba(255,255,255,.02)}
   .hero h1{background:none;color:inherit}
 }
 #dia-find figcaption{max-width:1000px;margin-inline:auto}
+
+/* privacy, grouped */
+.privbox{margin-top:26px;padding:clamp(18px,2.4vw,28px);border:1px solid var(--line);border-radius:22px;background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.012));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.privbox .pg{margin:18px 0 4px;font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.privbox .pg:first-child{margin-top:0}
+.privbox .priv{margin-top:0;border-top:0}
+.privbox .priv div{grid-template-columns:minmax(0,.62fr) minmax(0,1fr);border-bottom:1px solid var(--line)}
+.privbox .priv:last-child div:last-child{border-bottom:0}
+.priv dt,.priv dd{min-width:0;overflow-wrap:anywhere}
+.priv dt{display:flex;align-items:flex-start;gap:10px}
+.priv dt svg{flex:none;width:20px;height:20px;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+@media (max-width:520px){.privbox .priv div{grid-template-columns:1fr;gap:4px}.privbox .priv dd{padding-left:30px}}

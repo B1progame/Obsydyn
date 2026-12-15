@@ -324,13 +324,22 @@
       <span class="cap">Privacy</span>
       <h2 style="margin:14px 0 22px">Nothing about you leaves your PC by default.</h2>
       <p>No account with us, no ads, no analytics. This website sets no cookies and loads no third-party scripts; its only outside request is the version check to GitHub.</p>
-      <dl class="priv">
-        <div><dt>Update check</dt><dd>Check now, or daily if you turn it on. Goes to GitHub's release list.</dd></div>
-        <div><dt>Covers, trailers, news</dt><dd>Fetched when shown, from Steam and similar sources.</dd></div>
-        <div><dt>Weather</dt><dd>Only if on, with your city only.</dd></div>
-        <div><dt>Anonymous report</dt><dd>Weekly, only if you turn it on. Settings, About shows exactly what it holds. No names, no game titles, no IP address stored.</dd></div>
-        <div><dt>Stays on your PC</dt><dd>Profile photos, PINs, play time and settings.</dd></div>
-      </dl>
+      <div class="privbox">
+        <p class="pg">Always stays on your PC</p>
+        <dl class="priv">
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/></svg>Your data</dt><dd>Profile photos, PINs, play time, trophies and settings.</dd></div>
+        </dl>
+        <p class="pg">Only when shown</p>
+        <dl class="priv">
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4"/></svg>Covers, trailers, news</dt><dd>Fetched when you look at them, from Steam and similar sources.</dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>Update check</dt><dd>When you check, or daily if you turn it on. Only asks GitHub for the list of releases.</dd></div>
+        </dl>
+        <p class="pg">Only if you turn it on, off by default</p>
+        <dl class="priv">
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Weather</dt><dd>Sends your city, nothing else.</dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13H6zM9 11h6M9 15h4"/></svg>Anonymous report</dt><dd>A weekly summary that helps fix bugs. No names, no game titles, no IP address stored. Settings, About shows exactly what it holds.</dd></div>
+        </dl>
+      </div>
     </div>
     <div class="rv" style="--i:1">
       <span class="cap">Questions</span>

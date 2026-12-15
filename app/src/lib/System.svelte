@@ -31,7 +31,7 @@
     return () => clearInterval(t)
   })
   onDestroy(() => { alive = false })
-  $effect(() => { backHandlers.system = () => closeOv('system'); return () => { delete backHandlers.system } })
+  $effect(() => { backHandlers.system = () => close(); return () => { delete backHandlers.system } })
 
   const gb = (b: number) => (b >= 1e12 ? (b / 1e12).toFixed(1).replace(/\.0$/, '') + ' TB' : b >= 1e9 ? Math.round(b / 1e9) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB')
   const pc = (v: number | null) => (v === null ? '–' : Math.round(v) + '%')
@@ -40,11 +40,15 @@
   const online = $derived(!app.offline && (!net || !!net.ssid || net.wired.connected || !net.wifi_present))
   const link = $derived(net?.ssid ? tr('Wi-Fi') + ' · ' + net.ssid : net?.wired.connected ? tr('Cable') : net ? tr('Not connected') : tr('Looking'))
   const upd = $derived(app.updRel ? tf('Update available: {0}', app.updRel.version) : app.upd === 'checking' ? tr('Checking…') : app.upd === 'current' ? tr('Up to date') : tr('Not checked yet'))
-  function settings(cat: string) { app.settingsCat = cat; openOv('settings') }
+  const close = () => closeOv('system')
+  // another page opens in place of this window, so it never stays on top of it
+  function go(ov: string) { close(); openOv(ov) }
+  function settings(cat: string) { app.settingsCat = cat; go('settings') }
   async function hdr(on: boolean) { try { await api.perfSetHdr(on); pf = await api.perfInfo() } catch (e) { toast(String(e)) } }
 </script>
 
-<div class="sy lg-scrim">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="sy lg-scrim" onclick={e => { if (e.target === e.currentTarget) close() }}>
   <div class="panel lg" data-ov>
     <header>
       <div class="mark lg-orb"><Icon name="monitor" size={40} /></div>
@@ -75,11 +79,11 @@
         {:else if tab === 'controllers'}
           {#each pads.list as p (p.index)}<div class="item lg-inset quiet"><Icon name="pad" size={30} /><span class="tx">{p.name}</span></div>{:else}<div class="muted">{tr('No controller found. Connect one, then press a button on it.')}</div>{/each}
           {#each fx.batteries as b (b.id)}<div class="item lg-inset quiet"><span class="batt" class:low={(b.pct ?? 100) <= 20 && !b.charging && !b.wired}><i style:width="{b.wired ? 100 : (b.pct ?? 0)}%"></i></span><span class="tx">{b.name}<small>{b.wired ? tr('Wired') : `${b.pct ?? '?'}%${b.charging ? ', ' + tr('charging') : ''}`}</small></span></div>{/each}
-          <Row label="Test buttons" desc="See every button, stick and trigger live" kind="button" value="Open test" onclick={() => openOv('padtest')} />
+          <Row label="Test buttons" desc="See every button, stick and trigger live" kind="button" value="Open test" onclick={() => go('padtest')} />
           <Row label="Controller settings" kind="button" value="Open" onclick={() => settings('controllers')} />
         {:else if tab === 'network'}
           <div class="item lg-inset quiet"><Icon name={net?.wired.connected && !net?.ssid ? 'ethernet' : 'wifi'} size={30} /><span class="tx">{link}<small>{online ? tr('Online') : tr('Offline')}</small></span></div>
-          <Row label="Network" desc="Wi-Fi networks, connecting and forgetting" kind="button" value="Open" onclick={() => openOv('network')} />
+          <Row label="Network" desc="Wi-Fi networks, connecting and forgetting" kind="button" value="Open" onclick={() => go('network')} />
         {:else if tab === 'perf'}
           <div class="meters">
             <div class="m lg-inset"><small>CPU</small><b>{pc(rd?.cpu ?? null)}</b><span>{deg(rd?.cpu_temp ?? null) || '\u00a0'}</span></div>
@@ -96,7 +100,7 @@
         {/if}
       </section>
     </div>
-    <div class="foot"><span><Icon name="left" size={20} />{tr('Back')}</span></div>
+    <div class="foot"><button class="back lg-pill quiet" data-f onclick={close}><Icon name="left" size={20} />{tr('Back')}</button></div>
   </div>
 </div>
 
@@ -140,5 +144,6 @@
   .m b { font-size: 2.125rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .m span { font-size: 0.9375rem; color: var(--dim); }
   .foot { display: flex; gap: 34px; padding: 16px 52px 24px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
-  .foot span { display: inline-flex; align-items: center; gap: 10px; }
+  .foot .back { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; color: var(--dim); font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .foot .back:hover, .foot .back:focus-visible { color: var(--ink, #fff); }
 </style>
