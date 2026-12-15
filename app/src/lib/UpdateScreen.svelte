@@ -21,8 +21,8 @@
   $effect(() => {
     if (mode !== 'back') return
     api.appVersion().then(v => (ver = v)).catch(() => {})
-    const a = setTimeout(() => (leaving = true), heads.length ? 4200 : 2800)
-    const b = setTimeout(() => ondone?.(), heads.length ? 5000 : 3600)
+    const a = setTimeout(() => (leaving = true), heads.length > 5 ? 6800 : heads.length ? 4200 : 2800)
+    const b = setTimeout(() => ondone?.(), heads.length > 5 ? 7600 : heads.length ? 5000 : 3600)
     return () => { clearTimeout(a); clearTimeout(b) }
   })
 

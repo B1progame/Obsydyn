@@ -28,7 +28,7 @@ Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games yo
 <br />
 
 > [!NOTE]
-> Obsydyn is in **beta** (0.2.0 beta 24). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
+> Obsydyn is in **beta** (0.2.0 beta 25). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
 
 ## Why Obsydyn
 

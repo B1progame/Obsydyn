@@ -17,6 +17,9 @@ pub struct Release {
     /// the installer for this system, when the release has one
     pub download: Option<String>,
     pub size: u64,
+    /// every version newer than this one, newest first (the ones skipped included)
+    #[serde(default)]
+    pub versions: Vec<String>,
 }
 
 /// (major, minor, patch, pre-release parts); a release sorts above its own pre-releases.
@@ -74,11 +77,14 @@ pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
         Err(e) => return Err(format!("GitHub could not be reached: {e}")),
     };
     let mut best: Option<Release> = None;
+    // the notes of every newer release, so skipping versions still shows all that is new
+    let mut all: Vec<(String, String)> = Vec::new();
     for r in list.as_array().into_iter().flatten() {
         if r["draft"].as_bool().unwrap_or(false) { continue }
         let pre = r["prerelease"].as_bool().unwrap_or(false);
         let version = r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string();
         if !channel_allows(channel, &version, pre) { continue }
+        if newer(&version, VERSION) { all.push((version.clone(), r["body"].as_str().unwrap_or_default().chars().take(4000).collect())) }
         if !newer(&version, VERSION) || best.as_ref().is_some_and(|b| !newer(&version, &b.version)) { continue }
         let asset = r["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default()));
         // a release whose installers are still being built is not offered yet (it showed as "Open")
@@ -90,9 +96,39 @@ pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
             page: r["html_url"].as_str().unwrap_or_default().into(),
             download: asset.and_then(|a| a["browser_download_url"].as_str()).map(String::from),
             size: asset.and_then(|a| a["size"].as_u64()).unwrap_or(0),
+            versions: Vec::new(),
         });
     }
+    if let Some(b) = best.as_mut() { combine(b, all) }
     Ok(best)
+}
+
+/// After an update: the notes of every release newer than `from` up to this version, newest first.
+pub fn notes_since(from: &str) -> Result<String, String> {
+    let list: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
+        .set("User-Agent", "Obsydyn-updater").set("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(5)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
+    let all = list.as_array().into_iter().flatten()
+        .filter(|r| !r["draft"].as_bool().unwrap_or(false))
+        .map(|r| (r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string(), r["body"].as_str().unwrap_or_default().chars().take(4000).collect::<String>()))
+        .collect::<Vec<_>>();
+    Ok(between(from, VERSION, all))
+}
+
+fn between(from: &str, to: &str, mut all: Vec<(String, String)>) -> String {
+    all.retain(|(v, _)| newer(v, from) && !newer(v, to));
+    all.sort_by(|a, b| if newer(&a.0, &b.0) { std::cmp::Ordering::Less } else if newer(&b.0, &a.0) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+    all.dedup_by(|a, b| a.0 == b.0);
+    all.iter().map(|(_, n)| n.trim()).collect::<Vec<_>>().join("\n\n")
+}
+
+/// Joins the notes of every release up to the one offered, newest first.
+fn combine(best: &mut Release, mut all: Vec<(String, String)>) {
+    all.retain(|(v, _)| v == &best.version || newer(&best.version, v));
+    all.sort_by(|a, b| if newer(&a.0, &b.0) { std::cmp::Ordering::Less } else if newer(&b.0, &a.0) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+    all.dedup_by(|a, b| a.0 == b.0);
+    best.versions = all.iter().map(|(v, _)| v.clone()).collect();
+    if all.len() > 1 { best.notes = all.iter().map(|(_, n)| n.trim()).collect::<Vec<_>>().join("\n\n").chars().take(30000).collect() }
 }
 
 fn from_github(url: &str) -> bool {
@@ -312,6 +348,20 @@ mod tests {
         assert!(!newer("0.2.0-beta.1", "0.2.0"));
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("junk", "0.1.0"));
+    }
+
+    #[test]
+    fn notes_after_an_update_cover_every_version_in_between() {
+        let all = vec![("0.2.0-beta.21".into(), "**21**".into()), ("0.2.0-beta.23".into(), "**23**".into()), ("0.2.0-beta.22".into(), "**22**".into()), ("0.2.0-beta.25".into(), "**25**".into()), ("0.2.0-beta.24".into(), "**24**".into())];
+        assert_eq!(between("0.2.0-beta.21", "0.2.0-beta.24", all), "**24**\n\n**23**\n\n**22**");
+    }
+
+    #[test]
+    fn skipped_versions_bring_their_notes() {
+        let mut b = Release { version: "9.0.0-beta.3".into(), prerelease: true, notes: "**C**".into(), page: String::new(), download: None, size: 0, versions: Vec::new() };
+        combine(&mut b, vec![("9.0.0-beta.1".into(), "**A**".into()), ("9.0.0-beta.3".into(), "**C**".into()), ("9.0.0-beta.2".into(), "**B**".into()), ("9.0.0-beta.4".into(), "**D**".into())]);
+        assert_eq!(b.versions, ["9.0.0-beta.3", "9.0.0-beta.2", "9.0.0-beta.1"]);
+        assert_eq!(b.notes, "**C**\n\n**B**\n\n**A**");
     }
 
     #[test]

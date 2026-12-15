@@ -506,7 +506,7 @@ export const updChannel = () => (gbool('upd_dev', false) && gs('upd_channel', ''
 export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
 /** The headings of release notes ("**Favorites**"), for the update notice and screen. */
-export const notesHeads = (n: string) => [...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).filter(h => !/^(if|note|known)\b/i.test(h)).slice(0, 5)
+export const notesHeads = (n: string, max = 5) => [...new Set([...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).filter(h => !/^(if|note|known)\b/i.test(h)))].slice(0, max)
 /** '0.2.0-beta.15' as people say it: '0.2 beta 15' */
 export const niceVer = (v = '') => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0(?=-|$)/, '$1').replace(/-beta\.?/, ' beta ')
 
@@ -543,7 +543,7 @@ export async function installUpdate() {
   app.upd = 'installing'
   await setG('upd_from', app.version)
   await setG('upd_to', r.version)
-  await setG('upd_notes', JSON.stringify(notesHeads(r.notes)))
+  await setG('upd_notes', JSON.stringify(notesHeads(r.notes, (r.versions?.length ?? 0) > 1 ? 10 : 5)))
   try {
     if (app.updFile && app.updFor === r.version) await api.updateApply(app.updFile)
     else await api.installUpdate(r.download)
@@ -556,6 +556,12 @@ export async function updateArrived(): Promise<boolean> {
   if (!from) return false
   await setG('upd_from', '')
   if (app.version === from && to) { await setG('upd_fail:' + to, String(failed(to) + 1)); toast(`The update to ${to} did not install. Obsydyn is still on ${from}.`, 6000); return false }
+  // an older Obsydyn saved only the newest version's notes: gather every version since the old one
+  try {
+    const all = await Promise.race([api.updateNotesSince(from), new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 3000))])
+    const h = notesHeads(all, 10)
+    if (h.length) await setG('upd_notes', JSON.stringify(h))
+  } catch {}
   return true
 }
 

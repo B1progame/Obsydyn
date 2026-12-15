@@ -2636,5 +2636,12 @@
  "days": "días",
  "h": "h",
  "min": "min",
- "in a row, from {0} to {1}.": "seguidos, del {0} al {1}."
+ "in a row, from {0} to {1}.": "seguidos, del {0} al {1}.",
+ "Looking in {0}": "Buscando en {0}",
+ "Share of each source": "Proporción de cada fuente",
+ "Checked": "Revisado",
+ "Nothing found in these places yet. Add a folder to look somewhere else.": "Aún no se ha encontrado nada en estos lugares. Añade una carpeta para buscar en otro sitio.",
+ "Nothing found yet in": "Aún no se ha encontrado nada en",
+ "Looked in": "Se buscó en",
+ "New since your version, from {0} updates": "Novedades desde tu versión, de {0} actualizaciones"
 }

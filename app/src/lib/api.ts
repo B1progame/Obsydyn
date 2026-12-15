@@ -1,4 +1,4 @@
-export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number }
+export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number; versions?: string[] }
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export type ProtonStatus = { linux: boolean; umu: string | null; protons: { name: string; path: string }[]; mangohud: boolean; gamemode: boolean; ge_auto: boolean; install_hint: string }
@@ -686,6 +686,7 @@ export const api = {
   savesBackup: (game: string, profile: number, live: string) => core<void>('saves_backup', { game, profile, live }),
   savesRestore: (game: string, profile: number, backup: string, live: string) => core<void>('saves_restore', { game, profile, backup, live }),
   checkUpdateChannel: (channel: string) => core<Release | null>('check_update_channel', { channel }),
+  updateNotesSince: (from: string) => core<string>('update_notes_since', { from }),
   updateRollbackInfo: () => core<Rollback | null>('update_rollback_info'),
   updateRollback: (r: Rollback) => core<void>('update_rollback', { version: r.version, source: r.source, file: r.file, url: r.url }),
   cloudStatus: (game: string) => (native ? core<string | null>('cloud_status', { game }) : Promise.resolve(null)),

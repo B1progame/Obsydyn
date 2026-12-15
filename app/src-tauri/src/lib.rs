@@ -662,6 +662,12 @@ async fn check_update_channel(channel: String) -> Result<Option<update::Release>
     tauri::async_runtime::spawn_blocking(move || update::check_channel(&channel)).await.map_err(err)?
 }
 
+/// After an update: what is new in every version since `from`.
+#[tauri::command]
+async fn update_notes_since(from: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || update::notes_since(&from)).await.map_err(err)?
+}
+
 /// The older version "Go back" would install, when there is one.
 #[tauri::command]
 async fn update_rollback_info() -> Result<Option<update::Rollback>, String> {
@@ -1937,7 +1943,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, phone::phone_field, check_update_channel, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
+            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, phone::phone_field, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             api_get, api_set, api_new_token, api_current, qr_for, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
             umu::proton_status, umu::proton_probe, umu::proton_lookup, umu::proton_add, umu::proton_run_installer, umu::proton_candidates, umu::proton_finish, umu::proton_prefix, umu::proton_open_prefix, umu::proton_reset_prefix, umu::proton_winetricks, gamelang::lang_info, gamelang::lang_steam, gamelang::lang_open_steam, gamelang::lang_restore, playername::playername_info, playername::playername_open_steam, playername::playername_restore, steamlang::steam_lang_info, steamlang::steam_lang_set, steamlang::steam_lang_reset,
             startx::start_flags, startx::bring_to_front, startx::focus_game, startx::handheld_info, startx::sys_battery, startx::wol_send, startx::save_support_log,

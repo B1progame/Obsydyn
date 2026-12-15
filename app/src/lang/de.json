@@ -2831,5 +2831,12 @@
  "trophies": "Trophäen",
  "h": "Std.",
  "min": "Min.",
- "in a row, from {0} to {1}.": "in Folge, vom {0} bis zum {1}."
+ "in a row, from {0} to {1}.": "in Folge, vom {0} bis zum {1}.",
+ "Looking in {0}": "Suche in {0}",
+ "Share of each source": "Anteil jeder Quelle",
+ "Checked": "Geprüft",
+ "Nothing found in these places yet. Add a folder to look somewhere else.": "An diesen Orten wurde noch nichts gefunden. Füge einen Ordner hinzu, um woanders zu suchen.",
+ "Nothing found yet in": "Noch nichts gefunden in",
+ "Looked in": "Gesucht in",
+ "New since your version, from {0} updates": "Neu seit deiner Version, aus {0} Updates"
 }

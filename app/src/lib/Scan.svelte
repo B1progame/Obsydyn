@@ -4,9 +4,11 @@
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
   import Row from './Row.svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
   import ProgressBar from './ProgressBar.svelte'
   import CountUp from './CountUp.svelte'
+  import StoreLogo from './StoreLogo.svelte'
+  import Art from './Art.svelte'
   import { app, closeOv, openOv, rescan, gs, setG, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { api, type Suggestion } from './api'
@@ -17,12 +19,48 @@
   let moving = $state('')
   let path = $state('')
   let sugg = $state<Suggestion[] | null>(null)
-  const icons = ['pad', 'bag', 'monitor', 'cube', 'box', 'wrench', 'library', 'chip']
   let tip = $state('')
-  const sources = [['Steam', ['steam'], 'Every Steam library, on every drive'], ['Epic, GOG, Amazon and Ubisoft', ['epic', 'gog', 'ubisoft'], 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect'], ['Xbox and Game Pass', ['xbox'], 'Windows only'], ['Launcher apps', ['app', 'minecraft_java', 'minecraft_bedrock'], 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more'], ['PC ports and recomps', ['recomp'], 'RecompLauncher ports and ports in your Games folder'], ['Everything else', ['native', 'lutris'], 'Games in the system menu on Linux, and games you added'], ['Emulators', ['emulator'], 'Folders of your own game files']] as [string, string[], string][]
-  const count = (k: string[]) => app.games.filter(g => k.includes(g.source)).length
-  const total = $derived(sources.reduce((n, s) => n + count(s[1]), 0))
-  const live = $derived(sources.filter(s => count(s[1]) > 0).length)
+  type Src = { name: string; ids: string[]; desc: string; c: string; icon: string; logos: string[]; match: RegExp }
+  // seven groups; each has a tint for the share bar, a store mark (or a drawn icon) and the scan names that belong to it
+  const sources: Src[] = [
+    { name: 'Steam', ids: ['steam'], desc: 'Every Steam library, on every drive', c: '#5aa9ff', icon: 'library', logos: ['steam'], match: /steam/i },
+    { name: 'Epic, GOG, Amazon and Ubisoft', ids: ['epic', 'gog', 'ubisoft'], desc: 'Heroic, the Epic Games Launcher, Legendary, GOG Galaxy and Ubisoft Connect', c: '#b79bff', icon: 'bag', logos: ['epic', 'gog', 'amazon', 'ubisoft store'], match: /epic|gog|amazon|heroic|legendary|ubisoft/i },
+    { name: 'Xbox and Game Pass', ids: ['xbox'], desc: 'Windows only', c: '#5fd4b0', icon: 'monitor', logos: ['xbox'], match: /xbox|game pass/i },
+    { name: 'Launcher apps', ids: ['app', 'minecraft_java', 'minecraft_bedrock'], desc: 'Heroic, Modrinth, CurseForge, Lunar Client, RecompLauncher and more', c: '#ffb86b', icon: 'bag', logos: [], match: /launcher apps|prism|minecraft|curse|modrinth|lunar|battle|ea app|rockstar|riot|humble|legacy|indiegala/i },
+    { name: 'PC ports and recomps', ids: ['recomp'], desc: 'RecompLauncher ports and ports in your Games folder', c: '#ff8fb1', icon: 'cube', logos: [], match: /recomp|port/i },
+    { name: 'Everything else', ids: ['native', 'lutris'], desc: 'Games in the system menu on Linux, and games you added', c: '#9fb4ff', icon: 'box', logos: [], match: /lutris|system menu|desktop/i },
+    { name: 'Emulators', ids: ['emulator'], desc: 'Folders of your own game files', c: '#d6b3ff', icon: 'pad', logos: [], match: /emulat/i },
+  ]
+  // per source: how many games, and a few of them to show as covers (the ones with real artwork first)
+  const rows = $derived(sources.map((s, i) => {
+    const list = app.games.filter(g => s.ids.includes(g.source))
+    const art = list.filter(g => g.img?.tile || g.img?.icon)
+    return { ...s, i, n: list.length, thumbs: [...art, ...list.filter(g => !art.includes(g))].slice(0, 4) }
+  }))
+  const total = $derived(rows.reduce((n, r) => n + r.n, 0))
+  // while scanning: which sources the scan has reached (the scan names its sources one after another)
+  let reached = $state<boolean[]>([])
+  let cur = $state(-1)
+  const prog = $derived(app.progress?.task === 'scan' ? app.progress : null)
+  $effect(() => {
+    if (!busy) { reached = []; cur = -1; return }
+    const l = prog?.label
+    const k = l ? sources.findIndex(s => s.match.test(l)) : -1
+    if (k >= 0) { cur = k; if (!reached[k]) reached = Object.assign([], reached, { [k]: true }) }
+    else if (cur < 0) { cur = 0; reached = [true] }
+  })
+  const state_ = (i: number): 'wait' | 'now' | 'done' => (!busy ? 'done' : i === cur ? 'now' : reached[i] ? 'done' : 'wait')
+  const shown = (r: { i: number; n: number }) => (busy && state_(r.i) === 'wait' ? 0 : r.n)
+  const shownTotal = $derived(rows.reduce((n, r) => n + shown(r), 0))
+  const cards = $derived(busy ? rows : rows.filter(r => r.n > 0))
+  const empty = $derived(busy ? [] : rows.filter(r => r.n === 0))
+  const live = $derived(rows.filter(r => r.n > 0).length)
+  const cols = $derived(cards.length > 6 ? 4 : cards.length === 4 || cards.length < 3 ? 2 : 3)
+  const wide = $derived(cards.length === 5 || cards.length === 7)
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0)
+  const bits = $derived(rows.filter(r => shown(r) > 0))
+  const status = $derived(prog ? [prog.label ? tf('Looking in {0}', tr(prog.label)) : tr('Looking for games'), prog.total ? tf('{0} of {1}', Math.min(prog.done + 1, prog.total), prog.total) : ''].filter(Boolean).join('  ·  ') : tr('Looking for games'))
+  if (import.meta.env.DEV) (window as any).__scanDemo = (b: boolean) => (busy = b)
   async function run() {
     if (busy) return
     busy = true; app.progress = null
@@ -76,37 +114,50 @@
           <div class="lg-sub">Obsydyn looks in the places games usually live.</div>
         </div>
       </header>
-      <section class="hero lg-rise" class:busy style:--i="1">
+      <section class="hero lg-rise" class:busy class:none={!busy && !total} style:--i="1">
         <div class="state">
-          {#if busy}
-            {@const p = app.progress?.task === 'scan' ? app.progress : null}
-            <div class="wait"><ProgressBar value={p && p.total ? p.done / p.total : null} label={p?.label ? 'Looking in ' + p.label : 'Looking for games'} detail={p && p.done < p.total ? `${p.done + 1} of ${p.total}` : ''} /></div>
-          {:else}
-            <div class="big"><CountUp value={total} /></div>
-            <div class="side">
-              <div class="cap">games found</div>
-              <div class="meta">{total ? `From ${live} of ${sources.length} sources` : 'Nothing found yet'}</div>
-            </div>
-          {/if}
+          <div class="big"><CountUp value={shownTotal} /></div>
+          <div class="side">
+            <div class="cap">{busy ? 'Looking for games' : 'games found'}</div>
+            <div class="meta" aria-live="polite">{busy ? status : total ? tf('From {0} of {1} sources', live, sources.length) : 'Nothing found yet'}</div>
+          </div>
         </div>
-        <button class="lg-pill pri go" data-f data-default onclick={run}><Icon name="refresh" size={26} />{busy ? 'Looking…' : total ? 'Scan again' : 'Scan now'}</button>
+        <button class="lg-pill pri go" data-f data-default onclick={run}><span class="ri" class:spin={busy}><Icon name="refresh" size={26} /></span>{busy ? 'Looking…' : total ? 'Scan again' : 'Scan now'}</button>
       </section>
-      <div class="grid">
-        {#each sources as s, i}
-          {@const n = count(s[1])}
-          <button class="tile lg-inset lg-rise" class:quiet={!n} class:zero={!n} style:--i={i + 2} data-f onfocus={() => (tip = s[2])} onblur={() => (tip = '')}>
-            <span class="tn"><CountUp value={n} /></span>
-            <span class="ti"><Icon name={icons[i]} size={30} sw={1.5} /></span>
-            <span class="tl">{tr(s[0])}</span>
-            <span class="bar"><i style:width="{total ? Math.round((n / total) * 100) : 0}%"></i></span>
-          </button>
-        {/each}
+      <div class="prop lg-rise" class:busy style:--i="2" role="img" aria-label={tr('Share of each source')}>
+        {#each bits as r (r.i)}<i style:flex-grow={shown(r)} style:--c={r.c}></i>{/each}
       </div>
+      {#if cards.length}
+        <div class="cards" class:dense={cols === 4} class:wide style:--cols={cols}>
+          {#each cards as r (r.i)}
+            {@const st = state_(r.i)}
+            <button class="card lg-inset lg-rise" class:wait={st === 'wait'} class:now={st === 'now'} style:--i={r.i + 3} style:--c={r.c} data-f onfocus={() => (tip = r.desc)} onblur={() => (tip = '')}>
+              <span class="mark" class:multi={r.logos.length > 1}>
+                {#if r.logos.length}{#each r.logos as l}<StoreLogo store={l} size={r.logos.length > 1 ? 22 : 46} />{/each}
+                {:else}<span class="ic"><Icon name={r.icon} size={26} sw={1.5} /></span>{/if}
+              </span>
+              <span class="nm">{tr(r.name)}</span>
+              <span class="cn">{#if busy && st === 'wait'}<span class="dash">–</span>{:else}<CountUp value={shown(r)} />{/if}</span>
+              <span class="cv">
+                {#if !busy || st !== 'wait'}{#each r.thumbs.slice(0, cols === 4 ? 3 : 4) as g (g.id)}<span class="th"><Art {g} /></span>{/each}{/if}
+              </span>
+              <span class="sh">{busy ? (st === 'now' ? 'Looking…' : st === 'wait' ? 'Waiting' : 'Checked') : pct(r.n) + '%'}</span>
+              <span class="bar"><i style:width="{busy ? (st === 'done' ? 100 : st === 'now' ? 55 : 0) : pct(r.n)}%"></i></span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if empty.length}
+        <button class="rest lg-inset quiet" data-f onclick={() => (mode = 'folder')} onfocus={() => (tip = 'Nothing found in these places yet. Add a folder to look somewhere else.')} onblur={() => (tip = '')}>
+          <span class="rl">{total ? 'Nothing found yet in' : 'Looked in'}</span>
+          <span class="chips">{#each empty as r (r.i)}<span class="chip"><Icon name={r.icon} size={18} sw={1.5} />{tr(r.name)}</span>{/each}</span>
+        </button>
+      {/if}
       <div class="tip">{tip ? tr(tip) : ''}</div>
       <div class="acts">
         <div class="grp">
-          <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('addgame') }}><Icon name="folder" size={22} />{tr('Add a game step by step')}</button>
           <button class="lg-pill sm" data-f onclick={openGames}><Icon name="plus" size={22} />Add a game</button>
+          <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('addgame') }}><Icon name="wand" size={22} />{tr('Add a game step by step')}</button>
           <button class="lg-pill sm" data-f onclick={() => (mode = 'folder')}><Icon name="folder" size={22} />Add a folder</button>
           <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('analyze') }}><Icon name="shield" size={22} />Check this PC</button>
         </div>
@@ -155,36 +206,66 @@
 <style>
   .sc { z-index: 65; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1360px; max-height: 1000px; padding: 44px 52px 40px; display: flex; flex-direction: column; gap: 26px; }
+  .panel { width: 1360px; max-height: 1000px; padding: 40px 52px 36px; display: flex; flex-direction: column; gap: 24px; }
   header { display: flex; align-items: center; gap: 22px; }
   header .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .lead { max-width: 900px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
-  .hero { display: flex; align-items: center; justify-content: space-between; gap: 40px; min-height: 176px; padding: 4px 8px 0; }
-  .state { display: flex; align-items: center; gap: 30px; min-width: 0; flex: 1; }
-  .wait { width: 100%; max-width: 760px; }
-  .big { font-size: 9rem; font-weight: 640; line-height: 0.9; letter-spacing: -0.05em; }
-  .side { display: flex; flex-direction: column; gap: 8px; }
+  .hero { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 0 8px; }
+  .hero::before { content: ''; position: absolute; left: -40px; top: -50%; width: 760px; height: 200%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--ac) 20%, transparent), transparent); opacity: 0.8; }
+  .state { position: relative; display: flex; align-items: center; gap: 30px; min-width: 0; flex: 1; }
+  .big { flex: none; min-width: 2.1ch; font-size: 8.25rem; font-weight: 640; line-height: 0.95; letter-spacing: -0.05em; background: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--ac2) 55%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .none .big { opacity: 0.4; }
+  .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .cap { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
-  .meta { font-size: 1.1875rem; color: var(--dim); }
-  .go { height: 80px; padding: 0 56px; font-size: 1.5rem; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-  /* seven sources: the first (Steam, usually the biggest) takes two places so the grid stays even */
-  .grid > :first-child { grid-column: span 2; }
-  .tile { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr auto; align-items: start; height: 164px; padding: 22px 26px 22px; }
-  .tn { grid-column: 1; grid-row: 1; font-size: 3rem; font-weight: 680; line-height: 1; }
-  .ti { grid-column: 2; grid-row: 1; display: grid; color: var(--lg-sub); }
-  .tl { grid-column: 1 / 3; grid-row: 3; align-self: end; font-size: 1.1875rem; font-weight: 600; line-height: 1.25; color: var(--lg-sub); }
-  .bar { grid-column: 1 / 3; grid-row: 4; margin-top: 12px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ac), var(--ac2)); transition: width 0.9s var(--ease); }
-  .tile:focus .bar { background: rgba(10, 12, 20, 0.14); }
-  .tile.zero .tn, .tile.zero .ti, .tile.zero .tl { opacity: 0.5; }
-  .tile.zero .bar { visibility: hidden; }
-  .tile:focus .tn, .tile:focus .ti, .tile:focus .tl { opacity: 1; }
-  .tip { min-height: 1.6em; text-align: center; color: var(--dim); font-size: 1.1875rem; margin-top: -8px; }
+  .meta { font-size: 1.1875rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .go { position: relative; height: 80px; padding: 0 52px; font-size: 1.5rem; max-width: 420px; }
+  .ri { display: grid; }
+  .spin { animation: spin 1.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* the share bar: one segment per source, as wide as its share; while scanning the rest is still open */
+  .prop { position: relative; display: flex; gap: 4px; height: 14px; padding: 0; border-radius: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); flex: none; }
+  .prop i { flex: 1 1 0; min-width: 8px; border-radius: 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 92%, #fff), var(--c)); transition: flex-grow 0.9s var(--ease); }
+  .prop.busy::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent); width: 30%; animation: sweep 2.4s ease-in-out infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  .cards { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 16px; flex: none; }
+  .cards.dense { gap: 14px; }
+  .cards.wide > :first-child { grid-column: span 2; }
+  .card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; column-gap: 14px; row-gap: 12px; align-items: center; height: 188px; padding: 20px 24px 18px; overflow: hidden; }
+  .dense .card { height: 172px; padding: 18px 20px 16px; column-gap: 12px; }
+  .card.lg-rise { animation-fill-mode: backwards; }
+  .mark { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 46px; height: 46px; }
+  .mark.multi { grid-template-columns: 22px 22px; gap: 2px; align-content: center; justify-content: center; }
+  .ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: rgba(255, 255, 255, 0.12); color: var(--lg-sub); }
+  .nm { grid-column: 2; grid-row: 1; font-size: 1.1875rem; font-weight: 620; line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .cn { grid-column: 3; grid-row: 1; font-size: 2.75rem; font-weight: 680; line-height: 1; }
+  .cv { grid-column: 1 / 3; grid-row: 2; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .th { position: relative; width: 48px; height: 64px; flex: none; border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, 0.08); box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12); }
+  .dense .nm { font-size: 1.0625rem; -webkit-line-clamp: 3; line-clamp: 3; }
+  .dash { opacity: 0.5; }
+  .dense .th { width: 42px; height: 56px; border-radius: 8px; }
+  .sh { grid-column: 3; grid-row: 2; align-self: end; font-size: 1.0625rem; font-weight: 600; color: var(--lg-sub); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+  .bar { grid-column: 1 / 4; grid-row: 3; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: inherit; background: var(--c); transition: width 0.9s var(--ease); }
+  .card:focus .bar { background: rgba(10, 12, 20, 0.14); }
+  .card.wait { opacity: 0.5; }
+  .card.now { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent), 0 0 30px -6px color-mix(in srgb, var(--c) 55%, transparent); }
+  .card.now .sh { color: var(--ink); }
+  .card.now .bar i { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  .card:focus { opacity: 1; }
+  .rest { display: flex; align-items: center; gap: 20px; width: 100%; padding: 14px 24px; min-height: 68px; flex: none; }
+  .rl { flex: none; font-size: 1.0625rem; font-weight: 620; color: var(--lg-sub); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px 10px; min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); font-size: 1.0625rem; color: var(--lg-sub); }
+  .tip { min-height: 1.6em; text-align: center; color: var(--dim); font-size: 1.125rem; margin: -10px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global([data-motion='reduced']) .spin, :global([data-motion='reduced']) .prop.busy::after, :global([data-motion='reduced']) .card.now .bar i, :global([data-fx='low']) .prop.busy::after { animation: none; }
+  :global([data-motion='reduced']) .prop.busy::after, :global([data-fx='low']) .prop.busy::after { display: none; }
+  @media (prefers-reduced-motion: reduce) { .spin, .prop.busy::after, .card.now .bar i { animation: none; } .prop.busy::after { display: none; } }
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
-  .acts { display: flex; gap: 14px; justify-content: space-between; align-items: center; flex: none; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .acts { display: flex; gap: 14px; justify-content: space-between; align-items: center; flex: none; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   .acts.end { justify-content: flex-end; }
-  .grp { display: flex; gap: 14px; flex-wrap: wrap; }
+  .acts .lg-pill.sm { padding: 0 20px; font-size: 1.0625rem; }
+  .grp { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
 </style>
