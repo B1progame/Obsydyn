@@ -4,7 +4,25 @@
   import Icon from './Icon.svelte'
   import { app } from './state.svelte'
   import { onMount } from 'svelte'
-  let { value = $bindable(''), onenter, max = 40 }: { value?: string; onenter?: () => void; max?: number } = $props()
+  import { api } from './api'
+  import { phone, fieldOwner } from './phonepad.svelte'
+  // `label` names the field on the phone; `phone` false keeps it off the phone (secrets: keys, passwords)
+  let { value = $bindable(''), onenter, max = 40, label = '', phone: toPhone = true }: { value?: string; onenter?: () => void; max?: number; label?: string; phone?: boolean } = $props()
+
+  // The phone that holds the remote shows a text box for this field, fills it as it types and presses Enter.
+  const me = ++fieldOwner.id
+  $effect(() => { if (toPhone && phone.started) api.phoneField(true, label, value).catch(() => {}) })
+  onMount(() => {
+    if (!toPhone) return
+    const h = (e: Event) => {
+      if (fieldOwner.id !== me) return
+      const d = (e as CustomEvent<{ v: string; submit: boolean }>).detail
+      value = d.v.slice(0, max)
+      if (d.submit) onenter?.()
+    }
+    window.addEventListener('obs-phone-field', h)
+    return () => { window.removeEventListener('obs-phone-field', h); if (fieldOwner.id === me && phone.started) api.phoneField(false, '', '').catch(() => {}) }
+  })
 
   const LAYERS: Record<string, string[]> = {
     abc: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'],

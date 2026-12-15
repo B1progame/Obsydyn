@@ -68,7 +68,7 @@ export const lastFor = (store: string, app: string) => dl.jobs.find(j => j.id ==
 export const totalSpeed = () => dl.jobs.filter(j => j.state === 'active').reduce((a, j) => a + j.speed, 0)
 
 // ---- settings ----
-export const cfg = (): DlConfig => ({ pause_playing: gbool('dl_pause_play', true), pause_metered: gbool('dl_pause_metered', false), parallel: Math.max(1, Math.min(3, parseInt(gs('dl_parallel', '1')) || 1)), gentle: gbool('dl_gentle', false) })
+export const cfg = (): DlConfig => ({ pause_playing: gbool('dl_pause_play', true), pause_metered: gbool('dl_pause_metered', false), parallel: Math.max(1, Math.min(3, parseInt(gs('dl_parallel', '1')) || 1)), gentle: gbool('dl_gentle', false), keep_awake: gbool('dl_keep_awake', true) })
 export const pushCfg = () => { if (app.native) api.dlConfig(cfg()).catch(() => {}) }
 
 // ---- updates from Rust, and the news when something finishes ----

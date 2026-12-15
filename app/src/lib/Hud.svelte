@@ -1,49 +1,47 @@
 <script lang="ts">
   // Things that sit on top of everything while a game runs: counters, warnings and notices.
   import Icon from './Icon.svelte'
-  import Pin from './Pin.svelte'
-  import { app, pbool, pv, gs, toast, setP, byId, profile, closeOv, openOv, playGame, capture } from './state.svelte'
+  import { app, pbool, pv, gs, toast, setP, byId, profile, pid, closeOv, openOv, playGame, capture } from './state.svelte'
   import { api } from './api'
   import { onMount } from 'svelte'
-  import { bedtimeTick, notice } from './playing.svelte'
+  import { bedtimeTick, notice, fam, refreshFam } from './playing.svelte'
 
   const running = $derived(app.running[0])
   let gpName = $state('')
-  let askPin = $state(false)
-  let pinCmp: ReturnType<typeof Pin> | undefined = $state()
 
-  onMount(() => {
-    // frame rate of the interface itself. A running game reports its own through the backend later.
+  // frame rate of the interface itself, counted only while the fps counter is switched on
+  $effect(() => {
+    if (!pbool('fps')) return
     let n = 0, t0 = performance.now(), raf = 0
     const loop = (t: number) => { n++; if (t - t0 >= 1000) { app.fps = Math.round((n * 1000) / (t - t0)); n = 0; t0 = t }; raf = requestAnimationFrame(loop) }
     raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  })
 
+  onMount(() => {
     const on = (e: GamepadEvent) => { gpName = e.gamepad.id.replace(/\(.*\)/, '').slice(0, 40); app.padOff = false; toast('Controller connected') }
     const off = () => { if (running) { app.padOff = true; openOv('padoff') } else toast('Controller disconnected') }
     window.addEventListener('gamepadconnected', on); window.addEventListener('gamepaddisconnected', off)
 
-    // play time today, for the daily limit
-    const tick = setInterval(() => {
+    // play time today comes from the app, which counts it on disk (a restart does not reset it)
+    refreshFam()
+    let warned = ''
+    const tick = setInterval(async () => {
       if (!app.running.length) return
-      app.today += 5
+      await refreshFam()
       bedtimeTick()
-      const lim = parseInt(pv('limit', 'off'))
-      if (!lim) return
-      const left = lim * 60 - app.today
-      if (left <= 300 && left > 295) { app.warn = { minutes: 5 }; notice('5 minutes left today', 'Save your game now') }
-      if (left <= 0 && pv('limit_mode', 'quit') !== 'warn' && app.running[0]) {
-        toast('Time is up. Closing the game.', 6000)
+      if (!fam.limit) return
+      const left = fam.limit + fam.bonus - fam.used
+      const wk = pid() + ':' + fam.limit + ':' + fam.bonus
+      if (left <= 300 && left > 0 && warned !== wk) { warned = wk; app.warn = { minutes: Math.max(1, Math.ceil(left / 60)) }; notice('5 minutes left today', 'Save your game now') }
+      if (left <= 0 && fam.mode !== 'warn' && app.running[0]) {
+        toast('Time is up. Closing the game.', 6000, 'family')
         api.quitGame(app.running[0].game)
       }
     }, 5000)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('gamepadconnected', on); window.removeEventListener('gamepaddisconnected', off); clearInterval(tick) }
+    return () => { window.removeEventListener('gamepadconnected', on); window.removeEventListener('gamepaddisconnected', off); clearInterval(tick) }
   })
 
-  async function addTime(p: string) {
-    const owner = app.profiles.find(x => x.kind.kind === 'full' && x.pin)
-    if (owner && p !== owner.pin) { pinCmp?.wrong(); return }
-    app.today -= 30 * 60; app.warn = null; askPin = false; toast('30 minutes added')
-  }
 </script>
 
 {#if pbool('fps') || pbool('stats')}
@@ -54,15 +52,11 @@
 {/if}
 
 {#if app.warn}
-  <div class="warn glass">
-    {#if !askPin}
-      <span class="ic"><Icon name="clock" size={30} /></span>
-      <span class="tx"><b>{app.warn.minutes} minutes left today</b><small>The game closes cleanly when time is up.</small></span>
-      <button class="btn sm" data-f onclick={() => (askPin = true)}>Add time</button>
-      <button class="btn sm" data-f onclick={() => (app.warn = null)}>OK</button>
-    {:else}
-      <Pin bind:this={pinCmp} title="Parent PIN" onsubmit={addTime} oncancel={() => (askPin = false)} />
-    {/if}
+  <div class="warn glass" role="alert">
+    <span class="ic"><Icon name="clock" size={30} /></span>
+    <span class="tx"><b>{app.warn.minutes} minutes left today</b><small>The game closes cleanly when time is up.</small></span>
+    <button class="btn sm" data-f onclick={() => openOv('extra')}>Add time</button>
+    <button class="btn sm" data-f onclick={() => (app.warn = null)}>OK</button>
   </div>
 {/if}
 

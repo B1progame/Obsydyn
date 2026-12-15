@@ -5,14 +5,24 @@
   import Entry from './Entry.svelte'
   import ConfigEditor from './ConfigEditor.svelte'
   import ButtonStyle from './ButtonStyle.svelte'
+  import GameExtras from './GameExtras.svelte'
+  import PerfCard from './PerfCard.svelte'
+  import SavesCard from './SavesCard.svelte'
+  import CloudChip from './CloudChip.svelte'
+  import GameLanguage from './GameLanguage.svelte'
+  import GamePlayerName from './GamePlayerName.svelte'
+  import ProtonSettings from './ProtonSettings.svelte'
   import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav } from './state.svelte'
   import { t, duration } from './i18n'
+  import { openStats } from './stats.svelte'
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
   import { focusFirst, backHandlers } from './nav'
   import AskText from './AskText.svelte'
   import { collections, toggleIn, addCollection, isCouch } from './playing.svelte'
   import ProgressBar from './ProgressBar.svelte'
+  import SteamExtras from './SteamExtras.svelte'
+  import { setBootGame } from './start.svelte'
   import { install, jobFor, pause as dlPause, resume as dlResume, cancel as dlCancel, detail as dlDetail, rows as dlRows } from './dl.svelte'
 
   const g = $derived(app.detailFor!)
@@ -98,10 +108,12 @@
         <button class="btn" data-f onclick={close}><Icon name="x" size={24} />{t('quit')}</button>
         {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id)}>{t('force')}</button>{/if}
       {/if}
+      <button class="btn" data-f onclick={() => openStats(g.id)}><Icon name="chart" size={24} />Play details</button>
       <div class="facts">
         <span><b>{duration(playSecs(g))}</b>{t('played')} · {profile()?.name}</span>
         <span><b>{lastPlayedText(g) || t('never')}</b>{t('lastplayed')}</span>
         {#if !g.installed}<span><b>{t('missing')}</b></span>{/if}
+        {#if steamId}<span class="chipbox"><CloudChip id={g.id} /></span>{/if}
       </div>
     </div>
     <div class="more" class:gone={scrolled > 40}><Icon name="down" size={22} />Game settings</div>
@@ -114,12 +126,14 @@
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
       {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
+      {#if steamId}<SteamExtras {g} {steamId} />{/if}
       <div class="sub">Collections</div>
       {#each Object.keys(cols) as c}<Row label={c} kind="toggle" on={cols[c].includes(g.id)} onchange={() => toggleIn(c, g.id)} />{/each}
       <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Create" onclick={() => (newCol = true)} />
       <Row label="Couch co-op" desc={'Shows in Party mode. ' + (gs('coopsteam:' + g.id) === 'true' ? 'Steam says it has local co-op or split screen.' : 'Turn on for games you play together on one screen.')} kind="toggle" on={isCouch(g)} onchange={v => setP('couch:' + g.id, v ? 'true' : 'false')} />
       {#if steamId}<Row label="Controller layout" desc="Steam Input: buttons, sticks and gyro for this game" kind="button" value="Open" onclick={() => steamUrl('steam://controllerconfig/' + steamId)} />{/if}
       <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
+      {#if g.installed}<Row label="Start this on boot" desc="When Obsydyn opens with the PC, this game starts after 5 seconds, with the settings saved here. B stays on Home." kind="toggle" on={gs('boot_game') === g.id} onchange={v => setBootGame(g, !!v)} />{/if}
       <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
       {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="Opens without a frame, covering the screen" kind="cycle" value={gs('borderless:' + g.id, 'auto')} options={[{ v: 'auto', l: 'As in Settings' }, { v: 'on', l: 'On' }, { v: 'off', l: 'Off' }]} onchange={v => setG('borderless:' + g.id, String(v))} />{/if}
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
@@ -127,6 +141,11 @@
       <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
 
       <ButtonStyle id={g.id} />
+      <GameLanguage {g} />
+      <GamePlayerName {g} />
+      <ProtonSettings {g} />
+
+      <GameExtras {g} />
 
       <div class="sub">Settings files</div>
       {#if files === null}<div class="lead">Looking for settings files…</div>
@@ -136,6 +155,9 @@
           <Row label={f.name} desc="{f.place} · {f.path}" kind="button" value={f.backed_up ? 'Changed' : 'Edit'} onclick={() => (open = f)} />
         {/each}
       {/if}
+
+      {#if g.installed}<PerfCard {g} />{/if}
+      <SavesCard {g} />
 
       <div class="sub">Look</div>
       <Row label="Cover" desc="The picture on Home and in the Library" kind="button" value={lookOf(g.id).tile ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'tile' }; openOv('look') }} />
@@ -167,6 +189,8 @@
   .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 6, 10, 0.78) 0%, rgba(5, 6, 10, 0.3) 46%, rgba(5, 6, 10, 0) 72%), linear-gradient(0deg, rgba(5, 6, 10, 0.95) 0%, rgba(5, 6, 10, 0.4) 40%, rgba(5, 6, 10, 0) 62%), linear-gradient(180deg, rgba(5, 6, 10, 0.5) 0%, rgba(5, 6, 10, 0) 22%); }
   .pager { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; }
   .pager::-webkit-scrollbar { display: none; }
+  /* the pager fills the screen, so the generic fade at its own edge would sit under the top bar: fade out just below the bar instead */
+  .pager:global(.scroll[data-fade]:not(.nofade)) { -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 120px, #000 calc(120px + var(--ft, 0px)), #000 calc(100% - var(--fb, 0px)), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, transparent 120px, #000 calc(120px + var(--ft, 0px)), #000 calc(100% - var(--fb, 0px)), transparent 100%); }
   .dim { position: absolute; inset: 0; background: rgba(5, 6, 10, 0.82); pointer-events: none; }
   /* the first screen: only the game, Play and the facts; settings start below it */
   .head { position: relative; height: 1080px; box-sizing: border-box; padding: 0 0 120px 150px; width: 1350px; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; }
@@ -181,6 +205,7 @@
   .dlbox { display: flex; align-items: center; gap: 14px; min-width: 460px; }
   .facts { display: flex; gap: 40px; margin-left: 24px; }
   .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
+  .chipbox { justify-content: flex-end; }
   .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }
   .grid { position: relative; padding: 0 96px 120px; }
   .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 18px 4px 2px; }

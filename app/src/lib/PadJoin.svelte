@@ -6,6 +6,8 @@
   import Pin from './Pin.svelte'
   import { app, toast } from './state.svelte'
   import { backHandlers } from './nav'
+  import { api } from './api'
+  import { lockText } from './parent.svelte'
   import { tf, tr } from './lang.svelte'
   import { players, join, cancelJoin, playerNumber } from './players.svelte'
   import { buzz } from './padfx.svelte'
@@ -26,7 +28,12 @@
     toast(tf('{0} joined as player {1}', p?.name ?? tr('Guest'), playerNumber(pad)))
     buzz(0.3, 0.15, 140)
   }
-  function check(code: string) { if (ask && ask.pin === code) { const p = ask; ask = null; done(p) } else pin?.wrong() }
+  let note = $state('')
+  async function check(code: string) {
+    if (!ask) return
+    const r = await api.pinCheck(ask.id!, code)
+    if (r.ok) { const p = ask; ask = null; note = ''; done(p) } else { note = lockText(r); pin?.wrong() }
+  }
   $effect(() => { backHandlers.padjoin = () => { if (ask) ask = null; else cancelJoin() }; return () => { delete backHandlers.padjoin } })
 </script>
 
@@ -34,7 +41,7 @@
   {#snippet mark()}<Icon name="pad" size={54} />{/snippet}
   {#snippet children()}
     {#if ask}
-      <Pin bind:this={pin} title={tr('Enter the PIN')} onsubmit={check} oncancel={() => (ask = null)} />
+      <Pin bind:this={pin} {note} title={tr('Enter the PIN')} onsubmit={check} oncancel={() => (ask = null)} />
     {:else}
       <div class="who">
         {#each who as p, i (p.id)}

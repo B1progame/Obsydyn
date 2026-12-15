@@ -56,6 +56,7 @@ export const ICONS: Record<string, string> = {
   key: '<circle cx="8" cy="15.5" r="4"/><path d="m10.9 12.6 8.6-8.6M15.8 7.7l2.5 2.5M13.6 9.9l1.9 1.9"/>',
   flake: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5"/>',
   bolt: '<path d="m13 3-8 11h6l-1 7 8-11h-6z"/>',
+  chart: '<path d="M5 20v-7M11 20V5M17 20v-10M3 20h18"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
   play: '<path d="M8 5.5v13l11-6.5z"/>',

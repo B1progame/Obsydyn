@@ -2,12 +2,19 @@
   import { locale } from './lang.svelte'
   import Icon from './Icon.svelte'
   import { shots, loadShots, capture, toast } from './state.svelte'
-  import { api, type Shot } from './api'
+  import { api, type Shot, type ShareInfo } from './api'
   import { backHandlers } from './nav'
   let view = $state<Shot | null>(null)
   let full = $state('')
   const when = (ts: number) => new Date(ts).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
-  $effect(() => { loadShots() })
+  // sharing: one picture or clip goes to a phone once, over the home network, for 10 minutes
+  let share = $state<ShareInfo | null>(null)
+  let left = $state(0)
+  let clips = $state<[string, string, number, number][]>([])
+  async function send(path: string) { try { share = await api.shareCapture(path) } catch (e) { toast(String(e)) } }
+  $effect(() => { if (!share) return; const end = Date.now() + share.secs * 1000; left = share.secs; const i = setInterval(() => { left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!left) share = null }, 1000); return () => clearInterval(i) })
+  $effect(() => { loadShots(); api.listClips().then(c => (clips = c)).catch(() => {}) })
+  $effect(() => { if (!share) return; backHandlers._share = () => (share = null); return () => { delete backHandlers._share } })
   $effect(() => { if (!view) return; backHandlers._page = () => (view = null); return () => { delete backHandlers._page } })
   async function open(c: Shot) { view = c; full = ''; full = await api.screenshotImage(c.path).catch(() => c.thumb) }
   async function del(c: Shot) {
@@ -22,6 +29,14 @@
   </div>
   <div class="lead">Screenshots are saved as PNG files in Pictures/Obsydyn. During a game, press the Home button and choose Screenshot.</div>
   {#if !shots.list.length}<div class="lead">Nothing here yet.</div>{/if}
+  {#if clips.length}
+    <div class="lead">Clips</div>
+    <div class="clips">
+      {#each clips as c (c[0])}
+        <div class="clip lg-inset"><Icon name="rec" size={24} /><span class="cn">{c[1]}<small>{when(c[2])} · {(c[3] / 1e6).toFixed(0)} MB</small></span><button class="btn sm" data-f onclick={() => send(c[0])}><Icon name="phone" size={20} />Send to phone</button></div>
+      {/each}
+    </div>
+  {/if}
   <div class="gal">
     {#each shots.list as c (c.path)}
       <button class="cap plain" data-f onclick={() => open(c)}>
@@ -37,12 +52,31 @@
   <div class="vw" data-ov>
     {#if full}<img class="img" src={full} alt="" />{/if}
     <div class="info glass"><b>{view.title}</b><span>{when(view.ts)}</span>
-      <button class="btn sm danger" data-f data-default onclick={() => view && del(view)}>Delete</button>
+      <button class="btn sm" data-f data-default onclick={() => view && send(view.path)}><Icon name="phone" size={20} />Send to phone</button>
+      <button class="btn sm danger" data-f onclick={() => view && del(view)}>Delete</button>
       <button class="btn sm" data-f onclick={() => (view = null)}>Close</button></div>
   </div>
 {/if}
 
+{#if share}
+  <div class="vw shr" data-ov>
+    <div class="info glass col">
+      <b>{share.name}</b>
+      <div class="qrimg">{@html share.qr}</div>
+      <span>Scan with your phone on the same Wi-Fi. It downloads once. {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} left.</span>
+      <button class="btn sm" data-f data-default onclick={() => (share = null)}>Done</button>
+    </div>
+  </div>
+{/if}
+
 <style>
+  .shr { z-index: 70; background: rgba(5, 6, 10, 0.86); display: grid; place-items: center; }
+  .shr .info { position: static; transform: none; }
+  .info.col { flex-direction: column; padding: 28px 36px; text-align: center; max-width: 520px; }
+  .qrimg { width: 260px; height: 260px; border-radius: 20px; overflow: hidden; background: #fff; } .qrimg :global(svg) { width: 100%; height: 100%; display: block; }
+  .clips { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+  .clip { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-radius: 28px; }
+  .cn { flex: 1; display: flex; flex-direction: column; font-weight: 650; } .cn small { color: var(--dim); font-weight: 500; }
   .gal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; padding: 10px 6px; }
   .cap { position: relative; aspect-ratio: 16 / 10; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); text-align: left; }
   .cap:focus { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 30px 70px rgba(0, 0, 0, 0.6); z-index: 3; }

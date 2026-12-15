@@ -9,6 +9,8 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 rusqlite.workspace = true
+sha2 = "0.11"
+getrandom = "0.2"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [dev-dependencies]

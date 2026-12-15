@@ -72,7 +72,7 @@ pub struct Entry {
     pub title: String,
     #[serde(default)]
     pub aliases: Vec<String>,
-    /// auto | config-key | env | hint | none
+    /// auto | config-key | env | launch-arg | steam-input | hint | none
     pub action: String,
     #[serde(default)]
     pub hint: String,
@@ -93,6 +93,9 @@ pub struct Entry {
     /// env: variables per style ("xbox", "playstation", "nintendo") or for every style ("any")
     #[serde(default)]
     pub env: BTreeMap<String, BTreeMap<String, String>>,
+    /// launch-arg: the game's documented launch options per style ("xbox", "playstation", "nintendo") or for every style ("any")
+    #[serde(default)]
+    pub launch: BTreeMap<String, Vec<String>>,
     /// env: the game uses SDL2, so its button-label hint follows the style
     #[serde(default)]
     pub sdl_labels: bool,
@@ -215,6 +218,8 @@ pub fn describe(e: Option<&Entry>, style: Style) -> (&'static str, String, Strin
             ("config-key", s, note)
         }
         "env" => ("env", format!("Obsydyn tells this game to use {} buttons when it starts.", style.label()), note),
+        "launch-arg" => ("launch-arg", format!("Obsydyn starts this game with its option for {} buttons.", style.label()), note),
+        "steam-input" => ("steam-input", "This game follows your controller through Steam Input.".into(), note),
         "hint" => ("hint", "This game has its own setting for this. Obsydyn cannot change it.".into(), if e.hint.is_empty() { note } else { e.hint.clone() }),
         _ => ("none", "This game only knows Xbox buttons.".into(), note),
     }
@@ -395,47 +400,106 @@ pub struct Row {
     /// the button helper knows this game's prompts: xbox | switch | n64 | gc
     #[serde(default)]
     pub helper: Option<String>,
+    /// what covers the game: set (Obsydyn sets it) | ps (shows PlayStation buttons itself) | steam (Steam Input) | likely (an input library that follows the controller) | hint (an option in the game) | helper (card and overlay only)
+    #[serde(default)]
+    pub state: String,
+    /// the state in one sentence, and what the person can do
+    #[serde(default)]
+    pub state_text: String,
+    /// what the folder shows (engine, input libraries); saved with the row
+    #[serde(default)]
+    pub detect: Option<crate::inputdet::Detect>,
+    /// Steam's own words about the game's controller support: "full", "partial" or empty
+    #[serde(default)]
+    pub steam_support: String,
+    /// how the match was made: database | folder | steam | none
+    #[serde(default)]
+    pub basis: String,
 }
 
 pub const M_FILE: &str = "Writes the button style into the game's own settings file before it starts.";
 pub const M_ENV: &str = "Sets an environment variable before it starts.";
+pub const M_ARG: &str = "Adds the game's own launch option for the button style before it starts.";
 pub const M_SDL: &str = "Sets the controller button hint for SDL games before it starts.";
 
 /// Sorts one game into its group, from the database entry and what its folder shows.
 pub fn classify(e: Option<&Entry>, w: &Who, folder: Option<&Path>) -> Row {
+    classify_with(e, w, folder, folder.map(|f| crate::inputdet::detect(f, false)), None)
+}
+
+/// Like `classify`, with what the folder showed (`det`) and Steam's own controller facts (`steam`) already known.
+pub fn classify_with(e: Option<&Entry>, w: &Who, folder: Option<&Path>, det: Option<crate::inputdet::Detect>, steam: Option<(String, bool)>) -> Row {
     let steam_app = if w.store == "steam" { Some(w.native_id.map(String::from).unwrap_or_else(|| w.game_id.trim_start_matches("steam:").to_string())).filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())) } else { None };
-    let engine = folder.and_then(engine_of).map(String::from);
-    let mut r = Row { id: w.game_id.into(), title: w.title.into(), store: w.store.into(), group: "none".into(), method: String::new(), reason: String::new(), hint: String::new(), engine, steam_app: steam_app.clone(), mod_hint: e.and_then(|e| e.mod_hint.clone()), helper: e.and_then(crate::helper::layout_static).map(|l| l.key().to_string()) };
-    let Some(e) = e else {
-        if steam_app.is_some() { r.group = "steam".into(); r.reason = "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.".into() }
-        else { r.reason = "Not in Obsydyn's database yet.".into() }
-        return r;
-    };
-    r.hint = e.hint.clone();
-    match e.action.as_str() {
-        "auto" => { r.group = "self".into(); r.reason = e.note.clone() }
-        "config-key" | "env" => match auto_refusal(e, folder) {
-            Some(why) => r.reason = why,
-            None => {
-                r.group = "auto".into();
-                r.method = if e.action == "env" { if e.sdl_labels && e.env.is_empty() { M_SDL } else { M_ENV } } else { M_FILE }.into();
-            }
-        },
-        "hint" => {
-            if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "The game has its own option, and Steam Input can help too.".into() }
-            else { r.reason = "Only the game's own option changes this.".into() }
+    let engine = det.as_ref().and_then(|d| d.engine.clone()).or_else(|| folder.and_then(engine_of).map(String::from));
+    let (steam_support, steam_manifest) = steam.unwrap_or_default();
+    let mut r = Row { id: w.game_id.into(), title: w.title.into(), store: w.store.into(), group: "none".into(), method: String::new(), reason: String::new(), hint: String::new(), engine, steam_app: steam_app.clone(), mod_hint: e.and_then(|e| e.mod_hint.clone()), helper: e.and_then(crate::helper::layout_static).map(|l| l.key().to_string()), state: String::new(), state_text: String::new(), detect: det.clone(), steam_support, basis: "none".into() };
+    match e {
+        None => {
+            if steam_app.is_some() { r.group = "steam".into(); r.reason = "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.".into() }
+            else { r.reason = "Not in Obsydyn's database yet.".into() }
         }
-        _ => {
-            if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "Steam Input can show your controller's buttons in this game.".into() }
-            else { r.reason = "The game only knows Xbox buttons.".into() }
+        Some(e) => {
+            r.hint = e.hint.clone();
+            match e.action.as_str() {
+                "auto" => { r.group = "self".into(); r.reason = e.note.clone() }
+                "config-key" | "env" | "launch-arg" => match auto_refusal(e, folder) {
+                    Some(why) => r.reason = why,
+                    None => {
+                        r.group = "auto".into();
+                        r.method = match e.action.as_str() { "env" => if e.sdl_labels && e.env.is_empty() { M_SDL } else { M_ENV }, "launch-arg" => M_ARG, _ => M_FILE }.into();
+                    }
+                },
+                "hint" => {
+                    if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "The game has its own option, and Steam Input can help too.".into() }
+                    else { r.reason = "Only the game's own option changes this.".into() }
+                }
+                "steam-input" => {
+                    if steam_app.is_some() { r.group = "steam".into(); r.reason = "Steam Input shows your controller's buttons in this game.".into() }
+                    else { r.reason = "Only Steam Input changes this, and this copy is not from Steam.".into() }
+                }
+                _ => {
+                    if steam_app.is_some() && e.steam_input { r.group = "steam".into(); r.reason = "Steam Input can show your controller's buttons in this game.".into() }
+                    else { r.reason = "The game only knows Xbox buttons.".into() }
+                }
+            }
         }
     }
+    let (state, text, basis) = state_of(e, &r, steam_app.is_some(), det.as_ref(), steam_manifest);
+    r.state = state.into();
+    r.state_text = text;
+    r.basis = basis.into();
     r
+}
+
+/// The one state that covers a game, its sentence, and where the knowledge came from (database | folder | steam | none).
+fn state_of(e: Option<&Entry>, r: &Row, is_steam: bool, det: Option<&crate::inputdet::Detect>, steam_manifest: bool) -> (&'static str, String, &'static str) {
+    if r.group == "auto" { return ("set", "Obsydyn sets the button style before the game starts and can put everything back.".into(), "database") }
+    if let Some(e) = e {
+        match e.action.as_str() {
+            "auto" => return ("ps", "This game shows the buttons of the controller you hold, PlayStation ones included. Nothing to set.".into(), "database"),
+            "hint" => return ("hint", "The game has its own option for button prompts. Until you set it, the helper card says which button is which.".into(), "database"),
+            _ => {}
+        }
+        if is_steam && (e.action == "steam-input" || e.steam_input) {
+            return ("steam", "This game uses Steam Input, so it follows the controller Steam sees. Turn on PlayStation controller support in Steam's controller settings so it shows PlayStation buttons.".into(), "database");
+        }
+    }
+    if is_steam && e.is_none() && (steam_manifest || det.map(|d| d.steam_input()).unwrap_or(false)) {
+        let by = if steam_manifest { "steam" } else { "folder" };
+        return ("steam", "This game uses Steam Input, so it follows the controller Steam sees. Turn on PlayStation controller support in Steam's controller settings so it shows PlayStation buttons.".into(), by);
+    }
+    if e.is_none() {
+        if let Some(lib) = det.and_then(|d| d.likely_follows()) {
+            return ("likely", format!("It uses {lib}, which tells controllers apart, so it very likely shows the buttons of the controller you hold. This is not confirmed."), "folder");
+        }
+    }
+    let basis = if e.is_some() { "database" } else { "none" };
+    ("helper", "Only Xbox buttons are known for this game. Obsydyn shows a card that says which button is which, and the live overlay when you turned it on.".into(), basis)
 }
 
 /// What a launch did: problems in words, and the settings files that really changed.
 #[derive(Default, Debug)]
-pub struct Outcome { pub problems: Vec<String>, pub files: Vec<PathBuf>, pub refused: Option<String> }
+pub struct Outcome { pub problems: Vec<String>, pub files: Vec<PathBuf>, pub refused: Option<String>, pub args: Vec<String> }
 
 /// The automatic step before a launch: refused for anti-cheat and online games, otherwise the
 /// database's action (settings file written with a backup, or variables added to `env`).
@@ -463,8 +527,20 @@ pub fn apply_auto(e: &Entry, style: Style, pad: Style, program: Option<&Path>, f
         }
     } else if e.action == "env" {
         env.extend(env_for(e, style, pad));
+    } else if e.action == "launch-arg" {
+        for k in ["any", style.key()] { o.args.extend(e.launch.get(k).into_iter().flatten().cloned()) }
     }
     o
+}
+
+/// A game the database does not list, but whose folder ships SDL: with a Nintendo controller in hand,
+/// SDL's documented button-label hint makes its A and B follow the style. Anti-cheat games are left alone.
+/// Returns why nothing was done, or None when the variable was added (or was not needed).
+pub fn apply_detected(det: &crate::inputdet::Detect, style: Style, pad: Style, folder: Option<&Path>, env: &mut Vec<(String, String)>) -> Option<String> {
+    if pad != Style::Nintendo || !(det.has("SDL2") || det.has("SDL3")) || det.steam_input() { return None }
+    if let Some(f) = folder.and_then(crate::filepatch::anticheat_found) { return Some(format!("This game has anti-cheat ({f}). Obsydyn leaves it alone.")) }
+    env.push(("SDL_GAMECONTROLLER_USE_BUTTON_LABELS".into(), if style == Style::Nintendo { "1" } else { "0" }.into()));
+    None
 }
 
 /// Puts every listed settings file back from its backup. Returns how many were restored and what failed.
@@ -769,11 +845,74 @@ mod tests {
         let d = db();
         for g in &d.games {
             assert!(!g.title.is_empty());
-            assert!(matches!(g.action.as_str(), "auto" | "config-key" | "env" | "hint" | "none"), "{}", g.title);
+            assert!(matches!(g.action.as_str(), "auto" | "config-key" | "env" | "launch-arg" | "steam-input" | "hint" | "none"), "{}", g.title);
             if let Some(m) = &g.mod_hint { assert!(m.url.starts_with("https://") && !m.name.is_empty(), "{}", g.title) }
             if g.store == "steam" { assert!(g.ids.iter().all(|i| i.chars().all(|c| c.is_ascii_digit())), "{}", g.title) }
             // anything Obsydyn would change by itself must be marked safe
-            if g.action == "config-key" || g.action == "env" { assert_eq!(g.anticheat, Some(false), "{}", g.title) }
+            if matches!(g.action.as_str(), "config-key" | "env" | "launch-arg") { assert_eq!(g.anticheat, Some(false), "{}", g.title) }
         }
+    }
+    fn mk(files: &[(&str, &[u8])]) -> tempfile::TempDir {
+        let t = tempfile::tempdir().unwrap();
+        for (r, b) in files { let p = t.path().join(r); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap() }
+        t
+    }
+
+    #[test]
+    fn the_database_is_big_and_has_no_duplicate_steam_ids() {
+        let d = db();
+        assert!(d.games.len() >= 250, "{}", d.games.len());
+        let mut seen = std::collections::HashSet::new();
+        for g in d.games.iter().filter(|g| g.store == "steam") { for i in &g.ids { assert!(seen.insert(i.clone()), "duplicate id {i} ({})", g.title) } }
+        for a in ["auto", "hint", "none", "steam-input"] { assert!(d.games.iter().any(|g| g.action == a), "{a}") }
+        // Steam-only entries carry the flag, and every game that follows Steam Input says so
+        assert!(d.games.iter().filter(|g| g.action == "steam-input").all(|g| g.steam_input && g.store == "steam"));
+    }
+
+    #[test]
+    fn every_state_is_reached_from_the_database_and_the_folder() {
+        let d = db();
+        let st = |store: &str, id: &str, title: &str, folder: Option<&Path>| { let w = who(store, id, None, title); classify(lookup(d, &w), &w, folder) };
+        assert_eq!(st("steam", "steam:367520", "Hollow Knight", None).state, "ps");
+        assert_eq!(st("steam", "steam:1551360", "Forza Horizon 5", None).state, "helper");
+        assert_eq!(st("steam", "steam:526870", "Satisfactory", None).state, "hint");
+        assert_eq!(st("recomp", "recomp:zelda64", "x", None).state, "set");
+        // unknown games: the folder decides
+        let rw = mk(&[("g.exe", b"MZ"), ("UnityPlayer.dll", b"x"), ("G_Data/Managed/Rewired_Core.dll", b"x")]);
+        let r = st("gog", "gog:9", "Unlisted Unity Game", Some(rw.path()));
+        assert_eq!((r.state.as_str(), r.basis.as_str(), r.engine.as_deref()), ("likely", "folder", Some("Unity")));
+        let si = mk(&[("g.exe", b"MZ"), ("game_actions_1.vdf", b"x")]);
+        assert_eq!(st("steam", "steam:99999990", "Unlisted Steam Game", Some(si.path())).state, "steam");
+        assert_eq!(st("gog", "gog:9", "Unlisted Steam Game", Some(si.path())).state, "helper", "outside Steam the file does not help");
+        let plain = mk(&[("g.exe", b"MZ")]);
+        let r = st("gog", "gog:9", "Unlisted Plain Game", Some(plain.path()));
+        assert_eq!((r.state.as_str(), r.basis.as_str()), ("helper", "none"));
+        // Steam's own app info marks a game that uses Steam Input
+        let w = who("steam", "steam:99999991", Some("99999991"), "Unlisted Steam Game 2");
+        let r = classify_with(None, &w, None, None, Some(("full".into(), true)));
+        assert_eq!((r.state.as_str(), r.basis.as_str(), r.steam_support.as_str()), ("steam", "steam", "full"));
+        // a database entry that says Steam Input only
+        let e = Entry { title: "SI".into(), action: "steam-input".into(), steam_input: true, ..Default::default() };
+        assert_eq!(classify(Some(&e), &who("steam", "steam:5", Some("5"), "SI"), None).state, "steam");
+        assert_eq!(classify(Some(&e), &who("gog", "gog:5", None, "SI"), None).state, "helper");
+    }
+
+    #[test]
+    fn launch_arguments_and_detected_sdl_hints_are_applied_only_where_safe() {
+        let mut e = Entry { title: "A".into(), action: "launch-arg".into(), anticheat: Some(false), ..Default::default() };
+        e.launch.insert("playstation".into(), vec!["-gamepad=ps".into()]);
+        e.launch.insert("any".into(), vec!["-x".into()]);
+        let mut env = Vec::new();
+        assert_eq!(apply_auto(&e, Style::PlayStation, Style::PlayStation, None, None, &mut env).args, ["-x", "-gamepad=ps"]);
+        assert!(apply_auto(&e, Style::Xbox, Style::Xbox, None, None, &mut env).args == ["-x"]);
+        let sdl = mk(&[("SDL2.dll", b"x"), ("g.exe", b"MZ")]);
+        let det = crate::inputdet::detect(sdl.path(), false);
+        let mut env = Vec::new();
+        assert!(apply_detected(&det, Style::Xbox, Style::PlayStation, Some(sdl.path()), &mut env).is_none() && env.is_empty(), "only a Nintendo pad needs it");
+        assert!(apply_detected(&det, Style::Xbox, Style::Nintendo, Some(sdl.path()), &mut env).is_none());
+        assert_eq!(env, [("SDL_GAMECONTROLLER_USE_BUTTON_LABELS".to_string(), "0".to_string())]);
+        let ac = mk(&[("SDL2.dll", b"x"), ("EasyAntiCheat/x.dll", b"x")]);
+        let mut env2 = Vec::new();
+        assert!(apply_detected(&crate::inputdet::detect(ac.path(), false), Style::Nintendo, Style::Nintendo, Some(ac.path()), &mut env2).unwrap().contains("anti-cheat") && env2.is_empty());
     }
 }

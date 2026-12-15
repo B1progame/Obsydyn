@@ -1,3 +1,5 @@
+> Superseded: this is the original 2026-12-05 plan and its status line is out of date. The current plan is [ROADMAP.md](../ROADMAP.md) in the repository root.
+
 # Obsydyn roadmap
 
 Written 2026-12-05. Essentials first, polish and sounds last. Status of everything: nothing is built yet, only the HTML mockup exists (`docs/mockups/home.html`). Each stage is only done when it passes a test on the real OS.

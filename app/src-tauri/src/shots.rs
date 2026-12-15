@@ -21,13 +21,13 @@ pub struct Shot {
     pub ts: u64,
 }
 
-fn safe(title: &str) -> String {
+pub(crate) fn safe(title: &str) -> String {
     let t: String = title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { ' ' }).collect();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.is_empty() { "Screenshot".into() } else { t }
 }
 
-fn encode(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn encode(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut enc = png::Encoder::new(&mut out, w, h);
@@ -40,7 +40,7 @@ fn encode(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// A box-filtered copy at most `max` pixels wide.
-fn shrink(w: u32, h: u32, rgba: &[u8], max: u32) -> (u32, u32, Vec<u8>) {
+pub(crate) fn shrink(w: u32, h: u32, rgba: &[u8], max: u32) -> (u32, u32, Vec<u8>) {
     let f = (w + max - 1) / max;
     let f = f.max(1);
     let (tw, th) = (w / f, h / f);
@@ -166,6 +166,21 @@ pub fn delete(path: &str) -> Result<(), String> {
     std::fs::remove_file(&p).map_err(|e| e.to_string())
 }
 
+/// Writes the Obsydyn Wrapped card (a PNG as a data URL, drawn by the interface) into `dir` as
+/// "Obsydyn Wrapped <year> <ms>.png", the same name shape as a screenshot so the gallery lists it.
+pub(crate) fn save_card_in(dir: &Path, year: u32, data_url: &str) -> Result<PathBuf, String> {
+    let b64 = data_url.strip_prefix("data:image/png;base64,").ok_or("that is not a PNG picture")?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    if bytes.len() < 16 || bytes.len() > 16_000_000 || &bytes[1..4] != b"PNG" { return Err("that is not a PNG picture".into()) }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("Obsydyn Wrapped {year} {ms}.png"));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+pub fn save_card(year: u32, data_url: &str) -> Result<PathBuf, String> { save_card_in(&folder(), year, data_url) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +199,20 @@ mod tests {
         assert_eq!(safe("Halo: MCC"), "Halo MCC");
         let (t, ms) = title_of(Path::new("C:/x/Halo MCC 1765000000000.png"));
         assert_eq!((t.as_str(), ms), ("Halo MCC", 1765000000000));
+    }
+
+    #[test]
+    fn the_wrapped_card_is_saved_as_a_png_and_other_data_is_refused() {
+        let d = std::env::temp_dir().join("obsydyn-wrapped-test");
+        let _ = std::fs::remove_dir_all(&d);
+        let png = base64::engine::general_purpose::STANDARD.encode([0x89, b'P', b'N', b'G', 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+        let p = save_card_in(&d, 2026, &format!("data:image/png;base64,{png}")).unwrap();
+        assert!(p.is_file());
+        let (title, _) = title_of(&p);
+        assert_eq!(title, "Obsydyn Wrapped 2026");
+        assert!(save_card_in(&d, 2026, "data:text/html;base64,PGh0bWw+").is_err());
+        let junk = base64::engine::general_purpose::STANDARD.encode(b"this is not a picture at all");
+        assert!(save_card_in(&d, 2026, &format!("data:image/png;base64,{junk}")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

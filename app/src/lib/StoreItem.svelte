@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte'
   import Trailer from './Trailer.svelte'
   import StoreHints from './StoreHints.svelte'
+  import StoreLogo from './StoreLogo.svelte'
   import { app, closeOv, gs, setG, toast, storeCc, playGame, openGame, openOv } from './state.svelte'
   import { install as dlInstall, jobFor, ownedByTitle, dl } from './dl.svelte'
   import { openSite } from './web.svelte'
@@ -165,7 +166,7 @@
         <div class="note">{cmp && cmp.offers.length ? "Prices from CheapShark and GOG, each in its store's currency. A row opens that store's page." : 'Choose a store to open its page.'}</div>
         {#each cmp?.offers ?? [] as o, i}
           <button class="of lg-inset" class:best={i === 0 && o.cur === 'USD'} data-f onclick={() => site(o.url, o.store)}>
-            <span class="lo"><b>{o.store.slice(0, 1)}</b>{#if o.logo}<img src={o.logo} alt="" loading="lazy" onerror={e => (e.currentTarget as HTMLElement).remove()} />{/if}</span>
+            <StoreLogo store={o.store} logo={o.logo} url={o.url} />
             <span class="os">{o.store}{#if i === 0 && o.cur === 'USD'}<em>Cheapest</em>{/if}</span>
             <span class="ow">{#if o.was}<s>{o.was}</s>{/if}</span>
             <span class="op lg-num">{o.price}</span>
@@ -175,7 +176,7 @@
         {/each}
         {#if ig}
           <button class="of lg-inset" data-f onclick={() => site(ig!.url, 'Instant Gaming')}>
-            <span class="lo"><b>I</b></span>
+            <StoreLogo store="Instant Gaming" logo={ig?.logo ?? ''} />
             <span class="os wide">Instant Gaming<em class="soft">Key reseller</em></span>
             <span class="op lg-num">{ig.price}</span>
             <span class="od"></span>
@@ -183,7 +184,7 @@
           </button>
         {:else if ig === null}
           <button class="of lg-inset" data-f onclick={() => site('https://www.instant-gaming.com/en/search/?q=' + q, 'Instant Gaming')}>
-            <span class="lo"><b>I</b></span>
+            <StoreLogo store="Instant Gaming" />
             <span class="os">Check price on Instant Gaming</span>
             <span class="ow"></span><span class="op"></span><span class="od"></span>
             <Icon name="external" size={20} />
@@ -251,12 +252,9 @@
   .note { font-size: 0.9375rem; color: var(--dim); line-height: 1.45; margin-bottom: 4px; }
   .of { display: grid; grid-template-columns: 44px 1fr 100px 110px 64px 24px; align-items: center; gap: 14px; padding: 14px 24px 14px 18px; border-radius: 26px; font-size: 1.1875rem; width: 100%; }
   .of.best { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-  .lo { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
-  .lo b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 13px; background: rgba(255, 255, 255, 0.12); font-size: 1.125rem; font-weight: 750; }
-  .lo img { position: relative; max-width: 44px; max-height: 44px; border-radius: 12px; background: #0a0c14; }
   .os { font-weight: 660; white-space: nowrap; display: flex; align-items: center; gap: 12px; min-width: 0; }
   .os.wide { grid-column: 2 / 4; }
-  .os em { font-style: normal; font-size: 0.75rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 10px; border-radius: 10px; background: var(--ac2, var(--ac)); color: #0a0c14; }
+  .os em { font-style: normal; font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 10px; border-radius: 10px; background: var(--ac2, var(--ac)); color: #0a0c14; }
   .os em.soft { background: rgba(255, 255, 255, 0.14); color: var(--dim); }
   .of:focus .os em.soft { background: rgba(10, 12, 20, 0.1); color: var(--lg-sub); }
   .ow s { color: var(--lg-sub); font-size: 1rem; }

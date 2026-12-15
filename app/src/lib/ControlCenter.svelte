@@ -8,7 +8,11 @@
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, setP, toast, profile, pbool, capture, markQuit, toDesktop, topRow, playGame, showHelper, lastPlayedText, installUpdate } from './state.svelte'
-  import { api, type AudioInfo, type Reading, type Friend } from './api'
+  import { api, type AudioInfo, type Reading, type Friend, type ClipStatus } from './api'
+  import FriendsStrip from './FriendsStrip.svelte'
+  import { openWiki, recentPages } from './wikidata.svelte'
+  import { showcase, nextEasiest, loadTrophies, tierOf } from './trophies.svelte'
+  import Cup from './Cup.svelte'
   import { backHandlers, focusEl } from './nav'
   import { t } from './i18n'
   import { MUSIC_PACKS } from './music'
@@ -19,14 +23,17 @@
   import { fx } from './padfx.svelte'
   import { seatOf, playerNumber, leave } from './players.svelte'
   import ProgressBar from './ProgressBar.svelte'
+  import PerfPane from './PerfPane.svelte'
+  import Presets from './Presets.svelte'
+  import { resumeGame } from './start.svelte'
   import { rows, detail, openCount, totalSpeed, speedText, STORE_NAME } from './dl.svelte'
 
   type Item = { id: string; icon: string; l: string; fixed?: boolean }
   const ALL: Item[] = [
-    { id: 'home', icon: 'home', l: 'Home', fixed: true }, { id: 'switcher', icon: 'library', l: 'Switcher' }, { id: 'notes', icon: 'bell', l: 'Notifications' },
+    { id: 'home', icon: 'home', l: 'Home', fixed: true }, { id: 'switcher', icon: 'library', l: 'Switcher' }, { id: 'help', icon: 'book', l: 'Game help' }, { id: 'resume', icon: 'play', l: 'Quick Resume' }, { id: 'notes', icon: 'bell', l: 'Notifications' },
     { id: 'friends', icon: 'users', l: 'Friends' }, { id: 'music', icon: 'note', l: 'Music' }, { id: 'downloads', icon: 'download', l: 'Downloads' },
     { id: 'network', icon: 'wifi', l: 'Network' }, { id: 'sound', icon: 'volume', l: 'Sound', fixed: true }, { id: 'controller', icon: 'pad', l: 'Controllers' },
-    { id: 'perf', icon: 'gauge', l: 'Performance' }, { id: 'party', icon: 'sofa', l: 'Party mode' }, { id: 'access', icon: 'eye', l: 'Accessibility' },
+    { id: 'perf', icon: 'gauge', l: 'Performance' }, { id: 'presets', icon: 'tv', l: 'Presets' }, { id: 'party', icon: 'sofa', l: 'Party mode' }, { id: 'access', icon: 'eye', l: 'Accessibility' },
     { id: 'profile', icon: 'user', l: 'Profile', fixed: true }, { id: 'power', icon: 'power', l: 'Power', fixed: true },
   ]
   const hidden = $derived(gs('cc_hidden', 'access').split(',').filter(Boolean))
@@ -34,7 +41,8 @@
   // an icon the saved order does not know yet keeps its usual place
   const place = (id: string) => { const i = order.indexOf(id); return i < 0 ? ALL.findIndex(a => a.id === id) : i }
   const sorted = $derived([...ALL].sort((a, b) => place(a.id) - place(b.id)))
-  const tiles = $derived(sorted.filter(i => i.fixed || !hidden.includes(i.id)))
+  // Game help only shows while a game runs
+  const tiles = $derived(sorted.filter(i => (i.fixed || !hidden.includes(i.id)) && (i.id !== 'help' || !!app.running.length)))
   const off = $derived(sorted.filter(i => !i.fixed && hidden.includes(i.id)))
   const item = (id: string) => ALL.find(a => a.id === id)
 
@@ -45,6 +53,8 @@
   const running = $derived(app.running[0])
   const rg = $derived(running ? app.games.find(g => g.id === running.game) : undefined)
   const last = $derived(running ? undefined : topRow().find(g => lastPlayedText(g)))
+  // Quick Resume: what runs now, then the games played last; three at most
+  const quick = $derived([...(rg ? [rg] : []), ...topRow().filter(g => g.id !== rg?.id && lastPlayedText(g))].slice(0, 3))
   const news = $derived(app.notes.filter(n => n.at > app.notesSeen).length)
 
   // ---- the light ----
@@ -150,7 +160,26 @@
     frErr = ''
     api.steamMe().then(me => (me || !app.native ? api.steamFriends(key, me ?? '') : Promise.reject('No Steam account found on this PC'))).then(f => (fr = f)).catch(e => (frErr = String(e)))
   })
-  async function recordThat() { try { await api.recordThat(); toast('Saved the last moments as a clip (Windows Game Bar). Background recording must be on in Windows settings, Gaming, Captures.', 7000) } catch (e) { toast(String(e)) } }
+  // the last 30 seconds: Game Bar on Windows, gpu-screen-recorder on Linux
+  let clipSt = $state<ClipStatus | null>(null)
+  async function recordThat() {
+    try {
+      if (app.platform !== 'linux') { await api.recordThat(); toast('Saved the last moments as a clip (Windows Game Bar). Background recording must be on in Windows settings, Gaming, Captures.', 7000); return }
+      const st = await api.clipStatus()
+      if (!st.installed) { clipSt = st; open = 'clip'; return }
+      if (!st.running) { await api.clipStart(); toast('Recording started. From now on the last 30 seconds can be saved. Press again to save.', 6000); return }
+      const f = await api.clipSave()
+      toast('Saved the last 30 seconds' + (f ? ': ' + f.split('/').pop() : ''), 5000)
+    } catch (e) { toast(String(e), 6000) }
+  }
+  // X on the control center's start screen saves the last 30 seconds while a game runs
+  $effect(() => { const h = () => { if (running && !open && !edit && app.input === 'pad') recordThat() }; window.addEventListener('obs-pad-x', h); return () => window.removeEventListener('obs-pad-x', h) })
+  // Game help: quick searches in the wiki of the running game
+  const HELP: [string, string][] = [['Tips and tricks', 'tips'], ['Walkthrough', 'walkthrough'], ['Controls', 'controls'], ['Bosses and enemies', 'boss'], ['Secrets', 'secrets']]
+  const helpOpen = (query?: string, start?: string) => { if (!rg) return; closeOv('control'); openWiki(rg, 'fan', { query, start }) }
+  const helpNext = $derived(rg ? nextEasiest(3, rg.id) : [])
+  $effect(() => { if (open === 'help' || open === 'profile') loadTrophies() })
+  const pins = $derived(open === 'profile' ? showcase() : [])
   function vol(k: string, d: number) { return parseFloat(pv(k, String(d))) }
   const pack = $derived(MUSIC_PACKS.find(p => p[0] === pv('music_pack', 'aurora'))?.[1] ?? '')
   /** The one thing worth knowing about an icon, shown next to its name. */
@@ -199,6 +228,11 @@
               <button class="lrow lg-inset quiet" data-f onclick={() => { closeOv('control'); playGame(g) }}><span class="cover s"><Art {g} /></span><span class="lt">{g.title}{#if lastPlayedText(g)}<small>{lastPlayedText(g)}</small>{/if}</span></button>
             {/each}
           {/if}
+        {:else if open === 'resume'}
+          <div class="h3">Quick Resume</div>
+          {#each quick as g, i (g.id)}
+            <button class="lrow lg-inset quiet" data-f data-default={i === 0 ? '' : undefined} onclick={() => { closeOv('control'); resumeGame(g) }}><span class="cover s"><Art {g} /></span><span class="lt">{g.title}<small>{g.id === running?.game ? tf('Running for {0} min. Back to the game', Math.floor(running.elapsed_secs / 60)) : lastPlayedText(g)}</small></span></button>
+          {:else}<div class="muted">Play a game and it shows up here, one press from where you left off.</div>{/each}
         {:else if open === 'notes'}
           <div class="h3">Notifications</div>
           <Row label="Do not disturb" desc="No trophy cards over your games. They still show up here." kind="toggle" on={pbool('dnd')} onchange={v => setP('dnd', String(v))} />
@@ -244,8 +278,26 @@
             </div>
             {#if rd.gpu_name}<div class="note">{rd.gpu_name}. A game's own frame rate shows with Steam's overlay or MangoHud; Obsydyn shows its own.</div>{/if}
           {/if}
+          <PerfPane />
+        {:else if open === 'presets'}
+          <div class="h3">Display and sound</div>
+          <Presets />
+        {:else if open === 'help' && rg}
+          <div class="h3">Game help</div>
+          <div class="note">{rg.title}. Opens its wiki with the search ready.</div>
+          {#each HELP as h, i}<button class="lrow lg-inset quiet" data-f data-default={i === 0 ? '' : undefined} onclick={() => helpOpen(rg.title + ' ' + h[1])}><Icon name="search" size={26} /><span class="lt">{h[0]}</span></button>{/each}
+          {#each recentPages(rg).slice(0, 4) as pg}<button class="lrow lg-inset quiet" data-f onclick={() => helpOpen(undefined, pg)}><Icon name="book" size={26} /><span class="lt">{pg}<small>Read before</small></span></button>{/each}
+          <Row label="Open the wiki" desc="Fan wiki, or PC fixes and settings inside it" kind="button" value="Open" onclick={() => helpOpen()} />
+          {#if helpNext.length}<div class="note">Easiest trophies left here: {helpNext.map(n => n.t.name).join(', ')}</div>{/if}
+        {:else if open === 'clip' && clipSt}
+          <div class="h3">Save the last 30 seconds</div>
+          <div class="note">This needs gpu-screen-recorder, a free recorder that keeps the last 30 seconds in memory. It is not installed yet. Install it from Discover (search GPU Screen Recorder), or in a terminal:</div>
+          <div class="item lg-inset quiet"><span class="tx"><code>{clipSt.hint}</code></span></div>
+          <Row label="Open its page" desc="Flathub" kind="button" value="Open" onclick={() => api.openUrl(clipSt!.page).catch(e => toast(String(e)))} />
+          <Row label="Check again" kind="button" value="Check" onclick={async () => { clipSt = await api.clipStatus(); if (clipSt.installed) { open = ''; toast('Found it. Press the button again to start.') } }} />
         {:else if open === 'friends'}
           <div class="h3">Friends</div>
+          <FriendsStrip localOnly />
           {#if frErr}<div class="note">{frErr}</div>
           {:else if !fr}<div class="note">Asking Steam…</div>
           {:else if !fr.length}<div class="note">No friends on this Steam account yet.</div>
@@ -269,6 +321,7 @@
           <Row label="Reduce motion" kind="toggle" on={pbool('reduce_motion')} onchange={v => setP('reduce_motion', String(v))} />
         {:else if open === 'profile'}
           <div class="now"><div class="face"><Avatar id={profile()?.id} name={profile()?.name ?? ''} /></div><div class="tx"><b>{profile()?.name}</b></div></div>
+          {#if pins.length}<div class="pins">{#each pins as p (p.g.game + p.t.id)}<span class="pin" title={p.t.name}><Cup tier={tierOf(p.g.game, p.t)} size={34} /><small>{p.t.name}</small></span>{/each}</div>{/if}
           <Row label="Switch profile" kind="button" onclick={() => { closeOv('control'); openOv('who') }} />
           <Row label="Manage my profile" kind="button" onclick={() => settings('profiles')} />
         {:else if open === 'power'}
@@ -288,7 +341,8 @@
           <div class="ct"><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small><b>{rg.title}</b></div>
           <div class="acts">
             <button class="lg-pill lg-float sm" data-f onclick={() => capture()}><Icon name="camera" size={22} />Screenshot</button>
-            {#if app.platform !== 'linux'}<button class="lg-pill lg-float sm" data-f onclick={recordThat}><Icon name="rec" size={22} />Record that</button>{/if}
+            <button class="lg-pill lg-float sm" data-f onclick={recordThat}><Icon name="rec" size={22} />{app.platform === 'linux' ? 'Save last 30 s' : 'Record that'}</button>
+            <button class="lg-pill lg-float sm" data-f onclick={() => press(item('help')!)}><Icon name="book" size={22} />Game help</button>
             <button class="lg-pill lg-float sm" data-f onclick={closeGame}>{t('quit')}</button>
           </div>
         </div>
@@ -321,6 +375,7 @@
 </div>
 
 <style>
+  .pins { display: flex; gap: 10px; flex-wrap: wrap; } .pin { display: flex; align-items: center; gap: 6px; max-width: 150px; } .pin small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
   .cc { position: absolute; inset: 0; z-index: 60; overflow: hidden; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .scrim { position: absolute; inset: 0; width: 100%; cursor: default; background: linear-gradient(0deg, rgba(4, 5, 10, 0.88) 0, rgba(4, 5, 10, 0.74) 22%, rgba(4, 5, 10, 0.5) 46%, rgba(4, 5, 10, 0.34)); }
@@ -412,7 +467,7 @@
   .av { position: relative; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-weight: 750; flex: none; }
   .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .dot { position: absolute; right: -1px; bottom: -1px; width: 15px; height: 15px; border-radius: 50%; border: 3px solid #1a1e30; background: #6b7280; }
-  .dot.online { background: #4ade80; } .dot.playing { background: #60a5fa; } .dot.away, .dot.snooze, .dot.busy { background: #fbbf24; }
+  .dot.online { background: var(--lg-ok, #4ade80); } .dot.playing { background: #60a5fa; } .dot.away, .dot.snooze, .dot.busy { background: #fbbf24; }
   .fn { display: flex; flex-direction: column; gap: 1px; font-size: 1.1875rem; } .fn small { color: var(--lg-sub); font-size: 1rem; }
 
   .edit { position: absolute; left: 0; right: 0; bottom: 240px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; animation: rise 0.4s var(--ease) both; }

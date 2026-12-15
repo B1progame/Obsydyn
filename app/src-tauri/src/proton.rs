@@ -9,7 +9,7 @@ pub fn is_windows_program(p: &Path) -> bool {
     p.extension().map(|e| { let e = e.to_string_lossy().to_lowercase(); e == "exe" || e == "bat" || e == "msi" }).unwrap_or(false)
 }
 
-fn on_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default().into_iter()
         .chain([home.join(".local/bin"), PathBuf::from("/usr/bin"), PathBuf::from("/usr/local/bin")])
@@ -43,8 +43,7 @@ pub fn protons(steam_roots: &[PathBuf]) -> Vec<PathBuf> {
 /// The same game, started through umu, Proton or Wine. `prefixes`: where each game's Windows folder goes.
 pub fn wrap(spec: LaunchSpec, game: &str, prefixes: &Path, steam_roots: &[PathBuf]) -> Result<LaunchSpec, String> {
     if cfg!(windows) || !is_windows_program(&spec.program) { return Ok(spec) }
-    let safe: String = game.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
-    let prefix = prefixes.join(safe);
+    let prefix = crate::umu::prefix_dir(prefixes, game);
     std::fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
     let exe = spec.program.to_string_lossy().to_string();
     let cwd = spec.cwd.clone().or_else(|| spec.program.parent().map(|p| p.to_path_buf()));

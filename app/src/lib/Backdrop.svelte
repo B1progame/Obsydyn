@@ -1,19 +1,10 @@
-<script lang="ts">
-  // The Home background behind the selected game, in the mode chosen under Settings, Look:
-  // still art, slow motion, the game's own trailer (muted, looping) or a living scene (a slow camera
-  // push with a moving light and drifting dust).
-  import Art from './Art.svelte'
+<script module lang="ts">
   import { api } from './api'
-  import { app, pv } from './state.svelte'
+  import { pv } from './state.svelte'
   import type { Game } from './types'
-  let { g, mode }: { g: Game; mode: string } = $props()
-
-  let video = $state<HTMLVideoElement | null>(null)
-  let playing = $state(false)
-
   // trailers asked once per game and session (their addresses carry tokens that expire)
   const known = new Map<string, string | null>()
-  async function trailerFor(x: Game): Promise<string | null> {
+  export async function trailerFor(x: Game): Promise<string | null> {
     if (known.has(x.id)) return known.get(x.id) ?? null
     let url: string | null = null
     // Steam's own trailer first, YouTube (through yt-dlp) when Steam has none; or the other way round
@@ -24,6 +15,18 @@
     known.set(x.id, url)
     return url
   }
+</script>
+
+<script lang="ts">
+  // The Home background behind the selected game, in the mode chosen under Settings, Look:
+  // still art, slow motion, the game's own trailer (muted, looping) or a living scene (a slow camera
+  // push with a moving light and drifting dust).
+  import Art from './Art.svelte'
+  import { app } from './state.svelte'
+  let { g, mode, onended = undefined }: { g: Game; mode: string; onended?: () => void } = $props()
+
+  let video = $state<HTMLVideoElement | null>(null)
+  let playing = $state(false)
 
   $effect(() => {
     if (mode !== 'trailer' || app.offline || !video) return
@@ -68,7 +71,7 @@
   {/if}
   {#if mode === 'trailer'}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video bind:this={video} class:on={playing} muted loop playsinline disablepictureinpicture></video>
+    <video bind:this={video} class:on={playing} muted loop={!onended} playsinline disablepictureinpicture onended={() => onended?.()}></video>
   {/if}
 </div>
 

@@ -3,13 +3,72 @@
   <id>dev.obsydyn.app</id>
   <name>Obsydyn</name>
   <summary>Every game on your PC on one console screen</summary>
+  <developer id="io.github.b1progame">
+    <name>B1progame</name>
+  </developer>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-proprietary</project_license>
-  <url type="homepage">https://github.com/B1progame/Obsydyn</url>
+  <url type="homepage">https://b1progame.github.io/Obsydyn/</url>
+  <url type="bugtracker">https://github.com/B1progame/Obsydyn/issues</url>
+  <url type="vcs-browser">https://github.com/B1progame/Obsydyn</url>
   <description>
-    <p>A controller-first, fullscreen game launcher. Obsydyn finds games from Steam, Heroic, Prism and
-    more, and starts them directly.</p>
+    <p>Obsydyn is a controller-first, fullscreen game launcher that turns your PC into a console. It finds
+    games from Steam, Heroic, Prism and more, puts them on one screen made for the sofa, and starts them
+    directly.</p>
+    <p>Features:</p>
+    <ul>
+      <li>One library for every store, emulator and the folders of games you forgot about</li>
+      <li>Made for a gamepad: every screen works without a keyboard or mouse</li>
+      <li>Game pages with covers, artwork and the right buttons for each game</li>
+      <li>Games start on the host system, so they keep their own settings and saves</li>
+    </ul>
   </description>
   <launchable type="desktop-id">dev.obsydyn.app.desktop</launchable>
+  <provides>
+    <binary>obsydyn-app</binary>
+  </provides>
+  <keywords>
+    <keyword>games</keyword>
+    <keyword>launcher</keyword>
+    <keyword>library</keyword>
+    <keyword>controller</keyword>
+    <keyword>steam</keyword>
+  </keywords>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>gamepad</control>
+  </supports>
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+  <branding>
+    <color type="primary" scheme_preference="light">#aebcff</color>
+    <color type="primary" scheme_preference="dark">#2a2f6b</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source" width="1600" height="900">https://b1progame.github.io/Obsydyn/assets/screenshots/home.jpg</image>
+      <caption>Home: your games on one screen</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="900">https://b1progame.github.io/Obsydyn/assets/screenshots/library.jpg</image>
+      <caption>The library with every store in one place</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="900">https://b1progame.github.io/Obsydyn/assets/screenshots/game.jpg</image>
+      <caption>A game page</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="900">https://b1progame.github.io/Obsydyn/assets/screenshots/add-games.jpg</image>
+      <caption>Adding games from your PC</caption>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.2.0~beta.22" date="2026-12-01" type="development">
+      <url type="details">https://github.com/B1progame/Obsydyn/releases/tag/v0.2.0-beta.22</url>
+    </release>
+  </releases>
 </component>

@@ -81,6 +81,8 @@ pub struct Out {
     pub mute_led: Option<bool>,
     /// the adaptive triggers: a soft click (true) or no effect (false)
     pub trig: Option<bool>,
+    /// a named adaptive trigger effect for a game (both triggers), see `TrigFx`
+    pub trigfx: Option<TrigFx>,
     /// give the lights back to the controller
     pub release: bool,
 }
@@ -93,6 +95,33 @@ pub fn player_leds(n: u8) -> u8 { [0, 0x04, 0x0A, 0x15, 0x1B, 0x1F][(n as usize)
 /// Mode 0x05 is off.
 const TRIG_OFF: [u8; 11] = [0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 fn trig_click() -> [u8; 11] { let zones: u16 = (1 << 4) | (1 << 5); [0x25, (zones & 0xFF) as u8, (zones >> 8) as u8, 1, 0, 0, 0, 0, 0, 0, 0] }
+
+/// The adaptive trigger presets a game can be given. Encodings follow the ones dualsensectl documents:
+/// feedback 0x21 (a steady resistance from a position on), weapon 0x25 (a wall with a break), bow 0x22
+/// (resistance that builds, then lets go). Not checked on real hardware.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrigFx { #[default] Off, Soft, Weapon, Bow }
+
+impl TrigFx {
+    pub fn parse(s: &str) -> TrigFx { match s { "soft" => TrigFx::Soft, "weapon" => TrigFx::Weapon, "bow" => TrigFx::Bow, _ => TrigFx::Off } }
+    pub fn bytes(self) -> [u8; 11] {
+        let zones = |a: u16, b: u16| -> (u8, u8) { let z = (1u16 << a) | (1 << b); ((z & 0xFF) as u8, (z >> 8) as u8) };
+        match self {
+            TrigFx::Off => TRIG_OFF,
+            // light, even resistance from the middle of the travel to the end (position 3, strength 2 of 8)
+            TrigFx::Soft => {
+                let (mut active, mut strength) = (0u16, 0u32);
+                for i in 3..10 { active |= 1 << i; strength |= (1u32) << (3 * i) }
+                let s = strength.to_le_bytes();
+                [0x21, (active & 0xFF) as u8, (active >> 8) as u8, s[0], s[1], s[2], s[3], 0, 0, 0, 0]
+            }
+            // a wall from zone 2 to zone 5 with a strong break
+            TrigFx::Weapon => { let (lo, hi) = zones(2, 5); [0x25, lo, hi, 5, 0, 0, 0, 0, 0, 0, 0] }
+            // resistance from zone 1 to 6, strength 5 of 8, a snap of 3 of 8
+            TrigFx::Bow => { let (lo, hi) = zones(1, 6); let ss = (4u16 & 7) | ((2u16 & 7) << 3); [0x22, lo, hi, (ss & 0xFF) as u8, (ss >> 8) as u8, 0, 0, 0, 0, 0, 0] }
+        }
+    }
+}
 
 /// The output report for a controller. DualSense: USB report 0x02 (48 bytes), Bluetooth 0x31 (78 bytes
 /// with a CRC32 at the end) with the same fields three bytes further in. DualShock 4: USB 0x05, Bluetooth
@@ -108,6 +137,12 @@ fn output_report(kind: Kind, bt: bool, seq: u8, o: &Out) -> Vec<u8> {
             if let Some(on) = o.trig {
                 b[c] |= 0x0C;
                 let e = if on { trig_click() } else { TRIG_OFF };
+                b[c + 10..c + 21].copy_from_slice(&e);
+                b[c + 21..c + 32].copy_from_slice(&e);
+            }
+            if let Some(fx) = o.trigfx {
+                b[c] |= 0x0C;
+                let e = fx.bytes();
                 b[c + 10..c + 21].copy_from_slice(&e);
                 b[c + 21..c + 32].copy_from_slice(&e);
             }
@@ -177,7 +212,7 @@ type Dev = hidapi::HidDevice;
 #[cfg(not(windows))]
 type Dev = std::fs::File;
 
-struct Conn { dev: Dev, kind: Kind, bt: bool, seq: u8, look: Look }
+struct Conn { dev: Dev, kind: Kind, bt: bool, seq: u8, look: Look, fx: TrigFx }
 static PAD: Mutex<Option<Conn>> = Mutex::new(None);
 
 #[cfg(windows)]
@@ -189,7 +224,7 @@ fn open() -> Option<Conn> {
     let dev = d.open_device(&api).ok()?;
     // over Bluetooth the controller sends short reports until this is read once; then full ones with the touchpad
     if bt { let mut f = [0u8; 64]; f[0] = if kind == Kind::Ds5 { 0x05 } else { 0x02 }; let _ = dev.get_feature_report(&mut f); }
-    Some(Conn { dev, kind, bt, seq: 0, look: Look::default() })
+    Some(Conn { dev, kind, bt, seq: 0, look: Look::default(), fx: TrigFx::Off })
 }
 
 #[cfg(not(windows))]
@@ -204,7 +239,7 @@ fn open() -> Option<Conn> {
         let kind = if DS5.contains(&(p[2] as u16)) { Kind::Ds5 } else if DS4.contains(&(p[2] as u16)) { Kind::Ds4 } else { continue };
         let path = std::path::Path::new("/dev").join(e.file_name());
         // not waiting on reads: the loop checks again a few milliseconds later
-        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) { return Some(Conn { dev, kind, bt: p[0] == 5, seq: 0, look: Look::default() }) }
+        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) { return Some(Conn { dev, kind, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off }) }
     }
     None
 }
@@ -248,6 +283,29 @@ static MOUSE_ON: AtomicBool = AtomicBool::new(false);
 static MUTE_ON: AtomicBool = AtomicBool::new(false);
 static LOOK: Mutex<Look> = Mutex::new(Look { light: None, leds: 0, mute: false, click: false, mouse: false });
 
+static GAME_TRIG: Mutex<TrigFx> = Mutex::new(TrigFx::Off);
+/// rumble strength for the running game in percent (100 leaves it alone)
+static RUMBLE_PCT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);
+static KBM_GAME: AtomicBool = AtomicBool::new(false);
+
+/// The running game uses keyboard and mouse: Obsydyn's pad shortcuts, the pad as keys outside Obsydyn and
+/// the remap feeder stay off (the touchpad mouse and the gyro mouse may still be used).
+pub fn kbm_active() -> bool { KBM_GAME.load(Ordering::Relaxed) }
+
+/// A rumble value (0 to 255) with the running game's strength applied.
+pub fn scale_rumble(v: u8) -> u8 { ((v as u32 * RUMBLE_PCT.load(Ordering::Relaxed) as u32) / 100).min(255) as u8 }
+
+/// The game that is starting or running: its trigger effect ("off", "soft", "weapon", "bow"), its rumble
+/// strength in percent (0 to 150, 100 changes nothing) and whether it is played with keyboard and mouse.
+/// All off when no game runs. Only DualSense controllers take the trigger effect.
+#[tauri::command]
+pub fn pad_game_fx(trig: String, rumble: u16, kbm: bool) {
+    KBM_GAME.store(kbm, Ordering::Relaxed);
+    RUMBLE_PCT.store(rumble.min(150), Ordering::Relaxed);
+    if let Ok(mut f) = GAME_TRIG.lock() { *f = TrigFx::parse(&trig) }
+    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { sync_look(c) } }
+}
+
 /// Whether Obsydyn may rumble the controller (the Vibration setting).
 pub fn rumble_allowed() -> bool { RUMBLE_OK.load(Ordering::Relaxed) }
 
@@ -261,6 +319,13 @@ fn sync_look(c: &mut Conn) {
         write(c, &r);
     }
     c.look = now;
+    let fx = GAME_TRIG.lock().map(|f| *f).unwrap_or_default();
+    if fx != c.fx && c.kind == Kind::Ds5 {
+        c.seq = c.seq.wrapping_add(1);
+        let r = output_report(c.kind, c.bt, c.seq, &Out { trigfx: Some(fx), ..Out::default() });
+        write(c, &r);
+    }
+    c.fx = fx;
 }
 
 /// The person's settings for the controller: vibration, light bar colour, player lights, the mute
@@ -290,6 +355,8 @@ pub fn start(app: AppHandle) {
         let mut prev_btns = Btns::default();
         let mut mouse = crate::cursor::PadMouse::default();
         let mut session = crate::cursor::Session::default();
+        let mut aim = crate::gyro::Aim::default();
+        let mut gyro_at = Instant::now();
         loop {
             if PAD.lock().map(|p| p.is_none()).unwrap_or(true) {
                 match open() {
@@ -311,15 +378,25 @@ pub fn start(app: AppHandle) {
                         if batt.elapsed() >= Duration::from_secs(2) {
                             if let Some(l) = level_of(c.kind, c.bt, r) { crate::battery::set_hid(if c.kind == Kind::Ds5 { "DualSense" } else { "DualShock 4" }, Some(l)); batt = Instant::now(); }
                         }
-                        if c.kind == Kind::Ds5 { if let Some(s) = crate::remap::ds5_state(c.bt, r) { crate::remap::set_hid(s) } }
+                        let xs = if c.kind == Kind::Ds5 { crate::remap::ds5_state(c.bt, r) } else { crate::gyro::ds4_state(c.bt, r) };
+                        if c.kind == Kind::Ds5 { if let Some(s) = xs { crate::remap::set_hid(s) } }
+                        // gyro aiming: the turn since the last report, as mouse movement or a stick push
+                        let dt = gyro_at.elapsed().as_secs_f32();
+                        gyro_at = Instant::now();
+                        let gy = match motion_of(c.kind, c.bt, r) {
+                            Some(m) => aim.step(&crate::gyro::cfg(), &m, &xs.unwrap_or_default(), dt),
+                            None => crate::gyro::Step::default(),
+                        };
                         let (w, h) = if c.kind == Kind::Ds5 { (1920.0, 1080.0) } else { (1920.0, 943.0) };
-                        Some((touch_of(c.kind, c.bt, r).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p }), buttons_of(c.kind, c.bt, r), h / w))
+                        Some((touch_of(c.kind, c.bt, r).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p }), buttons_of(c.kind, c.bt, r), h / w, gy))
                     }
                     Err(_) => { *g = None; None }
                 }
             };
             match got {
-                Some((touch, btns, aspect)) => {
+                Some((touch, btns, aspect, gy)) => {
+                    crate::gyro::publish(&gy);
+                    if gy.mouse != (0, 0) && crate::cursor::pad_mouse_wanted(&app) { session.raw_move(&app, gy.mouse.0, gy.mouse.1) }
                     // the mute button: the microphone of this PC, and the light on the button shows it
                     if let Some(b) = btns {
                         if b.mute && !prev_btns.mute && MUTE_ON.load(Ordering::Relaxed) {
@@ -338,7 +415,8 @@ pub fn start(app: AppHandle) {
                     }
                     let Some(t) = touch else { continue };
                     let lifted = t.points.iter().all(|p| p.is_none());
-                    if last.as_ref() != Some(&t) && (lifted || sent.elapsed() >= Duration::from_millis(16)) {
+                    // also once a second when nothing changes, so a window opened later (the controller test) learns the kind of pad without a touch
+                    if (last.as_ref() != Some(&t) && (lifted || sent.elapsed() >= Duration::from_millis(16))) || sent.elapsed() >= Duration::from_secs(1) {
                         let _ = app.emit("pad-touch", &t);
                         sent = Instant::now();
                         last = Some(t);
@@ -369,7 +447,7 @@ fn xinput(strong: u16, weak: u16) -> bool {
 pub fn set_motors(strong: f32, weak: f32) -> bool { motors(strong, weak) }
 
 fn motors(strong: f32, weak: f32) -> bool {
-    let (s, w) = ((strong.clamp(0.0, 1.0) * 255.0) as u8, (weak.clamp(0.0, 1.0) * 255.0) as u8);
+    let (s, w) = (scale_rumble((strong.clamp(0.0, 1.0) * 255.0) as u8), scale_rumble((weak.clamp(0.0, 1.0) * 255.0) as u8));
     if let Ok(mut g) = PAD.lock() {
         if let Some(c) = g.as_mut() {
             c.seq = c.seq.wrapping_add(1);
@@ -378,7 +456,7 @@ fn motors(strong: f32, weak: f32) -> bool {
         }
     }
     #[cfg(windows)]
-    { xinput((strong.clamp(0.0, 1.0) * 65535.0) as u16, (weak.clamp(0.0, 1.0) * 65535.0) as u16) }
+    { xinput(s as u16 * 257, w as u16 * 257) }
     #[cfg(not(windows))]
     { false }
 }
@@ -485,6 +563,37 @@ mod tests {
         // a rumble report still has no light flags, and the same bytes as before
         let r = rumble_report(Kind::Ds5, false, 0, 7, 9);
         assert_eq!((r[1], r[2], r[39]), (0x03, 0x00, 0x04));
+    }
+
+    #[test]
+    fn builds_trigger_presets() {
+        assert_eq!(TrigFx::parse("weapon"), TrigFx::Weapon);
+        assert_eq!(TrigFx::parse("nonsense"), TrigFx::Off);
+        let w = TrigFx::Weapon.bytes();
+        assert_eq!((w[0], w[1], w[2], w[3]), (0x25, (1 << 2) | (1 << 5), 0, 5));
+        let b = TrigFx::Bow.bytes();
+        assert_eq!((b[0], b[1], b[3]), (0x22, (1 << 1) | (1 << 6), 4 | (2 << 3)));
+        let s = TrigFx::Soft.bytes();
+        assert_eq!((s[0], s[1], s[2]), (0x21, 0xF8, 0x03));
+        assert_eq!(TrigFx::Off.bytes(), TRIG_OFF);
+        // both triggers get it, in a USB and a Bluetooth report
+        let u = output_report(Kind::Ds5, false, 0, &Out { trigfx: Some(TrigFx::Weapon), ..Out::default() });
+        assert_eq!((u[1] & 0x0C, u[1 + 10], u[1 + 21]), (0x0C, 0x25, 0x25));
+        let t = output_report(Kind::Ds5, true, 1, &Out { trigfx: Some(TrigFx::Bow), ..Out::default() });
+        assert_eq!((t[3 + 10], t[3 + 21]), (0x22, 0x22));
+        assert!(crc_ok(&t));
+        // a DualShock 4 has no adaptive triggers: nothing of it is written
+        assert_eq!(output_report(Kind::Ds4, false, 0, &Out { trigfx: Some(TrigFx::Weapon), ..Out::default() })[1], 0);
+    }
+
+    #[test]
+    fn rumble_strength_is_scaled_and_limited() {
+        RUMBLE_PCT.store(50, Ordering::Relaxed);
+        assert_eq!(scale_rumble(200), 100);
+        RUMBLE_PCT.store(150, Ordering::Relaxed);
+        assert_eq!(scale_rumble(200), 255);
+        RUMBLE_PCT.store(100, Ordering::Relaxed);
+        assert_eq!(scale_rumble(200), 200);
     }
 
     #[test]

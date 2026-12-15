@@ -8,6 +8,11 @@ use std::path::Path;
 pub const DEFAULT_TOP_ROW: i64 = 9;
 const GLOBAL: i64 = 0;
 
+/// Now as Unix seconds.
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 pub struct Store {
     db: Connection,
 }
@@ -50,11 +55,24 @@ impl Store {
                  game TEXT NOT NULL, secs INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS settings (
                  profile INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
-                 PRIMARY KEY (profile, key));",
+                 PRIMARY KEY (profile, key));
+             CREATE TABLE IF NOT EXISTS daily (
+                 profile INTEGER NOT NULL, day INTEGER NOT NULL, secs INTEGER NOT NULL DEFAULT 0,
+                 bonus INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (profile, day));
+             CREATE TABLE IF NOT EXISTS family_log (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, profile INTEGER NOT NULL, day INTEGER NOT NULL,
+                 at INTEGER NOT NULL, kind TEXT NOT NULL, game TEXT NOT NULL DEFAULT '');",
         )?;
         // when each play ended (Unix time), for the weekly stats; older plays have none
         let has_at: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = 'at'")?.exists([])?;
         if !has_at { db.execute("ALTER TABLE plays ADD COLUMN at INTEGER NOT NULL DEFAULT 0", [])?; }
+        // when each play started (Unix time; 0 = not known, then end minus length is used), and whether it still runs
+        for (col, def) in [("started", "0"), ("open", "0")] {
+            let has: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = ?1")?.exists([col])?;
+            if !has { db.execute(&format!("ALTER TABLE plays ADD COLUMN {col} INTEGER NOT NULL DEFAULT {def}"), [])?; }
+        }
+        // plays that still looked open when the app last stopped (crash, power loss): they keep what the last heartbeat wrote
+        db.execute("UPDATE plays SET open = 0 WHERE open != 0", [])?;
         Ok(Store { db })
     }
 
@@ -113,12 +131,77 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             let (id, name, kind, pin) = row?;
+            // the hash never leaves the store: the interface only learns that a PIN is set
+            let pin = pin.filter(|p| !p.is_empty()).map(|_| crate::family::PIN_MARK.to_string());
             out.push(Profile { id: Some(ProfileId(id)), name, kind: serde_json::from_str(&kind)?, pin });
         }
         Ok(out)
     }
 
+    /// The stored PIN (a salted hash, or an old plain one until `migrate_pins` ran).
+    pub fn profile_pin(&self, id: &ProfileId) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT pin FROM profiles WHERE id = ?1", params![id.0], |r| r.get::<_, Option<String>>(0)).optional()?.flatten().filter(|p| !p.is_empty()))
+    }
+
+    /// Stores a PIN as a salted hash; an empty PIN removes it.
+    pub fn set_profile_pin(&self, id: &ProfileId, pin: &str) -> Result<()> {
+        let v = if pin.is_empty() { None } else { Some(crate::family::hash_pin(pin)) };
+        self.db.execute("UPDATE profiles SET pin = ?2 WHERE id = ?1", params![id.0, v])?;
+        Ok(())
+    }
+
+    /// Older versions kept PINs as plain text, in the profile and in the settings. Hashes them all.
+    pub fn migrate_pins(&self) -> Result<usize> {
+        let mut n = 0;
+        let mut st = self.db.prepare("SELECT id, pin FROM profiles")?;
+        let rows: Vec<(i64, Option<String>)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?;
+        drop(st);
+        for (id, pin) in rows {
+            let from_settings = self.get_setting(Some(&ProfileId(id)), "pin")?.filter(|p| !p.is_empty());
+            let plain = pin.filter(|p| !p.is_empty() && !crate::family::is_hashed(p)).or_else(|| from_settings.clone().filter(|_| true).filter(|_| self.profile_pin(&ProfileId(id)).ok().flatten().is_none()));
+            if let Some(p) = plain { self.set_profile_pin(&ProfileId(id), &p)?; n += 1 }
+            if from_settings.is_some() { self.db.execute("DELETE FROM settings WHERE profile = ?1 AND key = 'pin'", params![id])?; }
+        }
+        Ok(n)
+    }
+
+    // ---- daily play time, extra time and the family log ----
+
+    pub fn add_daily(&self, profile: &ProfileId, day: i64, secs: u64) -> Result<()> {
+        self.db.execute("INSERT INTO daily (profile, day, secs) VALUES (?1, ?2, ?3) ON CONFLICT(profile, day) DO UPDATE SET secs = secs + excluded.secs", params![profile.0, day, secs as i64])?;
+        Ok(())
+    }
+    pub fn add_bonus(&self, profile: &ProfileId, day: i64, secs: u64) -> Result<()> {
+        self.db.execute("INSERT INTO daily (profile, day, bonus) VALUES (?1, ?2, ?3) ON CONFLICT(profile, day) DO UPDATE SET bonus = bonus + excluded.bonus", params![profile.0, day, secs as i64])?;
+        Ok(())
+    }
+    /// (seconds played, extra seconds granted) on one day.
+    pub fn daily(&self, profile: &ProfileId, day: i64) -> Result<(u64, u64)> {
+        Ok(self.db.query_row("SELECT secs, bonus FROM daily WHERE profile = ?1 AND day = ?2", params![profile.0, day], |r| Ok((r.get::<_, i64>(0)?.max(0) as u64, r.get::<_, i64>(1)?.max(0) as u64))).optional()?.unwrap_or((0, 0)))
+    }
+    /// Seconds played per day from `from` on: (day, secs).
+    pub fn daily_since(&self, profile: &ProfileId, from: i64) -> Result<Vec<(i64, u64)>> {
+        let mut st = self.db.prepare("SELECT day, secs FROM daily WHERE profile = ?1 AND day >= ?2 ORDER BY day")?;
+        let r = st.query_map(params![profile.0, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))?;
+        Ok(r.collect::<std::result::Result<_, _>>()?)
+    }
+    /// Notes a limit that was hit or a start that was refused, once per kind, game and day.
+    pub fn log_family(&self, profile: &ProfileId, day: i64, kind: &str, game: &str) -> Result<()> {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let had: bool = self.db.prepare("SELECT 1 FROM family_log WHERE profile = ?1 AND day = ?2 AND kind = ?3 AND game = ?4")?.exists(params![profile.0, day, kind, game])?;
+        if !had { self.db.execute("INSERT INTO family_log (profile, day, at, kind, game) VALUES (?1, ?2, ?3, ?4, ?5)", params![profile.0, day, at, kind, game])?; }
+        Ok(())
+    }
+    /// (day, kind, game) since `from`, oldest first.
+    pub fn family_log_since(&self, profile: &ProfileId, from: i64) -> Result<Vec<(i64, String, String)>> {
+        let mut st = self.db.prepare("SELECT day, kind, game FROM family_log WHERE profile = ?1 AND day >= ?2 ORDER BY id")?;
+        let r = st.query_map(params![profile.0, from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(r.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn delete_profile(&self, id: &ProfileId) -> Result<()> {
+        self.db.execute("DELETE FROM daily WHERE profile = ?1", params![id.0])?;
+        self.db.execute("DELETE FROM family_log WHERE profile = ?1", params![id.0])?;
         self.db.execute("DELETE FROM plays WHERE profile = ?1", params![id.0])?;
         self.db.execute("DELETE FROM settings WHERE profile = ?1", params![id.0])?;
         self.db.execute("DELETE FROM profiles WHERE id = ?1", params![id.0])?;
@@ -156,11 +239,59 @@ impl Store {
     // ---- play time and top row ----
 
     pub fn record_play(&self, profile: &ProfileId, game: &GameId, secs: u64) -> Result<()> {
+        let now = unix_now();
         self.db.execute(
-            "INSERT INTO plays (profile, game, secs, at) VALUES (?1, ?2, ?3, ?4)",
-            params![profile.0, game.0, secs as i64, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)],
+            "INSERT INTO plays (profile, game, secs, at, started) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![profile.0, game.0, secs as i64, now, now - secs as i64],
         )?;
         Ok(())
+    }
+
+    /// A play begins: saved at once (with its start), so a crash or closing Obsydyn keeps what ran so far.
+    /// `started` is Unix time. Returns the row to update with `touch_play` and close with `end_play`.
+    pub fn begin_play(&self, profile: &ProfileId, game: &GameId, started: i64) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO plays (profile, game, secs, at, started, open) VALUES (?1, ?2, 0, ?3, ?3, 1)",
+            params![profile.0, game.0, started],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    /// Heartbeat of a running play: length so far, and now as its latest end.
+    pub fn touch_play(&self, row: i64, secs: u64) -> Result<()> {
+        self.db.execute("UPDATE plays SET secs = ?2, at = ?3 WHERE id = ?1", params![row, secs as i64, unix_now()])?;
+        Ok(())
+    }
+
+    /// The play ended with this length.
+    pub fn end_play(&self, row: i64, secs: u64) -> Result<()> {
+        self.db.execute("UPDATE plays SET secs = ?2, at = ?3, open = 0 WHERE id = ?1", params![row, secs as i64, unix_now()])?;
+        Ok(())
+    }
+
+    /// A play that turned out to belong to another one (a launcher handing over to the real game).
+    pub fn drop_play(&self, row: i64) -> Result<()> {
+        self.db.execute("DELETE FROM plays WHERE id = ?1", params![row])?;
+        Ok(())
+    }
+
+    /// A play's start moved earlier (the game was found running after its launcher had ended).
+    pub fn set_play_start(&self, row: i64, started: i64) -> Result<()> {
+        self.db.execute("UPDATE plays SET started = ?2 WHERE id = ?1", params![row, started])?;
+        Ok(())
+    }
+
+    /// Every play with its times: (game, start, end, seconds), oldest first. Start falls back to end minus
+    /// length; plays from before dates were kept (end 0) are left out, nothing is made up for them.
+    pub fn play_log(&self, profile: &ProfileId) -> Result<Vec<(String, i64, i64, u64)>> {
+        let mut st = self.db.prepare("SELECT game, started, at, secs FROM plays WHERE profile = ?1 AND at > 0 ORDER BY id")?;
+        let rows = st.query_map(params![profile.0], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?.max(0) as u64)))?;
+        let mut out = Vec::new();
+        for r in rows {
+            let (g, s, at, secs) = r?;
+            out.push((g, if s > 0 { s } else { at - secs as i64 }, at, secs));
+        }
+        Ok(out)
     }
 
     pub fn play_time(&self, profile: &ProfileId, game: &GameId) -> Result<u64> {
@@ -312,6 +443,39 @@ mod tests {
         assert_eq!(s.top_row_limit(&p).unwrap(), 1);
         s.set_top_row_limit(&p, 99).unwrap();
         assert_eq!(s.top_row_limit(&p).unwrap(), 20);
+    }
+
+    #[test]
+    fn daily_time_and_bonus_are_kept_per_day() {
+        let s = store();
+        let p = s.add_profile(&Profile::full("Leo")).unwrap();
+        s.add_daily(&p, 100, 60).unwrap();
+        s.add_daily(&p, 100, 30).unwrap();
+        s.add_bonus(&p, 100, 900).unwrap();
+        s.add_daily(&p, 101, 5).unwrap();
+        assert_eq!(s.daily(&p, 100).unwrap(), (90, 900));
+        assert_eq!(s.daily(&p, 102).unwrap(), (0, 0));
+        assert_eq!(s.daily_since(&p, 101).unwrap(), vec![(101, 5)]);
+        s.log_family(&p, 100, "limit", "").unwrap();
+        s.log_family(&p, 100, "limit", "").unwrap();
+        assert_eq!(s.family_log_since(&p, 0).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn plain_pins_are_hashed_and_never_listed() {
+        let s = store();
+        let p = s.add_profile(&Profile { pin: Some("1234".into()), ..Profile::full("Ben") }).unwrap();
+        let q = s.add_profile(&Profile::full("Mia")).unwrap();
+        s.set_setting(Some(&q), "pin", "9999").unwrap();
+        assert_eq!(s.migrate_pins().unwrap(), 2);
+        let (a, b) = (s.profile_pin(&p).unwrap().unwrap(), s.profile_pin(&q).unwrap().unwrap());
+        assert!(crate::family::is_hashed(&a) && crate::family::verify_pin(&a, "1234"));
+        assert!(crate::family::verify_pin(&b, "9999"));
+        assert_eq!(s.get_setting(Some(&q), "pin").unwrap(), None);
+        assert_eq!(s.migrate_pins().unwrap(), 0);
+        assert!(s.list_profiles().unwrap().iter().all(|x| x.pin.as_deref() == Some("set")));
+        s.set_profile_pin(&p, "").unwrap();
+        assert_eq!(s.profile_pin(&p).unwrap(), None);
     }
 
     #[test]

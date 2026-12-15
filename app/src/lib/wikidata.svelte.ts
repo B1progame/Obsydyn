@@ -10,6 +10,9 @@ export const wiki = $state({
   /** 'fan': the game's Fandom wiki; 'pc': PCGamingWiki */
   kind: 'fan' as 'fan' | 'pc',
   site: null as WikiSite | null,
+  /** a search to open with, and a page to start on (from Game help) */
+  query: '',
+  start: '' as string,
 })
 
 /** The game's Fandom wiki, looked up once and remembered ('-' when there is none). */
@@ -22,7 +25,13 @@ export async function fanWiki(g: Game): Promise<WikiSite | null> {
   return s
 }
 
-export function openWiki(g: Game, kind: 'fan' | 'pc' = 'fan') {
+/** The pages last read in a game's wiki, newest first. */
+export const recentPages = (g: Game): string[] => { try { const v = JSON.parse(gs('wikirecent:' + g.id, '[]')); return Array.isArray(v) ? v : [] } catch { return [] } }
+export function rememberPage(g: Game, title: string) { setG('wikirecent:' + g.id, JSON.stringify([title, ...recentPages(g).filter(t => t !== title)].slice(0, 6))) }
+
+export function openWiki(g: Game, kind: 'fan' | 'pc' = 'fan', opt: { query?: string; start?: string } = {}) {
+  wiki.query = opt.query ?? ''
+  wiki.start = opt.start ?? ''
   wiki.game = g
   wiki.kind = kind
   wiki.site = null

@@ -107,6 +107,7 @@
 
         <div class="sub">Settings</div>
         <Row label="Pause while I play" desc="Downloads Obsydyn runs wait while a game is open. Steam has its own switch: Steam, Settings, Downloads." kind="toggle" on={gbool('dl_pause_play', true)} onchange={v => set('dl_pause_play', !!v)} />
+        <Row label="Keep the PC awake while downloading" desc="Stops the PC from going to sleep by itself while a download runs. A PC that is really asleep cannot download: if you put it to sleep yourself, downloads continue when it wakes." kind="toggle" on={gbool('dl_keep_awake', true)} onchange={v => set('dl_keep_awake', !!v)} />
         <Row label="Pause on a metered connection" desc="When Windows or the system marks the connection as metered, such as a phone hotspot" kind="toggle" on={gbool('dl_pause_metered', false)} onchange={v => set('dl_pause_metered', !!v)} />
         <Row label="Gentle downloads" desc="Fewer connections, slower, leaves room for everything else on your network" kind="toggle" on={gbool('dl_gentle', false)} onchange={v => set('dl_gentle', !!v)} />
         <Row label="At the same time" desc="How many Epic, GOG or Amazon games download together" kind="cycle" value={gs('dl_parallel', '1')} options={pairs([['1', 'One'], ['2', 'Two'], ['3', 'Three']])} onchange={v => set('dl_parallel', String(v))} />
@@ -135,7 +136,7 @@
   .top { display: flex; align-items: center; gap: 16px; }
   .nm { flex: 1; font-size: 1.4375rem; font-weight: 680; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .btns { display: flex; gap: 8px; }
-  .st { flex: none; font-size: 0.75rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 11px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: var(--dim); }
+  .st { flex: none; font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 11px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: var(--dim); }
   .meta { display: flex; justify-content: space-between; gap: 20px; color: var(--dim); font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
   .where { color: var(--dim); font-size: 0.9375rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .empty { margin: 60px auto; max-width: 560px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--dim); }

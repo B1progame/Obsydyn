@@ -19,6 +19,19 @@ export async function removeSite(id: string) {
   await setG('web_sites', JSON.stringify(sites().filter(x => x.id !== id)))
   if (s) toast(`${s.name} removed`)
 }
+/** YouTube in its TV view (made for a controller) unless "YouTube in TV mode" is off; with it off the TV address goes back to the normal site. */
+export function youtubeUrl(url: string, tv = gbool('web_yt_tv', true)): string {
+  let u: URL
+  try { u = new URL(url) } catch { return url }
+  if (u.hostname !== 'www.youtube.com' && u.hostname !== 'youtube.com') return url
+  const isTv = u.pathname === '/tv' || u.pathname.startsWith('/tv/')
+  if (!tv) return isTv ? 'https://www.youtube.com/' : url
+  if (isTv) return url
+  const q = u.searchParams.get('search_query'), v = u.searchParams.get('v')
+  if (u.pathname === '/results' && q) return 'https://www.youtube.com/tv#/search?q=' + encodeURIComponent(q)
+  if (u.pathname === '/watch' && v) return 'https://www.youtube.com/tv#/watch?v=' + encodeURIComponent(v)
+  return u.pathname === '/' ? 'https://www.youtube.com/tv' : url
+}
 /** Opens a site: in Obsydyn's browser, or the system's browser when chosen in Settings. */
 export async function openSite(url: string, name: string, kind: 'media' | 'game' = 'media') {
   if (app.offline) { toast('Offline. This needs the internet.'); return }
@@ -33,7 +46,7 @@ export async function openSite(url: string, name: string, kind: 'media' | 'game'
         await Promise.race([api.adsUpdate().catch(() => 0), new Promise(r => setTimeout(r, 25000))])
       }
     }
-    await api.webOpen(url, name, kind, accentHex(), pid(), tr('Hold Esc to close'), block.join(','))
+    await api.webOpen(youtubeUrl(url), name, kind, accentHex(), pid(), tr('Hold Esc to close'), block.join(','))
   } catch (e) { toast(String(e)) }
 }
 

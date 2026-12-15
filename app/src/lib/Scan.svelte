@@ -10,6 +10,7 @@
   import { app, closeOv, openOv, rescan, gs, setG, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { api, type Suggestion } from './api'
+  import { offerProton, isWindowsProgram } from './protonui.svelte'
   let busy = $state(false)
   let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where'>('list')
   let where = $state<{ title: string; exe: string; dir: string; root: string } | null>(null)
@@ -32,7 +33,12 @@
   async function addFolder() { const l = gs('scan_roots', ''); await setG('scan_roots', (l ? l + '\n' : '') + path.trim()); path = ''; mode = 'list'; toast('Folder added'); run() }
   async function openGames() { mode = 'game'; sugg = null; sugg = await api.suggestions().catch(() => []); setTimeout(() => focusFirst(), 60) }
   /** Before adding: leave the game where it is, or copy or move its folder into Obsydyn's games folder. */
-  async function add(title: string, exe: string) {
+  async function add(title: string, exe: string, skipProton = false) {
+    // Linux: a Windows program or installer can be set up with Proton first
+    if (!skipProton && app.platform === 'linux' && isWindowsProgram(exe)) {
+      const inst = await api.protonProbe(exe).catch(() => null)
+      return offerProton(title || inst?.title || '', exe, inst, null, () => add(title, exe, true))
+    }
     const pref = gs('add_where', 'ask')
     if (pref === 'stay') return addHere(title, exe)
     let check: [string, string]
@@ -99,6 +105,7 @@
       <div class="tip">{tip ? tr(tip) : ''}</div>
       <div class="acts">
         <div class="grp">
+          <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('addgame') }}><Icon name="folder" size={22} />{tr('Add a game step by step')}</button>
           <button class="lg-pill sm" data-f onclick={openGames}><Icon name="plus" size={22} />Add a game</button>
           <button class="lg-pill sm" data-f onclick={() => (mode = 'folder')}><Icon name="folder" size={22} />Add a folder</button>
           <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('analyze') }}><Icon name="shield" size={22} />Check this PC</button>

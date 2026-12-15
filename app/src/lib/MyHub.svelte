@@ -9,88 +9,79 @@
   import TrophyArt from './TrophyArt.svelte'
   import { app, byId, openGame, openOv, profile, toast } from './state.svelte'
   import { duration } from './i18n'
-  import { tro, loadTrophies, loadSessions, counts, level, TIERS, recentTrophies, completed, titleOf, tierOf, OWN_ART, mcFrame } from './trophies.svelte'
+  import { stats, loadLog, perDay, streakOf, eachHour, hrs, openStats } from './stats.svelte'
+  import { tro, loadTrophies, loadSessions, counts, level, TIERS, recentTrophies, completed, titleOf, tierOf, OWN_ART, mcFrame, showcase, nextEasiest } from './trophies.svelte'
   let { on = false }: { on?: boolean } = $props()
 
-  $effect(() => { app.games.length; loadTrophies(); loadSessions() })
+  $effect(() => { app.games.length; loadTrophies(); loadSessions(); loadLog() })
 
   const total = $derived(Object.values(app.secs).reduce((n, s) => n + s, 0))
   const played = $derived(app.games.filter(g => (app.secs[g.id] ?? 0) > 0))
   const done = $derived(completed())
-  const dated = $derived(tro.sessions.filter(s => s[2] > 0))
-  const longest = $derived(Math.max(0, ...tro.sessions.map(s => s[1])))
+  // plays Obsydyn saved (start, end, length): the launchers' own totals have no dates, so they are not in here
+  const log = $derived(stats.log)
+  const longest = $derived(Math.max(0, ...log.map(s => s.secs)))
   const top = $derived([...played].sort((a, b) => (app.secs[b.id] ?? 0) - (app.secs[a.id] ?? 0)).slice(0, 5))
   const topMax = $derived(Math.max(1, ...top.map(g => app.secs[g.id] ?? 0)))
+  const tracked = $derived(log.reduce((n, s) => n + s.secs, 0))
 
   // the last seven days, today last
-  const day0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000 }
-  const week = $derived.by(() => {
-    const start = day0() - 6 * 86400
-    const days = Array.from({ length: 7 }, (_, i) => ({ at: start + i * 86400, secs: 0 }))
-    for (const [, secs, at] of dated) { const i = Math.floor((at - start) / 86400); if (i >= 0 && i < 7) days[i].secs += secs }
-    return days
-  })
-  const weekMax = $derived(Math.max(1, ...week.map(d => d.secs)))
+  const week = $derived(perDay(log, 7))
+  const weekMax = $derived(Math.max(...week.map(d => d.secs)))
   const weekTotal = $derived(week.reduce((n, d) => n + d.secs, 0))
-  // days in a row with play, up to today (or yesterday)
-  const streak = $derived.by(() => {
-    const local = new Set(dated.map(s => { const d = new Date(s[2] * 1000); d.setHours(0, 0, 0, 0); return d.getTime() / 1000 }))
-    let n = 0, t = day0()
-    if (!local.has(t)) t -= 86400
-    while (local.has(t)) { n++; t -= 86400 }
-    return n
-  })
+  const streak = $derived(streakOf(log))
   const PARTS = [['Morning', 5, 12], ['Afternoon', 12, 17], ['Evening', 17, 22], ['Night', 22, 29]] as const
   const parts = $derived.by(() => {
     const out = PARTS.map(([l]) => ({ l, secs: 0 }))
-    for (const [, secs, at] of dated) { let h = new Date(at * 1000).getHours(); if (h < 5) h += 24; const i = PARTS.findIndex(([, a, b]) => h >= a && h < b); if (i >= 0) out[i].secs += secs }
+    for (const s of log) eachHour(s, (at, secs) => { let h = new Date(at * 1000).getHours(); if (h < 5) h += 24; const i = PARTS.findIndex(([, a, b]) => h >= a && h < b); if (i >= 0) out[i].secs += secs })
     return out
   })
-  const partsMax = $derived(Math.max(1, ...parts.map(p => p.secs)))
-  const fav = $derived(dated.length ? [...parts].sort((a, b) => b.secs - a.secs)[0].l : '')
+  const partsMax = $derived(Math.max(...parts.map(p => p.secs)))
+  const fav = $derived(partsMax > 0 ? [...parts].sort((a, b) => b.secs - a.secs)[0].l : '')
 
   const c = $derived(counts(tro.list))
   const lv = $derived(level(c))
   const recent = $derived(tro.list ? recentTrophies(3) : [])
+  const pinned = $derived(tro.list ? showcase() : [])
+  const easy = $derived(tro.list ? nextEasiest(3) : [])
   const dayName = (at: number) => new Date(at * 1000).toLocaleDateString(locale(), { weekday: 'short' })
-  const hrs = (s: number) => s >= 3600 ? (s / 3600).toFixed(s >= 36000 ? 0 : 1).replace(/\.0$/, '') + ' h' : Math.round(s / 60) + ' min'
 </script>
 
 <section class="hub me scroll" class:on>
   <div class="peek"><Icon name="down" size={20} />Your stats and trophies</div>
-  <div class="hh"><span class="eyebrow">Your play</span><div class="ht">{profile()?.name}</div></div>
+  <div class="hh"><span class="eyebrow">Your play</span><div class="ht">{profile()?.name}</div>{#if tracked < total - 600}<div class="muted note">Obsydyn saw {duration(tracked)} of your {duration(total)}. The rest comes from your launchers, which do not say when you played.</div>{/if}<button class="btn det" data-f onclick={() => openStats()}><Icon name="chart" size={22} />Details</button></div>
 
   <div class="tiles6">
     <button class="t glass plain" data-f data-up=".cards [data-f]" onclick={() => toast('Time played in all your games, as Obsydyn and Steam counted it.')}><Icon name="clock" size={24} /><b>{duration(total)}</b><span>Played in total</span></button>
     <button class="t glass plain" data-f onclick={() => toast(`${played.length} of your ${app.games.length} games have been played.`)}><Icon name="play" size={24} /><b>{played.length}<small> / {app.games.length}</small></b><span>Games played</span></button>
     <button class="t glass plain" data-f onclick={() => toast('A game counts as completed when you have all its achievements, or when you mark it completed on its page.', 5000)}><Icon name="check" size={24} /><b>{done.length}</b><span>Completed</span></button>
-    <button class="t glass plain" data-f onclick={() => toast('Plays started from Obsydyn.')}><Icon name="calendar" size={24} /><b>{tro.sessions.length}</b><span>Sessions</span></button>
-    <button class="t glass plain" data-f onclick={() => toast('Your longest single play started from Obsydyn.')}><Icon name="bolt" size={24} /><b>{longest ? hrs(longest) : '–'}</b><span>Longest session</span></button>
+    <button class="t glass plain" data-f onclick={() => toast('Plays Obsydyn saw: games you started from Obsydyn, and games it noticed running on this PC.', 5000)}><Icon name="calendar" size={24} /><b>{log.length}</b><span>Sessions</span></button>
+    <button class="t glass plain" data-f onclick={() => toast('Your longest single play that Obsydyn saw.')}><Icon name="bolt" size={24} /><b>{longest >= 30 ? hrs(longest) : '–'}</b><span>Longest session</span></button>
     <button class="t glass plain" data-f onclick={() => toast('Days in a row you played, up to today.')}><Icon name="star" size={24} /><b>{streak}<small> {streak === 1 ? 'day' : 'days'}</small></b><span>Streak</span></button>
   </div>
 
   <div class="two">
     <div class="panel glass">
-      <div class="ph"><span class="h3">This week</span><span class="muted">{weekTotal ? hrs(weekTotal) + ' played' : ''}</span></div>
-      {#if dated.length}
+      <div class="ph"><span class="h3">This week</span><span class="muted">{weekTotal >= 30 ? hrs(weekTotal) + ' played' : ''}</span></div>
+      {#if weekMax >= 30}
         <div class="chart">
           {#each week as d, i}
             <div class="col" class:today={i === 6}>
-              <span class="v">{d.secs ? hrs(d.secs) : ''}</span>
-              <span class="b"><i style:height="{Math.max(d.secs ? 4 : 0, (d.secs / weekMax) * 100)}%"></i></span>
+              <span class="v">{d.secs >= 30 ? hrs(d.secs) : ''}</span>
+              <span class="b"><i style:height="{d.secs >= 30 ? Math.max(3, (d.secs / weekMax) * 100) : 0}%"></i></span>
               <span class="d">{i === 6 ? 'Today' : dayName(d.at)}</span>
             </div>
           {/each}
         </div>
-      {:else}<div class="muted none">Start games from Obsydyn and your week shows up here.</div>{/if}
+      {:else}<div class="muted none">{log.length ? 'No play in the last seven days.' : 'Sessions are counted from when you play through Obsydyn. Your week shows up here after the first one.'}</div>{/if}
     </div>
     <div class="panel glass">
       <div class="ph"><span class="h3">When you play</span><span class="muted">{({ Morning: 'Mostly in the morning', Afternoon: 'Mostly in the afternoon', Evening: 'Mostly in the evening', Night: 'Mostly at night' } as Record<string, string>)[fav] ?? ''}</span></div>
-      {#if dated.length}
+      {#if partsMax >= 30}
         <div class="parts">
-          {#each parts as p}<div class="pr"><span>{p.l}</span><span class="pb"><i style:width="{(p.secs / partsMax) * 100}%"></i></span><b>{p.secs ? hrs(p.secs) : '–'}</b></div>{/each}
+          {#each parts as p}<div class="pr"><span>{p.l}</span><span class="pb"><i style:width="{p.secs >= 30 ? Math.max(2, (p.secs / partsMax) * 100) : 0}%"></i></span><b>{p.secs >= 30 ? hrs(p.secs) : '–'}</b></div>{/each}
         </div>
-      {:else}<div class="muted none">Shows once you have played a few times.</div>{/if}
+      {:else}<div class="muted none">Shows once Obsydyn has seen you play.</div>{/if}
     </div>
   </div>
 
@@ -112,6 +103,10 @@
       <div class="ph"><span class="h3">Trophies</span><span class="muted">{tro.list ? `Level ${lv.lv}` : ''}</span></div>
       <div class="tiers">{#each TIERS as t}<span class="tc"><Cup tier={t} size={38} /><b>{c[t]}</b></span>{/each}</div>
       <div class="lvbar"><i style:width="{lv.pct * 100}%"></i></div>
+      {#if pinned.length}
+        <div class="show">{#each pinned as r (r.g.game + r.t.id)}<button class="pn plain" data-f title={r.t.name} onclick={() => toast(r.t.name + ' · ' + titleOf(r.g))}>{#if r.g.source === 'minecraft'}<span class="ri"><TrophyArt frame={mcFrame(tierOf(r.g.game, r.t))} src={bad[r.t.icon] ? '' : r.t.icon} /></span>{:else if r.t.icon && !bad[r.t.icon]}<img src={r.t.icon} alt="" onerror={() => (bad[r.t.icon] = true)} />{:else if r.g.source === 'obsydyn' && OWN_ART[r.t.id]}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} glyph={OWN_ART[r.t.id][0]} label={OWN_ART[r.t.id][1]} /></span>{:else}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} /></span>{/if}</button>{/each}</div>
+      {:else if tro.list?.length}<div class="muted">Pin up to 6 trophies here: open one in the trophy room.</div>{/if}
+      {#if easy.length}<div class="easy muted">Next easiest: {easy.map(n => n.t.name + ' (' + (n.pct < 1 ? n.pct.toFixed(1) : Math.round(n.pct)) + '%)').join(', ')}</div>{/if}
       <div class="recent">
         {#each recent as r (r.g.game + r.t.id)}
           <div class="rt">{#if r.g.source === 'minecraft'}<span class="ri"><TrophyArt frame={mcFrame(tierOf(r.g.game, r.t))} src={bad[r.t.icon] ? '' : r.t.icon} /></span>{:else if r.t.icon && !bad[r.t.icon]}<img src={r.t.icon} alt="" onerror={() => (bad[r.t.icon] = true)} />{:else if r.g.source === 'obsydyn' && OWN_ART[r.t.id]}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} glyph={OWN_ART[r.t.id][0]} label={OWN_ART[r.t.id][1]} /></span>{:else}<span class="ri"><TrophyArt tier={tierOf(r.g.game, r.t)} /></span>{/if}<span class="rtt"><b>{r.t.name}</b><small>{titleOf(r.g)}</small></span></div>
@@ -129,7 +124,9 @@
   .hub.on { -webkit-mask-image: linear-gradient(180deg, transparent 96px, #000 150px); mask-image: linear-gradient(180deg, transparent 96px, #000 150px); }
   .peek { position: absolute; top: -52px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 1rem; font-weight: 650; color: var(--dim); }
   .hub.on .peek { display: none; }
-  .hh { margin-bottom: 22px; }
+  .hh { margin-bottom: 22px; position: relative; }
+  .note { margin-top: 6px; font-size: 1rem; max-width: 980px; }
+  .det { position: absolute; right: 0; top: 14px; }
   .ht { font-size: 3.4rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
   .tiles6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
   .t { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px 24px; border-radius: 28px; color: var(--dim); text-align: left; transition: transform 0.2s var(--ease), box-shadow 0.2s; }
@@ -176,4 +173,6 @@
   .rtt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rtt small { color: var(--dim); }
   .trophies .btn { align-self: flex-start; }
+  .show { display: flex; gap: 10px; } .pn { width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); } .pn img, .pn .ri { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .easy { font-size: 0.95rem; }
 </style>

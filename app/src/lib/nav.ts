@@ -1,5 +1,6 @@
 // One navigation model for keyboard, mouse and gamepad: move focus between [data-f] elements.
-import { app, closeOv, openOv, topOv, hasOv, pv } from './state.svelte'
+import { app, closeOv, openOv, topOv, hasOv, pv, pbool } from './state.svelte'
+import { help } from './help.svelte'
 import { players, watchJoin } from './players.svelte'
 import { indexMap, pressedMapped } from './remap'
 import { remapState } from './padfx.svelte'
@@ -30,7 +31,10 @@ function reveal(el: HTMLElement) {
   const sc = el.closest<HTMLElement>('.scroll')
   if (!sc) return
   const er = el.getBoundingClientRect(), sr = sc.getBoundingClientRect(), k = kscale(), m = 90 * k
-  if (er.top < sr.top + m) sc.scrollTo({ top: sc.scrollTop + (er.top - sr.top - m) / k, behavior: 'smooth' })
+  // a list that runs under the floating top bar (the game page) keeps its items clear of the bar and its fade
+  const bar = document.querySelector<HTMLElement>('[data-top]')?.getBoundingClientRect().bottom ?? 0
+  const mt = Math.max(m, bar > sr.top ? bar - sr.top + 70 * k : 0)
+  if (er.top < sr.top + mt) sc.scrollTo({ top: sc.scrollTop + (er.top - sr.top - mt) / k, behavior: 'smooth' })
   else if (er.bottom > sr.bottom - m) sc.scrollTo({ top: sc.scrollTop + (er.bottom - sr.bottom + m) / k, behavior: 'smooth' })
 }
 
@@ -68,6 +72,18 @@ function rowsOf(list: It[]): Row[] {
   }
   for (const r of rows) r.its.sort((a, b) => a.cx - b.cx)
   return rows
+}
+
+/** Home and End: the first or last item of the row that has focus. */
+function edge(end: boolean) {
+  const cur = current()
+  if (!cur) return
+  const list = items().map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
+  const me = list.find(i => i.el === cur)
+  if (!me) return
+  const row = rowsOf(list.filter(i => i.col === me.col)).find(r => r.its.includes(me))
+  const t = row && row.its[end ? row.its.length - 1 : 0]
+  if (t && t.el !== cur) focusEl(t.el)
 }
 
 export function move(dir: Dir) {
@@ -206,7 +222,7 @@ export function initNav() {
     if (document.body.dataset.noKeys) return
     const map: Record<string, () => void> = {
       ArrowLeft: () => move('left'), ArrowRight: () => move('right'), ArrowUp: () => move('up'), ArrowDown: () => move('down'),
-      Enter: activate, ' ': activate, Escape: escape, Backspace: goBack,
+      Home: () => edge(false), End: () => edge(true), Enter: activate, ' ': activate, Escape: escape, Backspace: goBack,
       q: () => stepTab(-1), Q: () => stepTab(-1), e: () => stepTab(1), E: () => stepTab(1), PageUp: () => stepTab(-1), PageDown: () => stepTab(1),
       '/': openFind, c: toggleControl, C: toggleControl, o: options, O: options,
     }
@@ -263,6 +279,7 @@ export function initNav() {
   // gamepad
   const held: Record<string, { t: number; n: number }> = {}
   let stickOn = false, flicked = false, last = performance.now()
+  let yHold: { t: number; shown: boolean } | null = null
   // The pad in use is the one whose buttons were pressed last: virtual or extra devices (wheels,
   // Steam Input or DS4Windows copies, pads without the standard layout) never take over by sitting there.
   let active = -1
@@ -312,9 +329,12 @@ export function initNav() {
     a: activate, b: goBack, x: () => window.dispatchEvent(new Event('obs-pad-x')), y: options,
     lb: () => stepTab(-1), rb: () => stepTab(1), guide: goHomeOrControl, start: () => openFind(), select: () => openFind(),
   }
+  let seenAt = 0
+  const padSeen = () => { if (performance.now() - seenAt < 2000) return true; return false }
   const loop = (t: number) => {
     const dt = Math.min(64, t - last); last = t
     const pad = pick()
+    if (pad) seenAt = performance.now()
     if (pad && !app.padTest && !app.intro) {
       // the person's own layout for Obsydyn's screens (a running remap for games already did it)
       const lg = pressedMapped(pad, indexMap(remapState.feeding ? '' : pv('remap')))
@@ -331,6 +351,15 @@ export function initNav() {
       if (Object.values(st).some(Boolean)) app.input = 'pad'
       // in use: any button, or a stick or trigger off its rest (Steam's mouse is the right stick)
       if (pad.buttons.some((x, i) => i < 18 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
+      // Y held for a moment shows what the buttons do on this screen; a short press is still "options",
+      // done when the button is let go (only while the help is turned on in the settings)
+      if (pbool('help_hold', true)) {
+        if (st.y) {
+          if (!yHold) yHold = { t, shown: false }
+          else if (!yHold.shown && t - yHold.t > 550) { yHold.shown = true; help.show = true }
+        } else if (yHold) { const was = yHold; yHold = null; if (was.shown) help.show = false; else acts.y?.() }
+        st.y = false
+      } else if (yHold) { yHold = null; help.show = false }
       if (joinOpened) { joinOpened = false; for (const k of Object.keys(st)) if (st[k]) held[k] = { t, n: 0 } }
       for (const k of Object.keys(st)) {
         if (!st[k]) { delete held[k]; continue }
@@ -350,7 +379,9 @@ export function initNav() {
         app.input = 'pad'
       }
     } else for (const k of Object.keys(held)) delete held[k]
-    requestAnimationFrame(loop)
+    // with no controller seen, look five times a second instead of every frame (a first press is still noticed within 200 ms)
+    if (pad || padSeen()) requestAnimationFrame(loop)
+    else setTimeout(() => requestAnimationFrame(loop), 200)
   }
   requestAnimationFrame(loop)
 }

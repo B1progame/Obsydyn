@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.c{position:absolute;left:6px;top:6px;width:244px;box-sizing:border-box;border-radius:30px;padding:12px 20px 14px;color:#f4f5fa;
+background:radial-gradient(120% 90% at 50% -18%,rgba(255,255,255,.14),transparent 62%),rgba(18,22,40,.9);
+box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.3),0 10px 26px -10px rgba(0,0,0,.55)}
+.f{display:flex;align-items:baseline;gap:8px}.f b{font-size:40px;font-weight:760;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.f small{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(230,232,245,.6)}
+.r{display:flex;gap:16px;font-size:14px;color:rgba(230,232,245,.72);font-variant-numeric:tabular-nums}
+.n{font-size:12px;color:rgba(230,232,245,.5);margin-top:4px;line-height:1.3}
+</style></head><body>
+<div class="c"><div class="f"><b id="f">--</b><small id="u">FPS</small></div><div class="r"><span id="c"></span><span id="g"></span><span id="m"></span></div><div class="n" id="n"></div></div>
+<script>
+window.__set=function(d){
+  var f=document.getElementById('f');
+  f.textContent=d.fps==null?'--':Math.round(d.fps);
+  document.getElementById('c').textContent=d.cpu==null?'':'CPU '+Math.round(d.cpu)+'%';
+  document.getElementById('g').textContent=d.gpu==null?'':'GPU '+Math.round(d.gpu)+'%';
+  document.getElementById('m').textContent=d.mem?d.mem.toFixed(1)+' GB':'';
+  document.getElementById('n').textContent=d.fps==null?(d.note||'FPS needs PresentMon'):(d.ms?d.ms.toFixed(1)+' ms':'');
+};
+</script></body></html>

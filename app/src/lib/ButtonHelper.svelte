@@ -20,7 +20,7 @@
   function over() { api.buttonHelperPop(id, remapText(), true, card?.says ? tr(card.says) : tr('In this game: {0} prompts')).then(ok => { if (ok) closeOv('bhelper') }).catch(e => toast(String(e))) }
 </script>
 
-<div class="lg-scrim">
+<div class="lg-scrim" style="z-index: 50">
   <div class="panel lg lg-rise" data-ov>
     <div class="lg-title">{tr('Buttons in this game')}</div>
     {#if game}<div class="lg-sub">{game.title}</div>{/if}

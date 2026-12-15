@@ -1,7 +1,7 @@
 //! Every place Obsydyn finds games, in one list, and the "Check this PC" analyser built on it.
 //! A source that is not installed costs nothing: its paths simply do not exist.
 
-use obsydyn_adapters::{GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter, DesktopAdapter, GogGalaxyAdapter, UbisoftAdapter, catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
+use obsydyn_adapters::{AmazonAdapter, BattleNetAdapter, BottlesAdapter, EaAppAdapter, FolderLibraryAdapter, HumbleAdapter, ItchAdapter, MinigalaxyAdapter, MultiMcAdapter, RemotePlayAdapter, RetroArchAdapter, RiotAdapter, ROCKSTAR_PROGRAMS, AddonAdapter, load_addons, GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter, DesktopAdapter, GogGalaxyAdapter, UbisoftAdapter, catalog_art, launch_spec, Adapter, AppEntry, AppsAdapter, RecompLauncherAdapter, EpicLauncherAdapter, HeroicAdapter, LegendaryAdapter, PrismAdapter, RecompAdapter, SteamAdapter, XboxAdapter};
 use obsydyn_core::{Game, Source};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -223,7 +223,83 @@ pub fn all(extra: &str) -> Vec<Src> {
         let drives = ["C", "D", "E", "F", "G"].iter().map(|d| PathBuf::from(format!("{d}:/XboxGames"))).collect();
         v.push(Src { id: "xbox", name: "Xbox app and Game Pass", present: xbox_app, install: None, how: "Starts as a Windows app", adapter: Box::new(XboxAdapter::new(drives, local.join("Packages"))) });
     }
+    more_sources(&mut v, extra);
     v
+}
+
+/// Where the person's source add-ons live (`<app data>/sources`), set once at start.
+pub static ADDON_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Names of add-ons live as long as the program: each is made once.
+fn intern(s: &str) -> &'static str {
+    static NAMES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut n = NAMES.lock().unwrap();
+    if let Some(x) = n.iter().find(|x| **x == s) { return x }
+    let x: &'static str = Box::leak(s.to_string().into_boxed_str());
+    n.push(x);
+    x
+}
+
+/// The add-on files that could not be read, with why (for Find games).
+#[allow(dead_code)]
+pub fn addon_problems() -> Vec<String> {
+    ADDON_DIR.get().map(|d| load_addons(d).1).unwrap_or_default()
+}
+
+/// More launchers, read from their own files, and the person's add-ons.
+fn more_sources(v: &mut Vec<Src>, extra: &str) {
+    let h = home();
+    let win = cfg!(windows);
+    let local = env_dir("LOCALAPPDATA", h.join("AppData/Local"));
+    let roaming = env_dir("APPDATA", h.join(".config"));
+    let drives = ["C", "D", "E", "F"];
+    let both = |f: &dyn Fn(&str) -> PathBuf| -> Vec<PathBuf> { drives.iter().map(|d| f(d)).collect() };
+    if win {
+        let bn = PathBuf::from("C:/ProgramData/Battle.net/Agent/product.db");
+        v.push(Src { id: "battlenet", name: "Battle.net", present: bn.is_file() || PathBuf::from("C:/Program Files (x86)/Battle.net").is_dir(), install: Some("https://download.battle.net/"), how: "Starts through Battle.net", adapter: Box::new(BattleNetAdapter::new(bn)) });
+        let ea = both(&|d| PathBuf::from(format!("{d}:/Program Files/EA Games"))).into_iter().chain(both(&|d| PathBuf::from(format!("{d}:/Program Files (x86)/Origin Games")))).chain(both(&|d| PathBuf::from(format!("{d}:/Program Files (x86)/EA Games")))).collect::<Vec<_>>();
+        v.push(Src { id: "ea", name: "EA app", present: PathBuf::from("C:/Program Files/Electronic Arts/EA Desktop").is_dir() || ea.iter().any(|d| d.is_dir()), install: Some("https://www.ea.com/ea-app"), how: "Starts through the EA app", adapter: Box::new(EaAppAdapter::new(ea)) });
+        let rs = both(&|d| PathBuf::from(format!("{d}:/Program Files/Rockstar Games")));
+        v.push(Src { id: "rockstar", name: "Rockstar Games Launcher", present: rs.iter().any(|d| d.is_dir()), install: Some("https://socialclub.rockstargames.com/rockstar-games-launcher"), how: "Starts the game's program (it opens the Rockstar launcher itself)", adapter: Box::new(FolderLibraryAdapter::new("rockstar", rs, ROCKSTAR_PROGRAMS)) });
+        let riot = PathBuf::from("C:/ProgramData/Riot Games");
+        v.push(Src { id: "riot", name: "Riot Client", present: riot.join("RiotClientInstalls.json").is_file(), install: Some("https://www.riotgames.com/"), how: "Starts through the Riot Client", adapter: Box::new(RiotAdapter::new(riot)) });
+        let am = local.join("Amazon Games/Data/Games/Sql/GameInstallInfo.sqlite");
+        v.push(Src { id: "amazon", name: "Amazon Games", present: am.is_file() || local.join("Amazon Games").is_dir(), install: Some("https://gaming.amazon.com/amazon-games-app"), how: "Starts through the Amazon Games app", adapter: Box::new(AmazonAdapter::new(am)) });
+        let hb = roaming.join("Humble App/config.json");
+        v.push(Src { id: "humble", name: "Humble App", present: hb.is_file(), install: Some("https://www.humblebundle.com/app"), how: "Starts the game's own program", adapter: Box::new(HumbleAdapter::new(hb)) });
+        let lg = vec![PathBuf::from("C:/Program Files (x86)/Legacy Games"), PathBuf::from("C:/Legacy Games"), h.join("Documents/Legacy Games")];
+        v.push(Src { id: "legacy", name: "Legacy Games", present: lg.iter().any(|d| d.is_dir()), install: Some("https://www.legacygames.com/"), how: "Starts the game's own program", adapter: Box::new(FolderLibraryAdapter::new("legacy", lg, &[])) });
+        let ig = vec![h.join("IGClient/Games"), local.join("IGClient/Games"), roaming.join("IGClient/games")];
+        v.push(Src { id: "indiegala", name: "IndieGala Client", present: ig.iter().any(|d| d.is_dir()), install: Some("https://www.indiegala.com/client"), how: "Starts the game's own program", adapter: Box::new(FolderLibraryAdapter::new("indiegala", ig, &[])) });
+    } else {
+        let bottles = h.join(".local/share/bottles/bottles");
+        let bottles_flat = h.join(".var/app/com.usebottles.bottles/data/bottles/bottles");
+        v.push(Src { id: "bottles", name: "Bottles", present: bottles.is_dir() || bottles_flat.is_dir(), install: Some("https://flathub.org/apps/com.usebottles.bottles"), how: "Starts with bottles-cli, in its bottle", adapter: Box::new(BottlesAdapter::new(if bottles_flat.is_dir() { bottles_flat } else { bottles }, h.join(".var/app/com.usebottles.bottles").is_dir())) });
+        let mg = vec![h.join("GOG Games")];
+        v.push(Src { id: "minigalaxy", name: "Minigalaxy", present: h.join(".config/minigalaxy").is_dir() || mg.iter().any(|d| d.is_dir()), install: Some("https://flathub.org/apps/io.github.sharkwouter.Minigalaxy"), how: "Starts the game's start.sh", adapter: Box::new(MinigalaxyAdapter::new(mg)) });
+        let mm = [("multimc", h.join(".local/share/multimc/instances")), ("polymc", h.join(".local/share/PolyMC/instances"))].into_iter().find(|(_, d)| d.is_dir());
+        let (mname, mdir) = mm.clone().unwrap_or(("multimc", h.join(".local/share/multimc/instances")));
+        v.push(Src { id: "multimc", name: "MultiMC and PolyMC instances", present: mm.is_some(), install: None, how: "Starts the instance in its launcher", adapter: Box::new(MultiMcAdapter::new(mdir, on_path(mname))) });
+    }
+    let itch = [roaming.join("itch/db/butler.db"), h.join(".var/app/io.itch.itch/config/itch/db/butler.db")].into_iter().find(|p| p.is_file()).unwrap_or_else(|| roaming.join("itch/db/butler.db"));
+    v.push(Src { id: "itch", name: "itch.io app", present: itch.is_file(), install: Some("https://itch.io/app"), how: "Starts the game's own program, or through the itch app", adapter: Box::new(ItchAdapter::new(itch)) });
+    let ra_dirs = vec![env_dir("APPDATA", h.join(".config")).join("RetroArch/playlists"), h.join(".config/retroarch/playlists"), h.join(".var/app/org.libretro.RetroArch/config/retroarch/playlists"), PathBuf::from("C:/RetroArch-Win64/playlists")];
+    let ra_exe = on_path("retroarch").or_else(|| flatpak("org.libretro.RetroArch").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/RetroArch-Win64/retroarch.exe"), PathBuf::from("C:/Program Files/RetroArch/retroarch.exe"), PathBuf::from("C:/RetroArch/retroarch.exe")].into_iter().find(|p| p.is_file()));
+    v.push(Src { id: "retroarch", name: "RetroArch playlists", present: ra_dirs.iter().any(|d| d.is_dir()), install: Some("https://www.retroarch.com/"), how: "Starts RetroArch with the playlist's core and game", adapter: Box::new(RetroArchAdapter::new(ra_dirs, ra_exe)) });
+    let _ = extra;
+    // streaming: Moonlight, Steam Link, Xbox Cloud Gaming
+    let moon = on_path("moonlight").or_else(|| flatpak("com.moonlight_stream.Moonlight").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/Program Files/Moonlight Game Streaming/Moonlight.exe"), local.join("Programs/Moonlight Game Streaming/Moonlight.exe")].into_iter().find(|p| p.is_file()));
+    let link = on_path("steamlink").or_else(|| flatpak("com.valvesoftware.SteamLink").into_iter().find(|p| p.is_file()));
+    v.push(Src { id: "remote", name: "Remote play", present: true, install: None, how: "Opens the streaming app or web page", adapter: Box::new(RemotePlayAdapter::new(moon, link)) });
+    // add-ons: one source per file in <app data>/sources
+    if let Some(dir) = ADDON_DIR.get() {
+        let vars: std::collections::HashMap<String, String> = [("home", h.clone()), ("appdata", env_dir("APPDATA", h.join(".config"))), ("localappdata", local.clone()), ("programfiles", PathBuf::from("C:/Program Files")), ("programfilesx86", PathBuf::from("C:/Program Files (x86)")), ("programdata", PathBuf::from("C:/ProgramData")), ("xdgdata", h.join(".local/share")), ("xdgconfig", h.join(".config"))]
+            .into_iter().map(|(k, p)| (k.to_string(), p.to_string_lossy().replace('\\', "/"))).collect();
+        for a in load_addons(dir).0.into_iter().filter(|a| a.on_this_os()) {
+            let present = a.scan.iter().any(|r| !obsydyn_adapters::expand_glob(&r.glob.split(['{', '*', '?']).next().unwrap_or("").trim_end_matches('/').to_string()).is_empty());
+            v.push(Src { id: intern(&format!("addon-{}", a.id)), name: intern(&a.name), present, install: None, how: "Source add-on", adapter: Box::new(AddonAdapter::new(a, vars.clone())) });
+        }
+    }
 }
 
 /// What one source finds, with Prism instances pointed at wherever Prism Launcher is installed.

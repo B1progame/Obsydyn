@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Obsydyn: your PC, as a console</title>
+<meta name="description" content="Obsydyn is a controller-first game launcher for Windows and Linux. Every game from every launcher on one screen made for the sofa, with a store, trophies, family profiles and a phone that works as a controller. Free for personal use.">
+<link rel="canonical" href="https://b1progame.github.io/Obsydyn/">
+<meta name="theme-color" content="#06070c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obsydyn">
+<meta property="og:title" content="Obsydyn: your PC, as a console">
+<meta property="og:description" content="Every game from every launcher on one screen made for the sofa. Controller first, for Windows and Linux. Free for personal use.">
+<meta property="og:url" content="https://b1progame.github.io/Obsydyn/">
+<meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Obsydyn home screen: a row of games above a large title and a Play button.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/shots/hero.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 7h10a4 4 0 0 1 3.9 5l-1 4a2.5 2.5 0 0 1-4.3.9L14 15h-4l-1.6 1.9a2.5 2.5 0 0 1-4.3-.9l-1-4A4 4 0 0 1 7 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="15.5" cy="10.5" r=".7"/><circle cx="17.5" cy="12.5" r=".7"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 4 6"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l9 9-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.2" r=".9"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5" opacity=".6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 24 24"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.2a2.8 2.8 0 0 0-.8-2.2c2.700-.3 5.500-1.300 5.500-6a4.600 4.600 0 0 0-1.300-3.200 4.300 4.300 0 0 0-.1-3.200s-1-.3-3.300 1.300a11.400 11.400 0 0 0-6 0C6.700 2.900 5.700 3.200 5.700 3.200a4.300 4.300 0 0 0-.1 3.200A4.600 4.600 0 0 0 4.300 9.600c0 4.700 2.800 5.700 5.500 6a2.800 2.800 0 0 0-.8 2.200V21"/></symbol>
+  </defs>
+</svg>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="#top" aria-label="Obsydyn, back to top"><img src="assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <nav aria-label="Main">
+      <ul id="menu">
+        <li><a href="#launchers">Games</a></li>
+        <li><a href="#controllers">Controllers</a></li>
+        <li><a href="#store">Store</a></li>
+        <li><a href="#compare">Compare</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#faq">Questions</a></li>
+      </ul>
+    </nav>
+    <a class="btn sm pri" href="https://github.com/B1progame/Obsydyn/releases/latest" data-dl="auto">Download</a>
+    <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <h1>Your PC, as a console.</h1>
+        <p class="lead">Obsydyn puts every game from every launcher on one screen made for the sofa. Controller first. Free for personal use.</p>
+        <div class="cta">
+          <a class="btn pri" href="https://github.com/B1progame/Obsydyn/releases/latest" data-dl="auto" data-label="1"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span>Download</span></a>
+          <a class="btn" href="#install">All downloads</a>
+        </div>
+        <div class="meta"><span id="ver">Windows 10 and 11, Linux, Bazzite</span><span>Source-available</span></div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="tilt" id="tilt">
+        <div class="shot"><video class="clip" muted loop playsinline preload="none" width="1600" height="900" poster="assets/shots/hero.webp" aria-label="A short recording of the Obsydyn home screen: the full-screen art changes as the row moves from one game to the next, with a Resume button and trophy progress."><source src="assets/shots/hero-loop.webm" type="video/webm"><source src="assets/shots/hero-loop.mp4" type="video/mp4"><img src="assets/shots/hero.webp" width="1600" height="900" alt="The Obsydyn home screen: a row of game tiles over the full-screen art of the selected game, with a Resume button and trophy progress."></video></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="launchers">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Library</span><h2 style="margin-top:14px">Every launcher. One row.</h2></div>
+      <p class="rv" style="--i:1">Obsydyn reads what your launchers already installed and starts each game directly. No store page in between, nothing copied, and your Steam setup stays as it is. Steam Workshop support is coming in the next beta.</p>
+    </div>
+    <figure class="dia-wrap rv" id="dia-find">
+      <svg class="dia" id="dia-find-svg" viewBox="0 0 960 430" role="img" aria-labelledby="df-t df-d"><title id="df-t">How Obsydyn finds your games</title><desc id="df-d">Steam, Epic Games, GOG, Ubisoft Connect, Xbox, Amazon Games, Heroic and Legendary, Prism, emulators, the Linux app menu and your own programs all feed one scan. The scan fills a single row of games on Home.</desc></svg>
+      <ul class="nojs-list"><li>Steam</li><li>Epic Games</li><li>GOG</li><li>Ubisoft Connect</li><li>Xbox</li><li>Amazon Games</li><li>Heroic and Legendary</li><li>Prism (Minecraft)</li><li>Emulators</li><li>Linux app menu</li><li>Your own programs</li></ul>
+      <figcaption>Sources on the left are read from disk and from each launcher's own files. The right side is what you see on Home. Anything not listed can be added as a program or a folder.</figcaption>
+    </figure>
+    <div class="pair" style="margin-top:clamp(28px,4vw,56px)">
+      <figure class="rv"><div class="shot"><video class="clip" muted loop playsinline preload="none" width="1280" height="720" poster="assets/shots/clip-row-poster.webp" aria-label="A short recording of the Obsydyn Home screen: moving through the row of games with a controller."><source src="assets/shots/clip-row.webm" type="video/webm"><source src="assets/shots/clip-row.mp4" type="video/mp4"></video></div><figcaption class="shotcap">Home, recorded from the app. Recently played and a play-together row, one stick to move.</figcaption></figure>
+      <figure class="rv" style="--i:1"><div class="shot"><img src="assets/shots/find-games.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Find games panel: 43 games found across Steam, Epic, GOG, Amazon, Ubisoft, Xbox and launcher apps, with Scan again, Add a game and Add a folder."></div><figcaption class="shotcap">Find games counts what each launcher already installed. Add a folder or a single program for the rest.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec band" id="controllers">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Controllers</span><h2 style="margin-top:14px">The right button, in every game.</h2></div>
+      <p class="rv" style="--i:1">Remap anything, for everything or for one game. Xbox, DualSense and Switch Pro controllers work, and Obsydyn tells each game which prompts you expect to see.</p>
+    </div>
+    <div class="pair">
+      <figure class="rv"><div class="shot"><img src="assets/shots/controllers-settings.webp" width="1280" height="720" loading="lazy" decoding="async" alt="Settings, Controllers: Test buttons, Use a phone as a controller, Button style set to Automatic, vibration and low battery warning switches, and a Remap list."></div><figcaption class="shotcap">Settings, Controllers. Button style, vibration, battery warnings and remapping, for everything or one game. In games on Windows remapping uses the free ViGEmBus driver.</figcaption></figure>
+      <figure class="rv" style="--i:1"><div class="shot"><img src="assets/shots/control-center-controller.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The control center Controllers pane over Home: connected controllers with battery, Use a phone, Bluetooth and Controller settings."></div><figcaption class="shotcap">Controllers in the control center: battery, pairing, and the phone as a controller.</figcaption></figure>
+    </div>
+
+    <div class="split" style="margin-top:clamp(64px,9vw,128px)">
+      <div class="copy rv">
+        <span class="cap">How it decides</span>
+        <h2>Three tries, calmest first.</h2>
+        <p>When a game starts, Obsydyn looks for the quietest fix that works. It changes a setting only when the game has a safe one, keeps a backup, and never touches games with anti-cheat or online play.</p>
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Automatic, Xbox, PlayStation or Nintendo.</b> Set it once, or per game on its page.</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Restore all</b> puts every changed setting back.</span></li>
+        </ul>
+      </div>
+      <figure class="dia-wrap rv" style="--i:1">
+        <svg class="dia" viewBox="0 0 520 640" role="img" aria-labelledby="bs-t bs-d">
+          <title id="bs-t">How Obsydyn picks the button style for a game</title>
+          <desc id="bs-d">Step one: the automatic setting, used when the game has a safe one. If not, step two: the helper card says which button is which. If prompts are still hard to read, step three: the experimental button overlay on Windows.</desc>
+          <g class="n"><rect x="0" y="0" width="520" height="62" rx="31" style="fill:rgba(138,164,255,.12);stroke:rgba(138,164,255,.5)"/><text x="260" y="39" text-anchor="middle" font-size="19" font-weight="650">A game is about to start</text></g>
+          <path class="wire" pathLength="1" d="M260 62V114" style="--w:1"/>
+          <g class="n" style="--w:2"><rect x="0" y="114" width="520" height="150" rx="26"/>
+            <text x="30" y="156" font-size="15" font-weight="700" fill="#8aa4ff" style="fill:#8aa4ff">1  AUTOMATIC SETTING</text>
+            <text x="30" y="190" font-size="19" font-weight="650">Obsydyn flips the game's own</text>
+            <text x="30" y="214" font-size="19" font-weight="650">button setting before it starts.</text>
+            <text class="dim" x="30" y="244" font-size="15">Backup kept. Never for anti-cheat or online games.</text></g>
+          <path class="wire" pathLength="1" d="M260 264V318" style="--w:3"/>
+          <text class="dim" x="276" y="297" font-size="14">no safe setting for this game</text>
+          <g class="n" style="--w:4"><rect x="0" y="318" width="520" height="130" rx="26"/>
+            <text x="30" y="360" font-size="15" font-weight="700" style="fill:#8aa4ff">2  HELPER CARD</text>
+            <text x="30" y="394" font-size="19" font-weight="650">A calm card says which is which:</text>
+            <text x="30" y="420" font-size="19" font-weight="650">"A = Circle". Follows your remap.</text></g>
+          <path class="wire" pathLength="1" d="M260 448V500" style="--w:5"/>
+          <text class="dim" x="276" y="481" font-size="14">still hard to read</text>
+          <g class="n" style="--w:6"><rect x="0" y="500" width="520" height="140" rx="26" stroke-dasharray="5 6"/>
+            <text x="30" y="542" font-size="15" font-weight="700" style="fill:#8aa4ff">3  BUTTON OVERLAY (EXPERIMENTAL)</text>
+            <text x="30" y="576" font-size="19" font-weight="650">Draws your controller's buttons over</text>
+            <text x="30" y="600" font-size="19" font-weight="650">the prompts, in its own window.</text>
+            <text class="dim" x="30" y="627" font-size="15">Windows, off by default, game stays untouched.</text></g>
+        </svg>
+        <figcaption>The overlay needs borderless or windowed mode and reads nothing from the game.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="phone">
+  <div class="wrap">
+    <div class="split flip">
+      <div class="copy rv">
+        <span class="cap">Phone as controller</span>
+        <h2>No second controller? Use a phone.</h2>
+        <p>Scan the code on the TV with the camera. The phone becomes a gamepad or a touchpad with clicks, scrolling and a keyboard. It works in games and on the desktop, not only in Obsydyn's menus.</p>
+        <p>Any number of phones can join for split screen, guests included. There is no app to install on the phone.</p>
+      </div>
+<figure class="dia-wrap rv" style="--i:1">
+          <svg class="dia" viewBox="0 0 560 190" role="img" aria-labelledby="ph-t ph-d">
+            <title id="ph-t">A phone connects to the PC over your home network</title>
+            <desc id="ph-d">Two phones send button presses over your Wi-Fi to the PC. The PC shows the game on the TV.</desc>
+            <g class="n" style="--w:1"><rect x="8" y="14" width="54" height="94" rx="12"/><rect x="8" y="118" width="54" height="56" rx="12" style="opacity:.55"/></g>
+            <path class="wire flow" pathLength="1" d="M70 60C170 60 210 96 290 96" style="--w:2;stroke-dasharray:3 9;stroke-dashoffset:0"/>
+            <path class="wire flow" pathLength="1" d="M70 146C170 146 210 108 290 100" style="--w:3;stroke-dasharray:3 9;stroke-dashoffset:0;opacity:.5"/>
+            <text class="dim" x="150" y="190" font-size="14" text-anchor="middle">your Wi-Fi</text>
+            <g class="n" style="--w:4"><rect x="290" y="30" width="262" height="140" rx="18"/><rect x="306" y="46" width="230" height="86" rx="10" style="fill:rgba(138,164,255,.1);stroke:rgba(138,164,255,.4)"/>
+              <rect x="318" y="62" width="34" height="40" rx="7" style="fill:rgba(255,255,255,.12);stroke:none"/><rect x="360" y="62" width="34" height="40" rx="7" style="fill:rgba(255,255,255,.12);stroke:none"/><rect x="402" y="62" width="34" height="40" rx="7" style="fill:rgba(255,255,255,.12);stroke:none"/><rect x="444" y="62" width="34" height="40" rx="7" style="fill:rgba(255,255,255,.12);stroke:none"/>
+              <rect x="316" y="58" width="38" height="48" rx="9" style="fill:none;stroke:#fff;stroke-width:2"/>
+              <text x="306" y="156" font-size="15" class="dim">PC on the TV</text></g>
+          </svg>
+          <figcaption>Presses travel over your own network. Nothing goes through the internet.</figcaption>
+        </figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec band" id="people">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Trophies and profiles</span><h2 style="margin-top:14px">One shelf for every store.</h2></div>
+      <p class="rv" style="--i:1">Trophies from Steam, GOG, Epic, Xbox, RetroAchievements and RPCS3 land in one list, with a notice over the game when you earn one. Everyone at home gets their own profile.</p>
+    </div>
+    <div class="split flip">
+      <figure class="rv"><div class="shot"><img src="assets/shots/trophies.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Trophies screen for one game: level, trophy counts and a list of achievements with icons, names and rarity."></div><figcaption class="shotcap">A game's trophy list with icons, rarity and progress. Steam, RPCS3 and Obsydyn's own trophies work right away; others need a sign-in or key once.</figcaption></figure>
+      <div class="copy rv" style="--i:1">
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><b>Trophies with pictures.</b> Real icons, names and rarity for Steam games, drawn badges for Obsydyn's own.</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span><b>Profiles and family.</b> A profile for everyone at home, a guest for visitors and a PIN to leave a profile. Children get a daily play time you set, and a family manager approves extra time.</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span><b>Their own wishlist and Steam account.</b> Each profile keeps both.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="store">
+  <div class="wrap">
+    <div class="split">
+      <div class="copy rv">
+        <span class="cap">Store</span>
+        <h2>A store that finds the price.</h2>
+        <p>Browse sales, free games and new releases, search with the on-screen keyboard, and keep a wishlist per profile. Obsydyn tells you at startup when a wishlisted game gets cheaper, turns free or comes out.</p>
+        <p>"Where to buy" lines up prices from about 35 stores and marks the cheapest. Buying still happens in the store itself.</p>
+      </div>
+      <figure class="dia-wrap rv" style="--i:1">
+        <p class="cap" style="margin-bottom:14px">Example prices, not live</p>
+        <div class="bars" id="bars" role="img" aria-label="Example: the same game at six stores, from 20.87 to 29.99 dollars. The cheapest store is marked.">
+          <div class="bar-row best" style="--s:.70;--i:0"><span>Store A<span class="tag">Cheapest</span></span><span class="track"><i class="fill"></i></span><span class="v">$20.87</span></div>
+          <div class="bar-row" style="--s:.78;--i:1"><span>Store B</span><span class="track"><i class="fill"></i></span><span class="v">$23.40</span></div>
+          <div class="bar-row" style="--s:.84;--i:2"><span>Store C</span><span class="track"><i class="fill"></i></span><span class="v">$25.19</span></div>
+          <div class="bar-row" style="--s:.90;--i:3"><span>Store D</span><span class="track"><i class="fill"></i></span><span class="v">$26.99</span></div>
+          <div class="bar-row" style="--s:.96;--i:4"><span>Store E</span><span class="track"><i class="fill"></i></span><span class="v">$28.79</span></div>
+          <div class="bar-row" style="--s:1;--i:5"><span>Store F</span><span class="track"><i class="fill"></i></span><span class="v">$29.99</span></div>
+        </div>
+        <figcaption>Made-up numbers to show the idea. In the app the rows are real stores, each in its own currency, and each row opens that store.</figcaption>
+      </figure>
+    </div>
+    <div class="pair" style="margin-top:clamp(40px,6vw,88px)">
+      <figure class="rv"><div class="shot"><img src="assets/shots/store.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Obsydyn Store: Discover, Free now and Wishlist tabs, a large banner for a game on sale and a row of free games."></div><figcaption class="shotcap">Discover, free games now, wishlist and search.</figcaption></figure>
+      <figure class="rv" style="--i:1"><div class="shot"><img src="assets/shots/store-game.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A store game page: screenshots, price with discount, reviews, features and a Where to buy list."></div><figcaption class="shotcap">A game page with the real screenshots, price history and Where to buy.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec band" id="more">
+  <div class="wrap">
+    <div class="sec-head solo"><div class="rv"><span class="cap">In the box</span><h2 style="margin-top:14px">The rest of the living room.</h2></div></div>
+    <div class="mosaic">
+      <figure class="m-a rv"><div class="shot"><img src="assets/shots/control-center-network.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Network panel in the control center: Connection and Offline mode."></div><figcaption class="shotcap">Wi-Fi and Bluetooth inside Obsydyn, with Pair a controller. Floating panels use one glass material: see-through with a soft blur and a light edge. With reduced transparency or high contrast they turn solid.</figcaption></figure>
+      <figure class="m-b rv" style="--i:1"><div class="shot"><img src="assets/shots/game-page-hub.webp" width="1280" height="720" loading="lazy" decoding="async" alt="A game page: Watch and read links for trailer, gameplay, guides, store page, wiki and PC fixes, plus captures and stats."></div><figcaption class="shotcap">Every game page: trailer, guides, wiki, your captures and your stats.</figcaption></figure>
+      <figure class="m-c rv"><div class="shot"><img src="assets/shots/control-center-downloads.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Downloads panel in the control center, with an Updates row."></div></figure>
+      <figure class="m-d rv" style="--i:1"><div class="shot"><img src="assets/shots/control-center-perf.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Performance panel: an FPS counter switch and a stats panel showing CPU, GPU and memory use."></div><figcaption class="shotcap">An FPS counter and a live stats panel, off until you ask.</figcaption></figure>
+    </div>
+    <div class="list">
+      <div class="item rv"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></span><h3>Downloads</h3><p>A queue for Steam, Epic, GOG and Amazon games, with pause, and a choice of drive.</p></div>
+      <div class="item rv" style="--i:1"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span><h3>Web apps, ad blocking on</h3><p>Streaming and other sites open in their own window with a bar for back, reload and Close. EasyList, uBlock filters, EasyPrivacy and a YouTube blocker each have a switch.</p></div>
+      <div class="item rv" style="--i:2"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-pad"/></svg></span><h3>DualSense details</h3><p>Light bar in your profile color, player lights, and the touchpad as a mouse if you want it.</p></div>
+      <div class="item rv" style="--i:3"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-wifi"/></svg></span><h3>Low battery warnings</h3><p>Also over a running game, and the battery level sits in the control center.</p></div>
+      <div class="item rv" style="--i:4"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span><h3>English plus six languages</h3><p>German, French, Spanish, Italian, Portuguese and Polish. It asks once, in the language it detected.</p></div>
+      <div class="item rv" style="--i:5"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Seven looks</h3><p>Obsidian, Winter, Autumn, Spring, Summer, Neon and Aurora, or let it follow the seasons.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="try">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Control center</span><h2 style="margin-top:14px">One press away, in any game.</h2></div>
+      <p class="rv" style="--i:1">Press the Guide button or hold Esc for three seconds. The control center slides up over the game with controllers, friends, downloads, network, sound and power.</p>
+    </div>
+    <figure class="rv"><div class="shot"><video class="clip" muted loop playsinline preload="none" width="1280" height="720" poster="assets/shots/clip-cc-poster.webp" aria-label="A recording of the Obsydyn control center sliding up over Home and moving through its panels."><source src="assets/shots/clip-cc.webm" type="video/webm"><source src="assets/shots/clip-cc.mp4" type="video/mp4"></video></div><figcaption class="shotcap">The control center, recorded from the app: switcher, notes, friends, music, downloads, network, sound, controllers and power.</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec band" id="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Compare</span><h2 style="margin-top:14px">Where it fits.</h2></div>
+      <p class="rv" style="--i:1">Steam Big Picture and Playnite are good, and older. This is what is different, and where they are ahead.</p>
+    </div>
+    <div class="tbl-wrap rv">
+      <table>
+        <caption>Based on each project's public documentation. Check them for current details.</caption>
+        <thead><tr><th scope="col"><span class="sr">Feature</span></th><th scope="col" class="us">Obsydyn</th><th scope="col">Steam Big Picture</th><th scope="col">Playnite</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Runs on</th><td class="us">Windows and Linux (Bazzite)</td><td>Windows, Linux, macOS</td><td>Windows</td></tr>
+          <tr><th scope="row">Games from other launchers</th><td class="us">Found automatically from about ten sources</td><td>Added by hand as non-Steam shortcuts</td><td>Imported with library plugins</td></tr>
+          <tr><th scope="row">Controller-first interface</th><td class="us">Yes, everything</td><td class="win">Yes, very polished</td><td>Fullscreen mode</td></tr>
+          <tr><th scope="row">Buttons in a game</th><td class="us">Style per game, helper card, optional overlay</td><td class="win">Steam Input, very deep</td><td>Not built in</td></tr>
+          <tr><th scope="row">Prices across stores</th><td class="us">About 35 stores side by side</td><td>Steam's own store</td><td>Not built in</td></tr>
+          <tr><th scope="row">Family profiles</th><td class="us">Profiles, PINs, daily play time</td><td>Steam Family features</td><td>Not built in</td></tr>
+          <tr><th scope="row">Add-ons</th><td class="us">Source add-on files that let others add launchers (new)</td><td>Workshop and community tools</td><td class="win">Large extension ecosystem</td></tr>
+          <tr><th scope="row">Maturity</th><td class="us">Beta. Some features are not yet tested on real hardware.</td><td class="win">Mature, widely used</td><td class="win">Mature, widely used</td></tr>
+          <tr><th scope="row">License</th><td class="us">Source-available, free for personal use</td><td>Free, closed source</td><td>Free, open source</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="rv" style="margin-top:26px;max-width:72ch">Only play Steam games? Big Picture is simpler. Want plugins and tweaks on Windows? Playnite is the deeper tool. Obsydyn is for a PC on a TV with games spread over several launchers, on Windows or Linux, where a whole household uses one screen.</p>
+  </div>
+</section>
+
+<section class="sec" id="install">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="rv"><span class="cap">Install</span><h2 style="margin-top:14px">Free. Two minutes.</h2></div>
+      <p class="rv" style="--i:1" id="rel-line">The newest build is on GitHub. Pick the file for your system.</p>
+    </div>
+    <div class="dl">
+      <div class="card rv" id="card-win">
+        <h3>Windows</h3>
+        <p>Windows 10 and 11. Installs for your own account and needs no administrator rights.</p>
+        <div class="opts"><a class="btn pri" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset="setup.exe"><span>Installer</span><small data-size></small></a></div>
+        <p class="note">Windows may say the app is unrecognised, because the installer is not code-signed yet. Choose More info, then Run anyway.</p>
+      </div>
+      <div class="card rv" id="card-linux" style="--i:1">
+        <h3>Linux and Bazzite</h3>
+        <p>On Bazzite, Fedora Atomic and Steam Deck style systems, take the Flatpak.</p>
+        <div class="opts">
+          <a class="btn pri" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".flatpak"><span>Flatpak</span><small data-size></small></a>
+          <a class="btn" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".AppImage"><span>AppImage</span><small data-size></small></a>
+          <a class="btn" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".deb"><span>.deb</span><small data-size></small></a>
+          <a class="btn" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".rpm"><span>.rpm</span><small data-size></small></a>
+        </div>
+        <p class="note">Debian, Ubuntu and Mint use the .deb, Fedora the .rpm. The AppImage runs anywhere.</p>
+      </div>
+    </div>
+    <p class="note rv"><a href="https://github.com/B1progame/Obsydyn/releases">All releases and notes</a></p>
+  </div>
+</section>
+
+<section class="sec band" id="faq">
+  <div class="wrap two">
+    <div class="rv">
+      <span class="cap">Privacy</span>
+      <h2 style="margin:14px 0 22px">Nothing about you leaves your PC by default.</h2>
+      <p>No account with us, no ads, no analytics. This website sets no cookies and loads no third-party scripts; its only outside request is the version check to GitHub.</p>
+      <dl class="priv">
+        <div><dt>Update check</dt><dd>Check now, or daily if you turn it on. Goes to GitHub's release list.</dd></div>
+        <div><dt>Covers, trailers, news</dt><dd>Fetched when shown, from Steam and similar sources.</dd></div>
+        <div><dt>Weather</dt><dd>Only if on, with your city only.</dd></div>
+        <div><dt>Anonymous report</dt><dd>Weekly, only if you turn it on. Settings, About shows exactly what it holds. No names, no game titles, no IP address stored.</dd></div>
+        <div><dt>Stays on your PC</dt><dd>Profile photos, PINs, play time and settings.</dd></div>
+      </dl>
+    </div>
+    <div class="rv" style="--i:1">
+      <span class="cap">Questions</span>
+      <h2 style="margin:14px 0 26px">Asked often.</h2>
+      <details><summary>Is Obsydyn free?</summary><p>Yes, for personal use. The code is source-available: you can read it, build it and run it. Sharing builds or selling needs permission, so it is not called open source.</p></details>
+      <details><summary>Does it get around DRM?</summary><p>No. DRM-free games, like most from GOG, run from their own program. Games that need their store's DRM need that store, and Obsydyn starts them through it.</p></details>
+      <details><summary>Will it break my Steam setup?</summary><p>No. It reads your launchers and starts games directly, and changes nothing in the stores. The one exception is the optional automatic button style, which changes a game's own setting, keeps a backup and offers Restore all.</p></details>
+      <details><summary>Why does Windows warn about the installer?</summary><p>The installer is not code-signed yet. Choose More info, then Run anyway.</p></details>
+      <details><summary>Can the family use my Steam games?</summary><p>With Steam Families, set up in Steam. Each person signs in to their own Steam account in their own Obsydyn profile.</p></details>
+      <details><summary>Where are my screenshots?</summary><p>In Pictures, in an Obsydyn folder. Open them in Obsydyn under Captures.</p></details>
+      <details><summary>What is not finished?</summary><p>It is a beta. Remapping inside games, the DualSense extras, the button overlay on real games, and Wi-Fi and Bluetooth on Linux have not been tested on real hardware yet.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="sentence" id="sentence" aria-live="polite">The controller is warm. So is the welcome.</p>
+    <p style="margin-top:16px"><button class="btn sm" type="button" id="another">Another one</button></p>
+    <div class="foot">
+      <p class="fine">Obsydyn is source-available and free for personal use. Game names and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+        <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+        <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+        <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script src="js/diagrams.js" defer></script>
+<script src="js/main.js" defer></script>
+</body>
+</html>

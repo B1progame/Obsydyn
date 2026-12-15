@@ -1,0 +1,4 @@
+{
+  "_note": "DRM-free games whose own settings file has a documented player name. Only entries verified on PCGamingWiki or the game's own documentation belong here; each names its source. anticheat must be false for Obsydyn to write. Shape: {title, aliases, store, ids, files (candidates, %APPDATA% and ~/ allowed), section, key, separator ('=' or ':'), quote, max, anticheat, online, source}.",
+  "games": []
+}

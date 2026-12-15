@@ -2,6 +2,7 @@
   import Art from './Art.svelte'
   import Backdrop from './Backdrop.svelte'
   import Library from './Library.svelte'
+  import GameMusic from './GameMusic.svelte'
   import Hub from './Hub.svelte'
   import MyHub from './MyHub.svelte'
   import { tro, loadTrophies, done as trDone } from './trophies.svelte'
@@ -17,9 +18,12 @@
   import { api, type NewsItem } from './api'
   import { news, newsFor } from './newsdata.svelte'
   import { since, gs } from './state.svelte'
+  import FriendsStrip from './FriendsStrip.svelte'
   import { locale } from './lang.svelte'
   import { wx, city, deg, sky, loadWeather, weatherOn } from './weather.svelte'
   import { sentence, refreshSentences } from './sentences'
+  import { wrappedSeason, openWrapped, buildWrapped, loadWrappedData } from './wrapdata.svelte'
+  import { tf } from './lang.svelte'
 
   // the time, the weather and the sentence of the day
   let now = $state(new Date())
@@ -34,6 +38,9 @@
     return () => clearInterval(t)
   })
 
+  // Obsydyn Wrapped: from December to the end of January, when there is a year to look back on
+  const wrapYear = wrappedSeason()
+  $effect(() => { if (wrapYear !== null) { app.games.length; loadWrappedData() } })
   const row = $derived(topRow())
   const inLib = $derived(app.sel === '__lib')
   let libFull = $state(false)
@@ -42,6 +49,7 @@
   $effect(() => { const h = (e: Event) => track((e as CustomEvent).detail); window.addEventListener('obs-focus', h); return () => window.removeEventListener('obs-focus', h) })
   function track(el: HTMLElement | null) { if (!el?.closest) return; libFull = !!el.closest('.libwrap'); inHub = !!el.closest('.hub') }
   const sel = $derived(byId(app.sel))
+  const wrapOn = $derived(wrapYear !== null && !sel && !!buildWrapped(wrapYear))
   // The big background and the title's entrance follow the selection only once it rests: scrolling fast
   // through the row would otherwise start a crossfade for every game passed, a dozen of them over each other.
   let shown = $state(app.sel)
@@ -53,6 +61,51 @@
     return () => clearTimeout(selT)
   })
   const bg = $derived(byId(shown))
+
+  // Trailer rotation (an option, off by default): once a trailer has ended and the person has been idle for 10 seconds,
+  // up to 10 other games of the row are shown one after another. Any input stops it and brings back the first game.
+  const rotateOn = $derived(pv('rotate_trailers', 'false') === 'true' && !app.running.length && !app.ov.length && !!sel && !inLib && !inHub)
+  let rotating = $state(false)
+  let origin = ''
+  let queue: string[] = []
+  let idleAt = Date.now()
+  let rotT: ReturnType<typeof setTimeout> | undefined
+  function stopRotation() { clearTimeout(rotT); if (rotating) { rotating = false; if (origin && byId(origin)) app.sel = origin; queue = [] } }
+  function nextInRotation() {
+    clearTimeout(rotT)
+    const id = queue.shift()
+    if (!id) return stopRotation()
+    app.sel = id
+    // a game without a trailer shows its art for a while
+    rotT = setTimeout(nextInRotation, 30000)
+  }
+  function whenIdle() {
+    clearTimeout(rotT)
+    if (rotating) return nextInRotation()
+    rotT = setTimeout(() => {
+      if (!rotateOn || Date.now() - idleAt < 9500) return
+      origin = app.sel; rotating = true
+      queue = row.filter(g => g.id !== origin).slice(0, 10).map(g => g.id)
+      nextInRotation()
+    }, Math.max(0, 10000 - (Date.now() - idleAt)))
+  }
+  $effect(() => {
+    const seen = () => { idleAt = Date.now(); if (rotating) stopRotation() }
+    const ev = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']
+    ev.forEach(e => window.addEventListener(e, seen, { passive: true }))
+    let last = ''
+    const pad = setInterval(() => {
+      const p = [...(navigator.getGamepads?.() ?? [])].find(x => x?.connected)
+      const sig = p ? p.buttons.map(b => (b.pressed ? 1 : 0)).join('') + p.axes.map(a => (Math.abs(a) > 0.4 ? Math.sign(a) : 0)).join(',') : ''
+      if (sig !== last && sig !== '') { if (last !== '') seen() }
+      last = sig
+    }, 200)
+    return () => { ev.forEach(e => window.removeEventListener(e, seen)); clearInterval(pad); clearTimeout(rotT) }
+  })
+  // not shown any more (a game started, an overlay opened): the rotation ends
+  $effect(() => { if (!rotateOn && rotating) stopRotation() })
+  // with no trailer playing at all, the first rotation starts after a longer quiet time
+  $effect(() => { if (rotateOn && !rotating && app.sel) { const t = setTimeout(() => { if (!rotating && Date.now() - idleAt > 40000) whenIdle() }, 41000); return () => clearTimeout(t) } })
   const hubOn = $derived((!!sel || !inLib) && inHub)
   const meOn = $derived(!sel && !inLib && inHub)
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
@@ -93,6 +146,7 @@
 </script>
 
 <section class="home">
+  <GameMusic />
   {#if row.length === 0}
     <div class="empty">
       <div class="gem"><Logo size={96} glow /></div>
@@ -105,13 +159,13 @@
     </div>
   {:else}
     {#key bg?.id ?? 'home'}
-      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if bg}<Backdrop g={bg} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : gs('motion:' + bg.id, '') || pv('bg_motion', 'drift')} />{/if}</div>
+      <div class="backdrop" in:fade={{ duration: 900 }} out:fade={{ duration: 900 }}>{#if bg}<Backdrop g={bg} mode={pv('reduce_motion', 'false') === 'true' ? 'still' : rotating ? 'trailer' : gs('motion:' + bg.id, '') || pv('bg_motion', 'drift')} onended={pv('rotate_trailers', 'false') === 'true' ? whenIdle : undefined} />{/if}</div>
     {/key}
     <div class="shade"></div>
 
     <div class="tiles enter-tiles" class:away={full || hubOn} role="group" aria-label="Your games" data-nohover onpointerdown={() => (selAtPress = app.sel)}>
       <span class="cap">Your games</span>
-      <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><Logo size={54} glow /></button>
+      <button class="tile home plain" class:sel={!sel && !inLib} data-entry={!sel && !inLib ? "" : undefined} data-f data-default onfocus={() => (app.sel = '')} onclick={() => (app.sel = '')} aria-label="Home"><span class="gemw"><Logo size={112} glow /></span></button>
       {#each row as g (g.id)}
         <button class="tile plain" class:sel={sel?.id === g.id} data-entry={sel?.id === g.id ? "" : undefined} data-f onfocus={() => (app.sel = g.id)} onclick={e => tileClick(e, g.id)} title={g.title}>
           <Art {g} />
@@ -157,6 +211,7 @@
         {#if recent}
           <div class="acts"><button class="btn primary" data-f onclick={() => playGame(recent)}><Icon name="play" size={26} />{t('continue')}: {recent.title}</button></div>
         {/if}
+        {#if gs('friends_strip', 'false') === 'true'}<FriendsStrip />{/if}
       {/if}
       </div>
       {/key}
@@ -179,6 +234,13 @@
           </button>
         {/if}
       {:else}
+        {#if wrapOn && wrapYear !== null}
+          <button class="card glass plain enter-card wrapcard" data-f onclick={() => openWrapped(wrapYear)}>
+            <span class="eyebrow">Obsydyn Wrapped</span>
+            <span class="head">{tf('Your {0} in games', wrapYear)}</span>
+            <span class="muted small">Watch your year</span>
+          </button>
+        {/if}
         <button class="card glass plain enter-card" data-f onclick={() => (document.querySelector('.hub.me [data-f]') as HTMLElement | null)?.focus({ preventScroll: true })}>
           <span class="eyebrow">{t('stats')}</span>
           <span class="big">{app.games.length}<small>games</small></span>
@@ -191,7 +253,7 @@
             <span class="muted small">{latest[0].feed} · {since(latest[0].date)}</span>
           </button>
         {/if}
-        <button class="card glass plain enter-card" data-f onclick={() => openOv('settings')}>
+        <button class="card glass plain enter-card" data-f onclick={() => openOv('system')}>
           <span class="eyebrow">System</span>
           <span class="head">{disk[1] ? `${gb(disk[0])} free of ${gb(disk[1])}` : 'This PC'}</span>
           <span class="muted small">{pad || 'No controller'}  ·  {app.offline ? 'Offline' : 'Online'}</span>
@@ -216,9 +278,16 @@
   .cap { position: absolute; left: 6px; top: -28px; font-size: 0.9375rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
   .tiles { position: absolute; left: 96px; top: 142px; display: flex; align-items: flex-start; gap: 14px; height: 176px; z-index: 5; max-width: 1800px; }
   .tile { position: relative; width: 96px; height: 96px; border-radius: 28px; overflow: hidden; flex: none; border: 0; transition: width 0.5s var(--spring), height 0.5s var(--spring), box-shadow 0.3s, transform 0.3s; display: grid; place-items: center; color: var(--ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
-  .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); z-index: 6; }
+  /* the selected tile is large and quiet; the bright ring belongs to the one that has focus, so while the top bar or
+     a button below has it, the tile only shows where you will come back to */
+  .tile.sel, .tile:focus { width: 176px; height: 176px; border-radius: 44px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4), 0 36px 80px rgba(0, 0, 0, 0.6); z-index: 6; }
+  .tile:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 36px 80px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--ac) 45%, transparent); }
   .tile:not(.sel):not(:focus):hover { transform: translateY(-4px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 20px 44px rgba(0, 0, 0, 0.5); }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
+  /* the gem is drawn large and scaled down while the tile is small, so it stays sharp and fills the grown tile */
+  .gemw { display: grid; place-items: center; transform: scale(0.5); transition: transform 0.5s var(--spring); }
+  .tile.home.sel .gemw, .tile.home:focus .gemw { transform: scale(1); }
+  .tile.home.sel, .tile.home:focus { background: radial-gradient(70% 70% at 50% 45%, color-mix(in srgb, var(--ac) 26%, transparent), transparent 75%), linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05)), rgba(10, 12, 22, 0.5); }
   .tile.lib { flex-direction: column; gap: 8px; }
   .tile.lib .lt { font-size: 0.8125rem; font-weight: 650; }
   .tile.lib.sel, .tile.lib:focus { width: 120px; height: 120px; border-radius: 34px; }
@@ -255,6 +324,7 @@
   .big small { font-size: 1.1875rem; color: var(--dim); font-weight: 600; letter-spacing: 0; margin-left: 10px; }
   .head { font-size: 1.1875rem; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .small { font-size: 0.9375rem; }
+  .wrapcard { background: linear-gradient(150deg, color-mix(in srgb, var(--ac) 34%, rgba(255, 255, 255, 0.1)), rgba(255, 255, 255, 0.04)); }
   .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: auto; }
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: 3px; transition: width 1s linear; }
 

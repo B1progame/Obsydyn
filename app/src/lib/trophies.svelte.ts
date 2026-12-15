@@ -4,7 +4,7 @@
 // it. Each one gets a trophy tier from how rare it is among all players, the way consoles grade them.
 import { api, type GameTrophies, type Trophy } from './api'
 import type { Game } from './types'
-import { app, byId, gs, pid, pv, setG, gbool, pbool, playSecs } from './state.svelte'
+import { app, byId, gs, pid, pv, setG, setP, gbool, pbool, playSecs, toast } from './state.svelte'
 import { tr } from './lang.svelte'
 
 export type Tier = 'platinum' | 'gold' | 'silver' | 'bronze'
@@ -206,6 +206,8 @@ export async function watchTrophies(g: Game) {
     showing = true
     while (queue.length) {
       const t = queue.shift()!
+      // a picture of the game at this moment, taken before the card appears so the card is not in it
+      if (gbool('trophy_shot', true)) { const f = await api.captureMoment(g.title, t.name).catch(() => ''); if (f) await setG(momentKey(g.id, t.id), f) }
       // do not disturb: no card over the game, only a line in the notifications
       if (pbool('dnd')) { app.notes.unshift({ text: `${tr('Trophy')}: ${t.name} · ${g.title}`, at: Date.now() }); continue }
       await api.trophyPop({ name: t.name, desc: t.desc, icon: t.icon, tier: t.id === '__platinum' ? 'platinum' : tierOf(g.id, t), game: g.title }).catch(() => {})
@@ -274,4 +276,41 @@ export function completed(): string[] {
   const marked = app.games.filter(g => pv('done:' + g.id) === 'true').map(g => g.id)
   const all = (tro.list ?? []).filter(full).map(g => g.game)
   return [...new Set([...marked, ...all])]
+}
+
+// ---- moment cards: the picture of the game when a trophy was earned ----
+export const momentKey = (game: string, id: string) => 'moment:' + game + ':' + id
+export const momentOf = (game: string, id: string) => gs(momentKey(game, id), '')
+
+// ---- showcase: up to six trophies pinned on the profile ----
+export const SHOWCASE_MAX = 6
+const pins = (): [string, string][] => { try { const v = JSON.parse(pv('showcase', '[]')); return Array.isArray(v) ? v.filter(x => Array.isArray(x) && x.length === 2) : [] } catch { return [] } }
+export const isPinned = (game: string, id: string) => pins().some(p => p[0] === game && p[1] === id)
+export function togglePin(game: string, id: string) {
+  const all = pins()
+  if (isPinned(game, id)) { setP('showcase', JSON.stringify(all.filter(p => !(p[0] === game && p[1] === id)))); return }
+  if (all.length >= SHOWCASE_MAX) { toast(tr('Six trophies are pinned. Unpin one first.')); return }
+  setP('showcase', JSON.stringify([...all, [game, id]]))
+}
+/** The pinned trophies that are still there, in the order they were pinned. */
+export function showcase(): { g: GameTrophies; t: Trophy }[] {
+  return pins().flatMap(([game, id]) => { const g = tro.list?.find(x => x.game === game); const t = g?.list.find(x => x.id === id); return g && t && t.earned !== null ? [{ g, t }] : [] })
+}
+
+// ---- the next easiest trophies: not earned yet, ordered by how many players have them ----
+export function nextEasiest(n: number, game?: string): { g: GameTrophies; t: Trophy; pct: number }[] {
+  const out: { g: GameTrophies; t: Trophy; pct: number }[] = []
+  for (const g of tro.list ?? []) {
+    if (game && g.game !== game) continue
+    for (const t of g.list) { const p = rarityOf(g.game, t); if (t.earned === null && !t.hidden && p !== null) out.push({ g, t, pct: p }) }
+  }
+  return out.sort((a, b) => b.pct - a.pct).slice(0, n)
+}
+
+/** Linux: with "Keep recording in games" on, the recorder buffer runs while a game does, and stops after it. */
+let clipWatch: ReturnType<typeof setInterval> | undefined
+export function clipAuto() {
+  if (app.platform !== 'linux' || !gbool('clip_auto', false) || clipWatch) return
+  api.clipStart().catch(() => {})
+  clipWatch = setInterval(() => { if (!app.running.length) { clearInterval(clipWatch); clipWatch = undefined; api.clipStop().catch(() => {}) } }, 15000)
 }

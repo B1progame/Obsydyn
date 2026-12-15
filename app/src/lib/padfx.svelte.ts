@@ -3,8 +3,10 @@
 // warnings, and the remapped virtual controller for games.
 import { api, type PadBattery, type PadBatteryWarn, type PadConfig } from './api'
 import { app, pbool, toast } from './state.svelte'
+import { dndHolds } from './dnd.svelte'
 import { THEMES, activeTheme, accentColor } from './theme'
 import { layoutFor, layoutText } from './remap'
+import { gameFx, gyroCfg } from './ctlfx'
 import { playerNumber, players } from './players.svelte'
 import { tr, tf } from './lang.svelte'
 
@@ -32,7 +34,7 @@ function warn(w: PadBatteryWarn) {
   const text = tf('{0}: about {1} percent left. Charge it soon.', w.name, w.pct)
   toast(`${w.name}: ${w.pct}%`, 6000)
   // over a running game: the same small card trophies use
-  if (app.running.length && !pbool('dnd')) api.trophyPop({ name: title, desc: text, icon: '', tier: 'notice', game: '' }).catch(() => {})
+  if (app.running.length && !dndHolds()) api.trophyPop({ name: title, desc: text, icon: '', tier: 'notice', game: '' }).catch(() => {})
   buzz(0.25, 0.1, 200)
 }
 
@@ -66,13 +68,20 @@ export function initPadFx() {
     let sent = '\u0000'
     $effect(() => {
       const game = app.launching?.id ?? app.running[0]?.game ?? null
-      const l = game ? layoutFor(game) : {}
-      const layout = Object.keys(l).length ? layoutText(l) : null
+      // a game played with keyboard and mouse gets no virtual controller; the gyro as a stick needs one even with no layout
+      const fx = gameFx(game)
+      const gy = gyroCfg()
+      const l = game && !fx.kbm ? layoutFor(game) : {}
+      const layout = Object.keys(l).length ? layoutText(l) : game && !fx.kbm && gy.mode === 'stick' ? '{}' : null
       const hide = pbool('remap_hide', false)
-      const key = (layout ?? '') + '|' + hide
+      const key = (layout ?? '') + '|' + hide + '|' + JSON.stringify(fx) + JSON.stringify(gy)
       if (key === sent) return
       sent = key
-      api.remapApply(layout, hide).then(s => { remapState.status = s; remapState.feeding = s.active }).catch(() => {})
+      // the game's trigger and rumble profile and the gyro settings go first, so the virtual controller starts with them
+      api.padGameFx(fx.trig, fx.rumble, fx.kbm)
+        .then(() => api.padGyro(gy.mode, gy.hold, gy.sens, gy.invX, gy.invY))
+        .then(() => api.remapApply(layout, hide))
+        .then(s => { remapState.status = s; remapState.feeding = s.active }).catch(() => {})
     })
   })
 

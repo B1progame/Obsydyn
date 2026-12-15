@@ -104,6 +104,31 @@ fn pids_in(sys: &mut System, dir: &Path) -> Vec<u32> {
     sys.processes().iter().filter(|(_, pr)| pr.exe().map(|e| inside(e, &wants)).unwrap_or(false)).map(|(pid, _)| pid.as_u32()).collect()
 }
 
+/// Looks for games that run, started from Obsydyn or not: a program (not a launcher, helper or crash
+/// reporter) that lives in a game's folder.
+#[derive(Default)]
+pub struct Scanner { sys: Option<System> }
+
+impl Scanner {
+    /// The ids of the games (id, folder) that have a program running right now.
+    pub fn running(&mut self, folders: &[(String, PathBuf)]) -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        if folders.is_empty() { return out }
+        if self.sys.is_none() { self.sys = System::new().ok() }
+        let Some(sys) = self.sys.as_mut() else { return out };
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+        let wants: Vec<(&String, Vec<String>)> = folders.iter().map(|(id, d)| (id, [norm(d), norm(&full(d))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect())).collect();
+        for pr in sys.processes().values() {
+            let Some(exe) = pr.exe() else { continue };
+            if helper(&exe.file_stem().unwrap_or_default().to_string_lossy()) { continue }
+            for (id, w) in &wants {
+                if !out.contains(*id) && inside(exe, w) { out.insert((*id).clone()); }
+            }
+        }
+        out
+    }
+}
+
 /// A path to compare: forward slashes, lowercase on Windows.
 fn norm(p: &Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");

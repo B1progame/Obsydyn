@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question or share an idea
+    url: https://github.com/B1progame/Obsydyn/discussions
+    about: Questions, setup help and open ideas belong in Discussions.
+  - name: Website and install guide
+    url: https://b1progame.github.io/Obsydyn/
+    about: Downloads, the Flatpak one-liner and screenshots.
+  - name: Report a security problem privately
+    url: https://github.com/B1progame/Obsydyn/security/advisories/new
+    about: Do not open a public issue for a vulnerability.

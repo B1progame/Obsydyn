@@ -30,7 +30,7 @@
   /* the scrim is a plain gradient (no blur, filter or opacity) so the .lg card can blur what is behind it */
   .sh { position: absolute; inset: 0; animation: none; }
   .card { --tone: var(--ac); width: 880px; overflow: hidden; }
-  .card.warn { --tone: #ff7a7a; }
+  .card.warn { --tone: var(--lg-bad, #ff7a7a); }
   header { position: relative; display: flex; align-items: center; gap: 30px; padding: 46px 52px 38px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); }
   /* the light behind the header, in the accent colour */
   .aura { position: absolute; inset: -40% -10% 0 -10%; pointer-events: none;

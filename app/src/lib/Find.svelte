@@ -72,7 +72,7 @@
   .left { display: flex; flex-direction: column; gap: 36px; align-items: center; justify-content: center; }
   .field { align-self: stretch; height: 88px; border-radius: 44px; gap: 18px; padding: 0 34px; font-size: 2rem; font-weight: 600; word-break: normal; }
   .mic { flex: none; width: 60px; height: 60px; margin-right: -14px; padding: 0; }
-  .yk { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 750; background: rgba(10, 12, 20, 0.85); color: #fff; border: 1px solid var(--line); }
+  .yk { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 750; background: rgba(10, 12, 20, 0.85); color: #fff; border: 1px solid var(--line); }
   .right { display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 40px; margin: 0 -14px; }
   .gap { margin-top: 18px; }
   .res { display: flex; align-items: center; gap: 22px; padding: 12px 22px 12px 12px; border-radius: 30px; }

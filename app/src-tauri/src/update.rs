@@ -51,8 +51,18 @@ fn asset_for_this_system(name: &str) -> bool {
     if cfg!(windows) { n.ends_with("-setup.exe") } else { n.ends_with(".appimage") }
 }
 
+/// Which releases a channel offers. Stable: full releases. Beta: also pre-releases, except nightly builds.
+/// Nightly (a developer channel): everything, builds tagged like `v0.3.0-nightly.20261214` included.
+/// Nightly builds are not made by the project's CI yet; until then this channel finds nothing new.
+pub fn channel_allows(channel: &str, version: &str, prerelease: bool) -> bool {
+    let nightly = version.to_lowercase().contains("nightly");
+    match channel { "nightly" => true, "beta" => !nightly, _ => !prerelease && !nightly }
+}
+
 /// The newest release that is newer than this version, or None when this is the newest.
-pub fn check(beta: bool) -> Result<Option<Release>, String> {
+pub fn check(beta: bool) -> Result<Option<Release>, String> { check_channel(if beta { "beta" } else { "stable" }) }
+
+pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
     let resp = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
         .set("User-Agent", "Obsydyn-updater")
         .set("Accept", "application/vnd.github+json")
@@ -67,8 +77,8 @@ pub fn check(beta: bool) -> Result<Option<Release>, String> {
     for r in list.as_array().into_iter().flatten() {
         if r["draft"].as_bool().unwrap_or(false) { continue }
         let pre = r["prerelease"].as_bool().unwrap_or(false);
-        if pre && !beta { continue }
         let version = r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string();
+        if !channel_allows(channel, &version, pre) { continue }
         if !newer(&version, VERSION) || best.as_ref().is_some_and(|b| !newer(&version, &b.version)) { continue }
         let asset = r["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default()));
         // a release whose installers are still being built is not offered yet (it showed as "Open")
@@ -128,6 +138,7 @@ pub fn download(url: &str, progress: impl Fn(f32)) -> Result<(PathBuf, u64), Str
 pub fn apply(file: &std::path::Path) -> Result<(), String> {
     if !file.starts_with(std::env::temp_dir().join("obsydyn-update")) || !file.is_file() { return Err("The update file is missing".into()) }
     if cfg!(windows) {
+        keep_installer(file);
         let mut cmd = std::process::Command::new(file);
         cmd.args(["/S", "/R"]);
         #[cfg(windows)]
@@ -151,10 +162,98 @@ pub fn apply(file: &std::path::Path) -> Result<(), String> {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755));
     }
-    // fail-safe: the running version is kept next to the new one until the new one is in place
+    // fail-safe: the running version is kept next to the new one until the new one is in place (and for "go back")
     let keep = current.with_extension("previous");
     let _ = std::fs::copy(&current, &keep);
     std::fs::rename(file, &current).or_else(|_| std::fs::copy(file, &current).map(|_| ())).map_err(|e| e.to_string())?;
+    std::process::Command::new(&current).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+// ---- going back to the previous version
+
+fn keep_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
+    Some(base.join("Obsydyn").join("installers"))
+}
+
+/// The version a installer file name carries: Obsydyn_0.2.0_x64-setup.exe gives 0.2.0.
+pub fn version_in_name(name: &str) -> Option<String> {
+    name.split(|c| c == '_' || c == ' ').find(|p| p.chars().next().is_some_and(|c| c.is_ascii_digit()) && parse(p).is_some()).map(String::from)
+}
+
+/// Every installer that is run is kept (the last three), so the next update can be undone.
+fn keep_installer(file: &std::path::Path) {
+    let Some(dir) = keep_dir() else { return };
+    let Some(name) = file.file_name() else { return };
+    if std::fs::create_dir_all(&dir).is_err() { return }
+    let _ = std::fs::copy(file, dir.join(name));
+    let mut all: Vec<(String, PathBuf)> = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| Some((version_in_name(&e.file_name().to_string_lossy())?, e.path()))).collect();
+    all.sort_by(|a, b| if newer(&a.0, &b.0) { std::cmp::Ordering::Less } else if newer(&b.0, &a.0) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+    for (_, p) in all.into_iter().skip(3) { let _ = std::fs::remove_file(p); }
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Rollback {
+    /// the older version, when it is known
+    pub version: String,
+    /// "kept": already on this PC; "github": downloaded from the project's releases
+    pub source: String,
+    pub file: Option<String>,
+    pub url: Option<String>,
+}
+
+/// The newest kept installer that is older than `current`.
+pub fn pick_kept(names: &[String], current: &str) -> Option<String> {
+    names.iter().filter_map(|n| version_in_name(n).map(|v| (v, n))).filter(|(v, _)| newer(current, v)).fold(None::<(String, &String)>, |best, c| match best { Some(b) if !newer(&c.0, &b.0) => Some(b), _ => Some(c) }).map(|(_, n)| n.clone())
+}
+
+pub fn rollback_info() -> Result<Option<Rollback>, String> {
+    if !cfg!(windows) {
+        let prev = std::env::var_os("APPIMAGE").map(|c| PathBuf::from(c).with_extension("previous")).filter(|p| p.is_file());
+        return Ok(prev.map(|p| Rollback { version: String::new(), source: "kept".into(), file: Some(p.display().to_string()), url: None }));
+    }
+    if let Some(dir) = keep_dir() {
+        let names: Vec<String> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        if let Some(n) = pick_kept(&names, VERSION) {
+            return Ok(Some(Rollback { version: version_in_name(&n).unwrap_or_default(), source: "kept".into(), file: Some(dir.join(&n).display().to_string()), url: None }));
+        }
+    }
+    // nothing kept (this PC did not install the older one through Obsydyn): the project's own releases
+    let list: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30")).set("User-Agent", "Obsydyn-updater").timeout(std::time::Duration::from_secs(12)).call().map_err(|e| format!("GitHub could not be reached: {e}"))?.into_json().map_err(|e| e.to_string())?;
+    let mut best: Option<Rollback> = None;
+    for r in list.as_array().into_iter().flatten() {
+        if r["draft"].as_bool().unwrap_or(false) || r["prerelease"].as_bool().unwrap_or(false) { continue }
+        let v = r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string();
+        if !newer(VERSION, &v) || best.as_ref().is_some_and(|b| !newer(&v, &b.version)) { continue }
+        let url = r["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default())).and_then(|a| a["browser_download_url"].as_str()).map(String::from);
+        if url.is_some() { best = Some(Rollback { version: v, source: "github".into(), file: None, url }) }
+    }
+    Ok(best)
+}
+
+/// Installs the older version found by `rollback_info`.
+pub fn rollback_apply(r: &Rollback) -> Result<(), String> {
+    if r.source == "github" { return install(r.url.as_deref().unwrap_or_default(), |_| {}) }
+    let file = PathBuf::from(r.file.clone().ok_or("No file")?);
+    if cfg!(windows) {
+        if keep_dir().is_none_or(|d| !file.starts_with(d)) || !file.is_file() { return Err("The saved installer is missing".into()) }
+        let dir = std::env::temp_dir().join("obsydyn-update");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let to = dir.join(file.file_name().ok_or("bad name")?);
+        std::fs::copy(&file, &to).map_err(|e| e.to_string())?;
+        return apply(&to);
+    }
+    let current = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or("Not running as an AppImage")?;
+    if file != current.with_extension("previous") || !file.is_file() { return Err("The saved copy is missing".into()) }
+    // swap: the newer one is kept as the previous, so going back can be undone
+    let tmp = current.with_extension("swap");
+    std::fs::copy(&current, &tmp).map_err(|e| e.to_string())?;
+    std::fs::rename(&file, &current).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
     std::process::Command::new(&current).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -213,6 +312,24 @@ mod tests {
         assert!(!newer("0.2.0-beta.1", "0.2.0"));
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("junk", "0.1.0"));
+    }
+
+    #[test]
+    fn channels_choose_releases() {
+        assert!(channel_allows("stable", "0.3.0", false));
+        assert!(!channel_allows("stable", "0.3.0-beta.1", true));
+        assert!(channel_allows("beta", "0.3.0-beta.1", true));
+        assert!(!channel_allows("beta", "0.3.0-nightly.20261214", true));
+        assert!(channel_allows("nightly", "0.3.0-nightly.20261214", true));
+        assert!(newer("0.3.0-nightly.20261215", "0.3.0-nightly.20261214"));
+    }
+
+    #[test]
+    fn rollback_picks_the_newest_older_installer() {
+        let names: Vec<String> = ["Obsydyn_0.1.0_x64-setup.exe", "Obsydyn_0.2.0_x64-setup.exe", "Obsydyn_0.3.0_x64-setup.exe", "junk.txt"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(pick_kept(&names, "0.3.0").as_deref(), Some("Obsydyn_0.2.0_x64-setup.exe"));
+        assert_eq!(pick_kept(&names, "0.1.0"), None);
+        assert_eq!(version_in_name("Obsydyn_0.2.0-beta.1_x64-setup.exe").as_deref(), Some("0.2.0-beta.1"));
     }
 
     #[test]

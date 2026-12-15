@@ -42,7 +42,7 @@
     meterOn()
     try {
       const h = await api.voiceListen(titles, [], free)
-      if (!alive) return
+      if (!alive || phoneHeard) return
       meterOff()
       heard = h; said = h.text
       if (!h.text) step = 'miss'
@@ -55,6 +55,25 @@
     }
     setTimeout(() => focusFirst(), 80)
   }
+
+  // what the phone's microphone heard (its browser recognised it); the listening here stops
+  let phoneHeard = false
+  async function fromPhone(text: string) {
+    phoneHeard = true
+    meterOff(); api.voiceCancel().catch(() => {})
+    try {
+      const h = await api.voiceMatch(text, titles)
+      if (!alive) return
+      heard = h; said = h.text
+      step = h.matches.length ? 'confirm' : 'miss'
+    } catch { step = 'miss' }
+    setTimeout(() => focusFirst(), 80)
+  }
+  onMount(() => {
+    const h = (e: Event) => fromPhone(String((e as CustomEvent).detail ?? ''))
+    window.addEventListener('obs-phone-voice', h)
+    return () => window.removeEventListener('obs-phone-voice', h)
+  })
 
   // after a match: say "yes" to open it, "no" to see the other matches
   async function confirm() {
@@ -80,6 +99,7 @@
 
   onMount(async () => {
     vi = await api.voiceInfo().catch(() => null)
+    if (phoneHeard) return
     if (!vi?.supported || vi.state !== 'ready') { step = 'blocked'; err = vi?.detail ? tr(vi.detail) : tr('Voice search is not available here.'); return }
     listen()
   })

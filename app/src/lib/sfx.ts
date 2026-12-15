@@ -1,4 +1,5 @@
 // Interface sounds: a quiet tick when focus moves, a soft chime on select, falling note on back. Fixed pitches, never random.
+import { dndHolds } from './dnd.svelte'
 import { pv } from './state.svelte'
 
 type Kind = 'move' | 'select' | 'back' | 'open' | 'error'
@@ -42,6 +43,7 @@ const SOUNDS: Record<string, Pack> = {
 export const SOUND_PACKS: [string, string][] = [['soft', 'Soft'], ['crisp', 'Crisp'], ['glass', 'Glass'], ['wood', 'Wood'], ['warm', 'Warm'], ['retro', 'Retro'], ['off', 'Off']]
 
 export function sfx(kind: Kind) {
+  if (dndHolds()) return
   const pack = pv('sound_pack', 'soft')
   const set = SOUNDS[pack]
   if (!set) return

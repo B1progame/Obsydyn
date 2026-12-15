@@ -27,7 +27,7 @@
   }
 </script>
 
-<button class="srow lg-inset" class:dis={disabled} class:danger data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
+<button class="srow lg-inset" class:dis={disabled} class:danger role={kind === 'toggle' ? 'switch' : kind === 'slider' ? 'slider' : undefined} aria-checked={kind === 'toggle' ? on : undefined} aria-valuemin={kind === 'slider' ? 0 : undefined} aria-valuemax={kind === 'slider' ? 100 : undefined} aria-valuenow={kind === 'slider' ? Math.round(pct * 100) : undefined} aria-label={kind === 'slider' ? label : undefined} aria-disabled={disabled || undefined} data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
   {#if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
   <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}{#if bar !== undefined}<span class="bar" class:busy={bar === null}><i style:width={bar === null ? undefined : Math.max(2, Math.round(bar * 100)) + '%'}></i></span>{/if}</span>
   <span class="ctl">

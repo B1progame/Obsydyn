@@ -1,12 +1,28 @@
 export interface Release { version: string; prerelease: boolean; notes: string; page: string; download: string | null; size: number }
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
-export type ButtonInfo = { chosen: string; style: string; pad: string; action: string; sentence: string; detail: string; patch: { applied: boolean; listed: string | null; allowed: boolean; reason: string; warning: string }; mod_hint: { name: string; url: string } | null }
-export type ButtonRow = { id: string; title: string; store: string; group: 'auto' | 'self' | 'steam' | 'none'; method: string; reason: string; hint: string; engine: string | null; steam_app: string | null; mod_hint: { name: string; url: string } | null; helper?: string | null }
+export type ProtonStatus = { linux: boolean; umu: string | null; protons: { name: string; path: string }[]; mangohud: boolean; gamemode: boolean; ge_auto: boolean; install_hint: string }
+export type ProtonCfg = { managed: boolean; proton: string; dxvk: boolean; fsr: boolean; mangohud: boolean; gamemode: boolean; env: string; args: string; game_id: string; store: string; winetricks: string; lang_env: boolean; installer: string; gog_id: string }
+export type InstallerInfo = { path: string; kind: string; title: string }
+export type ProtonFound = { title: string; store: string; umu_id: string; by: string }
+export type ProtonCand = { exe: string; name: string; why: string; score: number }
+export type LangInfo = { chosen: string; obsydyn: string; effective: string | null; method: string; sentence: string; detail: string; languages: { code: string; name: string }[]; steam_app: string | null; refused: string | null; restorable: boolean; source: string }
+export type NameInfo = { kind: 'emulator' | 'config' | 'account' | 'none'; who: string; name: string | null; sentence: string; game_on: boolean; profile_on: boolean; restorable: boolean; steam_edit: boolean }
+export type SteamLangInfo = { emu: boolean; manifest: boolean; current: string | null; backup: boolean; running: boolean; available: { api: string; label: string }[] }
+export type SteamLangResult = { status: 'done' | 'needs_close' | 'fallback' | 'error'; message: string }
+export type ButtonInfo = { chosen: string; style: string; pad: string; action: string; sentence: string; detail: string; patch: { applied: boolean; listed: string | null; allowed: boolean; reason: string; warning: string }; mod_hint: { name: string; url: string } | null; state?: ButtonState; state_text?: string; detected?: string[] }
+export type ButtonState = 'set' | 'ps' | 'steam' | 'likely' | 'hint' | 'helper'
+export type ButtonRow = { id: string; title: string; store: string; group: 'auto' | 'self' | 'steam' | 'none'; method: string; reason: string; hint: string; engine: string | null; steam_app: string | null; mod_hint: { name: string; url: string } | null; helper?: string | null; state: ButtonState; state_text: string; detect?: { engine: string | null; libs: string[] } | null; steam_support?: string; basis?: string }
 export type HelperGlyph = { set: string; id: string; label: string }
 export type HelperCard = { layout: string; layout_name: string; pad: string; pad_name: string; known: boolean; needed: boolean; remapped: boolean; says: string; rows: { game: HelperGlyph; pad: HelperGlyph | null }[] }
+export interface WorkshopItem { id: string; title: string; size: number; updated: number; pending: boolean }
+export interface WorkshopInfo { available: boolean; items: WorkshopItem[]; pending: boolean; size_on_disk: number; last_updated: number }
+export interface StartOption { index: number; label: string; detail: string; kind: string }
 export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
+export interface Candidate { exe: string; title: string; score: number; why: string }
+export interface StartLog { at: number; program: string; args: string[]; env: string[]; ok: boolean; message: string; via: string }
+export interface StartInfo { launcher: string; log: StartLog | null; hooks: string; cache: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
 export interface AppUpdate { id: string; name: string; version: string; available: string }
 export interface StoreSection { name: string; items: StoreItem[] }
@@ -39,15 +55,15 @@ type Mock = {
 }
 
 const BUTTON_ROWS = [
-  { id: 'recomp:zelda64', title: 'Zelda 64: Recompiled', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, helper: 'n64' },
-  { id: 'recomp:rl:mkw-recomp', title: 'MKW Recomp', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, helper: 'switch' },
-  { id: 'app:retroarch', title: 'RetroArch', store: 'app', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null },
-  { id: 'steam:367520', title: 'Hollow Knight', store: 'steam', group: 'self', method: '', reason: 'It shows PlayStation and Nintendo buttons when it sees such a controller.', hint: '', engine: 'Unity', steam_app: '367520', mod_hint: null },
-  { id: 'steam:1145360', title: 'Hades', store: 'steam', group: 'self', method: '', reason: 'It shows Xbox, PlayStation or Nintendo buttons by the controller in use.', hint: '', engine: null, steam_app: '1145360', mod_hint: null },
-  { id: 'steam:1245620', title: 'Elden Ring', store: 'steam', group: 'steam', method: '', reason: "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.", hint: '', engine: null, steam_app: '1245620', mod_hint: null },
-  { id: 'steam:582010', title: 'Monster Hunter: World', store: 'steam', group: 'none', method: '', reason: "Only the game's own option changes this.", hint: 'Open Interface, then Gamepad Button Icon Selection, and pick Type 2 for PlayStation (Type 1 and 3 are Xbox).', engine: null, steam_app: '582010', mod_hint: null },
+  { id: 'recomp:zelda64', title: 'Zelda 64: Recompiled', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, state: 'set', state_text: '', helper: 'n64' },
+  { id: 'recomp:rl:mkw-recomp', title: 'MKW Recomp', store: 'recomp', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, state: 'set', state_text: '', helper: 'switch' },
+  { id: 'app:retroarch', title: 'RetroArch', store: 'app', group: 'auto', method: "Writes the button style into the game's own settings file before it starts.", reason: '', hint: '', engine: null, steam_app: null, mod_hint: null, state: 'set', state_text: '' },
+  { id: 'steam:367520', title: 'Hollow Knight', store: 'steam', group: 'self', method: '', reason: 'It shows PlayStation and Nintendo buttons when it sees such a controller.', hint: '', engine: 'Unity', steam_app: '367520', mod_hint: null, state: 'ps', state_text: '' },
+  { id: 'steam:1145360', title: 'Hades', store: 'steam', group: 'self', method: '', reason: 'It shows Xbox, PlayStation or Nintendo buttons by the controller in use.', hint: '', engine: null, steam_app: '1145360', mod_hint: null, state: 'ps', state_text: '' },
+  { id: 'steam:1245620', title: 'Elden Ring', store: 'steam', group: 'steam', method: '', reason: "Not in Obsydyn's database yet. Steam Input gives games that support it your controller's buttons.", hint: '', engine: null, steam_app: '1245620', mod_hint: null, state: 'steam', state_text: '' },
+  { id: 'steam:582010', title: 'Monster Hunter: World', store: 'steam', group: 'none', method: '', reason: "Only the game's own option changes this.", hint: 'Open Interface, then Gamepad Button Icon Selection, and pick Type 2 for PlayStation (Type 1 and 3 are Xbox).', engine: null, steam_app: '582010', mod_hint: null, state: 'helper', state_text: '' },
   { id: 'steam:1551360', title: 'Forza Horizon 5', store: 'steam', group: 'none', method: '', reason: 'The game only knows Xbox buttons.', hint: '', engine: null, steam_app: '1551360', mod_hint: { name: 'PlayStation prompts for Forza Horizon 5 (Nexus Mods)', url: 'https://www.nexusmods.com/forzahorizon5/mods/99' } },
-  { id: 'steam:945360', title: 'Among Us', store: 'steam', group: 'none', method: '', reason: 'The game only knows Xbox buttons.', hint: '', engine: 'Unity', steam_app: '945360', mod_hint: null },
+  { id: 'steam:945360', title: 'Among Us', store: 'steam', group: 'none', method: '', reason: 'The game only knows Xbox buttons.', hint: '', engine: 'Unity', steam_app: '945360', mod_hint: null, state: 'helper', state_text: '' },
 ] as const
 
 const KEY = 'obsydyn.mock.v1'
@@ -71,6 +87,11 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   }
   return mock<T>(cmd, args ?? {})
 }
+
+export type PinResult = { ok: boolean; /** seconds to wait before the next try */ locked: number; left: number }
+export type FamilyStatus = { used: number; limit: number | null; bonus: number; bed_left: number | null; bed_ok: boolean; mode: string; has_parent_pin: boolean }
+export type FamilyReport = { days: [string, number, number][]; top: [string, number][]; hits: [string, number][]; total: number }
+export interface LocalApi { mode: 'off' | 'local' | 'lan'; port: number; token: string; url: string }
 
 /** What the PC setup step needs to know about the operating system. */
 export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; users: string[]; autologin: string | null; session: string | null; sessions: [string, string][]; console_users: string[] }
@@ -122,6 +143,9 @@ const SYS: SysInfo = winUA
   ? { os: 'windows', distro: 'Windows 11 Pro', me: 'Player', users: ['Player'], autologin: null, session: null, sessions: [], console_users: [] }
   : { os: 'linux', distro: 'Bazzite 41', me: 'player', users: ['player'], autologin: 'player', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [] }
 
+/** Family, browser preview: PINs and extra time are kept in memory only. */
+const MPIN: Record<number, string> = {}
+const MFAM = { bonus: 0 }
 function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
@@ -147,6 +171,26 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'settings_get': return { ...(M.settings[sk(a.profile)] ?? {}) } as T
     case 'settings_set':
       (M.settings[sk(a.profile)] ??= {})[a.key] = a.value; persist(); return undefined as T
+    case 'family_set':
+      (M.settings[sk(a.profile)] ??= {})[a.key] = a.value; persist(); return { ok: true, locked: 0, left: 5 } as T
+    case 'pin_check': return { ok: !MPIN[a.profile] || MPIN[a.profile] === a.pin, locked: 0, left: 4 } as T
+    case 'parent_check': { const m = Object.values(MPIN)[0]; return { ok: !m || m === a.pin, locked: 0, left: 4 } as T }
+    case 'pin_set': {
+      const p = M.profiles.find(x => x.id === a.profile)
+      if (a.pin) MPIN[a.profile] = a.pin; else delete MPIN[a.profile]
+      if (p) p.pin = a.pin ? 'set' : null
+      return { ok: true, locked: 0, left: 5 } as T
+    }
+    case 'family_status': return { used: 3000, limit: parseInt(M.settings[sk(a.profile)]?.limit ?? '') * 60 || null, bonus: MFAM.bonus, bed_left: null, bed_ok: false, mode: 'quit', has_parent_pin: Object.keys(MPIN).length > 0 } as T
+    case 'family_extra': MFAM.bonus += a.minutes * 60; return { ok: !Object.values(MPIN)[0] || Object.values(MPIN)[0] === a.pin, locked: 0, left: 4 } as T
+    case 'family_report': {
+      const d = new Date(); const days: [string, number, number][] = []
+      for (let i = 6; i >= 0; i--) { const x = new Date(d.getTime() - i * 86400000); days.push([x.toISOString().slice(0, 10), (x.getDay() + 6) % 7, [5400, 7200, 3600, 0, 9000, 12600, 4200][6 - i]]) }
+      return { days, top: [['Minecraft', 21000], ['Rocket League', 9000], ['Hades', 3600]], hits: [['limit', 2], ['refused_bedtime', 1]], total: days.reduce((n, x) => n + x[2], 0) } as T
+    }
+    case 'age_ratings': return { 'steam:730': [18, 'PEGI 18'], 'steam:620': [12, 'PEGI 12'], 'steam:440': [16, 'USK 16'] } as T
+    case 'age_fill': return 0 as T
+    case 'age_allow': return { ok: true, locked: 0, left: 5 } as T
     case 'play_times': {
       const out: Record<string, number> = {}
       M.plays.filter(x => x.p === a.profile).forEach(x => { out[x.g] = (out[x.g] ?? 0) + x.s })
@@ -177,6 +221,16 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'suggestions': return [] as T
     case 'game_icon': return null as T
     case 'steam_play': return [] as T
+    case 'steam_workshop': return { available: true, pending: true, size_on_disk: 238007924, last_updated: Math.floor(Date.now() / 1000) - 3600, items: [
+      { id: '1548831935', title: 'Better Roads and Bridges', size: 9034994, updated: Math.floor(Date.now() / 1000) - 86400 * 3, pending: true },
+      { id: '812125426', title: 'Realistic Lighting Overhaul', size: 126514639, updated: Math.floor(Date.now() / 1000) - 86400 * 40, pending: false },
+      { id: '502750307', title: '', size: 1120498, updated: 1679485086, pending: false }] } as T
+    case 'steam_workshop_open': return undefined as T
+    case 'steam_start_options': return [
+      { index: 0, label: 'Play', detail: 'game.exe', kind: 'default' },
+      { index: 1, label: 'Play without anti-cheat (mods, offline)', detail: 'game_noeac.exe -offline', kind: 'option1' },
+      { index: 2, label: 'Play with DirectX 11', detail: 'game.exe -dx11', kind: 'option2' },
+      { index: 3, label: 'Level editor', detail: 'editor.exe', kind: 'none' }] as T
     case 'steam_trailer': return null as T
     case 'yt_dlp_status': return null as T
     case 'yt_dlp_install': return 'tools/yt-dlp' as T
@@ -184,12 +238,29 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'web_art': return null as T
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
+    case 'find_game_exe': return [{ exe: String(a.path).replace(/[\\/]$/, '') + '/Game.exe', title: 'Sample Game', score: 88, why: 'its name matches the folder, it is a large program' }, { exe: String(a.path).replace(/[\\/]$/, '') + '/bin/Game-Win64-Shipping.exe', title: 'Sample Game', score: 61, why: 'it is a large program' }] as T
+    case 'start_log': return { launcher: 'native', log: { at: Math.floor(Date.now() / 1000) - 600, program: 'C:/Games/Sample/Game.exe', args: ['-windowed'], env: ['DXVK_HUD'], ok: true, message: 'Started', via: 'start command' }, hooks: '', cache: '' } as T
+    case 'save_start_report': return 'reports/start-report.txt' as T
+    case 'soundtrack_list': return [] as T
     case 'button_info': return { chosen: 'auto', style: 'playstation', pad: 'playstation', action: /hollow/i.test(a.id) ? 'auto' : 'none', sentence: /hollow/i.test(a.id) ? 'This game picks its buttons itself.' : 'This game only knows Xbox buttons.', detail: '', patch: { applied: false, listed: null, allowed: false, reason: 'Obsydyn does not know that this game is free of anti-cheat.', warning: 'This changes the game\'s files. Online play could get you banned; store updates may undo it.' }, mod_hint: null } as T
     case 'buttons_overview': return BUTTON_ROWS as T
-    case 'button_helper': return { layout: 'switch', layout_name: 'Nintendo Switch', pad: 'playstation', pad_name: 'PlayStation', known: true, needed: true, remapped: false, says: '', rows: [['a', 'A', 'ns', 'circle', 'Circle'], ['b', 'B', 'ns', 'cross', 'Cross'], ['x', 'X', 'ns', 'triangle', 'Triangle'], ['y', 'Y', 'ns', 'square', 'Square'], ['l', 'L', 'ns', 'l1', 'L1'], ['r', 'R', 'ns', 'r1', 'R1'], ['zl', 'ZL', 'ns', 'l2', 'L2'], ['zr', 'ZR', 'ns', 'r2', 'R2'], ['minus', '-', 'ns', 'create', 'Create'], ['plus', '+', 'ns', 'options', 'Options']].map(([id, l, ps, pid, pl]) => ({ game: { set: 'ns', id, label: l }, pad: { set: 'ps', id: pid, label: pl } })) } as T
+    case 'button_helper': if (!/hollow/i.test(String(a.id))) return { layout: 'xbox', layout_name: 'Xbox', pad: 'playstation', pad_name: 'PlayStation', known: true, needed: true, remapped: false, says: '', rows: [['a', 'A', 'cross', 'Cross'], ['b', 'B', 'circle', 'Circle'], ['x', 'X', 'square', 'Square'], ['y', 'Y', 'triangle', 'Triangle']].map(([id, l, pid, pl]) => ({ game: { set: 'xbox', id, label: l }, pad: { set: 'ps', id: pid, label: pl } })) } as T; return { layout: 'switch', layout_name: 'Nintendo Switch', pad: 'playstation', pad_name: 'PlayStation', known: true, needed: true, remapped: false, says: '', rows: [['a', 'A', 'ns', 'circle', 'Circle'], ['b', 'B', 'ns', 'cross', 'Cross'], ['x', 'X', 'ns', 'triangle', 'Triangle'], ['y', 'Y', 'ns', 'square', 'Square'], ['l', 'L', 'ns', 'l1', 'L1'], ['r', 'R', 'ns', 'r1', 'R1'], ['zl', 'ZL', 'ns', 'l2', 'L2'], ['zr', 'ZR', 'ns', 'r2', 'R2'], ['minus', '-', 'ns', 'create', 'Create'], ['plus', '+', 'ns', 'options', 'Options']].map(([id, l, ps, pid, pl]) => ({ game: { set: 'ns', id, label: l }, pad: { set: 'ps', id: pid, label: pl } })) } as T
     case 'button_helper_pop': return false as T
     case 'prompt_overlay_config': case 'prompt_overlay_test': return null as T
     case 'prompt_overlay_status': return { state: 'off', message: '', found: 0, ms: 0 } as T
+    case 'proton_status': return { linux: true, umu: '/usr/bin/umu-run', protons: [{ name: 'GE-Proton10-3', path: '/home/player/.steam/root/compatibilitytools.d/GE-Proton10-3' }, { name: 'Proton - Experimental', path: '/x/Proton - Experimental' }], mangohud: true, gamemode: true, ge_auto: true, install_hint: 'Install it with: sudo pacman -S umu-launcher.' } as T
+    case 'proton_probe': return /setup/i.test(String(a.path)) ? { path: String(a.path), kind: 'gog', title: 'Sample Game' } as T : null as T
+    case 'proton_lookup': return { title: 'Sample Game', store: 'gog', umu_id: 'umu-61500', by: 'title' } as T
+    case 'proton_add': return { id: 'native:custom:samplegame-1', prefix: '/home/player/.local/share/obsydyn/prefixes/native_custom_samplegame-1' } as T
+    case 'proton_run_installer': case 'proton_winetricks': case 'proton_open_prefix': case 'proton_reset_prefix': case 'proton_finish': case 'lang_open_steam': case 'lang_restore': return undefined as T
+    case 'proton_candidates': return { candidates: [{ exe: '/p/drive_c/GOG Games/Sample/sample.exe', name: 'sample.exe', why: 'GOG says this starts the game', score: 100 }, { exe: '/p/drive_c/GOG Games/Sample/editor.exe', name: 'editor.exe', why: 'a program in the installed folder', score: 14 }], gog_id: '1207658883' } as T
+    case 'playername_info': return { kind: 'emulator', who: 'RetroArch', name: 'Player', sentence: 'Obsydyn sets your profile name in RetroArch before it starts.', game_on: true, profile_on: true, restorable: false, steam_edit: false } as T
+    case 'playername_open_steam': case 'playername_restore': return undefined as T
+    case 'proton_prefix': return { path: '/home/player/.local/share/obsydyn/prefixes/x', exists: true } as T
+    case 'lang_info': return { chosen: '', obsydyn: 'de', effective: 'de', method: 'config-key', sentence: 'Obsydyn sets this language in the game\'s settings file before it starts.', detail: '', languages: [{ code: 'en', name: 'English' }, { code: 'de', name: 'Deutsch' }, { code: 'fr', name: 'Français' }], steam_app: null, refused: null, restorable: false, source: '' } as T
+    case 'steam_lang_info': return { emu: false, manifest: true, current: 'english', backup: false, running: true, available: [{ api: 'english', label: 'English' }, { api: 'german', label: 'Deutsch' }, { api: 'french', label: 'Français' }] } as T
+    case 'steam_lang_set': case 'steam_lang_reset': return { status: a.confirmed ? 'done' : 'needs_close', message: a.confirmed ? 'Steam downloads the voice and text files of this language itself if they are not installed yet.' : 'Steam will close briefly to switch the language.' } as T
+    case 'lang_steam': return ['English', 'French', 'German', 'Spanish - Spain'] as T
     case 'buttons_restore_all': return { restored: 2, failed: [] } as T
     case 'button_patch_apply': case 'button_patch_restore': return undefined as T
     case 'telemetry_ready': return false as T
@@ -203,6 +274,11 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'app_update': return undefined as T
     case 'telemetry_tick': return false as T
     case 'list_screenshots': return [] as T
+    case 'list_clips': return [] as T
+    case 'clip_status': return { kind: 'gsr', installed: false, running: false, hint: 'flatpak install flathub com.dec05eba.gpu_screen_recorder', page: 'https://flathub.org/apps/com.dec05eba.gpu_screen_recorder' } as T
+    case 'clip_start': case 'clip_stop': return undefined as T
+    case 'clip_save': return '' as T
+    case 'share_capture': return { url: 'http://192.168.1.20:47800/share/preview', qr: SAMPLE_QR, name: 'Preview.png', secs: 600 } as T
     case 'add_game': throw new Error('Adding games needs the Obsydyn app')
     case 'remove_game': return undefined as T
     case 'open_url': window.open(String(a.url), '_blank', 'noopener'); return undefined as T
@@ -246,10 +322,43 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       done({ text: said, confidence: said ? 'high' : 'rejected', matches: i >= 0 ? [{ index: i, score: 1 }] : [] })
     }, (window as any).__voiceMs ?? 2600)) as T
     case 'voice_cancel': return undefined as T
+    case 'voice_match': return { text: a.text ?? '', confidence: 'high', matches: [] } as T
     case 'voice_level': return Math.max(0, 0.32 + 0.3 * Math.sin(Date.now() / 90) * Math.random() + 0.18 * Math.random()) as T
+    case 'start_flags': return { boot: false } as T
+    case 'bring_to_front': case 'wol_send': return undefined as T
+    case 'focus_game': return true as T
+    case 'handheld_info': return { model: localStorage.getItem('obsydyn.mock.handheld') || null, battery: localStorage.getItem('obsydyn.mock.handheld') ? { pct: 64, charging: false } : null } as T
+    case 'sys_battery': return null as T
+    case 'save_support_log': return 'obsydyn-support-demo.zip' as T
     case 'set_fullscreen': case 'set_autostart': case 'set_home_key': case 'set_esc_hold': case 'power': return undefined as T
   }
   throw new Error('unknown mock command ' + cmd)
+}
+
+/** Realistic demo plays for screenshots and tests: only when localStorage `obsydyn.mock.stats` lists game ids. Fixed seed, 120 days. */
+function demoPlays(): [string, number, number, number][] {
+  if (native) return []
+  let ids: string[] = []
+  try { ids = JSON.parse(localStorage.getItem('obsydyn.mock.stats') || '[]') } catch {}
+  if (!ids.length) return []
+  let seed = 7
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
+  const out: [string, number, number, number][] = []
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0)
+  // `obsydyn.mock.year` = 1: a whole year, with a few long sessions and some late nights (for Obsydyn Wrapped)
+  const year = localStorage.getItem('obsydyn.mock.year') === '1'
+  for (let d = (year ? 364 : 119); d >= 0; d--) {
+    const wd = new Date(day0.getTime() - d * 86400000).getDay()
+    if (rnd() < (wd === 0 || wd === 6 ? 0.2 : 0.42)) continue
+    let t = day0.getTime() / 1000 - d * 86400 + ((wd === 0 || wd === 6) ? 11 + rnd() * 8 : 18 + rnd() * 3) * 3600
+    for (let n = rnd() < 0.3 ? 2 : 1; n > 0; n--) {
+      const g = ids[Math.floor(Math.pow(rnd(), 1.7) * ids.length)]
+      const secs = Math.round((25 + rnd() * rnd() * 200 + (year && rnd() < 0.03 ? 240 : 0)) * 60)
+      out.push([g, Math.round(t), Math.round(t) + secs, secs])
+      t += secs + 900
+    }
+  }
+  return out
 }
 
 function pollDemo(): [RunInfo[], string[]] {
@@ -289,7 +398,9 @@ export type DlTools = { heroic: string | null; epic: DlTool; gog: DlTool; amazon
 export type DlDrive = { name: string; path: string; games_dir: string; free: number; total: number }
 export type DlOwned = { store: string; id: string; title: string; installed: boolean }
 export type DlRequest = { store: string; app: string; title: string; game?: string; dir?: string; need?: number; dlcs?: boolean }
-export type DlConfig = { pause_playing: boolean; pause_metered: boolean; parallel: number; gentle: boolean }
+export type DlConfig = { pause_playing: boolean; pause_metered: boolean; parallel: number; gentle: boolean; keep_awake: boolean }
+export type ClipStatus = { kind: 'game-bar' | 'gsr'; installed: boolean; running: boolean; hint: string; page: string }
+export type ShareInfo = { url: string; qr: string; name: string; secs: number }
 export type PhoneInfo = { url: string; qr: string; pad: boolean }
 export type PhoneSeat = { id: number; name: string; color: string; device: string }
 // a QR-like pattern for the preview only (the app draws the real code)
@@ -308,6 +419,15 @@ function demoTrophies(ids: string[]): GameTrophies[] {
 // ---- public API ----
 /** A filter list for the ad blocker: when it was last downloaded (seconds since 1970), or never. */
 export type AdList = { id: string; name: string; about: string; updated: number | null; bytes: number }
+export type PerfProfile = { hud: '' | 'on' | 'off'; cap: number; hz: number; power: '' | 'performance' | 'balanced' | 'saver' }
+export type LiveFps = { fps: number | null; ms: number | null; game: string; source: string; note: string }
+export type PerfInfo = { fps_tool: 'mangohud' | 'presentmon' | ''; fps_tool_ready: boolean; can_cap: boolean; power_options: string[]; power_now: string | null; hdr: { supported: boolean; enabled: boolean } | null; vrr: string; live: LiveFps; gamescope: boolean }
+export type DriveInfo = { name: string; mount: string; free: number; total: number }
+export type GameSize = { id: string; title: string; source: string; folder: string; bytes: number | null; how: 'move' | 'steam' | 'launcher'; drive: string }
+export type StorageOverview = { drives: DriveInfo[]; games: GameSize[]; scanning: boolean }
+export type SaveBackup = { path: string; at_ms: number }
+export type Rollback = { version: string; source: 'kept' | 'github'; file: string | null; url: string | null }
+export type Preset = { id: string; name: string; icon: string; audio: string; audioName: string; w: number; h: number; hz: number }
 export const api = {
   bootstrap: () => core<Bootstrap>('bootstrap'),
   scan: () => core<CoreGame[]>('scan'),
@@ -361,6 +481,9 @@ export const api = {
   },
   trophiesSteamGame: (appid: string, lang: string) => (native ? core<Trophy[]>('trophies_steam_game', { appid, lang }) : Promise.resolve([] as Trophy[])),
   trophyPop: (pop: TrophyPop) => (native ? core<void>('trophy_pop', { pop }) : Promise.resolve(console.info('trophy', pop))),
+  steamWorkshop: (appid: string) => core<WorkshopInfo>('steam_workshop', { appid }),
+  steamWorkshopOpen: (kind: 'browse' | 'item', id: string) => core<void>('steam_workshop_open', { kind, id }),
+  steamStartOptions: (appid: string, lang: string) => core<StartOption[]>('steam_start_options', { appid, lang }),
   steamCouch: (appids: string[]) => (native ? core<string[]>('steam_couch', { appids }) : Promise.resolve([] as string[])),
   steamMe: () => (native ? core<string | null>('steam_me') : Promise.resolve(null)),
   steamFriends: (key: string, me: string) => (native ? core<Friend[]>('steam_friends', { key, me }) : Promise.resolve([
@@ -371,12 +494,33 @@ export const api = {
   renameProfile: (id: number, name: string) => (native ? core<void>('rename_profile', { id, name }) : Promise.resolve()),
   relocateCheck: (exe: string) => (native ? core<[string, string]>('relocate_check', { exe }) : Promise.resolve<[string, string]>([exe.replace(/[\/][^\/]*$/, ''), '~/Games/Obsydyn'])),
   relocateGame: (exe: string, mv: boolean) => (native ? core<string>('relocate_game', { exe, mv }) : Promise.resolve(exe)),
+  captureMoment: (game: string, trophy: string) => core<string>('capture_moment', { game, trophy }),
+  momentImage: (path: string) => core<string>('moment_image', { path }),
+  shareCapture: (path: string) => core<ShareInfo>('share_capture', { path }),
+  /** Saves the Obsydyn Wrapped card (PNG data URL) in Pictures/Obsydyn: the file. In the browser preview it is downloaded. */
+  saveWrapped: async (year: number, png: string) => {
+    if (native) return core<string>('save_wrapped', { year, png })
+    const a = document.createElement('a'); a.href = png; a.download = `Obsydyn Wrapped ${year}.png`; a.click()
+    return `Pictures/Obsydyn/Obsydyn Wrapped ${year}.png`
+  },
+  listClips: () => core<[string, string, number, number][]>('list_clips'),
+  clipStatus: () => core<ClipStatus>('clip_status'),
+  clipStart: () => core<void>('clip_start'),
+  clipStop: () => core<void>('clip_stop'),
+  clipSave: () => core<string>('clip_save'),
   recordThat: () => (native ? core<void>('record_that') : Promise.reject('Only in the Obsydyn app on Windows')),
   trophyRarity: (appid: string) => (native ? core<Record<string, number>>('trophy_rarity', { appid }) : Promise.resolve({} as Record<string, number>)),
   async playSessions(profile: number) {
     const real = native ? await core<[string, number, number][]>('play_sessions', { profile }) : []
     return [...real, ...M.plays.filter(x => x.p === profile).map(x => [x.g, x.s, x.a ?? 0] as [string, number, number])]
   },
+  /** Every saved play: [game, start, end, seconds], oldest first (Unix seconds). */
+  async playLog(profile: number) {
+    const real = native ? await core<[string, number, number, number][]>('play_log', { profile }) : []
+    return [...real, ...demoPlays(), ...M.plays.filter(x => x.p === profile && (x.a ?? 0) > 0).map(x => [x.g, (x.a ?? 0) - x.s, x.a ?? 0, x.s] as [string, number, number, number])]
+  },
+  /** Looks for games running outside Obsydyn's start (called every few seconds while Obsydyn is open). */
+  trackExternal: (profile: number) => (native ? core<void>('track_external', { profile }) : Promise.resolve()),
   async topRow(profile: number) {
     const real = native ? await core<string[]>('top_row', { profile }) : []
     return [...mock<string[]>('top_row', { profile }), ...real]
@@ -434,11 +578,48 @@ export const api = {
   telemetryPreview: () => core<string>('telemetry_preview'),
   telemetryTick: () => core<boolean>('telemetry_tick'),
   telemetryReady: () => core<boolean>('telemetry_ready'),
+  /** Family. PINs are checked in the app and never leave it: the interface only learns "set". */
+  pinCheck: (profile: number, pin: string) => core<PinResult>('pin_check', { profile, pin }),
+  parentCheck: (pin: string) => core<PinResult>('parent_check', { pin }),
+  pinSet: (profile: number, pin: string, current?: string) => core<PinResult>('pin_set', { profile, pin, current: current ?? null }),
+  familySet: (profile: number | null, key: string, value: string, pin?: string) => core<PinResult>('family_set', { profile, key, value, pin: pin ?? null }),
+  familyStatus: (profile: number) => core<FamilyStatus>('family_status', { profile }),
+  familyExtra: (profile: number, minutes: number, pin: string) => core<PinResult>('family_extra', { profile, minutes, pin }),
+  familyReport: (profile: number) => core<FamilyReport>('family_report', { profile }),
+  ageRatings: () => core<Record<string, [number | null, string]>>('age_ratings'),
+  ageFill: (ids: string[]) => core<number>('age_fill', { ids }),
+  ageAllow: (game: string, allow: boolean, pin?: string) => core<PinResult>('age_allow', { game, allow, pin: pin ?? null }),
   launchInfo: (id: string) => core<string>('launch_info', { id }),
+  findGameExe: (path: string) => core<Candidate[]>('find_game_exe', { path }),
+  startLog: (id: string) => core<StartInfo>('start_log', { id }),
+  saveStartReport: (id: string, text: string) => core<string>('save_start_report', { id, text }),
+  soundtrackList: (folder: string, title: string) => core<string[]>('soundtrack_list', { folder, title }),
+  soundtrackRead: (folder: string, path: string) => core<string>('soundtrack_read', { folder, path }),
   buttonsOverview: (refresh: boolean) => core<ButtonRow[]>('buttons_overview', { refresh }),
   promptOverlayConfig: (cfg: { active: boolean; target: string; mode: string; family: string }) => core<void>('prompt_overlay_config', { cfg }),
   promptOverlayStatus: () => core<{ state: string; message: string; found: number; ms: number }>('prompt_overlay_status'),
   promptOverlayTest: (target: string, title: string, hint: string) => core<void>('prompt_overlay_test', { target, title, hint }),
+  protonStatus: () => core<ProtonStatus>('proton_status'),
+  protonProbe: (path: string) => core<InstallerInfo | null>('proton_probe', { path }),
+  protonLookup: (title: string, gogId: string | null) => core<ProtonFound | null>('proton_lookup', { title, gogId }),
+  protonAdd: (title: string, exe: string, installer: boolean, gameId: string | null, store: string | null, gogId: string | null) => core<{ id: string; prefix: string }>('proton_add', { title, exe, installer, gameId, store, gogId }),
+  protonRunInstaller: (id: string) => core<void>('proton_run_installer', { id }),
+  protonCandidates: (id: string) => core<{ candidates: ProtonCand[]; gog_id: string | null }>('proton_candidates', { id }),
+  protonFinish: (id: string, exe: string, gameId: string | null, store: string | null) => core<void>('proton_finish', { id, exe, gameId, store }),
+  protonPrefix: (id: string) => core<{ path: string; exists: boolean }>('proton_prefix', { id }),
+  protonOpenPrefix: (id: string) => core<void>('proton_open_prefix', { id }),
+  protonResetPrefix: (id: string) => core<void>('proton_reset_prefix', { id }),
+  protonWinetricks: (id: string) => core<void>('proton_winetricks', { id }),
+  playerNameInfo: (id: string, profile: number) => core<NameInfo>('playername_info', { id, profile }),
+  playerNameOpenSteam: () => core<void>('playername_open_steam'),
+  playerNameRestore: (id: string) => core<void>('playername_restore', { id }),
+  langInfo: (id: string) => core<LangInfo>('lang_info', { id }),
+  langSteam: (appid: string) => core<string[]>('lang_steam', { appid }),
+  langOpenSteam: (appid: string) => core<void>('lang_open_steam', { appid }),
+  steamLangInfo: (id: string) => core<SteamLangInfo>('steam_lang_info', { id }),
+  steamLangSet: (id: string, lang: string, confirmed: boolean) => core<SteamLangResult>('steam_lang_set', { id, lang, confirmed }),
+  steamLangReset: (id: string, confirmed: boolean) => core<SteamLangResult>('steam_lang_reset', { id, confirmed }),
+  langRestore: (id: string) => core<void>('lang_restore', { id }),
   buttonsRestoreAll: () => core<{ restored: number; failed: string[] }>('buttons_restore_all'),
   buttonHelper: (id: string, remap: string | null) => core<HelperCard | null>('button_helper', { id, remap }),
   buttonHelperPop: (id: string, remap: string | null, force: boolean, heading: string) => core<boolean>('button_helper_pop', { id, remap, force, heading }),
@@ -471,12 +652,36 @@ export const api = {
   wikiSearch: (base: string, q: string) => core<string[]>('wiki_search', { base, q }),
   openUrl: (url: string) => core<void>('open_url', { url }),
   phoneStart: () => core<PhoneInfo>('phone_start'),
-  phoneProfiles: (list: { name: string; color: string; pin: boolean }[]) => core<void>('phone_profiles', { list }),
+  /** The local API (obsydynd-lite): off, local or lan. Only in the app. */
+  apiGet: () => (native ? core<LocalApi>('api_get') : Promise.resolve<LocalApi>({ mode: 'off', port: 47810, token: 'preview', url: '' })),
+  apiSet: (mode: string) => core<LocalApi>('api_set', { mode }),
+  apiNewToken: () => core<LocalApi>('api_new_token'),
+  apiCurrent: (id: string | null, title: string | null) => (native ? core<void>('api_current', { id, title }) : Promise.resolve()),
+  /** "Cloud saved", "Not synced yet", or null when it cannot be told. */
+  perfInfo: () => (native ? core<PerfInfo>('perf_info') : Promise.resolve<PerfInfo>({ fps_tool: 'mangohud', fps_tool_ready: false, can_cap: true, power_options: ['performance', 'balanced', 'saver'], power_now: 'balanced', hdr: { supported: true, enabled: false }, vrr: 'Set where the session starts', live: { fps: null, ms: null, game: '', source: '', note: '' }, gamescope: false })),
+  perfSetHdr: (on: boolean) => core<void>('perf_set_hdr', { on }),
+  perfOverlay: (on: boolean) => core<void>('perf_overlay', { on }),
+  perfOpenVrr: () => core<void>('perf_open_vrr'),
+  presetApply: (p: { audio: string | null; w: number; h: number; hz: number }) => core<string>('preset_apply', { p }),
+  storageOverview: () => (native ? core<StorageOverview>('storage_overview') : Promise.resolve<StorageOverview>({ drives: [{ name: 'Games', mount: 'D:\\', free: 310e9, total: 1e12 }, { name: 'System', mount: 'C:\\', free: 90e9, total: 500e9 }], games: [{ id: 'a', title: 'Preview game', source: 'steam', folder: 'D:/Steam/x', bytes: 62e9, how: 'steam', drive: 'D:\\' }, { id: 'b', title: 'Added game', source: 'native', folder: 'C:/Games/b', bytes: 12e9, how: 'move', drive: 'C:\\' }], scanning: false })),
+  storageScan: (force: boolean) => core<void>('storage_scan', { force }),
+  storageMove: (id: string, destRoot: string) => core<string>('storage_move', { id, destRoot }),
+  savesFolder: (game: string) => (native ? core<string | null>('saves_folder', { game }) : Promise.resolve(null)),
+  savesList: (game: string, profile: number) => (native ? core<SaveBackup[]>('saves_list', { game, profile }) : Promise.resolve<SaveBackup[]>([])),
+  savesBackup: (game: string, profile: number, live: string) => core<void>('saves_backup', { game, profile, live }),
+  savesRestore: (game: string, profile: number, backup: string, live: string) => core<void>('saves_restore', { game, profile, backup, live }),
+  checkUpdateChannel: (channel: string) => core<Release | null>('check_update_channel', { channel }),
+  updateRollbackInfo: () => core<Rollback | null>('update_rollback_info'),
+  updateRollback: (r: Rollback) => core<void>('update_rollback', { version: r.version, source: r.source, file: r.file, url: r.url }),
+  cloudStatus: (game: string) => (native ? core<string | null>('cloud_status', { game }) : Promise.resolve(null)),
+  qrFor: (text: string) => (native ? core<string>('qr_for', { text }) : Promise.resolve('')),
+  onApiStart: async (cb: (id: string) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('api-start', e => cb(e.payload)) },
+  phoneProfiles: (list: { name: string; color: string; pin: boolean; style?: string }[]) => core<void>('phone_profiles', { list }),
   phoneActive: (id: number | null, name: string) => core<void>('phone_set_active', { id, name }),
   phoneReply: (id: number, answer: { ok: boolean; id?: number | null; name?: string; color?: string; why?: string }) => core<void>('phone_reply', { id, answer }),
   phoneSeats: () => core<PhoneSeat[]>('phone_seats'),
   phoneKick: (id: number) => core<void>('phone_kick', { id }),
-  onPhone: async <T>(event: 'phone-join' | 'phone-seats' | 'phone-key' | 'phone-text' | 'phone-pad', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
+  onPhone: async <T>(event: 'phone-join' | 'phone-seats' | 'phone-key' | 'phone-text' | 'phone-pad' | 'phone-field' | 'phone-voice', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
   power: (what: string) => core<void>('power', { what }),
   setHomeKey: (on: boolean) => core<void>('set_home_key', { on }),
   setEscHold: (on: boolean) => core<void>('set_esc_hold', { on }),
@@ -504,6 +709,17 @@ export const api = {
   openNvidiaApp: () => core<void>('open_nvidia_app'),
   padRumble: (strong: number, weak: number, ms: number) => (native ? core<boolean>('pad_rumble', { strong, weak, ms }) : Promise.resolve(false)),
   /** What the settings ask of the controller: vibration, light bar, player lights, mute button, trigger click, touchpad mouse. */
+  /** The running game's trigger effect ("off", "soft", "weapon", "bow"), rumble strength in percent and keyboard-and-mouse switch. */
+  padGameFx: (trig: string, rumble: number, kbm: boolean) => (native ? core<void>('pad_game_fx', { trig, rumble, kbm }) : Promise.resolve()),
+  /** Gyro aiming: mode "off", "mouse" or "stick"; hold is a remap button name or "". */
+  padGyro: (mode: string, hold: string, sens: number, invertX: boolean, invertY: boolean) => (native ? core<void>('pad_gyro', { mode, hold, sens, invertX, invertY }) : Promise.resolve()),
+  /** Asks where to save a layout file; null when cancelled. */
+  layoutExport: (layout: string, game: string, controller: string, name: string) => (native ? core<string | null>('layout_export', { layout, game, controller, name }) : Promise.resolve<string | null>(null)),
+  /** Asks for a layout file, checked; null when cancelled, rejects with the reason when the file is bad. */
+  layoutImport: () => (native ? core<{ layout: string; game: string; controller: string } | null>('layout_import') : Promise.resolve<{ layout: string; game: string; controller: string } | null>(null)),
+  /** The TV's text field, for the phone that holds the remote (never for secrets). */
+  phoneField: (open: boolean, title: string, value: string) => (native ? core<void>('phone_field', { open, title, value }) : Promise.resolve()),
+  voiceMatch: (text: string, titles: string[]) => core<Heard>('voice_match', { text, titles }),
   padConfig: (c: PadConfig) => (native ? core<void>('pad_config', { ...c }) : Promise.resolve()),
   padBatteries: () => (native ? core<PadBattery[]>('pad_batteries') : Promise.resolve<PadBattery[]>([{ id: 'xi:0', name: 'Xbox controller 1', pct: 15, charging: false, wired: false }, { id: 'hid', name: 'DualSense', pct: 82, charging: true, wired: false }])),
   /** Starts, changes or stops the virtual remapped controller for games (Windows, ViGEmBus). */
@@ -512,7 +728,16 @@ export const api = {
   onPadEvent: async <T>(event: 'pad-battery' | 'pad-battery-warn' | 'pad-mute', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
   onPadMotion: async (cb: (m: PadMotion) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadMotion>('pad-motion', e => cb(e.payload)) },
   onPadTouch: async (cb: (t: PadTouch) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadTouch>('pad-touch', e => cb(e.payload)) },
+  onButtonsChecked: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('buttons-checked', cb) },
   onHome: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('obs-home', cb) },
+  startFlags: () => core<{ boot: boolean }>('start_flags'),
+  bringToFront: () => core<void>('bring_to_front'),
+  focusGame: (game: string) => core<boolean>('focus_game', { game }),
+  handheldInfo: () => core<{ model: string | null; battery: { pct: number; charging: boolean } | null }>('handheld_info'),
+  sysBattery: () => core<{ pct: number; charging: boolean } | null>('sys_battery'),
+  wolSend: (mac: string) => core<void>('wol_send', { mac }),
+  saveSupportLog: (notes: string) => core<string>('save_support_log', { notes }),
+  onStartEvent: async (cb: (what: string) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('start-event', e => cb(e.payload)) },
   setAutostart: (on: boolean) => core<void>('set_autostart', { on }),
   systemInfo: () => core<SysInfo>('system_info'),
   createOsUser: (name: string) => core<void>('create_os_user', { name }),
@@ -553,13 +778,13 @@ export const api = {
   openOs: (what: 'accounts' | 'login' | 'netplwiz' | 'sound' | 'display' | 'hdr' | 'network' | 'bluetooth' | 'microphone') => core<void>('open_os', { what }),
 
   /** Demo games are simulated here. Real games go to the Rust core, which applies sharing and switch rules. */
-  async launch(game: string, profile: number, approved: boolean): Promise<LaunchResult> {
+  async launch(game: string, profile: number, approved: boolean, pin?: string): Promise<LaunchResult> {
     if (game.startsWith('demo:')) {
       const other = [...demoRuns].some(([k, r]) => k !== game && r.p !== profile)
       if (other) return { ok: false, status: 'switch_blocked', message: 'Close the running game before another profile starts one.' }
       demoRuns.set(game, { p: profile, t0: Date.now(), quitAsked: null })
       return { ok: true, status: 'started', message: 'Started' }
     }
-    return core<LaunchResult>('launch', { game, profile, approved })
+    return core<LaunchResult>('launch', { game, profile, approved, pin: pin ?? null })
   },
 }

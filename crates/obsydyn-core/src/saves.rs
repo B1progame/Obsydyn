@@ -66,6 +66,30 @@ impl SaveSwap {
         v
     }
 
+    /// When a backup was taken (Unix milliseconds), from its folder name.
+    pub fn backup_time_ms(backup: &Path) -> Option<u64> {
+        backup.file_name()?.to_string_lossy().split('-').next()?.parse().ok()
+    }
+
+    /// Puts one of the profile's backups back as the live saves. The current saves are backed up
+    /// first, so a restore can be undone. `backup` must be one of `backups(game, profile)`.
+    pub fn restore(&self, game: &GameId, profile: &ProfileId, backup: &Path, live_dir: &Path) -> Result<()> {
+        if !self.backups(game, profile).iter().any(|b| b == backup) {
+            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "that is not a backup of this game").into());
+        }
+        // copied aside first: taking the safety backup below may delete the oldest backup, maybe this one
+        let staging = self.root.join("_restore_tmp");
+        let _ = fs::remove_dir_all(&staging);
+        copy_dir(backup, &staging)?;
+        self.backup(game, profile, live_dir)?;
+        let done = replace_dir(&staging, live_dir);
+        let _ = fs::remove_dir_all(&staging);
+        done
+    }
+
+    /// Takes a dated backup of the live saves now (kept: the newest `KEEP_BACKUPS`).
+    pub fn backup_now(&self, game: &GameId, owner: &ProfileId, live: &Path) -> Result<()> { self.backup(game, owner, live) }
+
     fn backup(&self, game: &GameId, owner: &ProfileId, live: &Path) -> Result<()> {
         if !live.exists() || is_empty_dir(live) {
             return Ok(());
@@ -149,6 +173,26 @@ mod tests {
         assert_eq!(read(&live), "ben1");
         swap.activate(&g, Some(&ben), &leo, &live).unwrap();
         assert_eq!(read(&live), "leo1");
+    }
+
+    #[test]
+    fn restore_backs_up_the_current_saves_first() {
+        let t = tempfile::tempdir().unwrap();
+        let (live, root) = (t.path().join("live"), t.path().join("saves"));
+        let (g, p) = (GameId("steam:1".into()), ProfileId(1));
+        let s = SaveSwap::new(&root);
+        fs::create_dir_all(&live).unwrap();
+        fs::write(live.join("slot"), "old").unwrap();
+        s.backup(&g, &p, &live).unwrap();
+        fs::write(live.join("slot"), "new").unwrap();
+        let old = s.backups(&g, &p)[0].clone();
+        assert!(SaveSwap::backup_time_ms(&old).is_some());
+        s.restore(&g, &p, &old, &live).unwrap();
+        assert_eq!(fs::read_to_string(live.join("slot")).unwrap(), "old");
+        // the "new" saves are now the newest backup
+        let all = s.backups(&g, &p);
+        assert_eq!(fs::read_to_string(all.last().unwrap().join("slot")).unwrap(), "new");
+        assert!(s.restore(&g, &p, &t.path().join("elsewhere"), &live).is_err());
     }
 
     #[test]

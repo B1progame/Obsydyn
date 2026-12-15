@@ -38,8 +38,12 @@ export function resolvePack(pack: string, theme: string): string {
 }
 
 function impulse(c: AudioContext, secs = 4.2) {
-  const len = c.sampleRate * secs, b = c.createBuffer(2, len, c.sampleRate)
-  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6) }
+  // the room's tail is soft noise: built at half the sample rate (the engine resamples it) with the fade worked out every 32 samples, a fraction of the first start's work
+  const rate = c.sampleRate / 2, len = Math.round(rate * secs), b = c.createBuffer(2, len, rate)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch); let env = 1
+    for (let i = 0; i < len; i++) { if ((i & 31) === 0) env = Math.pow(1 - i / len, 2.6); d[i] = (Math.random() * 2 - 1) * env }
+  }
   return b
 }
 function boot() {

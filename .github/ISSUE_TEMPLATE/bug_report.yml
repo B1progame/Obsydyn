@@ -1,0 +1,91 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The more of these facts you fill in, the faster it gets fixed. Do not post passwords, keys or private names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings, Controllers
+        2. ...
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Obsydyn version
+      description: Settings, About.
+      placeholder: 0.2.0-beta.22
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Bazzite
+        - Other Linux (say which below)
+    validations:
+      required: true
+  - type: input
+    id: os_detail
+    attributes:
+      label: System details
+      description: Linux distribution and desktop, or Windows build. Handheld model if you use one.
+    validations:
+      required: false
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Windows installer
+        - Flatpak
+        - AppImage
+        - deb
+        - rpm
+        - Built from source
+    validations:
+      required: false
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: Model and how it is connected, for example "DualSense, Bluetooth". Write "none" if it does not involve a controller.
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game or launcher involved
+      description: For example "Steam, Hades" or "Heroic, Epic".
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Drag images in. Remove names, paths and account details first.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checked
+      options:
+        - label: I looked at the open issues and the [roadmap](https://github.com/B1progame/Obsydyn/blob/master/ROADMAP.md) and this is not already listed
+          required: true

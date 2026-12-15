@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { setMusic, resolvePack } from './lib/music'
+  import { gm } from './lib/libmeta.svelte'
   import { initSfx, sfx } from './lib/sfx'
   import { initScrollFade } from './lib/fade'
   import { playStartup, startupSoundOn, JINGLE_SECS } from './lib/jingle'
@@ -8,15 +9,21 @@
   import WeatherPanel from './lib/WeatherPanel.svelte'
   import Wallpaper from './lib/Wallpaper.svelte'
   import TrophyRoom from './lib/TrophyRoom.svelte'
+  import StatsPage from './lib/StatsPage.svelte'
+  import Wrapped from './lib/Wrapped.svelte'
   import TopBar from './lib/TopBar.svelte'
   import Home from './lib/Home.svelte'
   import Toasts from './lib/Toasts.svelte'
+  import StartCards from './lib/StartCards.svelte'
+  import { initStart, maybeBootGame, handheld } from './lib/start.svelte'
   import PadTest from './lib/PadTest.svelte'
   import Phone from './lib/Phone.svelte'
   import Network from './lib/Network.svelte'
+  import System from './lib/System.svelte'
   import Bluetooth from './lib/Bluetooth.svelte'
   import Voice from './lib/Voice.svelte'
   import Remap from './lib/Remap.svelte'
+  import HelpHold from './lib/HelpHold.svelte'
   import PadJoin from './lib/PadJoin.svelte'
   import { initPadFx } from './lib/padfx.svelte'
   import Hud from './lib/Hud.svelte'
@@ -35,8 +42,14 @@
   import Who from './lib/Who.svelte'
   import Find from './lib/Find.svelte'
   import Scan from './lib/Scan.svelte'
+import AddGame from './lib/AddGame.svelte'
+import ProtonSetup from './lib/ProtonSetup.svelte'
   import Analyze from './lib/Analyze.svelte'
   import Approve from './lib/Approve.svelte'
+  import ParentPin from './lib/ParentPin.svelte'
+  import ExtraTime from './lib/ExtraTime.svelte'
+  import Parental from './lib/Parental.svelte'
+  import { initAccess } from './lib/access.svelte'
   import ControlCenter from './lib/ControlCenter.svelte'
   import Settings from './lib/Settings.svelte'
   import Guide from './lib/Guide.svelte'
@@ -54,10 +67,11 @@
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
   import { startBackground } from './lib/state.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, profile, autoUpdates, setG, updateArrived, toast } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, playGame, profile, autoUpdates, setG, updateArrived, toast } from './lib/state.svelte'
   // development only: lets tests open cards and set state from the browser console
   if (import.meta.env.DEV) import('./lib/trophies.svelte').then(t => ((window as any).__obs = { app, openOv, tro: t.tro }))
   import { api } from './lib/api'
+  import { fxLow, initFxLevel } from './lib/fxlevel.svelte'
   import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
   import { t } from './lib/i18n'
@@ -104,6 +118,8 @@
     // like the console: open straight into the last profile unless auto login is off or that profile has a PIN
     else if (!app.profiles.length || !gbool('auto_login', true) || profile()?.pin) openOv('who')
     setTimeout(() => focusFirst(), 150)
+    // a game chosen to start with the PC (only when Obsydyn itself was started by the system)
+    setTimeout(() => maybeBootGame().catch(() => {}), 600)
   }
 
   // whatever goes wrong with the start video (missing, stalled, never shown): on after 9 seconds
@@ -136,15 +152,16 @@
     if (!(await playStartup())) pend = true
   }
   $effect(() => { if (pend && gesture) { pend = false; if (app.intro || back) { hushFor(); playStartup() } } })
-  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')), gesture && front && !hush && !app.running.length) })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')) * (hasOv('wrapped') ? 0.45 : 1), gesture && front && !hush && !app.running.length && !gm.active) })
   $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
 
   onMount(() => {
-    initSfx(); initScrollFade()
+    initSfx(); initScrollFade(); initAccess()
     fit(); window.addEventListener('resize', fit)
-    initNav()
+    initNav(); initFxLevel()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
       initPadFx()
+      initStart(() => k)
       initDownloads().catch(() => {})
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')); api.setEscHold(gbool('esc_hold', true)) }
       const m = gs('startup_anim', 'calm')
@@ -153,15 +170,22 @@
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
+    // the local API asked to start a game
+    let unApi = () => {}
+    api.onApiStart(id => { const g = app.games.find(x => x.id === id); if (g) playGame(g) }).then(u => (unApi = u))
+    const cur = setInterval(() => { const r = app.running[0]; const g = r && app.games.find(x => x.id === r.game); api.apiCurrent(g ? g.id : null, g ? g.title : null).catch(() => {}) }, 3000)
     api.onProgress(p => (app.progress = p))
-    const poll = setInterval(pollNow, 1000)
-    return () => { unHome(); window.removeEventListener('resize', fit); clearInterval(poll) }
+    // once a second; every two while a game runs and every three when the window is hidden (nothing to see, nothing to rush)
+    let polling = true, pollT: ReturnType<typeof setTimeout> | undefined
+    const again = () => { if (polling) pollT = setTimeout(() => { pollNow().catch(() => {}).finally(again) }, app.running.length ? 2000 : document.hidden ? 3000 : 1000) }
+    again()
+    return () => { unHome(); unApi(); clearInterval(cur); window.removeEventListener('resize', fit); polling = false; clearTimeout(pollT) }
   })
 </script>
 
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
-  <div class="stage" data-theme={theme} data-glass={pv('glass', 'clear')} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
-    <div class="wall">
+  <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
+    <div class="wall" aria-hidden="true">
       {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
       <div class="wallshade"></div>
     </div>
@@ -193,9 +217,14 @@
       {#if hasOv('look') && app.pic}<LookPicker />{/if}
       {#if hasOv('find')}<Find />{/if}
       {#if hasOv('scan')}<Scan />{/if}
+{#if hasOv('addgame')}<AddGame />{/if}
+      {#if hasOv('protonsetup')}<ProtonSetup />{/if}
       {#if hasOv('analyze')}<Analyze />{/if}
       {#if hasOv('storeitem')}<StoreItem />{/if}
       {#if hasOv('approve')}<Approve />{/if}
+      {#if hasOv('extra')}<ExtraTime />{/if}
+      {#if hasOv('parental')}<Parental />{/if}
+      {#if hasOv('parentpin')}<ParentPin />{/if}
       {#if hasOv('who')}<Who />{/if}
       {#if hasOv('launch')}<Launch />{/if}
       {#if hasOv('guide')}<Guide />{/if}
@@ -205,6 +234,7 @@
       {#if hasOv('padtest')}<PadTest />{/if}
       {#if hasOv('phone')}<Phone />{/if}
       {#if hasOv('network')}<Network />{/if}
+      {#if hasOv('system')}<System />{/if}
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}
@@ -212,6 +242,8 @@
       {#if hasOv('bhelper')}<ButtonHelper />{/if}
       {#if hasOv('padjoin')}<PadJoin />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
+      {#if hasOv('stats')}<StatsPage />{/if}
+      {#if hasOv('wrapped')}<Wrapped />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}
       {#if hasOv('downloads')}<Downloads />{/if}
@@ -219,6 +251,8 @@
       <PromptBridge />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
+      <HelpHold />
+      <StartCards />
       <ScanBar />
       {#if app.upd === 'installing'}<UpdateScreen mode="out" />{/if}
       {#if back}<UpdateScreen mode="back" ondone={() => { back = false; afterStart() }} />{/if}

@@ -428,8 +428,12 @@ pub struct Config {
     pub parallel: u32,
     /// fewer connections for the tools: slower, kinder to the rest of the network
     pub gentle: bool,
+    /// the PC does not go to sleep by itself while downloads run (a sleeping PC cannot download)
+    #[serde(default = "yes")]
+    pub keep_awake: bool,
 }
-impl Default for Config { fn default() -> Self { Config { pause_playing: true, pause_metered: false, parallel: 1, gentle: false } } }
+fn yes() -> bool { true }
+impl Default for Config { fn default() -> Self { Config { pause_playing: true, pause_metered: false, parallel: 1, gentle: false, keep_awake: true } } }
 
 #[derive(Default)]
 struct Inner {
@@ -698,6 +702,8 @@ fn tick(h: &AppHandle, n: u64) {
     let low: Vec<String> = g.q.jobs.iter().filter(|j| !j.external && j.state == State::Active && j.total > j.got).filter(|j| free_in(&j.dir).is_some_and(|f| !space_ok(f, j.total - j.got, 200_000_000))).map(|j| j.id.clone()).collect();
     if n % 5 == 0 { for id in low { let _ = g.q.pause(&id, false); stop_child(&mut g, &id); if let Some(j) = g.q.get(&id) { j.note = "Not enough space left on the drive".into(); } } }
     let held = !g.holds.is_empty();
+    let working = g.q.jobs.iter().any(|j| j.state == State::Active || (j.state == State::Queued && !j.external));
+    crate::perf::keep_awake(g.cfg.keep_awake && working && !held);
     if held { let ids = g.q.hold(); for id in ids { stop_child(&mut g, &id); if let Some(j) = g.q.get(&id) { j.note = "Waiting: a game is running or the connection is metered".into(); } } }
     else { g.q.release(); }
     if !held {

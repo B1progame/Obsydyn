@@ -170,7 +170,7 @@
   header { display: flex; align-items: center; gap: 30px; padding: 40px 52px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
   .mark { --s: 96px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -6px rgba(0, 0, 0, 0.5), 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
   .head { flex: 1; min-width: 0; }
-  .title { font-size: 2.5rem; font-weight: 760; letter-spacing: -0.01em; line-height: 1.1; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { font-size: 2.5rem; font-weight: 760; letter-spacing: -0.01em; line-height: 1.25; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: 1.1875rem; color: var(--dim); margin-top: 8px; min-height: 1.4em; }
   .pulse { width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
   .pulse.on { background: var(--ac); animation: pu 1.3s ease-in-out infinite; }

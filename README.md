@@ -1,150 +1,209 @@
 <div align="center">
 
-<img src="docs/assets/hero.jpg" alt="Obsydyn: every game on your PC, on one console screen" width="100%" />
+<img src="app/src-tauri/icons/128x128@2x.png" width="88" alt="Obsydyn logo, a faceted violet crystal" />
+
+# Obsydyn
+
+**A controller-first launcher that turns your PC into a console.**<br />
+Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games you forgot about, on one screen made for the sofa.
 
 <br />
 
-[![Download](https://img.shields.io/github/v/release/B1progame/Obsydyn?include_prereleases&label=download&style=for-the-badge&color=6f8dff&labelColor=11142a)](https://github.com/B1progame/Obsydyn/releases)
-[![Windows](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-7ad8ff?style=for-the-badge&labelColor=11142a)](docs/wiki/Installing.md#windows)
-[![Linux](https://img.shields.io/badge/Linux-Bazzite%20%C2%B7%20Flatpak%20%C2%B7%20AppImage-c18bff?style=for-the-badge&labelColor=11142a)](docs/wiki/Installing.md#linux)
-[![License](https://img.shields.io/badge/license-source--available-e08cff?style=for-the-badge&labelColor=11142a)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/B1progame/Obsydyn?include_prereleases&style=flat-square&label=release&color=6f8dff&labelColor=11142a)](https://github.com/B1progame/Obsydyn/releases)
+[![Downloads](https://img.shields.io/github/downloads/B1progame/Obsydyn/total?style=flat-square&label=downloads&color=7ad8ff&labelColor=11142a)](https://github.com/B1progame/Obsydyn/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/B1progame/Obsydyn/check.yml?branch=master&style=flat-square&label=CI&labelColor=11142a)](https://github.com/B1progame/Obsydyn/actions/workflows/check.yml)
+[![License](https://img.shields.io/badge/license-source--available-c18bff?style=flat-square&labelColor=11142a)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Bazzite-8f9ac8?style=flat-square&labelColor=11142a)](#install)
 
-### A controller-first launcher that turns your PC into a console.
+[Website](https://b1progame.github.io/Obsydyn/) &nbsp;|&nbsp; [Download](https://github.com/B1progame/Obsydyn/releases) &nbsp;|&nbsp; [Features](docs/FEATURES.md) &nbsp;|&nbsp; [Roadmap](ROADMAP.md) &nbsp;|&nbsp; [Wiki](docs/wiki/Home.md) &nbsp;|&nbsp; [Contributing](CONTRIBUTING.md)
 
-Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games you forgot about:<br />
-Obsydyn finds them all, puts them on one screen made for the sofa, and starts them **directly**.
+<br />
 
-**[Download](https://github.com/B1progame/Obsydyn/releases)** &nbsp;·&nbsp; **[Wiki](docs/wiki/Home.md)** &nbsp;·&nbsp; **[Roadmap](docs/ROADMAP.md)** &nbsp;·&nbsp; **[What's new](docs/releases)**
+<img src="docs/media/hero.webp" alt="The Obsydyn Home screen: a row of game tiles, the selected game filling the screen behind a Play button" width="100%" />
+
+<sub>The interface shown with sample games. Obsydyn ships with no demo data: your own library fills these rows.</sub>
 
 </div>
 
 <br />
 
-<img src="docs/assets/shots/home.jpg" alt="The Home screen: your games in a row, the selected game filling the screen" width="100%" />
+> [!NOTE]
+> Obsydyn is in **beta** (0.2.0 beta 22). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
 
-## What you get
+## Why Obsydyn
+
+You own games in five launchers. Each one wants a mouse, its own sign-in, and its own store page before the game starts. A console does it differently: you pick a tile and you play.
+
+- **One row, every source.** Obsydyn reads your launchers and folders and shows one library. Nothing is imported or copied.
+- **It starts the game, not a store page.** For each launcher it learns how the real game starts and runs that, so you skip the middle window wherever the game allows it.
+- **Built for a controller first.** Every screen, the keyboard, the Store, Settings and the web apps work from a pad. Mouse and keyboard still work.
+- **A house with more than one player.** Profiles with PINs, guests, children with daily time limits, their own saves and trophies.
+- **Yours to read.** The code is public. Reports about you are off unless you turn them on.
+
+## What it does
 
 <table>
 <tr>
-<td width="33%" valign="top">
-<img src="docs/assets/icons/library.svg" width="52" alt="" /><br />
-<b>Every launcher, one row</b><br />
-<sub>Steam, Epic, GOG, Ubisoft, Xbox, Heroic, Legendary, Prism, ports, emulators, the Linux app menu, and any program you add.</sub>
+<td width="50%" valign="top">
+<img src="docs/media/find-games.webp" alt="The Find games panel: counts of games found per source" width="100%" /><br />
+<b>Finds your games</b><br />
+Steam, Epic, GOG, Amazon, Ubisoft, Xbox and Game Pass, Heroic, Lutris, Prism, emulators, PC ports and recomps, and any folder you point it at. <a href="docs/FEATURES.md#library-and-launching">More</a>
 </td>
-<td width="33%" valign="top">
-<img src="docs/assets/icons/play.svg" width="52" alt="" /><br />
-<b>Straight into the game</b><br />
-<sub>No store page in between. The launcher stays closed where the game allows it.</sub>
-</td>
-<td width="33%" valign="top">
-<img src="docs/assets/icons/pad.svg" width="52" alt="" /><br />
-<b>Made for a controller</b><br />
-<sub>Xbox, DualSense with touchpad, motion and rumble, Switch Pro. Drifting sticks are ignored. Mouse and keyboard work too.</sub>
+<td width="50%" valign="top">
+<img src="docs/media/control-center.webp" alt="The control center sliding up over Home, with a row of drawn icons" width="100%" /><br />
+<b>A control center, like a console</b><br />
+Press the Guide button anywhere, even over a running game: sound, downloads, network, controllers, performance, notes, power. <a href="docs/FEATURES.md#control-center">More</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/assets/icons/trophy.svg" width="52" alt="" /><br />
-<b>Trophies from everywhere</b><br />
-<sub>Steam, Epic, Xbox, RetroAchievements, RPCS3 and Obsydyn's own, with a notice over the game when you earn one.</sub>
+<img src="docs/media/buttons.webp" alt="A card showing which Switch button matches which PlayStation button" width="100%" /><br />
+<b>The right button prompts in every game</b><br />
+When a game shows "A" and your pad has "Circle", a calm card says which is which. Button style is set before launch where it is safe. <a href="docs/FEATURES.md#controllers">More</a>
 </td>
 <td valign="top">
-<img src="docs/assets/icons/users.svg" width="52" alt="" /><br />
-<b>The whole family</b><br />
-<sub>Profiles with PINs, guests, daily play time for children, and 120 drawn profile pictures.</sub>
-</td>
-<td valign="top">
-<img src="docs/assets/icons/download.svg" width="52" alt="" /><br />
-<b>Keeps your PC up to date</b><br />
-<sub>Updates Obsydyn and the apps you play with, side by side, with a progress bar for each.</sub>
+<img src="docs/media/trophies.webp" alt="The trophy room: level, trophy counts and progress per game" width="100%" /><br />
+<b>One trophy room</b><br />
+Steam, Epic, GOG, Xbox, RetroAchievements, RPCS3, Minecraft advancements and Obsydyn's own, with a pop-up over the game when you earn one. <a href="docs/FEATURES.md#trophies">More</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/assets/icons/gauge.svg" width="52" alt="" /><br />
-<b>Upscaling that fits your PC</b><br />
-<sub>DLSS on NVIDIA RTX, FSR on Linux, Lossless Scaling. Only what your hardware can use is offered.</sub>
+<img src="docs/media/profiles.webp" alt="Who is playing: three profiles, add a profile, add a guest" width="100%" /><br />
+<b>Everyone gets a profile</b><br />
+Own games row, own look, own saves and trophies. PINs, guests, children's daily time and bedtime. <a href="docs/FEATURES.md#profiles-and-family">More</a>
 </td>
 <td valign="top">
-<img src="docs/assets/icons/film.svg" width="52" alt="" /><br />
-<b>A screen that lives</b><br />
-<sub>Game art, slow drift, trailers or drawn scenes, with snow, petals or fireflies. Real weather on Home.</sub>
-</td>
-<td valign="top">
-<img src="docs/assets/icons/globe.svg" width="52" alt="" /><br />
-<b>Speaks your language</b><br />
-<sub>English, Deutsch, Français, Español, Italiano, Português and Polski.</sub>
+<img src="docs/media/settings.webp" alt="Settings, Appearance: seven themes, wallpaper, effects" width="100%" /><br />
+<b>It looks the way you set it</b><br />
+Seven themes, seasons that change the scene, snow you can wipe away with the mouse, animated wallpapers, weather on Home. <a href="docs/FEATURES.md#look-and-sound">More</a>
 </td>
 </tr>
 </table>
 
-## A closer look
+Also in the box: a Store that compares prices across about 35 shops, a download queue, a phone that works as a controller (scan a QR code), a built-in browser with ad blocking for web apps, and seven languages. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
-<table>
-<tr>
-<td width="50%"><img src="docs/assets/shots/library.jpg" alt="Library with filters and the Play together row" /><br /><sub><b>Library.</b> Every game, filtered by store, sorted by what you played.</sub></td>
-<td width="50%"><img src="docs/assets/shots/hub.jpg" alt="A game's hub with trailer, guides, captures and stats" /><br /><sub><b>Game hub.</b> Trailer, guides, your captures and your stats for one game.</sub></td>
-</tr>
-<tr>
-<td><img src="docs/assets/shots/control.jpg" alt="The control center over a running game" /><br /><sub><b>Control center.</b> Press the Guide button during a game: sound, captures, power and more.</sub></td>
-<td><img src="docs/assets/shots/who.jpg" alt="Who is playing: the profile picker" /><br /><sub><b>Who is playing?</b> Everyone gets their own games, time and look.</sub></td>
-</tr>
-<tr>
-<td><img src="docs/assets/shots/settings.jpg" alt="Settings" /><br /><sub><b>Settings.</b> Everything reachable with the controller, nothing buried.</sub></td>
-<td><img src="docs/assets/shots/pcsetup.jpg" alt="Set up this PC for the family" /><br /><sub><b>Set up this PC.</b> A family account that starts straight into Obsydyn.</sub></td>
-</tr>
-</table>
+## How games are found
 
-<img src="docs/assets/avatars.jpg" alt="A selection of the 120 drawn profile pictures" width="100%" />
+```mermaid
+flowchart LR
+  subgraph sources [Where Obsydyn looks]
+    A[Steam, Epic, GOG, Amazon, Ubisoft, Xbox]
+    B[Heroic, Lutris, Prism, Linux app menu]
+    C[Emulators and PC ports]
+    D[Folders you add]
+  end
+  sources --> E[One adapter per source<br/>name, art, how it starts]
+  E --> F[(Your library<br/>local only)]
+  F --> G[Home, Library, Search]
+  G --> H{Play}
+  H -->|knows the real game| I[Starts the game directly]
+  H -->|new launcher| J[Learns the start once,<br/>then remembers it]
+```
+
+Each adapter lives in [`crates/obsydyn-adapters`](crates/obsydyn-adapters) and can be tested without a real PC. Obsydyn never reads or touches cracked games or their achievement files.
 
 ## Install
 
-<table>
-<tr>
-<td width="50%" valign="top">
+> [!IMPORTANT]
+> These are beta releases. Obsydyn updates itself from Settings, Updates; turn on **Beta updates** to receive pre-releases.
 
-**Windows 10 and 11**
+### Windows 10 and 11
 
 1. Download `Obsydyn_<version>_x64-setup.exe` from [Releases](https://github.com/B1progame/Obsydyn/releases).
-2. Run it. It installs for your account, without administrator rights.
-3. SmartScreen may warn because the installer is not signed yet: **More info**, then **Run anyway**.
+2. Run it. It installs for your account and needs no administrator rights.
+3. The installer is not code-signed yet, so SmartScreen may warn: choose **More info**, then **Run anyway**.
 
-</td>
-<td width="50%" valign="top">
+### Linux and Bazzite
 
-**Bazzite and other Linux**
-
-Each release has a **Flatpak**, an **AppImage**, a **.deb** and an **.rpm**. On Bazzite:
+**Flatpak, one line** (recommended on Bazzite and any distribution with Flatpak):
 
 ```sh
-flatpak install --user Obsydyn_*_x86_64.flatpak
+flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref
 ```
 
-More in [Installing](docs/wiki/Installing.md#linux).
+The repo is signed and updates arrive through `flatpak update`. Details: [docs/flatpak-repo.md](docs/flatpak-repo.md).
 
-</td>
-</tr>
-</table>
+Every release also carries these files:
 
-Obsydyn updates itself (Settings, Updates). Turn on **Beta updates** to get pre-releases as well.
+| File | Best for |
+| --- | --- |
+| `Obsydyn_<version>_x86_64.flatpak` | offline install of the same Flatpak: `flatpak install --user <file>` |
+| `Obsydyn_<version>_amd64.AppImage` | any distribution, no install: make it executable and run it |
+| `Obsydyn_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
+| `Obsydyn-<version>-1.x86_64.rpm` | Fedora and other rpm systems |
 
 <details>
-<summary><b>Build it yourself</b></summary>
+<summary><b>Bazzite notes</b></summary>
 
 <br />
 
-You need Rust (stable), Node 20 or newer, and on Windows the WebView2 runtime (part of Windows 11).
-
-```sh
-cd app && npm install && npm run dev      # the interface in a browser, with sample data
-cd app && npx tauri dev                   # the real app
-cd app && npx tauri build                 # the installer, in target/release/bundle
-cargo test --workspace                    # tests
-```
-
-More in [Building](docs/wiki/Building.md) and [Packaging and testing](docs/PACKAGING-AND-TESTING.md).
+- Bazzite is image-based, so use the Flatpak or the AppImage, not the rpm.
+- Obsydyn starts games on the host through `flatpak-spawn --host`, so the Flatpak asks for host access. That is how a launcher can see your other launchers.
+- `packaging/install-bazzite.sh` installs the AppImage to `~/Applications`, adds a menu entry and opens it.
+- The Settings, Startup page can set up a family account that signs in by itself and opens Obsydyn. This set-up is written but has not been proven on a real Bazzite PC yet.
 
 </details>
+
+More: [wiki, Installing](docs/wiki/Installing.md).
+
+## Controllers and button style
+
+Xbox pads, DualSense, DualSense Edge, DualShock 4, Switch Pro and most XInput pads work, over USB or Bluetooth. Drifting sticks are measured and ignored.
+
+| Xbox | PlayStation | Does |
+| :---: | :---: | --- |
+| A | Cross | choose |
+| B | Circle | back |
+| Y | Triangle | options for the selected item |
+| X | Square | the screen's extra action |
+| View / Menu | Create / Options | search, menus |
+| Guide | PS | Home, or the control center during a game |
+| LB / RB | L1 / R1 | switch tabs |
+
+Button style: pick PlayStation, Xbox or Nintendo prompts in Settings, Controllers. For games that offer a safe setting, Obsydyn switches it before launch, keeps a backup and has a **Restore all**. Games with anti-cheat or online play are never touched. A phone works as a pad or a remote with a keyboard: scan the QR code on Home.
+
+More: [wiki, Controllers](docs/wiki/Controllers.md).
+
+## What is tested
+
+Honest status for beta 22:
+
+| Area | State |
+| --- | --- |
+| Rust core and adapters, interface checks | 257 automated tests pass on Linux and Windows in CI |
+| Windows 10 and 11, normal use | the main development platform |
+| Linux and Bazzite | builds and packages in CI; **not yet verified on a real Bazzite PC**, including the boot-into-Obsydyn session |
+| Remapping buttons inside games | **not tested on real hardware** (needs the free ViGEmBus driver on Windows) |
+| DualSense extras: light bar, mute button, touchpad as mouse | **not tested on real hardware** |
+| The experimental button overlay on running games | **not tested on real games**; off by default |
+| Wi-Fi and Bluetooth inside Obsydyn on Linux | **not tested on real hardware** |
+| Parental limits | enforced in the interface only; hardening is on the [roadmap](ROADMAP.md) |
+
+If something fails on your hardware, the [bug report form](https://github.com/B1progame/Obsydyn/issues/new?template=bug_report.yml) asks for the few facts needed to fix it.
+
+## Languages
+
+English, Deutsch, Français, Español, Italiano, Português and Polski. The system language is suggested at first start and you can change it any time. Translations are plain JSON files in [`app/src/lang`](app/src/lang); see [CONTRIBUTING.md](CONTRIBUTING.md#translate-obsydyn) to add or fix one.
+
+## Privacy
+
+Obsydyn works offline and sends nothing about you by default. Profile photos, PINs, play time and settings stay on your PC. If you turn on anonymous reports, it sends once a week which launchers were found and how many of their games can start, and nothing else; Settings, About shows the exact report first. The full list of network calls is in [wiki, Privacy](docs/wiki/Privacy.md).
+
+## Build from source
+
+You need Rust (stable), Node 20 or newer, and on Windows the WebView2 runtime. On Linux you also need the Tauri 2 dependencies (`webkit2gtk-4.1`, `libayatana-appindicator`, `librsvg`).
+
+```sh
+cd app
+npm install
+npm run dev          # the interface in a browser, with sample data
+npx tauri dev        # the real app
+npx tauri build      # installer or packages in target/release/bundle
+
+cargo test --workspace    # Rust tests
+npx svelte-check          # interface checks, run inside app/
+```
 
 <details>
 <summary><b>How it is built</b></summary>
@@ -162,33 +221,29 @@ flowchart LR
 | Folder | What it holds |
 | --- | --- |
 | `crates/obsydyn-core` | profiles, settings, play time (SQLite) |
-| `crates/obsydyn-adapters` | one adapter per launcher: finds games and how to start them |
-| `app/src-tauri` | the native app: windows, launching, screenshots, controllers, config files, updates |
-| `app/src` | the interface, Svelte 5 |
-| `feed` | the sentences Home shows; the app fetches new ones once a day |
-| `anim`, `promo` | the startup animation and the promo film |
+| `crates/obsydyn-adapters` | finds games and how to start them, per launcher |
+| `app/src-tauri` | the native app: windows, launching, captures, controllers, updates |
+| `app/src` | the interface in Svelte 5, and `lang/` for translations |
+| `packaging` | Flatpak manifest and the Bazzite install script |
+| `feed` | the daily sentences Home shows |
+
+More: [wiki, Building](docs/wiki/Building.md) and [Packaging and testing](docs/PACKAGING-AND-TESTING.md).
 
 </details>
 
-## Privacy
+## Roadmap and ideas
 
-Obsydyn works offline and sends nothing about you. If you turn on anonymous reports (asked once), it
-sends once a week which launchers were found and how many of their games can start. Nothing else.
-Profile photos, PINs, play time and settings stay on your PC. Details in [Privacy](docs/wiki/Privacy.md).
+What is built, what is in progress and what comes next is in [ROADMAP.md](ROADMAP.md). Ideas that are not promised yet, each with a rough size, are in [docs/IDEAS.md](docs/IDEAS.md). Release notes are in [docs/releases](docs/releases).
 
-## Support and license
+## Contributing
 
-Obsydyn is made by one person. If it makes your sofa better, a coffee helps keep it going: the
-Support row in Settings, About links there once it is set up.
+Bug reports with a log, translations and small fixes are the most useful. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems go through [SECURITY.md](SECURITY.md), not public issues. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-The code is **source-available**, not open source. You can read it, build it and run it for your
-own use; sharing builds, selling, or reusing the code needs written permission. See
-[LICENSE](LICENSE). Third-party parts keep their own licenses; game names and artwork belong to
-their owners.
+## License
+
+Obsydyn is **source-available**, not open source. You can read it, build it and run it for your own use. Sharing builds, selling it or reusing the code needs written permission. See [LICENSE](LICENSE). Third-party parts keep their own licenses; game names and artwork belong to their owners.
 
 <div align="center">
 <br />
-<img src="app/src-tauri/icons/128x128@2x.png" width="56" alt="" />
-<br />
-<sub>Obsydyn · made for the sofa</sub>
+<sub>Obsydyn is made by one person, for the sofa.</sub>
 </div>

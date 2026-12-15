@@ -1,6 +1,6 @@
 // While a game runs: its own volume, the bedtime of a child's profile, and notices shown over the game.
 import { api } from './api'
-import { app, byId, gs, pv, setG, setP, toast } from './state.svelte'
+import { app, byId, gs, pid, pv, setG, setP, toast } from './state.svelte'
 import type { Game } from './types'
 
 /** A notice over the running game, in the same small card as a trophy. */
@@ -26,36 +26,40 @@ export async function volumeEnd(id: string) {
   } catch {}
 }
 
-// ---- bedtime: a child's profile can have a time when games end for the day ----
-/** Minutes until bedtime today (negative once it has passed), or null without one. */
-export function toBedtime(): number | null {
-  const b = pv('bedtime', 'off')
-  if (b === 'off') return null
-  const [h, m] = b.split(':').map(Number)
-  const now = new Date()
-  const mins = h * 60 + m - (now.getHours() * 60 + now.getMinutes())
-  // after midnight and before 5 it still counts as past bedtime
-  return now.getHours() < 5 ? -1 : mins
+// ---- bedtime and today's time: the app counts and decides (it knows the clock and what was played); this shows it ----
+/** Today's numbers for the active profile, from the app. Minutes to bedtime are zero or less once it has started. */
+export const fam = $state({ used: 0, limit: null as number | null, bonus: 0, bedLeft: null as number | null, bedOk: false, mode: 'quit' })
+export async function refreshFam() {
+  try {
+    const s = await api.familyStatus(pid())
+    fam.used = s.used; fam.limit = s.limit; fam.bonus = s.bonus; fam.bedLeft = s.bed_left; fam.bedOk = s.bed_ok; fam.mode = s.mode
+    app.today = s.used
+  } catch {}
 }
+/** Minutes until bedtime (zero or less once it has started), or null without one. */
+export const toBedtime = () => fam.bedLeft
 let told = ''
-/** Called every 5 s while a game runs. Gentle notes at 15 and 5 minutes, then as the time limit says. */
+/** Called every 5 s while a game runs, after refreshFam. A calm card over the game 10 minutes and 2 minutes before, then as the time limit says. */
 export function bedtimeTick() {
-  const left = toBedtime()
+  const left = fam.bedLeft
   const run = app.running[0]
-  if (left === null || !run) return
-  const key = new Date().toDateString() + ':' + (left > 10 ? 15 : left > 0 ? 5 : 0)
-  if (left <= 15 && left > 10 && told !== key) { told = key; notice('Bedtime in 15 minutes', 'A good moment to find a save point'); toast('Bedtime in 15 minutes. A good moment to find a save point.', 8000) }
-  else if (left <= 5 && left > 0 && told !== key) { told = key; notice('Bedtime in 5 minutes', 'Save your game now'); app.warn = { minutes: left } }
-  else if (left <= 0 && told !== key) {
-    told = key
-    if (pv('limit_mode', 'quit') === 'warn') { notice('It is bedtime', 'Good night'); return }
+  if (left === null || !run || fam.bedOk) return
+  const stage = left > 10 ? 99 : left > 2 ? 10 : left > 0 ? 2 : 0
+  if (stage === 99) return
+  const key = pid() + ':' + new Date().toDateString() + ':' + stage
+  if (told === key) return
+  told = key
+  if (stage === 10) { notice('Bedtime in 10 minutes', 'A good moment to find a save point'); toast('Bedtime in 10 minutes. A good moment to find a save point.', 8000, 'family') }
+  else if (stage === 2) { notice('Bedtime in 2 minutes', 'Save your game now'); toast('Bedtime in 2 minutes. Save your game now.', 8000, 'family') }
+  else {
+    if (fam.mode === 'warn') { notice('It is bedtime', 'Good night'); return }
     notice('It is bedtime', 'The game closes now. Good night.')
-    toast('It is bedtime. Closing the game.', 6000)
+    toast('It is bedtime. Closing the game.', 6000, 'family')
     setTimeout(() => { if (app.running[0]) api.quitGame(app.running[0].game) }, 20000)
   }
 }
 /** Starting a game after bedtime needs the parent PIN, like going over the daily time. */
-export const pastBedtime = () => { const l = toBedtime(); return l !== null && l <= 0 }
+export const pastBedtime = () => fam.bedLeft !== null && fam.bedLeft <= 0 && !fam.bedOk
 
 // ---- collections: the person's own groups of games ----
 export type Collections = Record<string, string[]>

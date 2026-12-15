@@ -9,6 +9,7 @@
   import Avatar from './Avatar.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
   import { t } from './i18n'
+  import { askOwn, lockText } from './parent.svelte'
 
   let mode = $state<'pick' | 'add' | 'pin' | 'menu' | 'setpin'>('pick')
   let guest = $state(false)
@@ -29,7 +30,11 @@
     await go(i)
   }
   async function go(i: number) { await chooseProfile(i); closeOv('who') }
-  function checkPin(p: string) { if (p === app.profiles[target].pin) go(target); else pinCmp?.wrong() }
+  let pinNote = $state('')
+  async function checkPin(p: string) {
+    const r = await api.pinCheck(app.profiles[target].id!, p)
+    if (r.ok) { pinNote = ''; go(target) } else { pinNote = lockText(r); pinCmp?.wrong() }
+  }
   async function create() {
     const n = name.trim() || (guest ? 'Guest' : 'Player')
     const i = await addProfile(n, guest)
@@ -75,14 +80,14 @@
     <Keys bind:value={name} onenter={create} max={16} />
     <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : 'Profiles keep their own saves, look, favourites and play time.'}</div>
   {:else if mode === 'pin'}
-    <Pin bind:this={pinCmp} title="Enter the PIN for {app.profiles[target].name}" onsubmit={checkPin} oncancel={() => (mode = 'pick')} />
+    <Pin bind:this={pinCmp} note={pinNote} title="Enter the PIN for {app.profiles[target].name}" onsubmit={checkPin} oncancel={() => (mode = 'pick')} />
   {:else if mode === 'setpin'}
-    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; p.pin = code; await api.settingsSet(p.id, 'pin', code); toast('PIN set'); mode = 'pick' }} oncancel={() => (mode = 'menu')} />
+    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; const r = await api.pinSet(p.id!, code); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = 'set'; toast('PIN set'); mode = 'pick' }} oncancel={() => (mode = 'menu')} />
   {:else if mode === 'menu'}
     <div class="lg-title title">{app.profiles[target].name}</div>
     <div class="menu">
       {#if temp(target)}<button class="lg-pill" data-f data-default onclick={() => keep(target)}><Icon name="heart" size={24} />{t('keep')}</button>{/if}
-      <button class="lg-pill" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (!p.pin) { mode = 'setpin'; return } p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
+      <button class="lg-pill" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (!p.pin) { mode = 'setpin'; return } const cur = await askOwn(p.id!, 'Enter the current PIN'); if (cur === null) return; const r = await api.pinSet(p.id!, '', cur); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = null; toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
       <button class="lg-pill" data-f onclick={() => (picking = target)}><Icon name="image" size={24} />Change picture</button>
       {#if app.profiles.length > 1}<button class="lg-pill danger" data-f onclick={() => remove(target)}><Icon name="x" size={24} />{t('remove')}</button>{/if}
     </div>

@@ -13,6 +13,7 @@
   import { t } from './i18n'
   import { onMount, untrack } from 'svelte'
   import Family from './Family.svelte'
+  import { COLOR_MODES } from './access.svelte'
   import SetupPc from './SetupPc.svelte'
   import Scene from './SetupScene.svelte'
   import Language from './SetupLanguage.svelte'
@@ -24,6 +25,7 @@
     { id: 'language', label: 'Language', icon: 'globe', title: '', text: '' },
     ...(hasProfile ? [] : [{ id: 'profile', label: 'Profile', icon: 'user', title: 'Who are you?', text: 'Every player has their own saves, look, favourites and play time. You can add more people later.' }]),
     { id: 'family', label: 'Family', icon: 'users', title: 'Your family', text: 'The first profile manages the family: a PIN keeps settings, approvals and extra time with you. Children get a daily time you can change any time.' },
+    { id: 'access', label: 'Easy to see', icon: 'eye', title: 'Make it easy to see', text: 'Bigger text, colours that work for colour blindness, and calmer motion. A screen reader such as Narrator or Orca reads the item that is selected. You can change all of this later in Settings, Look.' },
     { id: 'pc', label: 'This PC', icon: 'monitor', title: 'Set up this PC', text: 'Choose the account this PC opens into for the family. It can sign in by itself and go straight into Obsydyn. Your own account stays as it is.' },
     { id: 'startup', label: 'Startup', icon: 'power', title: 'How should Obsydyn start?', text: 'These are the settings people usually want first. You can change them later in Settings, Startup.' },
     { id: 'look', label: 'Look', icon: 'palette', title: 'Pick a look', text: 'Choose a theme. It can follow the seasons by itself.' },
@@ -176,6 +178,13 @@
               <Keys bind:value={name} onenter={next} max={16} />
             {:else if s.id === 'family'}
               <Family />
+            {:else if s.id === 'access'}
+              <div class="rows">
+                <Row label="Large text" desc="Bigger text and buttons everywhere." kind="toggle" on={parseFloat(pv('text_scale', '1')) >= 1.2} onchange={v => setP('text_scale', v ? '1.4' : '1')} />
+                <Row label="Colour vision" desc="Accent and status colours that stay apart." kind="cycle" value={pv('cvd', 'off')} options={COLOR_MODES} onchange={v => setP('cvd', String(v))} />
+                <Row label="High contrast" kind="toggle" on={pv('contrast', 'normal') === 'high'} onchange={v => setP('contrast', v ? 'high' : 'normal')} />
+                <Row label="Reduce motion" kind="toggle" on={pbool('reduce_motion')} onchange={v => setP('reduce_motion', String(v))} />
+              </div>
             {:else if s.id === 'pc'}
               <SetupPc />
             {:else if s.id === 'startup'}

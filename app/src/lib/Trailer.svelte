@@ -2,7 +2,7 @@
   // A muted, looping trailer that fades in over its picture once it can play. Steam's trailers are
   // HLS streams, played with hls.js where the webview cannot play them itself.
   import { app } from './state.svelte'
-  let { src = null, poster = '', delay = 1200, sound = false, loop = true, onplay, onended }: { src?: string | null; poster?: string; delay?: number; sound?: boolean; loop?: boolean; onplay?: () => void; onended?: () => void } = $props()
+  let { src = null, poster = '', delay = 1200, sound = false, volume = 1, loop = true, onplay, onended }: { src?: string | null; poster?: string; delay?: number; sound?: boolean; volume?: number; loop?: boolean; onplay?: () => void; onended?: () => void } = $props()
   let video = $state<HTMLVideoElement | null>(null)
   let playing = $state(false)
 
@@ -25,6 +25,7 @@
     return () => { gone = true; clearTimeout(t); hls?.destroy(); el.oncanplay = null; el.pause(); el.removeAttribute('src'); el.load(); playing = false }
   })
   $effect(() => { if (video) video.muted = !sound })
+  $effect(() => { if (video) video.volume = Math.max(0, Math.min(1, volume)) })
 </script>
 
 <div class="tr">

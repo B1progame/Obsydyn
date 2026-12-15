@@ -4,7 +4,7 @@
   // open the next page here; Back goes to the page before. Search finds any page of that wiki.
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
-  import { wiki, fanWiki, PCGW, cleanWiki } from './wikidata.svelte'
+  import { wiki, fanWiki, PCGW, cleanWiki, rememberPage } from './wikidata.svelte'
   import { api, type WikiPage } from './api'
   import { app, closeOv, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -29,6 +29,7 @@
       const p = await api.wikiPage(wiki.site.base, title, g.title)
       if (push && page) trail = [...trail, page.title]
       page = p; html = cleanWiki(p.html); status = 'ok'
+      if (title) rememberPage(g, p.title)
       reader?.scrollTo({ top: 0 })
       setTimeout(() => focusFirst('.wk [data-default]'), 80)
     } catch (e) {
@@ -58,7 +59,12 @@
     try { await api.openUrl(page.url); toast('Opening in your browser') } catch { toast('This page cannot be opened') }
   }
   $effect(() => { backHandlers.wiki = back; return () => { delete backHandlers.wiki } })
-  onMount(() => { load(null, false) })
+  onMount(() => {
+    const q0 = wiki.query, s0 = wiki.start
+    wiki.query = ''; wiki.start = ''
+    if (s0) { load(s0, false); return }
+    load(null, false).then(() => { if (q0 && status === 'ok') { searching = true; q = q0; setTimeout(() => focusFirst('.wk .res [data-f]'), 400) } })
+  })
 </script>
 
 <div class="wk" data-ov>

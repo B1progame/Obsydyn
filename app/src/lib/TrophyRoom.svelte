@@ -8,7 +8,9 @@
   import TrophyArt from './TrophyArt.svelte'
   import { app, byId, closeOv, toast, profile } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf, OWN_ART, mcFrame } from './trophies.svelte'
+  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf, OWN_ART, mcFrame, momentOf, isPinned, togglePin, nextEasiest, SHOWCASE_MAX } from './trophies.svelte'
+  import { api, type ShareInfo } from './api'
+  import type { Trophy } from './api'
   // pictures that failed to load (offline, a moved file): the drawn trophy stands in
   const bad: Record<string, boolean> = $state({})
   // the first of a game's pictures that has not failed
@@ -20,6 +22,18 @@
   import type { GameTrophies } from './api'
 
   let filter = $state<'all' | 'got' | 'not'>('all')
+  // the card of one earned trophy: the picture of the game at that moment, the trophy and the date
+  let card = $state<{ g: GameTrophies; t: Trophy } | null>(null)
+  let cardImg = $state('')
+  let share = $state<ShareInfo | null>(null)
+  let left = $state(0)
+  const cardFile = $derived(card ? momentOf(card.g.game, card.t.id) : '')
+  $effect(() => { cardImg = ''; share = null; if (cardFile) api.momentImage(cardFile).then(u => (cardImg = u)).catch(() => {}) })
+  $effect(() => { if (!share) return; const end = Date.now() + share.secs * 1000; left = share.secs; const i = setInterval(() => { left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!left) share = null }, 1000); return () => clearInterval(i) })
+  async function sendToPhone() { if (cardFile) try { share = await api.shareCapture(cardFile) } catch (e) { toast(String(e)) } }
+  function openCard(g: GameTrophies, t: Trophy) { card = { g, t }; setTimeout(() => focusFirst('.mc [data-f]'), 60) }
+  const nextAll = $derived(nextEasiest(5))
+  const pctText = (r: number) => (r < 1 ? r.toFixed(1) : Math.round(r)) + '%'
   const games = $derived([...(tro.list ?? [])].sort((a, b) => lastEarned(b) - lastEarned(a) || done(b) / b.list.length - done(a) / a.list.length))
   const c = $derived(counts(tro.list))
   const lv = $derived(level(c))
@@ -27,13 +41,14 @@
   const earned = $derived((tro.list ?? []).reduce((n, g) => n + done(g), 0))
   const cur = $derived(tro.open ? (tro.list ?? []).find(g => g.game === tro.open) ?? null : null)
   const shown = $derived(cur ? [...cur.list].sort((a, b) => (b.earned ?? -1) - (a.earned ?? -1)).filter(t => filter === 'all' || (filter === 'got') === (t.earned !== null)) : [])
+  const nextHere = $derived(cur ? nextEasiest(3, cur.game) : [])
   const pct = (g: GameTrophies) => (g.list.length ? Math.round((done(g) / g.list.length) * 100) : 0)
   const gameCounts = (g: GameTrophies) => counts([g])
   const date = (s: number) => s ? new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : 'Earned'
 
   $effect(() => { app.games.length; loadTrophies() })
   function openGame(g: GameTrophies) { tro.open = g.game; filter = 'all'; setTimeout(() => focusFirst('.tr .side [data-f]'), 60) }
-  function back() { if (tro.open) { const id = tro.open; tro.open = ''; setTimeout(() => (document.querySelector(`.tr [data-game="${CSS.escape(id)}"]`) as HTMLElement | null)?.focus(), 60) } else closeOv('trophies') }
+  function back() { if (card) { const c = card; card = null; setTimeout(() => (document.querySelector(`.tr [data-tro="${CSS.escape(c.t.id)}"]`) as HTMLElement | null)?.focus(), 60); return } if (tro.open) { const id = tro.open; tro.open = ''; setTimeout(() => (document.querySelector(`.tr [data-game="${CSS.escape(id)}"]`) as HTMLElement | null)?.focus(), 60) } else closeOv('trophies') }
   $effect(() => { backHandlers.trophies = back; return () => { delete backHandlers.trophies } })
   $effect(() => { if (tro.list) setTimeout(() => focusFirst(tro.open ? '.tr .side [data-f]' : '.tr .games [data-f]'), 80) })
 </script>
@@ -69,6 +84,16 @@
       <div class="st lg-inset"><b>{tro.list.length}</b><span>games with trophies</span></div>
       <div class="st lg-inset"><b>{c.platinum}</b><span>completed to 100%</span></div>
     </div>
+    {#if nextAll.length}
+      <div class="next lg-inset">
+        <span class="nl">Next easiest</span>
+        <div class="nrow">
+          {#each nextAll as n (n.g.game + n.t.id)}
+            <button class="ni lg-pill sm quiet" data-f onclick={() => { tro.open = n.g.game; filter = 'not' }}><b>{pctText(n.pct)}</b><span>{n.t.name}</span><small>{titleOf(n.g)}</small></button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div class="games scroll">
       {#each games as g (g.game)}
         {@const gc = gameCounts(g)}
@@ -98,6 +123,12 @@
         <div class="filters">
           {#each [['all', 'All'], ['got', 'Earned'], ['not', 'Not earned']] as [k, l]}<button class="seg lg-pill sm quiet" class:on={filter === k} data-f onclick={() => (filter = k as typeof filter)}>{l}</button>{/each}
         </div>
+        {#if nextHere.length}
+          <div class="next side lg-inset">
+            <span class="nl">Next easiest</span>
+            {#each nextHere as n (n.t.id)}<div class="nh"><b>{pctText(n.pct)}</b><span>{n.t.name}</span></div>{/each}
+          </div>
+        {/if}
         {#if !tro.rarity[cur.game] && !cur.list.some(t => t.tier)}<div class="hint">{app.offline ? 'Offline: trophy grades need the internet once.' : 'Grades follow how rare each one is among Steam players.'}</div>{/if}
       </aside>
       <div class="list scroll">
@@ -105,7 +136,7 @@
           {@const tier = tierOf(cur.game, t)}
           {@const r = rarityOf(cur.game, t)}
           {@const secret = t.hidden && t.earned === null}
-          <button class="tro lg-inset" class:got={t.earned !== null} data-f onclick={() => toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000)}>
+          <button class="tro lg-inset" class:got={t.earned !== null} data-f data-tro={t.id} onclick={() => (t.earned !== null && !secret ? openCard(cur!, t) : toast(secret ? 'A hidden trophy. Its name shows once you earn it.' : t.name + (t.desc ? ': ' + t.desc : ''), 5000))}>
             <span class="ic" class:grey={dimmed(t)}>
               {#if cur.source === 'minecraft'}
                 <TrophyArt frame={mcFrame(tier)} src={bad[pic(t)] ? '' : pic(t)} dim={t.earned === null} />
@@ -124,11 +155,36 @@
             <span class="txt"><span class="tn">{secret ? 'Hidden trophy' : t.name}</span><span class="td">{secret ? 'Keep playing to find out' : t.desc}</span></span>
             <span class="meta">
               <span class="rar">{r !== null ? (r < 1 ? r.toFixed(1) : Math.round(r)) + '% of players' : ''}</span>
-              <span class="when">{t.earned !== null ? date(t.earned) : 'Not earned'}</span>
+              <span class="when">{#if t.earned !== null && momentOf(cur.game, t.id)}<Icon name="camera" size={16} />{/if}{#if isPinned(cur.game, t.id)}<Icon name="star" size={16} />{/if}{t.earned !== null ? date(t.earned) : 'Not earned'}</span>
             </span>
             <Cup {tier} size={34} dim={t.earned === null} />
           </button>
         {:else}<div class="muted pad">Nothing here.</div>{/each}
+      </div>
+    </div>
+  {/if}
+  {#if card}
+    {@const tier = tierOf(card.g.game, card.t)}
+    {@const r = rarityOf(card.g.game, card.t)}
+    <div class="mc-wrap">
+      <div class="mc lg" role="dialog" aria-label="Trophy moment">
+        <div class="shot">
+          {#if cardImg}<img src={cardImg} alt="" />{:else}<span class="noshot"><Cup {tier} size={110} /></span>{/if}
+          <span class="gm">{titleOf(card.g)}</span>
+        </div>
+        <div class="mi">
+          <div class="mh"><Cup {tier} size={46} /><div><div class="mn">{card.t.name}</div><div class="md">{card.t.desc}</div></div></div>
+          <div class="mf"><span>{date(card.t.earned ?? 0)}</span>{#if r !== null}<span>{pctText(r)} of players</span>{/if}<span>{TIER_NAME[tier]}</span></div>
+          {#if share}
+            <div class="qr"><div class="qrimg">{@html share.qr}</div><div class="qt">Scan with your phone on the same Wi-Fi. One download, {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} left.</div></div>
+          {/if}
+          <div class="mb">
+            <button class="lg-pill sm" data-f data-default onclick={() => togglePin(card!.g.game, card!.t.id)}><Icon name="star" size={20} />{isPinned(card.g.game, card.t.id) ? 'Unpin from profile' : 'Pin to profile'}</button>
+            {#if cardFile}<button class="lg-pill sm" data-f onclick={sendToPhone}><Icon name="phone" size={20} />Send picture to phone</button>{/if}
+            <button class="lg-pill sm" data-f onclick={back}>Close</button>
+          </div>
+          <div class="mt">{SHOWCASE_MAX} trophies fit on your profile.</div>
+        </div>
       </div>
     </div>
   {/if}
@@ -146,7 +202,7 @@
   .ring .bg { stroke: rgba(255, 255, 255, 0.12); }
   .ring .fg { stroke: var(--ac); stroke-linecap: round; transition: stroke-dasharray 0.8s var(--ease); }
   .lvn { position: absolute; left: 16px; width: 78px; height: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-  .lvn small { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  .lvn small { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
   .lvn b { font-size: 1.8rem; font-weight: 800; }
   .tiers { display: flex; gap: 18px; padding-left: 6px; }
   .tc { display: flex; align-items: center; gap: 7px; }
@@ -203,6 +259,25 @@
   .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #fff; animation: sp 0.9s linear infinite; }
   @keyframes sp { to { transform: rotate(360deg); } }
   .pad { padding: 20px; }
+  .next { display: flex; align-items: center; gap: 18px; padding: 12px 20px; border-radius: 30px; }
+  .next.side { flex-direction: column; align-items: stretch; gap: 8px; border-radius: 24px; }
+  .nl { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); flex: none; }
+  .nrow { display: flex; gap: 10px; flex: 1; min-width: 0; overflow: hidden; }
+  .ni { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+  .ni b { font-variant-numeric: tabular-nums; } .ni span { overflow: hidden; text-overflow: ellipsis; } .ni small { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  .nh { display: flex; gap: 10px; align-items: baseline; font-size: 0.95rem; } .nh b { font-variant-numeric: tabular-nums; flex: none; } .nh span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+  .mc-wrap { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(4, 5, 10, 0.72); backdrop-filter: blur(14px); animation: in 0.25s var(--ease); }
+  .mc { width: 1180px; border-radius: 40px; overflow: hidden; display: grid; grid-template-columns: 640px 1fr; }
+  .shot { position: relative; background: #05060a; min-height: 400px; } .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .noshot { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 70%); }
+  .gm { position: absolute; left: 18px; bottom: 14px; padding: 6px 14px; border-radius: 20px; background: rgba(8, 10, 20, 0.7); font-weight: 650; }
+  .mi { padding: 34px 36px; display: flex; flex-direction: column; gap: 18px; }
+  .mh { display: flex; gap: 16px; align-items: flex-start; } .mn { font-size: 1.9rem; font-weight: 780; letter-spacing: -0.02em; } .md { color: var(--lg-sub); font-size: 1.1rem; margin-top: 4px; }
+  .mf { display: flex; gap: 18px; flex-wrap: wrap; color: var(--dim); font-weight: 600; }
+  .mb { display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto; }
+  .mt { color: var(--faint); font-size: 0.9rem; }
+  .qr { display: flex; gap: 16px; align-items: center; } .qrimg { width: 150px; height: 150px; border-radius: 16px; overflow: hidden; flex: none; background: #fff; } .qrimg :global(svg) { width: 100%; height: 100%; display: block; } .qt { color: var(--lg-sub); }
   .gi { width: 100%; height: 100%; object-fit: cover; }
   /* rows keep their height: a clipped row may otherwise be squeezed when the list is long */
   .list > :global(*) { flex-shrink: 0; }

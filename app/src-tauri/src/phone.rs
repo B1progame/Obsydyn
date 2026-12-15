@@ -105,6 +105,23 @@ impl Remote {
 }
 
 static SERVER: OnceLock<Arc<Server>> = OnceLock::new();
+
+/// The text field that Obsydyn shows on the TV right now (the on-screen keyboard): a counter that goes up
+/// on every change, and its title and text. Only the phone that holds the remote is shown it, so only the
+/// active profile's phone can type into it. Fields for secrets are never put here.
+static FIELD: Mutex<(u64, Option<(String, String)>)> = Mutex::new((0, None));
+
+/// Clean text from a phone: no control characters (new lines only where allowed), a length limit.
+fn clean_text(s: &str, max: usize, lines: bool) -> String { s.chars().filter(|c| !c.is_control() || (lines && *c == '\n')).take(max).collect() }
+
+/// The interface shows or closes a text field (open with its title and the text so far).
+#[tauri::command]
+pub fn phone_field(open: bool, title: String, value: String) {
+    if let Ok(mut f) = FIELD.lock() {
+        let next = open.then(|| (clean_text(&title, 80, false), clean_text(&value, 400, false)));
+        if f.1 != next { f.0 += 1; f.1 = next }
+    }
+}
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
 fn random_key() -> String {
@@ -118,7 +135,7 @@ fn lan_ip() -> String {
     UdpSocket::bind("0.0.0.0:0").and_then(|s| { s.connect("8.8.8.8:80")?; s.local_addr() }).map(|a| a.ip().to_string()).unwrap_or_else(|_| "127.0.0.1".into())
 }
 
-fn qr_svg(text: &str) -> String {
+pub fn qr_svg(text: &str) -> String {
     qrcode::QrCode::new(text.as_bytes()).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(320, 320).quiet_zone(true).dark_color(qrcode::render::svg::Color("#0a0c14")).light_color(qrcode::render::svg::Color("#ffffff")).build()).unwrap_or_default()
 }
 
@@ -168,6 +185,7 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
     if !req.to_ascii_lowercase().contains("upgrade: websocket") {
         let mut sink = vec![0u8; n];
         let _ = stream.read(&mut sink);
+        if let Some(tok) = path.strip_prefix("/share/") { crate::share::serve(&mut stream, tok.split(['?', '#']).next().unwrap_or("")); return Ok(()) }
         let (code, kind, body) = if path.starts_with("/?") && key_ok(s, &path) { ("200 OK", "text/html; charset=utf-8", PAGE.to_string()) }
             else { ("403 Forbidden", "text/plain", "Scan the QR code on the TV again.".to_string()) };
         let _ = write!(stream, "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
@@ -188,6 +206,7 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
     let mut account: Option<i64> = None;
     let mut asked = false;
     let mut last: Option<Status> = None;
+    let mut field_seen: (u64, bool) = (0, false);
     let mut answer: Option<std::sync::mpsc::Receiver<Value>> = None;
     loop {
         if s.kick.lock().unwrap().contains(&id) { let _ = send(&mut ws, json!({ "t": "bye" })); break }
@@ -198,10 +217,10 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                     joined = true;
                     account = a["id"].as_i64();
                     let seat = PhoneSeat { id, name: a["name"].as_str().unwrap_or("Guest").into(), color: a["color"].as_str().unwrap_or("#7aa2ff").into(), device: a["device"].as_str().unwrap_or("Phone").into() };
-                    s.seats.lock().unwrap().insert(id, seat.clone());
+                    let player = { let mut seats = s.seats.lock().unwrap(); seats.insert(id, seat.clone()); player_number(seats.keys().copied(), id) };
                     pad.plug();
                     let _ = app.emit("phone-seats", seats());
-                    let _ = send(&mut ws, json!({ "t": "joined", "name": seat.name, "color": seat.color, "pad": pad.real() }));
+                    let _ = send(&mut ws, json!({ "t": "joined", "name": seat.name, "color": seat.color, "pad": pad.real(), "player": player }));
                 } else {
                     wrong += 1;
                     let _ = send(&mut ws, json!({ "t": "denied", "why": a["why"] }));
@@ -217,6 +236,16 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                 let (state, name) = match &st { Status::On => ("on", String::new()), Status::Guest => ("guest", String::new()), Status::Nobody => ("nobody", String::new()), Status::Other(n) => ("other", n.clone()), Status::Lost => ("lost", String::new()) };
                 let _ = send(&mut ws, json!({ "t": "remote", "state": state, "name": name }));
                 last = Some(st);
+            }
+        }
+        // the TV's text field, for the phone that holds the remote
+        if joined {
+            let rem = s.remote.lock().unwrap().is(id);
+            let ver = FIELD.lock().map(|f| f.0).unwrap_or(0);
+            if (ver, rem) != field_seen {
+                field_seen = (ver, rem);
+                let f = if rem { FIELD.lock().ok().and_then(|f| f.1.clone()) } else { None };
+                let _ = send(&mut ws, match f { Some((title, value)) => json!({ "t": "field", "open": true, "title": title, "value": value }), None => json!({ "t": "field", "open": false }) });
             }
         }
         let is_remote = || s.remote.lock().unwrap().is(id);
@@ -241,6 +270,17 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                     "remote" if joined => { s.remote.lock().unwrap().ask(id, account); asked = true; }
                     "key" if joined && is_remote() => { let k = m["k"].as_str().unwrap_or(""); if !crate::cursor::route_key(app, k) { let _ = app.emit("phone-key", k); } }
                     "text" if joined && is_remote() => { let v = m["v"].as_str().unwrap_or(""); if !touchpad.route_text(app, v) { let _ = app.emit("phone-text", v); } }
+                    // typing into the TV's text field, and its Enter
+                    "ftext" | "fsubmit" if joined && is_remote() && FIELD.lock().map(|f| f.1.is_some()).unwrap_or(false) => {
+                        let v = clean_text(m["v"].as_str().unwrap_or(""), 400, false);
+                        let _ = app.emit("phone-field", json!({ "v": v, "submit": m["t"] == "fsubmit" }));
+                    }
+                    // a spoken search from the phone's browser (its own speech recognition): Find and Voice take the text
+                    "voice" if joined && is_remote() => {
+                        let v = clean_text(m["text"].as_str().unwrap_or(""), 200, false);
+                        let v = v.trim();
+                        if !v.is_empty() { let _ = app.emit("phone-voice", v); }
+                    }
                     // the touchpad: moves, clicks, scrolling, typing (see cursor.rs)
                     "mv" | "click" | "btn" | "scroll" | "type" | "mode" if joined && is_remote() => { if let Some(c) = crate::cursor::parse(&m) { touchpad.handle(app, c) } }
                     _ => {}
@@ -258,6 +298,9 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
     if s.seats.lock().unwrap().remove(&id).is_some() { let _ = app.emit("phone-seats", seats()); }
     Ok(())
 }
+
+/// A phone's player number: its place among the phones that are joined, oldest first (1 for the first one).
+fn player_number(ids: impl Iterator<Item = u32>, id: u32) -> u32 { ids.filter(|k| *k <= id).count() as u32 }
 
 fn stream_nodelay(ws: &tungstenite::WebSocket<TcpStream>) { let _ = ws.get_ref().set_nodelay(true); }
 
@@ -416,6 +459,41 @@ mod tests {
         assert!(!r.is(1), "a phone that left does not get it back");
         r.ask(3, Some(7));
         assert!(r.is(3));
+    }
+    #[test]
+    fn phone_text_is_cleaned() {
+        assert_eq!(clean_text("a\u{7}b\nc", 10, false), "abc");
+        assert_eq!(clean_text("a\nb", 10, true), "a\nb");
+        assert_eq!(clean_text(&"x".repeat(900), 400, false).len(), 400);
+    }
+    #[test]
+    fn the_text_field_counter_only_moves_on_a_change() {
+        phone_field(true, "Name".into(), "a".into());
+        let v1 = FIELD.lock().unwrap().0;
+        phone_field(true, "Name".into(), "a".into());
+        assert_eq!(FIELD.lock().unwrap().0, v1);
+        phone_field(true, "Name".into(), "ab".into());
+        assert_eq!(FIELD.lock().unwrap().0, v1 + 1);
+        phone_field(false, String::new(), String::new());
+        assert!(FIELD.lock().unwrap().1.is_none());
+    }
+    #[test]
+    fn player_numbers_follow_the_order_of_joining() {
+        assert_eq!(player_number([3u32, 5, 9].into_iter(), 3), 1);
+        assert_eq!(player_number([3u32, 5, 9].into_iter(), 9), 3);
+        // a phone that left gives its number back
+        assert_eq!(player_number([5u32, 9].into_iter(), 9), 2);
+    }
+    #[test]
+    fn the_page_speaks_the_protocol_the_server_reads() {
+        // every message the page sends must be one the server handles, and the page must stay one self-contained file
+        for m in ["\"join\"", "t: 'pad'", "t: 'key'", "t: 'mv'", "t: 'click'", "t: 'btn'", "t: 'scroll'", "t: 'type'", "t: 'mode'", "t: 'remote'", "t: 'ftext'", "t: 'fsubmit'", "t: 'voice'"] {
+            let m = m.replace("\"join\"", "t: 'join'");
+            assert!(PAGE.contains(&m), "{m}");
+        }
+        assert!(!PAGE.contains("src=\"http") && !PAGE.contains("href=\"http") && !PAGE.contains("fetch("));
+        // the pad state is the seven numbers `pad` expects
+        assert!(PAGE.contains("s: [st.b, st.lx, st.ly, st.rx, st.ry, st.lt, st.rt]"));
     }
     #[test]
     fn draws_a_qr_code() { assert!(qr_svg("http://192.168.1.2:47800/?k=x").contains("<svg")); }

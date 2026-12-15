@@ -1,27 +1,36 @@
 <script lang="ts">
   import Pin from './Pin.svelte'
   import { app, closeOv, playGame } from './state.svelte'
+  import { api } from './api'
   import { backHandlers } from './nav'
+  import { lockText } from './parent.svelte'
   const g = $derived(app.detailFor)
   const owner = $derived(app.profiles.find(p => p.id === g?.owner) ?? app.profiles.find(p => p.kind.kind === 'full'))
+  const bed = $derived(app.approveFor === 'bedtime')
+  // a parent decides: bedtime needs the parent PIN, a shared game its owner's PIN. The app checks it again when the game starts.
+  const needs = $derived(bed ? app.profiles.some(p => p.kind.kind === 'full' && p.pin) : !!owner?.pin)
   let cmp: ReturnType<typeof Pin> | undefined = $state()
-  function ok() { closeOv('approve'); if (g) playGame(g, true) }
-  function check(p: string) { if (p === owner?.pin) ok(); else cmp?.wrong() }
+  let note = $state('')
+  function ok(pin?: string) { closeOv('approve'); if (g) playGame(g, true, pin) }
+  async function check(code: string) {
+    const r = bed ? await api.parentCheck(code) : await api.pinCheck(owner!.id!, code)
+    if (r.ok) ok(code); else { note = lockText(r); cmp?.wrong() }
+  }
   $effect(() => { backHandlers.approve = () => closeOv('approve'); return () => { delete backHandlers.approve } })
 </script>
 
-<div class="ap" data-ov>
+<div class="ap" data-ov role="dialog" aria-modal="true" aria-label={g?.title}>
   <div class="eyebrow">{g?.title}</div>
-  {#if owner?.pin}
-    <Pin bind:this={cmp} title="{owner.name} has to approve this game" onsubmit={check} oncancel={() => closeOv('approve')} />
+  {#if needs}
+    <Pin bind:this={cmp} {note} title={bed ? 'It is past bedtime. A parent can allow one more game.' : `${owner?.name} has to approve this game`} onsubmit={check} oncancel={() => closeOv('approve')} />
   {:else}
-    <div class="h1">{owner?.name} has to approve this game</div>
-    <div class="acts"><button class="lg-pill pri" data-f data-default onclick={ok}>Approve</button><button class="lg-pill" data-f onclick={() => closeOv('approve')}>Cancel</button></div>
+    <div class="h1">{bed ? 'It is past bedtime. A parent can allow one more game.' : `${owner?.name} has to approve this game`}</div>
+    <div class="acts"><button class="lg-pill pri" data-f data-default onclick={() => ok()}>Approve</button><button class="lg-pill" data-f onclick={() => closeOv('approve')}>Cancel</button></div>
   {/if}
 </div>
 
 <style>
   .ap { position: absolute; inset: 0; z-index: 75; background: rgba(4, 5, 9, 0.86); backdrop-filter: blur(40px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
-  .h1 { font-size: 2.6rem; text-align: center; }
+  .h1 { font-size: 2.6rem; text-align: center; max-width: 1100px; }
   .acts { display: flex; gap: 16px; }
 </style>

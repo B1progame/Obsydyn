@@ -45,7 +45,7 @@ impl Layout {
     pub fn target(&self, from: usize) -> usize { self.to[from] as usize }
 }
 
-fn pressed(s: &XState, i: usize) -> bool {
+pub fn pressed(s: &XState, i: usize) -> bool {
     match i { 6 => s.lt > TRIGGER_ON, 7 => s.rt > TRIGGER_ON, _ => s.buttons & BITS[i] != 0 }
 }
 
@@ -221,7 +221,7 @@ fn xinput_state(i: u32) -> Option<XState> {
 #[cfg(windows)]
 fn xinput_rumble(i: u32, large: u8, small: u8) {
     use windows_sys::Win32::UI::Input::XboxController::{XInputSetState, XINPUT_VIBRATION};
-    let mut v = XINPUT_VIBRATION { wLeftMotorSpeed: large as u16 * 257, wRightMotorSpeed: small as u16 * 257 };
+    let mut v = XINPUT_VIBRATION { wLeftMotorSpeed: crate::pad::scale_rumble(large) as u16 * 257, wRightMotorSpeed: crate::pad::scale_rumble(small) as u16 * 257 };
     unsafe { XInputSetState(i, &mut v) };
 }
 
@@ -259,7 +259,8 @@ fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Ar
         }
         if let Ok(mut s) = status.lock() { s.source = if real.is_some() { kind.into() } else { String::new() } }
         if let Some(s) = real {
-            let o = apply(&layout.lock().map(|l| l.clone()).unwrap_or_else(|_| Layout::identity()), &s);
+            let mut o = apply(&layout.lock().map(|l| l.clone()).unwrap_or_else(|_| Layout::identity()), &s);
+            crate::gyro::add_to(&mut o);
             let g = vigem_client::XGamepad { buttons: vigem_client::XButtons { raw: o.buttons }, thumb_lx: o.lx, thumb_ly: o.ly, thumb_rx: o.rx, thumb_ry: o.ry, left_trigger: o.lt, right_trigger: o.rt };
             let _ = t.update(&g);
         }
@@ -285,7 +286,8 @@ fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Ar
 /// Starts, changes or stops the virtual controller. `layout` is the saved JSON of the layout that
 /// applies (None or a layout that changes nothing stops it).
 pub fn apply_layout(layout: Option<String>, hide: bool) -> Status {
-    let l = layout.as_deref().map(Layout::parse).filter(|l| !l.is_identity());
+    // a game played with keyboard and mouse never gets a virtual controller; the gyro as a stick needs one even without a layout
+    let l = layout.as_deref().map(Layout::parse).filter(|l| !crate::pad::kbm_active() && (!l.is_identity() || crate::gyro::stick_wanted()));
     #[cfg(windows)]
     {
         let mut g = FEED.lock().unwrap();

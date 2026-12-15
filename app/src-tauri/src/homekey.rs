@@ -106,7 +106,7 @@ mod pad {
             for i in 0..4u32 {
                 let mut st = State::default();
                 let down = unsafe { f(i, &mut st) } == 0 && st.buttons & GUIDE != 0;
-                if down && !was[i as usize] && DESKTOP.load(Ordering::SeqCst) { fire() }
+                if down && !was[i as usize] && DESKTOP.load(Ordering::SeqCst) && !crate::pad::kbm_active() { fire() }
                 was[i as usize] = down;
             }
         }

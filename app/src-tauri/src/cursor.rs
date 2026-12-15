@@ -161,7 +161,7 @@ pub fn route_key(app: &AppHandle, k: &str) -> bool {
 
 /// A pad state from a phone without a virtual controller, when Obsydyn's interface does not have the focus.
 pub fn route_pad(app: &AppHandle, keys: &mut PadKeys, st: &[i64; 7]) -> bool {
-    if main_focused(app) { return false }
+    if main_focused(app) || crate::pad::kbm_active() { return false }
     if !cfg!(windows) && app.get_webview_window("web").is_none() { return false }
     for k in keys.feed(st[0], st[1], st[2], since_start()) { route_key(app, k); }
     true
@@ -222,6 +222,11 @@ impl Session {
             }
             Msg::Type { bs, s } => { if !os::type_text(bs, &s) { page(app, &type_call(bs, &s)) } }
         }
+    }
+
+    /// A move that is already in pixels (the gyro): no pointer acceleration.
+    pub fn raw_move(&mut self, app: &AppHandle, x: i32, y: i32) {
+        if !os::mouse_move(x, y) { page(app, &format!("mv({x},{y})")) }
     }
 
     /// The remote moved to another phone: let go of a held button.

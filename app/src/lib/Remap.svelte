@@ -11,6 +11,7 @@
   import { pairs } from './Opt'
   import { CTL, NINTENDO, nameOf, changes, globalLayout, layoutFor, hasOwn, saveLayout, removeOwn, type Ctl, type Layout } from './remap'
   import { remapState, buzz } from './padfx.svelte'
+  import ControllerFx from './ControllerFx.svelte'
 
   let scope = $state('')
   const game = $derived(scope ? app.games.find(g => g.id === scope) : undefined)
@@ -82,6 +83,22 @@
   onMount(() => { pressedNow(); api.remapStatus().then(s => (remapState.status = s)).catch(() => {}); return () => { cancelAnimationFrame(raf); app.padTest = false } })
   $effect(() => { backHandlers.remap = () => { if (stage) stop(); else closeOv('remap') }; return () => { delete backHandlers.remap } })
 
+  // ---- layout files: one small .obsydyn-layout file per game and controller ----
+  async function exportLayout() {
+    try {
+      const p = await api.layoutExport(JSON.stringify(cur), game?.title ?? '', ps ? 'playstation' : 'xbox', game?.title || 'My layout')
+      if (p) toast('Layout saved')
+    } catch (e) { toast(tr(String(e).replace(/^Error: /, ''))) }
+  }
+  async function importLayout() {
+    try {
+      const i = await api.layoutImport()
+      if (!i) return
+      const l = JSON.parse(i.layout) as Layout
+      await save(l)
+      toast(i.game ? tf('Layout for {0} loaded', i.game) : 'Layout loaded')
+    } catch (e) { toast(tr(String(e).replace(/^Error: /, ''))) }
+  }
   const undo = (f: Ctl) => { const l = { ...cur }; delete l[f]; save(l) }
   async function reset() {
     if (scope && own) { await removeOwn(scope); toast('This game uses your layout again') }
@@ -107,7 +124,7 @@
     <div class="who lg-inset quiet"><Icon name="pad" size={22} />{ps ? 'PlayStation names' : 'Xbox names'}</div>
   </header>
 
-  <div class="cols">
+  <div class="cols scroll">
     <section>
       <Row label="Applies to" desc="Your layout for everything, or one game with its own" kind="cycle" value={scope} options={pairs([['', 'All games and Obsydyn'], ...games.map(g => [g.id, g.title] as [string, string])])} onchange={v => (scope = String(v))} />
       {#if scope}<Row label="Own layout for this game" desc="Off: the game uses your layout for everything" kind="toggle" on={own} onchange={v => ownToggle(!!v)} />{/if}
@@ -120,6 +137,8 @@
             <button class="lg-pill pri" data-f data-default onclick={begin}><Icon name="pad" size={24} />Change a button</button>
             <button class="lg-pill" data-f onclick={() => save({ ...cur, ...NINTENDO })}>Nintendo layout</button>
             <button class="lg-pill" data-f onclick={reset}><Icon name="refresh" size={22} />{scope && own ? 'Use my layout' : 'Reset to default'}</button>
+            <button class="lg-pill" data-f onclick={exportLayout}><Icon name="external" size={22} />Share layout</button>
+            <button class="lg-pill" data-f onclick={importLayout}><Icon name="download" size={22} />Load layout</button>
           </div>
         {:else}
           <div class="cap lg-cap">{stage === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}</div>
@@ -135,6 +154,7 @@
           <button class="seg lg-pill sm" data-f onclick={() => undo(f)} aria-label={tf('Undo {0} acts as {1}', nm(f), nm(t))}><b>{nm(f)}</b><Icon name="right" size={18} /><b>{nm(t)}</b><i>Undo</i></button>
         {:else}<span class="muted">Nothing changed. Every button does what it says.</span>{/each}
       </div>
+      <ControllerFx {scope} {ps} />
     </section>
 
     <aside class="card lg-inset">
@@ -157,7 +177,7 @@
   .h1 { font-size: 3.25rem; }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
   .who { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.0625rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 640px; gap: 48px; align-items: start; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 640px; gap: 48px; align-items: start; overflow-y: auto; padding-bottom: 8px; }
   section { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
   .card { border-radius: 34px; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
   .cap.pad { margin-top: 10px; padding-left: 6px; }

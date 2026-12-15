@@ -12,6 +12,7 @@
   import { pairs } from './Opt'
   import { focusFirst } from './nav'
   import { onMount } from 'svelte'
+  import { askParent, askOwn, lockText } from './parent.svelte'
 
   let mode = $state<'list' | 'add' | 'pin'>('list')
   let name = $state('')
@@ -31,9 +32,13 @@
 
   async function setRole(id: number, v: string) {
     role[id] = v
-    await api.settingsSet(id, 'child', String(v !== 'adult'))
-    await api.settingsSet(id, 'limit', v === 'adult' ? 'off' : v)
-    if (v !== 'adult') await api.settingsSet(id, 'limit_mode', 'quit')
+    // the app owns these (with a parent PIN set up, they ask for it)
+    const pin = await askParent()
+    if (pin === null) return
+    const q = pin || undefined
+    await api.familySet(id, 'child', String(v !== 'adult'), q)
+    await api.familySet(id, 'limit', v === 'adult' ? 'off' : v, q)
+    if (v !== 'adult') await api.familySet(id, 'limit_mode', 'quit', q)
   }
   async function add() {
     const n = name.trim(); if (!n) return
@@ -45,10 +50,21 @@
   }
   async function setPin(pin: string) {
     const p = manager; if (!p) return
-    p.pin = pin; await api.settingsSet(p.id, 'pin', pin); await setG('family_manager', String(p.id))
+    // changing an existing PIN needs the old one
+    const cur = p.pin ? await askOwn(p.id!, 'Enter the current PIN') : ''
+    if (cur === null) { mode = 'list'; return }
+    const r = await api.pinSet(p.id!, pin, cur || undefined)
+    if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); mode = 'list'; return }
+    p.pin = 'set'; await api.familySet(null, 'family_manager', String(p.id), pin).catch(() => {})
     mode = 'list'; toast('PIN set'); setTimeout(() => focusFirst('[data-default]'), 60)
   }
-  async function clearPin() { const p = manager; if (!p) return; p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed') }
+  async function clearPin() {
+    const p = manager; if (!p) return
+    const cur = await askOwn(p.id!, 'Enter the current PIN'); if (cur === null) return
+    const r = await api.pinSet(p.id!, '', cur)
+    if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return }
+    p.pin = null; toast('PIN removed')
+  }
   function go(m: typeof mode) { mode = m; setTimeout(() => focusFirst(m === 'pin' ? '.pin [data-default]' : '[data-default]'), 60) }
 </script>
 

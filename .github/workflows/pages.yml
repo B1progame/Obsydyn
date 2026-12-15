@@ -1,0 +1,218 @@
+# Publishes https://b1progame.github.io/Obsydyn/ : the website and the signed Flatpak repository.
+#   /                       the website (built from site/)
+#   /repo/                  the ostree repository Flatpak installs and updates from
+#   /obsydyn.flatpakref     one click install, also adds the repository
+#   /obsydyn.flatpakrepo    adds the repository only
+# The repository keeps its history: every run starts from the repository that is deployed now,
+# imports the newest .flatpak bundle of the releases and signs it. Setup: docs/flatpak-repo.md.
+# Without the secret FLATPAK_GPG_PRIVATE_KEY only the website is deployed.
+name: Pages
+
+on:
+  # release.yml creates the release with the workflow token, which does not start workflows,
+  # so this waits for release.yml to finish (the bundle is attached at the very end).
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release whose .flatpak bundle to publish (empty: the newest release that has one)'
+        required: false
+  push:
+    branches: [master]
+    paths: ['site/**', '.github/workflows/pages.yml', 'packaging/flatpak/*.metainfo.xml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  APP_ID: dev.obsydyn.app
+  SITE_URL: https://b1progame.github.io/Obsydyn
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  deploy:
+    # a failed release has nothing to publish
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the app metadata
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y appstream
+          appstreamcli validate --no-net packaging/flatpak/dev.obsydyn.app.metainfo.xml
+
+      # ---------------------------------------------------------------- website
+      - name: Build the website
+        run: |
+          mkdir -p out
+          if [ -f site/package.json ]; then
+            cd site
+            if [ -f package-lock.json ]; then npm ci; else npm install; fi
+            npm run build
+            for d in dist build out _site public; do
+              if [ -f "$d/index.html" ]; then built="$d"; break; fi
+            done
+            test -n "${built:-}" || { echo "::error::site/ built, but none of dist, build, out, _site, public has an index.html"; exit 1; }
+            cd ..
+            cp -a "site/$built/." out/
+          elif [ -f site/index.html ]; then
+            cp -a site/. out/
+          else
+            echo "::warning::site/ has no index.html yet, deploying a placeholder page"
+            printf '<!doctype html><meta charset="utf-8"><title>Obsydyn</title><p>Obsydyn is coming.</p>\n' > out/index.html
+          fi
+          # screenshots named in the app metadata; a file the site ships itself wins
+          mkdir -p out/assets/screenshots
+          cp -n docs/screenshots/*.jpg out/assets/screenshots/
+          touch out/.nojekyll
+
+      # ---------------------------------------------------------------- flatpak
+      - name: Is the signing key set
+        id: key
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -n "$FLATPAK_GPG_PRIVATE_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Flatpak repository skipped::The secret FLATPAK_GPG_PRIVATE_KEY is not set, so only the website is deployed. See docs/flatpak-repo.md."
+          fi
+
+      - name: Find the release to publish
+        id: rel
+        if: steps.key.outputs.present == 'true'
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh release list --limit 30 --json tagName,publishedAt --jq 'sort_by(.publishedAt) | reverse | .[].tagName' | while read -r t; do
+              if gh release view "$t" --json assets --jq '.assets[].name' | grep -q '\.flatpak$'; then echo "$t"; break; fi
+            done)
+          fi
+          if [ -z "$tag" ]; then
+            echo "::warning title=Flatpak repository skipped::No release has a .flatpak bundle yet."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Publishing $tag"
+
+      - name: Install Flatpak tools
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree gnupg appstream
+          sudo apt-get install -y appstream-compose || true
+
+      - name: Import the signing key
+        if: steps.rel.outputs.found == 'true'
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --import
+          keyid=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          test -n "$keyid" || { echo "::error::the secret does not contain a GPG private key"; exit 1; }
+          gpg --export "$keyid" > "$RUNNER_TEMP/obsydyn-repo.gpg"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "KEYID=$keyid" >> "$GITHUB_ENV"
+
+      - name: Restore the repository that is deployed now
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          ostree init --repo=repo --mode=archive-z2
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/repo/config")
+          case "$code" in
+            200)
+              ostree remote add --repo=repo --no-gpg-verify previous "$SITE_URL/repo/"
+              ostree pull --repo=repo --mirror previous
+              ostree refs --repo=repo
+              ;;
+            404) echo "No repository is deployed yet, starting a new one." ;;
+            *) echo "::error::Could not read $SITE_URL/repo/config (HTTP $code). Stopping so the history is not lost."; exit 1 ;;
+          esac
+          curl -sf "$SITE_URL/flatpak-release.txt" -o previous-release.txt || true
+
+      - name: Add the release to the repository and sign it
+        if: steps.rel.outputs.found == 'true'
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          if [ "$(cat previous-release.txt 2>/dev/null)" != "$TAG" ]; then
+            gh release download "$TAG" --pattern '*.flatpak' --dir bundle
+            test "$(ls bundle/*.flatpak | wc -l)" -eq 1
+            flatpak build-import-bundle --gpg-sign="$KEYID" --gpg-homedir="$GNUPGHOME" --update-appstream repo bundle/*.flatpak
+          else
+            echo "$TAG is already in the repository."
+          fi
+          echo "$TAG" > flatpak-release.txt
+          ostree refs --repo=repo
+          test -n "$(ostree refs --repo=repo | grep "^app/$APP_ID/")" || { echo "::error::the repository has no ref for $APP_ID"; exit 1; }
+          flatpak build-update-repo --gpg-sign="$KEYID" --gpg-homedir="$GNUPGHOME" \
+            --title="Obsydyn" --generate-static-deltas repo
+          ostree summary --repo=repo --view | head -20
+
+      - name: Write the repository files into the site
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          cp -rL repo out/repo
+          cp flatpak-release.txt out/flatpak-release.txt
+          cp "$RUNNER_TEMP/obsydyn-repo.gpg" out/obsydyn-repo.gpg
+          gpg_key=$(base64 -w0 "$RUNNER_TEMP/obsydyn-repo.gpg")
+          cat > out/obsydyn.flatpakrepo <<REPO
+          [Flatpak Repo]
+          Title=Obsydyn
+          Url=$SITE_URL/repo/
+          Homepage=$SITE_URL/
+          Comment=Obsydyn, the controller-first game launcher
+          Icon=https://raw.githubusercontent.com/B1progame/Obsydyn/master/packaging/obsydyn.png
+          GPGKey=$gpg_key
+          REPO
+          cat > out/obsydyn.flatpakref <<REF
+          [Flatpak Ref]
+          Name=$APP_ID
+          Branch=master
+          Title=Obsydyn
+          Url=$SITE_URL/repo/
+          SuggestRemoteName=obsydyn
+          Homepage=$SITE_URL/
+          Icon=https://raw.githubusercontent.com/B1progame/Obsydyn/master/packaging/obsydyn.png
+          RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          IsRuntime=false
+          GPGKey=$gpg_key
+          REF
+          cat out/obsydyn.flatpakref | cut -c1-100
+
+      - name: The repository installs and updates
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --gpg-import="$RUNNER_TEMP/obsydyn-repo.gpg" test-obsydyn "file://$PWD/out/repo"
+          flatpak remote-ls --user test-obsydyn --app | grep "$APP_ID"
+          flatpak install --user -y --no-deps test-obsydyn "$APP_ID//master"
+          flatpak info --user "$APP_ID"
+
+      # ---------------------------------------------------------------- deploy
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+      - id: deployment
+        uses: actions/deploy-pages@v4

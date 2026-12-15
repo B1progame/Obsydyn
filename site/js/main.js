@@ -1,0 +1,88 @@
+(function () {
+  var RM = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var REL = 'https://github.com/B1progame/Obsydyn/releases/latest';
+
+  /* reveal on scroll: progressive enhancement. Content is visible by default; only blocks that start
+     below the fold are hidden, and a timer reveals anything left, so nothing can stay faded. */
+  var rv = document.querySelectorAll('.rv');
+  function revealAll() { rv.forEach(function (n) { n.classList.add('in'); }); }
+  if ('IntersectionObserver' in window && !RM) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0 });
+    rv.forEach(function (n) {
+      if (n.getBoundingClientRect().top < window.innerHeight * 0.92) { n.classList.add('in'); return; }
+      n.classList.add('pre'); io.observe(n);
+    });
+    setTimeout(revealAll, 6000);
+    window.addEventListener('beforeprint', revealAll);
+  }
+
+  /* clips: muted loops that play only while visible; none at all with reduced motion (the poster stays) */
+  var vids = document.querySelectorAll('video.clip');
+  if (vids.length && !RM && 'IntersectionObserver' in window) {
+    var vo = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { var v = e.target; if (v.dataset.held) return; if (e.isIntersecting) { v.preload = 'auto'; var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); });
+    }, { threshold: 0.35 });
+    vids.forEach(function (v) {
+      vo.observe(v);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'vpause'; b.textContent = 'Pause'; b.setAttribute('aria-label', 'Pause the recording');
+      b.addEventListener('click', function () { if (v.paused) { v.dataset.held = ''; delete v.dataset.held; v.play(); b.textContent = 'Pause'; b.setAttribute('aria-label', 'Pause the recording'); } else { v.dataset.held = '1'; v.pause(); b.textContent = 'Play'; b.setAttribute('aria-label', 'Play the recording'); } });
+      v.parentNode.appendChild(b);
+    });
+  }
+
+  /* mobile menu */
+  var mb = document.querySelector('.nav .menu'), ml = document.getElementById('menu');
+  if (mb) {
+    var close = function () { ml.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); };
+    mb.addEventListener('click', function () { var o = ml.classList.toggle('open'); mb.setAttribute('aria-expanded', o); });
+    ml.addEventListener('click', function (e) { if (e.target.tagName === 'A') close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ml.classList.contains('open')) { close(); mb.focus(); } });
+  }
+
+  /* hero tilt follows the pointer a few degrees; off for touch and reduced motion */
+  var tilt = document.getElementById('tilt');
+  if (tilt && !RM && window.matchMedia('(pointer:fine)').matches) {
+    var st = tilt.parentNode;
+    st.addEventListener('pointermove', function (e) {
+      var r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      tilt.style.setProperty('--ry', (x * 5).toFixed(2) + 'deg'); tilt.style.setProperty('--rx', (-y * 4).toFixed(2) + 'deg');
+    });
+    st.addEventListener('pointerleave', function () { tilt.style.setProperty('--ry', '0deg'); tilt.style.setProperty('--rx', '0deg'); });
+  }
+
+  /* which system is this */
+  var ua = navigator.userAgent, isWin = /Windows/.test(ua), isLinux = /Linux|X11/.test(ua) && !/Android/.test(ua);
+  var cw = document.getElementById('card-win'), cl = document.getElementById('card-linux');
+  if (isWin && cw) cw.classList.add('you'); else if (isLinux && cl) cl.classList.add('you');
+  var label = isWin ? 'Download for Windows' : isLinux ? 'Download for Linux' : 'Download';
+  document.querySelectorAll('[data-label]').forEach(function (a) { a.querySelector('span').textContent = label; });
+
+  /* latest release: version and direct links. Falls back to the plain "latest" link. */
+  function size(n) { return n > 1e8 ? Math.round(n / 1e6) + ' MB' : (n / 1e6).toFixed(0) + ' MB'; }
+  fetch('https://api.github.com/repos/B1progame/Obsydyn/releases?per_page=1', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .then(function (list) {
+      var rel = list && list[0]; if (!rel) return;
+      var pretty = rel.tag_name.replace(/^v/, '').replace('-beta.', ' beta ');
+      var v = document.getElementById('ver'); if (v) v.textContent = 'Version ' + pretty + ' for Windows 10 and 11, Linux, Bazzite';
+      var rl = document.getElementById('rel-line'); if (rl) rl.textContent = 'Version ' + pretty + (rel.prerelease ? ' is a beta.' : '.') + ' Pick the file for your system.';
+      var by = function (ext) { return (rel.assets || []).filter(function (a) { return a.name.toLowerCase().slice(-ext.length) === ext.toLowerCase(); })[0]; };
+      document.querySelectorAll('[data-asset]').forEach(function (a) {
+        var f = by(a.getAttribute('data-asset')); if (!f) return;
+        a.href = f.browser_download_url; var s = a.querySelector('[data-size]'); if (s) s.textContent = size(f.size);
+      });
+      var main = by(isWin ? 'setup.exe' : '.flatpak');
+      if (main) document.querySelectorAll('[data-dl="auto"]').forEach(function (a) { a.href = main.browser_download_url; });
+    })
+    .catch(function () { /* offline or rate limited: links already point at the latest release page */ });
+
+  /* sentence feed: the same file the app reads */
+  var sEl = document.getElementById('sentence'), sb = document.getElementById('another'), list = [], k = 0;
+  fetch('feed/sentences.json').then(function (r) { return r.json(); }).then(function (j) {
+    list = (j.sentences || []).map(function (s) { return s.en; }).filter(Boolean);
+    if (list.length) { k = Math.floor(Math.random() * list.length); sEl.textContent = list[k]; }
+  }).catch(function () {});
+  if (sb) sb.addEventListener('click', function () { if (list.length < 2) return; var n; do { n = Math.floor(Math.random() * list.length); } while (n === k); k = n; sEl.textContent = list[k]; });
+})();

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "What Obsydyn does about a game's language, per game. Only verified entries (see docs/research/game-language.md). method: config-key (Obsydyn writes the game's own settings file, with a backup), arg (a launch argument), env (environment variables), hint (tell the person where the option is). Keys: store + ids (exact) or the title with only letters and digits. anticheat must be false for files to be written; true or unknown is refused. engines: patterns that only apply to games whose entry says engine.",
+  "languages": [
+    { "code": "en", "name": "English" }, { "code": "de", "name": "Deutsch" }, { "code": "fr", "name": "Français" },
+    { "code": "es", "name": "Español" }, { "code": "it", "name": "Italiano" }, { "code": "pt", "name": "Português" },
+    { "code": "pl", "name": "Polski" }, { "code": "ru", "name": "Русский" }, { "code": "ja", "name": "日本語" },
+    { "code": "ko", "name": "한국어" }, { "code": "zh", "name": "中文" }, { "code": "nl", "name": "Nederlands" },
+    { "code": "tr", "name": "Türkçe" }, { "code": "sv", "name": "Svenska" }, { "code": "cs", "name": "Čeština" }
+  ],
+  "engines": [
+    { "id": "unreal", "name": "Unreal Engine", "method": "arg",
+      "args": { "en": ["-culture=en"], "de": ["-culture=de"], "fr": ["-culture=fr"], "es": ["-culture=es"], "it": ["-culture=it"], "pt": ["-culture=pt-BR"], "pl": ["-culture=pl"], "ru": ["-culture=ru"], "ja": ["-culture=ja"], "ko": ["-culture=ko"], "zh": ["-culture=zh-Hans"], "nl": ["-culture=nl"], "tr": ["-culture=tr"], "sv": ["-culture=sv"], "cs": ["-culture=cs"] },
+      "note": "Epic documents the -culture flag, but a shipped game only honours it when it includes that language. Used only for games whose entry names this engine.",
+      "source": "https://dev.epicgames.com/documentation/unreal-engine/managing-the-active-culture-at-runtime" }
+  ],
+  "games": [
+    { "title": "Minecraft Java Edition", "aliases": ["Minecraft", "Minecraft Java"], "method": "config-key",
+      "files": ["%APPDATA%/.minecraft/options.txt", "~/.minecraft/options.txt"], "key": "lang", "separator": ":",
+      "values": { "en": "en_us", "de": "de_de", "fr": "fr_fr", "es": "es_es", "it": "it_it", "pt": "pt_br", "pl": "pl_pl", "ru": "ru_ru", "ja": "ja_jp", "ko": "ko_kr", "zh": "zh_cn", "nl": "nl_nl", "tr": "tr_tr", "sv": "sv_se", "cs": "cs_cz" },
+      "anticheat": false,
+      "note": "Written into options.txt of the default .minecraft folder. A game folder of its own (a launcher profile) keeps its own options.txt.",
+      "source": "https://minecraft.wiki/w/Options.txt_(Java_Edition)", "verified": "2026-12" },
+    {"title": "Marvel's Spider-Man Remastered", "aliases": ["Marvels Spider-Man Remastered", "Spider-Man Remastered"], "ids": ["1817070"], "method": "hint", "anticheat": false, "online": false, "note": "Its text and voice language follow the language set for the game in Steam.", "source": "https://store.steampowered.com/app/1817070/Marvels_SpiderMan_Remastered/"}
+  ]
+}

@@ -1,7 +1,7 @@
 :root {
   --ink: #f4f6fb;
-  --dim: rgba(244, 246, 251, 0.64);
-  --faint: rgba(244, 246, 251, 0.4);
+  --dim: rgba(244, 246, 251, 0.72);
+  --faint: rgba(244, 246, 251, 0.58);
   --line: rgba(255, 255, 255, 0.11);
   --ac: #8aa4ff;
   --ac2: #c4b5fd;
@@ -276,3 +276,21 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 [data-fx='low'] .lg::after { display: none; }
 [data-motion='reduced'] .lg-rise { animation: none; }
 [data-contrast='high'] .lg { --lg-rim-hi: #fff; --lg-rim-lo: rgba(255, 255, 255, 0.7); }
+
+/* Handheld layout (Steam Deck, ROG Ally, Legion Go, or chosen in Settings): denser, so more fits on a small screen.
+   The values are variables so a page can use them too. */
+.stage[data-handheld] { --hh-side: 48px; --hh-bar: 64px; --hh-tab-h: 52px; --hh-tab-pad: 22px; --hh-gap: 10px; }
+.stage[data-handheld] header { top: 18px; height: 64px; padding: 0 var(--hh-side); }
+.stage[data-handheld] header .tabs, .stage[data-handheld] header .right { height: var(--hh-bar); }
+.stage[data-handheld] header .tab { height: var(--hh-tab-h); padding: 0 var(--hh-tab-pad); font-size: 1.3rem; }
+.stage[data-handheld] header .rb { width: 52px; height: 52px; }
+.stage[data-handheld] header .lens { top: 6px; bottom: 6px; }
+.stage[data-handheld] .tiles { left: var(--hh-side); gap: var(--hh-gap); }
+
+/* ---- colour vision: accent and status colours that stay apart (Okabe-Ito based) ---- */
+.stage { --lg-bad: #ff7a7a; }
+.stage[data-cvd='protanopia'], .stage[data-cvd='deuteranopia'] { --lg-ok: #56b4e9; --lg-warn: #f0e442; --lg-bad: #e07bbd; }
+.stage[data-cvd='tritanopia'] { --lg-ok: #3ddc97; --lg-warn: #ff9a3c; --lg-bad: #ff5d7a; }
+.stage[data-cvd='protanopia'][data-theme], .stage[data-cvd='deuteranopia'][data-theme] { --ac: #56b4e9; --ac2: #f0e442; }
+.stage[data-cvd='tritanopia'][data-theme] { --ac: #ff8fb1; --ac2: #7ee0c3; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

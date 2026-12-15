@@ -3,6 +3,7 @@
   // Snow is its own drawing: three depths of soft flakes, and a blanket that slowly grows on top of
   // the cards and bars, follows their rounded corners, and slides off as powder when they move. It can be touched: the
   // pointer ploughs through it, selecting something under it knocks it down, the right stick shakes it off.
+  import { app } from './state.svelte'
   let { mode, settle = false }: { mode: string; settle?: boolean } = $props()
   let cv: HTMLCanvasElement
   let top: HTMLCanvasElement
@@ -204,6 +205,8 @@
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.05, (t - last) / 1000); last = t
+      // nothing to draw for while a game is in front or the window is hidden
+      if (app.running.length || document.hidden) return
       if (t - scanT > 500) { scanT = t; if (fit(cv, SW)) drawT = 0; if (fit(top, SW)) drawT = 0; fit(air, SW); if (sticky) scan(t) }
       let moving = false
       for (const s of surfs) if (!s.gone) {
@@ -289,6 +292,7 @@
 
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
+      if (app.running.length || document.hidden) return
       if (++frame % 120 === 0) { ac = accent(); fit(cv, W) }
       ctx.clearRect(0, 0, W, H)
       mvx *= 0.9; mvy *= 0.9
@@ -318,9 +322,9 @@
   }
 </script>
 
-<canvas bind:this={cv}></canvas>
-<canvas class="top" bind:this={top}></canvas>
-<canvas class="top" bind:this={air}></canvas>
+<canvas aria-hidden="true" bind:this={cv}></canvas>
+<canvas aria-hidden="true" class="top" bind:this={top}></canvas>
+<canvas aria-hidden="true" class="top" bind:this={air}></canvas>
 
 <style>
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }

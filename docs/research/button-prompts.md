@@ -282,3 +282,9 @@ Config files `general.json`, `graphics.json`, `controls.json`, `sound.json` (`sr
 
 ### Not verified
 Dolphin, Cemu and Ryujinx default pad mappings (the card shows places, the emulator's own profile may differ); the RecompLauncher ids for mkw, 2 Ship, Starship and Perfect Dark; a search of each port's source for a prompt key was partly cut short by the GitHub API rate limit.
+
+## Automatic coverage (2026-12)
+
+- Database: `buttons.json` now holds games from PCGamingWiki's wikitext (Input section: PlayStation prompts, prompt override, Steam Input API/prompts), fetched page by page through its public API (its Cargo bulk queries and exports are closed to scripts, so no bulk dump). Unknown fields were not turned into "Xbox only"; such games get no entry.
+- Folder detection (`inputdet.rs`): engine, Rewired/InControl/Unity Input System (file names, IL2CPP metadata), SDL2/3 (`SDL_GameControllerGetType` / `SDL_GetGamepadType` in the main program), XInput, Steam Input (`game_actions_*.vdf`, `steam_input` folder, `SteamAPI_SteamInput_v*` in the main program). Steam's `appinfo.vdf` adds `controller_support` and `steaminputmanifestpath`/`nativesteamcontroller`.
+- States: set, ps, steam, likely, hint, helper. Only "set" and "ps" are verified; "likely" is a guess from the libraries.

@@ -1,6 +1,7 @@
 import { tr, locale, systemLang, setLanguage } from './lang.svelte'
 import { api, type Shot, native } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
+import { dndHolds } from './dnd.svelte'
 
 export type Toast = { id: number; text: string; kind?: string }
 
@@ -11,6 +12,12 @@ export const app = $state({
   native,
   profiles: [] as Profile[],
   games: [] as Game[],
+  /** every game, before the active profile's age limit hides some (app.games is what the profile may see) */
+  all: [] as Game[],
+  /** age rating per game id: [age or null, label] */
+  ages: {} as Record<string, [number | null, string]>,
+  /** why the Approve card is open */
+  approveFor: 'share' as 'share' | 'bedtime',
   g: {} as Record<string, string>,        // global settings
   ps: {} as Record<string, string>,       // settings of the active profile
   prof: 0,                                // index into profiles
@@ -79,6 +86,8 @@ export async function setP(k: string, v: string) {
 let tid = 0
 export function toast(text: string, ms = 3600, kind = '') {
   text = tr(text)
+  // Do not disturb holds it; it waits in the bell list
+  if (dndHolds(kind)) { app.notes.unshift({ text, at: Date.now() }); if (app.notes.length > 40) app.notes.pop(); return }
   const id = ++tid
   // one message per topic: a newer "Resolution ..." replaces the older one, and at most two stay on screen
   const topic = text.split(/[ d]/)[0]
@@ -168,11 +177,29 @@ export function decorate(c: CoreGame): Game {
 
 export const byId = (id: string) => app.games.find(g => g.id === id)
 
+/** Is a game hidden from the active profile by its age limit? Unknown ratings follow the parent's setting. */
+export function ageHidden(g: Game): boolean {
+  const max = parseInt(pv('age', 'all'))
+  if (isNaN(max) || gs('age_allow:' + g.id) === 'true') return false
+  const age = app.ages[g.id]?.[0] ?? null
+  return age === null ? gs('age_unknown', 'hide') !== 'allow' : age > max
+}
+export function applyAge() { app.games = app.all.filter(g => !ageHidden(g)) }
+/** Looks up the ratings of Steam games for a profile that has an age limit (kept on this PC). */
+export async function fillAges() {
+  if (!native || app.offline || pv('age', 'all') === 'all') return
+  try {
+    if (await api.ageFill(app.all.filter(g => g.source === 'steam').map(g => g.id))) { app.ages = await api.ageRatings(); applyAge() }
+  } catch {}
+}
+
 export async function loadGames(real: CoreGame[]) {
   const list = real.map(decorate)
-  app.games = list
+  app.all = list
+  applyAge()
   await loadPlay()
   loadShots()
+  import('./libmeta.svelte').then(m => m.stampSeen())
 }
 
 /** When a game was last played elsewhere (Steam), Unix seconds, to order the top row. */
@@ -245,6 +272,7 @@ export async function boot() {
   await setLanguage(lang)
   app.lang = lang
   app.profiles = b.profiles
+  app.ages = await api.ageRatings().catch(() => ({}))
   if (b.profiles.length) {
     const want = parseInt(gs('last_profile', '-1'))
     const i = b.profiles.findIndex(p => p.id === want)
@@ -321,6 +349,7 @@ export async function chooseProfile(i: number) {
   app.prof = i
   app.ps = await api.settingsGet(pid())
   await setG('last_profile', String(pid()))
+  applyAge(); fillAges()
   await loadPlay()
   app.tab = 'home'
   const first = topRow()[0]
@@ -370,32 +399,38 @@ export function openGame(g: Game | null | undefined) {
   app.detailFor = g
 }
 
-export async function playGame(g: Game, approved = false) {
+/** `pin`: the PIN a parent just typed. The app checks it again: a time of day, an age or a sharing rule is decided there. */
+export async function playGame(g: Game, approved = false, pin?: string) {
   if (!g.installed) { toast('This game was not found on disk.'); return }
-  // after bedtime a child's profile needs the parent PIN to start a game
-  if (!approved && (await import('./playing.svelte')).pastBedtime()) { toast('It is past bedtime. A parent can allow one more game.'); app.detailFor = g; openOv('approve'); return }
+  // already running: bring it forward instead of starting a second copy
+  if (app.running.some(r => r.game === g.id)) { import('./start.svelte').then(m => m.resumeGame(g)); return }
   app.launching = g
   openOv('launch')
   { const u = await import('./appupdates.svelte'); await u.updateLauncherFor(u.launcherOf(g), g.title) }
   const started = Date.now()
-  const r = await api.launch(g.id, pid(), approved)
+  const r = await api.launch(g.id, pid(), approved, pin)
   // this profile's Steam account is not remembered by Steam: say how to add it, keep the screen open
   if (r.status === 'steam_account') { const m = await import('./steamacc.svelte'); m.steamSw.name = ''; m.steamSw.ask = r.message; return }
   { const m = await import('./steamacc.svelte'); m.steamSwitchReset() }
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     closeOv('launch'); app.launching = null
-    if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => m.watchTrophies(g)); import('./playing.svelte').then(m => m.volumeStart(g)) }
+    if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => { m.watchTrophies(g); m.clipAuto() }); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
-      app.detailFor = g; openOv('approve')
-    } else toast(r.message)
+      app.detailFor = g; app.approveFor = 'share'; openOv('approve')
+    } else if (r.status === 'bedtime') {
+      // the app refused: it is past bedtime, a parent can allow one more game
+      toast(r.message, 5000, 'family'); app.detailFor = g; app.approveFor = 'bedtime'; openOv('approve')
+    } else if (r.status === 'limit') {
+      toast(r.message, 5000, 'family'); app.detailFor = g; import('./parent.svelte').then(m => { m.extra.retry = g; openOv('extra') })
+    } else toast(r.message, 5000, r.status.startsWith('age') ? 'family' : '')
   }, wait)
 }
 
 /** The button helper card: for a game whose prompts do not match the controller in the hand, a calm card over
  *  the game a few seconds after it started (not with "Show which buttons to press" off, not in Do Not Disturb). */
 async function helperAtStart(g: Game) {
-  if (!gbool('buttons_helper', true) || pbool('dnd')) return
+  if (!gbool('buttons_helper', true) || dndHolds()) return
   const { layoutFor, layoutText } = await import('./remap')
   const l = layoutFor(g.id)
   setTimeout(() => { if (app.running.some(r => r.game === g.id)) api.buttonHelperPop(g.id, Object.keys(l).length ? layoutText(l) : null, false, tr('In this game: {0} prompts')).catch(() => {}) }, 4000)
@@ -406,10 +441,14 @@ export function showHelper(id: string) { app.helperFor = id; openOv('bhelper') }
 const startedAt = new Map<string, number>()
 const quitAsked = new Set<string>()
 export const markQuit = (id: string) => quitAsked.add(id)
+let polls = 0
 export async function pollNow() {
   const [run, ended] = await api.pollRuns()
+  // every few seconds: games that run without Obsydyn having started them are noticed and saved as plays
+  if (++polls % 5 === 0 && profile()) api.trackExternal(pid()).catch(() => {})
   for (const r of run) if (!startedAt.has(r.game)) startedAt.set(r.game, Date.now())
   const was = app.running.length
+  const prev = app.running
   app.running = run
   // every game closed: a finished background update installs now; a waiting notice shows now
   if (was && !run.length) {
@@ -420,11 +459,13 @@ export async function pollNow() {
     await loadPlay()
     for (const id of ended) {
       import('./playing.svelte').then(m => m.volumeEnd(id))
+      import('./libmeta.svelte').then(m => m.markPlayed(id))
       const g = byId(id)
       const short = Date.now() - (startedAt.get(id) ?? 0) < 15000 && !quitAsked.has(id)
+      const secs = prev.find(r => r.game === id)?.elapsed_secs ?? (Date.now() - (startedAt.get(id) ?? Date.now())) / 1000
       startedAt.delete(id); quitAsked.delete(id)
       if (g && short) { app.crash = { id, title: g.title }; openOv('crash') }
-      else if (g) toast(`${g.title} closed. Play time saved.`)
+      else if (g) import('./start.svelte').then(m => m.gameEnded(g.title, secs, g.id))
     }
   }
 }
@@ -460,6 +501,8 @@ export async function toDesktop() {
 
 // ---- updates ----
 /** Beta updates: on by default for someone already running a beta. */
+/** "stable", "beta" or "nightly" (nightly only while developer channels are shown). */
+export const updChannel = () => (gbool('upd_dev', false) && gs('upd_channel', '') === 'nightly' ? 'nightly' : betaOn() ? 'beta' : 'stable')
 export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
 /** The headings of release notes ("**Favorites**"), for the update notice and screen. */
@@ -476,7 +519,7 @@ export async function checkUpdates(quiet = false, atStart = false) {
   if (!app.native) { if (!quiet) toast('Updates need the Obsydyn app'); return }
   app.upd = 'checking'
   try {
-    const r = await api.checkUpdate(betaOn())
+    const r = await api.checkUpdateChannel(updChannel())
     app.updRel = r
     app.upd = r ? 'available' : 'current'
     await setG('upd_last', String(Date.now()))

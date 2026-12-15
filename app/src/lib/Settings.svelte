@@ -8,9 +8,13 @@
   import AdBlock from './AdBlock.svelte'
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
+  import UpdateExtras from './UpdateExtras.svelte'
+  import Storage from './Storage.svelte'
   import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
   import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep, updDetail, updBar } from './appupdates.svelte'
-  import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, srcLabel, enrichArt } from './state.svelte'
+  import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, pid, srcLabel, enrichArt, applyAge, fillAges } from './state.svelte'
+  import { askOwn, famSet, lockText } from './parent.svelte'
+  import { COLOR_MODES } from './access.svelte'
   import { CATS } from './settings-data'
   import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
   import { api, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps, type SteamAccount } from './api'
@@ -29,10 +33,11 @@
   import { backHandlers, tabHandlers, focusFirst } from './nav'
   import { pairs, opts } from './Opt'
   import { t } from './i18n'
+  import { st as startSt, handheld as handheldOn } from './start.svelte'
   import { MUSIC_PACKS } from './music'
 
   const cat = $derived(app.settingsCat)
-  type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; save: (v: string) => void }
+  type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; qr?: string; save: (v: string) => void }
   let ovStatus = $state({ state: 'off', message: '', found: 0, ms: 0 })
   $effect(() => {
     if (app.settingsCat !== 'controllers' || !gbool('prompt_overlay', false)) return
@@ -42,6 +47,9 @@
     return () => { alive = false; clearInterval(t) }
   })
   let ask = $state<Ask | null>(null)
+  let apiSt = $state<{ mode: string; port: number; token: string; url: string }>({ mode: 'off', port: 47810, token: '', url: '' })
+  $effect(() => { if (cat === 'pc') api.apiGet().then(a => (apiSt = a)).catch(() => {}) })
+  async function apiMode(m: string) { try { apiSt = await api.apiSet(m) } catch (e) { toast(String(e)) } }
   let picking = $state(false)
   let xbox = $state({ ready: false, tag: '', open: false })
   // what upscaling this PC can use: only that is offered
@@ -103,6 +111,8 @@
   const saved = (k: string) => async (v: string) => { await setG(k, v); await setG('trocache:' + (k === 'xbl_key' ? 'xbox' : 'retro'), ''); loadTrophies(true); toast(v ? 'Saved. Trophies are being read.' : 'Removed') }
   const num = (k: string, d: number) => parseFloat(pv(k, String(d)))
   const P = (k: string) => (v: any) => setP(k, String(v))
+  /** a family setting: with a parent PIN set up, it asks for it first */
+  const F = (k: string) => async (v: any) => { if (await famSet(pid(), k, String(v))) applyAge() }
   const G = (k: string) => (v: any) => setG(k, String(v))
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -118,6 +128,23 @@
     closeOv('settings')
   }
   $effect(() => { backHandlers.settings = back; tabHandlers.settings = (d) => { const i = CATS.findIndex(c => c.id === app.settingsCat); app.settingsCat = CATS[(i + d + CATS.length) % CATS.length].id }; return () => { delete backHandlers.settings; delete tabHandlers.settings } })
+  // Wake on LAN: PCs the person added, woken with one press
+  type Wol = { name: string; mac: string }
+  const wolList = (): Wol[] => { try { return JSON.parse(gs('wol_pcs', '[]')) } catch { return [] } }
+  async function wake(w: Wol) { try { await api.wolSend(w.mac); toast(`Sent the wake signal to ${w.name}`) } catch (e) { toast(String(e)) } }
+  function addWol() {
+    ask = { title: 'MAC address of the PC', desc: 'Like AA:BB:CC:DD:EE:FF. On the other PC: Settings, Network, the adapter, Physical address.', value: '', placeholder: 'AA:BB:CC:DD:EE:FF', save: async v => {
+      const mac = String(v).trim().toUpperCase().replace(/[-.]/g, ':')
+      if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) { toast('That is not a MAC address'); return }
+      const l = wolList().filter(x => x.mac !== mac)
+      await setG('wol_pcs', JSON.stringify([...l, { name: 'PC ' + (l.length + 1), mac }]))
+      toast('PC added')
+    } }
+  }
+  async function dropWol() { const l = wolList(); l.pop(); await setG('wol_pcs', JSON.stringify(l)); toast('Removed') }
+  async function saveLog() {
+    try { const n = await api.saveSupportLog(app.notes.map(x => new Date(x.at).toISOString() + ' ' + x.text).join('\n')); toast(`Saved ${n}. The folder is open.`, 6000) } catch (e) { toast(String(e)) }
+  }
   async function autostart(v: unknown) { await setG('autostart', String(v)); await api.setAutostart(!!v); toast(v ? 'Obsydyn starts with the system' : 'Autostart off') }
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
   async function eschold(v: unknown) { await setG('esc_hold', String(v)); await api.setEscHold(!!v); toast(v ? 'Hold Esc for 3 seconds opens the control center in a game' : 'Holding Esc no longer opens the control center') }
@@ -133,6 +160,7 @@
     artBusy = true; toast('Fetching artwork from SteamGridDB'); const n = await enrichArt(true); artBusy = false
     toast(n ? `Artwork for ${n} games` : 'No new artwork found')
   }
+  const HOURS = pairs(Array.from({ length: 24 }, (_, h) => { const t = String(h).padStart(2, '0') + ':00'; return [t, t] as [string, string] }))
   let pinPad = $state(false)
   let legacy = $state<string | null>(null)
   $effect(() => { api.updateLegacy().then(p => (legacy = p)).catch(() => {}) })
@@ -150,11 +178,17 @@
   async function setPin(v: unknown) {
     const p = profile(); if (!p) return
     if (v) { pinPad = true; return }
-    p.pin = null; await api.settingsSet(p.id, 'pin', ''); toast('PIN removed')
+    const cur = await askOwn(p.id!, 'Enter the current PIN')
+    if (cur === null) return
+    const r = await api.pinSet(p.id!, '', cur)
+    if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return }
+    p.pin = null; toast('PIN removed')
   }
   async function savePin(pin: string) {
     const p = profile(); pinPad = false; if (!p) return
-    p.pin = pin; await api.settingsSet(p.id, 'pin', pin); toast('PIN set')
+    const r = await api.pinSet(p.id!, pin)
+    if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return }
+    p.pin = 'set'; toast('PIN set')
     setTimeout(() => focusFirst('[data-pane] [data-f]'), 60)
   }
 
@@ -210,7 +244,7 @@
         {#if keyVal}<button class="lg-pill sm" data-f onclick={() => (keyVal = '')}>Clear</button>{/if}
         <button class="lg-pill sm" data-f onclick={() => (keyEdit = false)}>Cancel</button>
       </div>
-      <Keys bind:value={keyVal} onenter={saveKey} max={64} />
+      <Keys bind:value={keyVal} onenter={saveKey} max={64} phone={false} />
     </div></div>
   {/if}
   {#if pinPad}<div class="pinov lg-scrim"><div class="keybox lg" data-ov><Pin title="Choose a 4-digit PIN for {profile()?.name}" onsubmit={savePin} oncancel={() => (pinPad = false)} /></div></div>{/if}
@@ -240,6 +274,11 @@
           <Row label="Trailers from" desc="Steam's trailer, or YouTube for games Steam has none for (and for every game, if you pick YouTube first)." kind="cycle" value={pv('trailer_src', 'steam')} options={pairs([['steam', 'Steam, then YouTube'], ['youtube', 'YouTube, then Steam']])} onchange={P('trailer_src')} />
           <Row label="YouTube trailers" desc={ytdlp ? 'yt-dlp is ready. It finds the trailer on YouTube when a game is selected.' : 'Needs yt-dlp, a free tool that finds the video. Obsydyn downloads the official release from GitHub.'} kind="button" value={ytdlp ? 'Ready' : ytBusy ? 'Downloading…' : 'Get yt-dlp'} disabled={!!ytdlp || ytBusy} onclick={getYtDlp} />
         {/if}
+        <Row label="Rotate trailers on Home" desc="After a trailer ends and you have not touched anything for 10 seconds, Home shows the trailers or art of up to 10 other games. Any input stops it." kind="toggle" on={pbool('rotate_trailers')} onchange={P('rotate_trailers')} />
+        <Row label="Music of the highlighted game" desc="Plays the game's own music quietly while it is highlighted on Home: from your soundtrack folder, or the sound of its Steam trailer. The calm music waits meanwhile." kind="toggle" on={pv('game_music', 'off') === 'on'} onchange={(v: any) => setP('game_music', v ? 'on' : 'off')} />
+        {#if pv('game_music', 'off') === 'on'}
+          <Row label="Soundtrack folder" desc="Folders named like the game, each with its music files (mp3, ogg, wav, flac, m4a). Empty: trailer sound only." value={gs('soundtrack_dir') || 'Not set'} kind="button" onclick={() => (ask = { title: tr('Soundtrack folder'), desc: tr('The full path of the folder'), value: gs('soundtrack_dir'), placeholder: 'D:\\Music\\Game soundtracks', save: async (v: string) => { await setG('soundtrack_dir', v) } })} />
+        {/if}
         <Row label="Effects" desc="Snow, petals, fireflies and more. They react to the mouse." kind="cycle" value={pv('fx', 'theme')} options={FX_MODES.map(w => ({ v: w, l: cap(w) }))} onchange={P('fx')} />
         <Row label="Snow settles on bars" desc="It builds up slowly. Wipe it with the mouse, or flick the right stick to shake it off." kind="toggle" on={pv('snow_settle', 'true') === 'true'} onchange={P('snow_settle')} />
         <div class="sub">On Home</div>
@@ -256,8 +295,20 @@
         <div class="sub">Accessibility</div>
         <Row label="Text size" kind="cycle" value={pv('text_scale', '1')} options={pairs([['0.9', 'Small'], ['1', 'Normal'], ['1.2', 'Large'], ['1.4', 'Extra large']])} onchange={P('text_scale')} />
         <Row label="High contrast" kind="toggle" on={pv('contrast', 'normal') === 'high'} onchange={(v) => setP('contrast', v ? 'high' : 'normal')} />
+        <Row label="Reduce effects" desc="Solid panels instead of frosted glass. Smoother on weak graphics. Auto switches it on for software graphics or when the screen runs slowly." kind="cycle" value={pv('reduce_fx', 'auto')} options={pairs([['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])} onchange={P('reduce_fx')} />
         <Row label="Reduce motion" desc="Calmer transitions and no moving background" kind="toggle" on={pbool('reduce_motion')} onchange={P('reduce_motion')} />
+        <Row label="Colour vision" desc="Accent and status colours that stay apart for protanopia, deuteranopia or tritanopia." kind="cycle" value={pv('cvd', 'off')} options={COLOR_MODES} onchange={P('cvd')} />
+        <Row label="Large text" desc="One step for everything: bigger text and bigger buttons." kind="toggle" on={parseFloat(pv('text_scale', '1')) >= 1.2} onchange={(v) => setP('text_scale', v ? '1.4' : '1')} />
         <Row label="Read aloud" desc="Speaks what is selected. A lighter built-in voice is used until VoiceStudio is connected." kind="toggle" on={pbool('read_aloud')} onchange={P('read_aloud')} />
+
+        <div class="sub">Do not disturb</div>
+        <Row label="While a game runs" desc="Holds notices, pop-ups and interface sounds while you play. Trophies still show. Time and bedtime warnings are never held." kind="toggle" on={pbool('dnd_game')} onchange={P('dnd_game')} />
+        <Row label="On a schedule" desc="Holds them between two times, also past midnight." kind="toggle" on={pbool('dnd_sched')} onchange={P('dnd_sched')} />
+        {#if pbool('dnd_sched')}
+          <Row label="From" kind="cycle" value={pv('dnd_from', '22:00')} options={HOURS} onchange={P('dnd_from')} />
+          <Row label="To" kind="cycle" value={pv('dnd_to', '07:00')} options={HOURS} onchange={P('dnd_to')} />
+        {/if}
+        <Row label="Do not disturb now" desc="No cards over your games, not even trophies, until you switch it off." kind="toggle" on={pbool('dnd')} onchange={P('dnd')} />
 
       {:else if cat === 'sound'}
         <Row label="Volume per game" desc="Each game gets the volume it had when you last closed it; Obsydyn's volume comes back after" kind="toggle" on={gs('game_volume', 'true') === 'true'} onchange={G('game_volume')} />
@@ -294,6 +345,7 @@
         {#if app.platform !== 'linux'}<Row label="Hold Esc for the control center" desc="During a game, holding Esc for 3 seconds opens the control center, like the Guide button. A short press still goes to the game." kind="toggle" on={gbool('esc_hold', true)} onchange={eschold} />{/if}
         <div class="sub">Remap</div>
         <Row label="Remap buttons" desc={changes(globalLayout()).length ? `${changes(globalLayout()).length} changed. In Obsydyn, and in games with ViGEmBus on Windows.` : 'Change what a button does, for you or for one game'} kind="button" value="Open" onclick={() => openOv('remap')} />
+        <Row label="Hold Y for help" desc="Hold Y (Triangle) on any screen to see what the buttons do there. A short press still opens the options." kind="toggle" on={pbool('help_hold', true)} onchange={P('help_hold')} />
         {#if hasPs}
           <div class="sub">DualSense and DualShock</div>
           <Row label="Light bar in my color" desc="The light bar shows this profile's color" kind="toggle" on={pbool('ds_light', true)} onchange={P('ds_light')} />
@@ -311,13 +363,16 @@
         <div class="sub">Manage my profile</div>
         <Row label="Picture" desc="120 drawn pictures, or a photo from this PC. Photos stay on this PC." kind="button" value="Change" onclick={() => (picking = true)} />
         <Row label="Name" desc={profile()?.name ?? ''} kind="button" value="Rename" onclick={renameMe} />
+        <Row label="Use my profile name in games" desc="Where a game or emulator has a player name setting, Obsydyn sets it to your profile name before the game starts. Games that use a store account keep the account name." kind="toggle" on={pbool('pname_use', true)} onchange={P('pname_use')} />
         <Row label="Look" desc="Theme, accent color, wallpaper and sounds belong to this profile" kind="button" value="Open" onclick={() => pickCat('look')} />
         <div class="sub">Family</div>
         <Row label="PIN" desc="Asks for a PIN when this profile is chosen" kind="toggle" on={!!profile()?.pin} onchange={setPin} />
-        <Row label="Daily time limit" desc="Per profile. Parent PIN can add time." kind="cycle" value={pv('limit', 'off')} options={pairs([['off', 'Off'], ['60', '1 hour'], ['120', '2 hours'], ['180', '3 hours']])} onchange={P('limit')} />
-        <Row label="Bedtime" desc="Games end for the day at this time, with gentle notes 15 and 5 minutes before. After it, starting a game needs the parent PIN." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00']])} onchange={P('bedtime')} />
-        <Row label="When the limit is reached" kind="cycle" value={pv('limit_mode', 'quit')} options={pairs([['warn', 'Warn only'], ['quit', 'Warn, then quit'], ['hard', 'Hard stop']])} onchange={P('limit_mode')} />
-        <Row label="Hide games by age" desc="Family controls decide which games show up" kind="cycle" value={pv('age', 'all')} options={pairs([['all', 'Show all'], ['12', 'Up to 12'], ['16', 'Up to 16']])} onchange={P('age')} />
+        <Row label="Daily time limit" desc="Per profile. Parent PIN can add time." kind="cycle" value={pv('limit', 'off')} options={pairs([['off', 'Off'], ['60', '1 hour'], ['120', '2 hours'], ['180', '3 hours']])} onchange={F('limit')} />
+        <Row label="Bedtime" desc="Games end for the day at this time, with a calm card 10 and 2 minutes before. After it, starting a game needs the parent PIN. The app keeps the time of day and today's play time, so closing Obsydyn does not reset it." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00'], ['00:00', '00:00'], ['00:30', '00:30']])} onchange={F('bedtime')} />
+        <Row label="When the limit is reached" kind="cycle" value={pv('limit_mode', 'quit')} options={pairs([['warn', 'Warn only'], ['quit', 'Warn, then quit'], ['hard', 'Hard stop']])} onchange={F('limit_mode')} />
+        <Row label="Hide games by age" desc="Family controls decide which games show up" kind="cycle" value={pv('age', 'all')} options={pairs([['all', 'Show all'], ['6', 'Up to 6'], ['12', 'Up to 12'], ['16', 'Up to 16']])} onchange={(v) => F('age')(v).then(fillAges)} />
+        <Row label="Games without an age rating" desc="Ratings (PEGI, USK, ESRB) come from the Steam store. Games outside Steam usually have none." kind="cycle" value={gs('age_unknown', 'hide')} options={pairs([['hide', 'Hide unknown'], ['allow', 'Allow unknown']])} onchange={async (v) => { if (await famSet(null, 'age_unknown', String(v))) applyAge() }} />
+        <Row label="Parent dashboard" desc="A week per child, extra time and games allowed above the age limit. Needs the parent PIN." kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('parental') }} />
         <div class="sub">Sharing</div>
         <Row label="Sharing default" desc="Whether others can start the games you own" kind="cycle" value={gs('share_default', 'always_allow')} options={pairs([['always_allow', 'Always allow'], ['ask_owner', 'Ask owner (PIN)'], ['block', 'Block']])} onchange={G('share_default')} />
         <Row label="Switching profile during a game" desc="Blocked by default, because the running game belongs to the current player." kind="toggle" on={gbool('allow_switch')} onchange={G('allow_switch')} />
@@ -333,7 +388,7 @@
         {/if}
         <Row label="Epic Games" desc={epic.name ? 'Your Epic achievements, read every 6 hours' : 'Sign in on Epic\'s own page for your Epic achievements. Obsydyn never sees your password.'} value={epic.name ? `${epic.name}, sign out` : epic.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (epic.name ? epicOut() : epicIn())} />
         <Row label="GOG" desc={gog.name ? 'Your GOG achievements, read every 6 hours' : gog.galaxy ? 'GOG Galaxy is on this PC: its achievements are read from it. Sign in on GOG\'s own page to cover the rest. Obsydyn never sees your password.' : 'Sign in on GOG\'s own page for your GOG achievements. Obsydyn never sees your password.'} value={gog.name ? `${gog.name}, sign out` : gog.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (gog.name ? gogOut() : gogIn())} />
-        <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Steam Web API key', desc: 'steamcommunity.com/dev/apikey', value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
+        <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={async () => (ask = { title: tr('Your Steam Web API key'), desc: tr('Scan the code with your phone, or open steamcommunity.com/dev/apikey. Sign in on Steam\'s own page, use any domain name, and copy the key here.'), qr: await api.qrFor('https://steamcommunity.com/dev/apikey'), value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
         <div class="sub">Trophies from other places</div>
         <Row label="Xbox app ID" desc={xbox.ready ? 'Your own Microsoft app. Obsydyn signs in to Xbox through it.' : 'Microsoft asks every app to be registered once, free. 1. Open Azure, App registrations, New registration. 2. Name it Obsydyn, choose personal Microsoft accounts only. 3. Open Authentication, add a Mobile and desktop platform with the first address, and turn on Allow public client flows. 4. Copy the Application (client) ID and paste it here.'} value={gs('xbox_client_id') ? (xbox.ready ? 'ID saved' : 'Check the ID') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your Microsoft app ID', desc: 'The Application (client) ID of your Azure app registration, like 3f2b8c1e-5a4d-4e9f-8a1b-0c2d3e4f5a6b', value: gs('xbox_client_id'), placeholder: 'Application (client) ID', save: async v => { await setG('xbox_client_id', v.trim()); xbox.ready = await api.xboxReady(v); toast(v ? (xbox.ready ? 'Saved. You can sign in now.' : 'That does not look like an app ID.') : 'Removed') } })} />
         {#if !xbox.ready && !xbox.tag}<Row label="Open Azure" desc="App registrations, where the app ID is made" kind="button" value="Open" onclick={() => api.openUrl('https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade').catch(e => toast(String(e)))} />{/if}
@@ -346,6 +401,9 @@
         <Row label="RetroAchievements web API key" desc="retroachievements.org, Settings, Keys" value={gs('ra_key') ? (trophyAccounts.retro || 'Key saved') : 'Not set'} kind="button" onclick={() => (ask = { title: 'Your RetroAchievements web API key', value: gs('ra_key'), secret: true, placeholder: 'The key', save: saved('ra_key') })} />
         <Row label="Obsydyn trophies" desc="Trophies for playing, for every game that has no achievements of its own" kind="toggle" on={gbool('own_trophies', true)} onchange={async v => { await setG('own_trophies', String(v)); loadTrophies(true) }} />
         <Row label="Trophy pop-ups while playing" desc="A small card at the top right when you earn a trophy. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
+        <Row label="Picture of the moment" desc="When a trophy pops up, keep a picture of the game for its card in the trophy room. On a game in borderless or windowed mode." kind="toggle" on={gbool('trophy_shot', true)} onchange={G('trophy_shot')} />
+        <Row label="Keep recording in games" desc="Linux: start the recorder buffer when a game starts, so the last 30 seconds can be saved at any time. Needs gpu-screen-recorder." kind="toggle" on={gbool('clip_auto', false)} onchange={G('clip_auto')} />
+        <Row label="Friends on Home" desc="A small strip under the greeting: who is playing what, here and on Steam" kind="toggle" on={gs('friends_strip', 'false') === 'true'} onchange={G('friends_strip')} />
 
       {:else if cat === 'library'}
         <Row label="Party mode" desc="Home shows only games for playing together on one screen. Also in the Control Center." kind="toggle" on={gs('party', 'false') === 'true'} onchange={G('party')} />
@@ -364,11 +422,19 @@
         <Row label="Scheduled backups" desc="Saves, settings and profiles to a folder you choose" kind="cycle" value={gs('backup', 'off')} options={pairs([['off', 'Off'], ['weekly', 'Weekly'], ['daily', 'Daily']])} onchange={G('backup')} />
 
       {:else if cat === 'pc'}
+        <Row label={tr('Local API')} desc={apiSt.mode === 'off' ? tr('Lets a phone app, Stream Deck or Home Assistant list and start your games. Off until you turn it on.') : apiSt.mode === 'lan' ? tr('On, and reachable from your home network. Anyone on it who has the token can start games. Use only on a network you trust.') : tf('On, this PC only: http://127.0.0.1:{0}', apiSt.port)} kind="cycle" value={apiSt.mode} options={pairs([['off', tr('Off')], ['local', tr('This PC only')], ['lan', tr('Home network')]])} onchange={(m: string | number | boolean) => apiMode(String(m))} />
+        {#if apiSt.mode !== 'off'}
+        <Row label={tr('API token')} desc={apiSt.token} kind="button" value={tr('New token')} onclick={async () => { apiSt = await api.apiNewToken(); toast(tr('New token. The old one stopped working.')) }} />
+        {/if}
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
+        <Row label={tr('YouTube in TV mode')} desc={tr('Opens YouTube in its TV view, which is made for a controller: the d-pad moves, A selects, B goes back, X plays and pauses. Turn it off to get the normal website.')} kind="toggle" on={gbool('web_yt_tv', true)} onchange={G('web_yt_tv')} />
         <AdBlock />
         <Row label="Network" desc="Wi-Fi and cable: pick a network and connect" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => openOv('network')} />
         <Row label="Bluetooth" desc="Pair a controller or headphones, and remove devices" kind="button" value="Open" onclick={() => openOv('bluetooth')} />
+        {#each wolList() as w, i (w.mac)}<Row label={w.name} desc={w.mac} kind="button" value="Wake" onclick={() => wake(w)} />{/each}
+        <Row label="Add a PC to wake" desc="Wake on LAN: type its MAC address (AA:BB:CC:DD:EE:FF). The other PC must allow waking by network in its BIOS and network card settings." kind="button" value="Add" onclick={addWol} />
+        {#if wolList().length}<Row label="Forget the last PC to wake" kind="button" value="Remove" onclick={dropWol} />{/if}
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
 
       {:else if cat === 'display'}
@@ -392,6 +458,8 @@
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
+        <Row label="Return to Obsydyn when a game closes" desc="Brings Obsydyn to the front with a short card. On the Steam Deck session the system does this itself." kind="toggle" on={gbool('return_front', true)} onchange={G('return_front')} />
+        <Row label="Handheld layout" desc={startSt.model ? 'This looks like a ' + startSt.model + '. Denser layout, battery in the top bar, touch swipes.' : 'Denser layout, battery in the top bar, touch swipes. Automatic turns it on for known handhelds.'} kind="cycle" value={gs('handheld', 'auto')} options={pairs([['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']])} onchange={G('handheld')} />
         <Row label="Language" desc="Names of games and messages from other programs stay as they are" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => lang(String(v))} />
         <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
         <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />
@@ -405,6 +473,7 @@
           <Row label="Obsydyn {app.version}" desc="{betaOn() ? 'Beta' : 'Stable'} updates{updText ? ' · ' + updText : ''}" kind="button" value="Check now" onclick={() => checkUpdates()} />
         {/if}
         <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={betaOn()} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
+        <UpdateExtras />
         <Row label="Install updates" desc={({ ask: 'Obsydyn tells you about a new version and waits for you.', start: 'A new version installs when Obsydyn starts, before you see Home.', play: 'Downloads during a game you usually play longer than the download takes, then installs when you close it.', both: 'When Obsydyn starts, and during long games.' } as Record<string, string>)[updMode()]} kind="cycle" value={updMode()} options={pairs([['play', 'While I play'], ['start', 'When Obsydyn starts'], ['both', 'Both'], ['ask', 'Ask me']])} onchange={G('upd_mode')} />
         <Row label="Check every day" desc="Looks for a new version once a day and tells you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
         <div class="sub">Apps on this PC</div>
@@ -422,9 +491,11 @@
         <Row label="System" value={app.platform === 'linux' ? 'Linux' : 'Windows'} />
         <Row label="Backend" value={app.native ? 'Obsydyn app' : 'Browser preview'} />
         <Row label="Games" value={String(app.games.length)} />
+        <Storage />
         <Row label="Profiles" value={String(app.profiles.length)} />
         <Row label="Anonymous reports" desc="Once a week: which launchers were found and how many of their games can start. No names, titles, folders or IDs." kind="toggle" on={gs('telemetry', '') === 'on'} onchange={v => { setG('telemetry', v ? 'on' : 'off'); if (v) api.telemetryTick().catch(() => {}) }} />
         <Row label="See what a report holds" kind="button" value="Show" onclick={() => (reports = true)} />
+        <Row label="Save a log for support" desc="A zip with Obsydyn's logs, version and system info. Your user name and folders are removed. Opens the folder; you send the file yourself." kind="button" value="Save" onclick={saveLog} />
         <Row label="License" desc="Source-available: free for personal use. Sharing builds or selling needs permission." value="Obsydyn License 1.0" />
         {#if SUPPORT_URL}<Row label="Support Obsydyn" desc="If you like it, a coffee keeps it going" kind="button" value="Open" onclick={() => api.openUrl(SUPPORT_URL).catch(() => {})} />{/if}
       {/if}
@@ -434,7 +505,7 @@
 {#if reports}<Reports onclose={() => (reports = false)} />{/if}
 {#if picking}{@const me = profile()}<AvatarPicker value={me ? gs('avatar:' + me.id, '') : ''} oncancel={() => (picking = false)} onpick={async v => { picking = false; if (me) { await setG('avatar:' + me.id, v); toast('Picture saved') } }} />{/if}
 {#if xbox.open}<XboxSignIn onclose={() => (xbox.open = false)} ondone={tag => { xbox.open = false; xbox.tag = tag; toast(`Signed in as ${tag}`); loadTrophies(true) }} />{/if}
-{#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} onsave={ask.save} onclose={() => (ask = null)} />{/if}
+{#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} qr={ask.qr} onsave={ask.save} onclose={() => (ask = null)} />{/if}
 
 <style>
   .keybox { width: 980px; padding: 44px 52px 40px; display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }

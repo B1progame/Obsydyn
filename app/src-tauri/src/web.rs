@@ -15,7 +15,7 @@ static POPUPS: AtomicUsize = AtomicUsize::new(0);
 
 /// What every window of the browser is set up with.
 #[derive(Clone)]
-struct Ctx { mode: String, title: String, accent: String, esc: String, engine: Option<Arc<adblock::Engine>>, youtube: bool }
+struct Ctx { mode: String, title: String, accent: String, esc: String, engine: Option<Arc<adblock::Engine>>, youtube: bool, tv: bool }
 
 /// The bar, written into every page the browser opens (main frame only). `mode` is "media" (B goes
 /// back, View closes) or "game" (the controller belongs to the game: hold View to close).
@@ -25,6 +25,13 @@ fn bar_script(mode: &str, title: &str, accent: &str) -> String {
     // only a colour like #a5b4fc reaches the page
     let ac = if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) { accent } else { "#ffffff" };
     format!("window.__obsMode={mode};window.__obsTitle={title};window.__obsAccent=\"{ac}\";\n{}", BAR_JS)
+}
+
+/// Controller navigation inside the page: the pad becomes a TV remote on YouTube's TV view, and
+/// moves focus between links and buttons everywhere else. Main frame only; web games keep the pad.
+fn nav_script(tv: bool, accent: &str) -> String {
+    let ac = if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) { accent } else { "#ffffff" };
+    format!("window.__obsTv={tv};window.__obsAccent=\"{ac}\";\n{}", NAV_JS)
 }
 
 /// Holding Escape for 3 seconds closes the browser. Runs in every frame (a key pressed inside an
@@ -46,6 +53,7 @@ fn setup<'a>(app: &AppHandle, label: &str, b: Builder<'a>, ctx: &Ctx) -> Builder
     let (l1, l2) = (label.to_string(), label.to_string());
     let mut b = b
         .initialization_script(bar_script(&ctx.mode, &ctx.title, &ctx.accent))
+        .initialization_script(nav_script(ctx.tv, &ctx.accent))
         .initialization_script_for_all_frames(esc_script(&ctx.esc, &ctx.accent))
         .on_navigation(move |url| {
             if url.host_str() == Some(CLOSE_HOST) {
@@ -97,12 +105,13 @@ pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, p
     let _ = std::fs::create_dir_all(&data);
     // YouTube's TV view sends every browser that is not a TV to youtube.com: it gets a smart TV's
     // name (a Chromium-based one, like the engine here), so it stays on the controller-friendly view
-    let tv = u.host_str().map(|h| h.ends_with("youtube.com")).unwrap_or(false) && u.path().starts_with("/tv");
+    let tv = is_tv_url(&u);
     let ids: Vec<String> = block.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     let ctx = Ctx {
         mode: mode.into(), title: title.into(), accent: accent.into(), esc: esc_text.into(),
         engine: crate::ads::engine(app, &ids),
         youtube: ids.iter().any(|i| i == crate::ads::YOUTUBE),
+        tv,
     };
     let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(u));
     if tv { b = b.user_agent(TV_AGENT) }
@@ -118,6 +127,11 @@ pub fn open(app: &AppHandle, url: &str, title: &str, mode: &str, accent: &str, p
     if let Some(e) = &ctx.engine { crate::ads::attach(&w, e.clone()); }
     let _ = w.set_focus();
     Ok(())
+}
+
+/// YouTube's TV view (youtube.com/tv): it wants a TV's name and the pad as a remote.
+fn is_tv_url(u: &tauri::Url) -> bool {
+    u.host_str().map(|h| h == "youtube.com" || h == "www.youtube.com").unwrap_or(false) && (u.path() == "/tv" || u.path().starts_with("/tv/"))
 }
 
 fn is_web(label: &str) -> bool { label == LABEL || label.starts_with("web-") }
@@ -141,6 +155,7 @@ pub fn is_open(app: &AppHandle) -> bool { app.webview_windows().keys().any(|l| i
 
 const BAR_JS: &str = include_str!("web_bar.js");
 const ESC_JS: &str = include_str!("web_esc.js");
+const NAV_JS: &str = include_str!("web_nav.js");
 
 #[cfg(test)]
 mod tests {
@@ -150,6 +165,14 @@ mod tests {
         assert!(s.contains("__obsAccent=\"#ffffff\""));
         assert!(super::esc_script("Hold \"Esc\"", "#a5b4fc").starts_with("window.__obsEscText=\"Hold \\\"Esc\\\"\";window.__obsAccent=\"#a5b4fc\";"));
         assert!(s.starts_with("window.__obsMode=\"game\";window.__obsTitle=\"A \\\"quoted\\\" </script> name\";"));
+    }
+
+    #[test]
+    fn the_tv_view_is_recognised_only_on_youtube() {
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        assert!(super::is_tv_url(&u("https://www.youtube.com/tv")) && super::is_tv_url(&u("https://youtube.com/tv#/search?q=a")));
+        assert!(!super::is_tv_url(&u("https://www.youtube.com/watch?v=1")) && !super::is_tv_url(&u("https://evil.example/tv")) && !super::is_tv_url(&u("https://www.youtube.com/tvx")));
+        assert!(super::nav_script(true, "#a5b4fc\";x").starts_with("window.__obsTv=true;window.__obsAccent=\"#ffffff\";"));
     }
 
     #[test]

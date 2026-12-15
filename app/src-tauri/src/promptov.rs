@@ -189,7 +189,7 @@ fn run(app: AppHandle) {
             if *shown { hide(&app); *shown = false }
             set_status(state, msg, 0, 0.0);
         };
-        if !cfg.active { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "off", ""); continue }
+        if !cfg.active { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "off", ""); std::thread::sleep(Duration::from_millis(400)); continue }
         let fg = unsafe { GetForegroundWindow() } as isize;
         // our own overlay in front (it never takes focus, but be safe): keep what we have
         if fg == ov_hwnd && ov_hwnd != 0 { continue }

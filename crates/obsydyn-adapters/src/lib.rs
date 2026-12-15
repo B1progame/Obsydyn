@@ -1,8 +1,10 @@
 //! Source adapters: find installed games and say how to start them.
 //! A scan never fails because a folder is missing or a file is odd. It returns what it can read.
 
+mod addons;
 mod fake;
 mod heroic;
+mod launchers;
 mod legendary;
 mod more;
 mod others;
@@ -11,8 +13,11 @@ mod prism;
 mod recomp;
 mod recomplauncher;
 mod steam;
+pub mod steam_meta;
 
+pub use addons::{expand_glob, load_addons, Addon, AddonAdapter};
 pub use fake::FakeAdapter;
+pub use launchers::{link_for, parse_bottle, AmazonAdapter, BattleNetAdapter, BottlesAdapter, EaAppAdapter, FolderLibraryAdapter, HumbleAdapter, ItchAdapter, MinigalaxyAdapter, MultiMcAdapter, RemotePlayAdapter, RetroArchAdapter, RiotAdapter, ROCKSTAR_PROGRAMS};
 pub use heroic::HeroicAdapter;
 pub use legendary::LegendaryAdapter;
 pub use more::{parse_shortcuts, read_goggame, GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter};
@@ -105,7 +110,7 @@ fn direct(game: &Game) -> Option<LaunchSpec> {
     let steam = game.source == Source::Steam;
     if steam && !cfg!(windows) { return None }
     // started through Steam or Lutris on purpose
-    if game.native_id.as_deref().is_some_and(|i| i.starts_with("steamsc:") || i.starts_with("lutris:")) { return None }
+    if game.native_id.as_deref().is_some_and(|i| ["steamsc:", "lutris:", "battlenet:", "ea:", "amazon:", "itch:", "link:", "riot:", "bottles:", "multimc:"].iter().any(|p| i.starts_with(p))) { return None }
     if !steam && !matches!(game.source, Source::Recomp | Source::Native | Source::Gog) { return None }
     let mut s = port_start(&dir).or_else(|| paradox_start(&dir)).or_else(|| beside_launcher(&dir, if steam { None } else { found }))?;
     if steam {
@@ -146,6 +151,10 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
             Some(if flat { LaunchSpec { program: "flatpak".into(), args: vec!["run".into(), "net.lutris.Lutris".into(), uri], watch: folder(game), ..Default::default() } } else { LaunchSpec { program: "lutris".into(), args: vec![uri], watch: folder(game), ..Default::default() } })
         }
         Source::Steam => Some(open_link(format!("steam://rungameid/{id}"), game)),
+        // itch: the game's own program when the app found one
+        _ if id.starts_with("itch:") && game.exe.as_ref().is_some_and(|e| e.is_file()) => game.exe.as_ref().map(|exe| LaunchSpec { program: exe.clone(), cwd: exe.parent().map(|p| p.to_path_buf()), ..Default::default() }),
+        // Battle.net, EA app, Amazon Games, itch and add-ons that start through a link
+        _ if launchers::link_for(&id).is_some() => Some(open_link(launchers::link_for(&id)?, game)),
         _ if id.starts_with("ubisoft:") => Some(open_link(format!("uplay://launch/{}/0", &id[8..]), game)),
         // installed by the Epic Games Launcher: start through it; otherwise through legendary
         Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {

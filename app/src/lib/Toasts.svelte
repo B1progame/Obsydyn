@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte'
 </script>
 
-<div class="toasts" class:up={app.ov.includes('control')}>
+<div class="toasts" class:up={app.ov.includes('control')} role="status" aria-live="polite" aria-atomic="false">
   {#each app.toasts as t (t.id)}
     <div class="toast lg" class:ach={t.kind === 'ach'}>{#if t.kind === 'ach'}<span class="ic"><Icon name="trophy" size={30} /></span>{:else if t.kind === 'cap'}<span class="ic"><Icon name="camera" size={24} /></span>{/if}<span>{t.text}</span></div>
   {/each}

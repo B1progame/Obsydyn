@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest something Obsydyn should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [docs/IDEAS.md](https://github.com/B1progame/Obsydyn/blob/master/docs/IDEAS.md) and the [roadmap](https://github.com/B1progame/Obsydyn/blob/master/ROADMAP.md) first. If your idea is listed, say which one and why it matters to you.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation, not the solution. For example "I play from the sofa and cannot..."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could work with a controller on a TV.
+    validations:
+      required: true
+  - type: textarea
+    id: seen
+    attributes:
+      label: Where you have seen it
+      description: Steam Big Picture, Playnite, PlayStation, Xbox, Bazzite game mode, or another app. Optional.
+    validations:
+      required: false
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where do you need it
+      multiple: true
+      options:
+        - Windows
+        - Linux
+        - Bazzite
+        - Handheld

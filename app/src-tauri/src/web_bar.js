@@ -137,11 +137,11 @@
         if (edge(0)) btns[navI].click()
         if (edge(1)) hide()
       } else {
-        if (!game && edge(1) && !document.fullscreenElement) back()
+        if (!game && edge(1)) { if (window.__obsNavB) window.__obsNavB(close); else if (!document.fullscreenElement) back() }
       }
       if (!game && edge(8)) close()
       // left stick moves a pointer, A clicks where it points, right stick scrolls (not in web games)
-      if (!game) {
+      if (!game && (!window.__obsPtr || window.__obsPtr())) {
         const ax = p.axes[0] || 0, ay = p.axes[1] || 0, dz = 0.18
         const m = v => Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), 1.6)
         if (m(ax) || m(ay)) { px = Math.max(0, Math.min(innerWidth - 1, px + m(ax) * 22)); py = Math.max(0, Math.min(innerHeight - 1, py + m(ay) * 22)); curShow(); hover() }
@@ -155,6 +155,8 @@
     requestAnimationFrame(poll)
     addEventListener('popstate', paint)
     window.__obsBarApi = { toggle, show, close }
+    window.__obsBarOn = () => navOn
+    window.__obsCurOn = () => curOn
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mount); else mount()
 })()

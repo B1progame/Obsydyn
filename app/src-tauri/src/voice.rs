@@ -248,6 +248,16 @@ pub fn listen(titles: Vec<String>, words: Vec<String>, free: bool) -> Result<Hea
 
 pub fn cancel() { CANCEL.store(true, Ordering::SeqCst) }
 
+/// Text that was already recognized somewhere else (the phone's speech recognition), matched to the library.
+#[tauri::command]
+pub fn voice_match(text: String, titles: Vec<String>) -> Heard {
+    let text: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
+    let matches = if text.trim().is_empty() { vec![] } else { match_titles(&text, &titles) };
+    // the phone's recognizer reports no confidence that is comparable: a clear match is "high"
+    let confidence = match matches.first() { Some(m) if m.score >= 0.9 => "high", Some(_) => "medium", None => "rejected" };
+    Heard { text, confidence: confidence.into(), matches }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

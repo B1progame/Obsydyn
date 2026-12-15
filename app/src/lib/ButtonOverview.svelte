@@ -17,26 +17,29 @@
     try { rows = await api.buttonsOverview(refresh) } catch (e) { toast(String(e)) }
     busy = false
   }
-  onMount(() => { load(false) })
+  onMount(() => { load(false); let off = () => {}; api.onButtonsChecked(() => load(false)).then(f => { off = f }); return () => off() })
   $effect(() => { backHandlers.buttons = () => closeOv('buttons'); return () => { delete backHandlers.buttons } })
 
+  // one state per game: what covers its buttons
   const GROUPS = [
-    { id: 'auto', title: 'Set automatically', sub: 'Obsydyn sets the style before the game starts, and can put everything back.' },
-    { id: 'self', title: 'The game picks itself', sub: 'These follow the controller you hold. Nothing to do.' },
-    { id: 'steam', title: 'Steam Input can do it', sub: 'Steam can give the game the buttons of your controller.' },
-    { id: 'none', title: 'Not possible', sub: 'Obsydyn cannot change these safely.' },
+    { id: 'set', title: 'Set automatically', sub: 'Obsydyn sets the style before the game starts, and can put everything back.' },
+    { id: 'ps', title: 'Shows PlayStation buttons by itself', sub: 'These follow the controller you hold. Nothing to do.' },
+    { id: 'steam', title: 'Follows the controller through Steam Input', sub: 'Turn on PlayStation controller support in Steam, and these show its buttons.' },
+    { id: 'likely', title: 'Probably follows the controller', sub: 'Their files show an input library that tells controllers apart. Not confirmed.' },
+    { id: 'hint', title: 'Has its own option', sub: 'The game has a setting for it. The helper card covers it until you set it.' },
+    { id: 'helper', title: 'Helper card only', sub: 'These draw Xbox buttons. A card shows which button is which, and the live overlay when it is on.' },
   ]
-  const by = (g: string) => rows.filter(r => r.group === g)
+  const by = (g: string) => rows.filter(r => r.state === g)
   const OPTS = [{ v: 'default', l: 'As in Settings' }, { v: 'auto', l: 'Automatic' }, { v: 'xbox', l: 'Xbox' }, { v: 'playstation', l: 'PlayStation' }, { v: 'nintendo', l: 'Nintendo' }]
   const own = (id: string) => gs('buttons:' + id, 'default') || 'default'
   // what covers a game: set for it, it picks itself, the helper card (when its prompts are known), the live overlay (when it is on)
   const LAYOUTS: Record<string, string> = { xbox: 'Xbox', switch: 'Nintendo Switch', n64: 'Nintendo 64', gc: 'GameCube' }
   const covers = (r: ButtonRow) => [
-    r.group === 'auto' ? tr('Set automatically') : r.group === 'self' ? tr('The game picks itself') : '',
+    r.state === 'set' ? tr('Set automatically') : r.state === 'ps' ? tr('The game picks itself') : r.state === 'steam' ? tr('Steam Input') : r.state === 'likely' ? tr('Probably follows the controller') : '',
     r.helper ? tr('Helper card') + ' (' + tr(LAYOUTS[r.helper] ?? r.helper) + ')' : '',
     gbool('prompt_overlay', false) ? tr('Live overlay') : '',
   ].filter(Boolean).join(', ')
-  const desc = (r: ButtonRow) => [covers(r) ? tr('Covered by:') + ' ' + covers(r) : '', r.group === 'auto' ? tr(r.method) : tr(r.reason), r.hint && r.group === 'none' ? tr(r.hint) : '', r.engine ? r.engine : '', r.mod_hint ? tr('A community mod changes the buttons:') + ' ' + r.mod_hint.name : ''].filter(Boolean).join(' · ')
+  const desc = (r: ButtonRow) => [covers(r) ? tr('Covered by:') + ' ' + covers(r) : '', tr(r.state_text), r.group === 'auto' ? tr(r.method) : '', r.hint && (r.state === 'hint' || r.state === 'helper') ? tr(r.hint) : '', r.detect?.libs?.length ? r.detect.libs.join(', ') : '', r.engine ? r.engine : '', r.mod_hint ? tr('A community mod changes the buttons:') + ' ' + r.mod_hint.name : ''].filter(Boolean).join(' · ')
   const open = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
 
   let restoring = $state(false)
@@ -70,6 +73,12 @@
     </div>
   </div>
 
+  {#if !busy && rows.length}
+    <div class="counts" aria-label={tr('Games by button style')}>
+      {#each GROUPS as gr (gr.id)}<span class="cnt"><b>{by(gr.id).length}</b>{tr(gr.title)}</span>{/each}
+    </div>
+  {/if}
+
   <div class="list">
     {#each GROUPS as gr (gr.id)}
       {#if by(gr.id).length}
@@ -78,7 +87,7 @@
         {#each by(gr.id) as r (r.id)}
           <Row label={r.title} desc={desc(r)} kind="cycle" value={own(r.id)} options={OPTS} onchange={v => setG('buttons:' + r.id, String(v) === 'default' ? '' : String(v))} />
           {#if r.mod_hint}<Row label="Open the mod page" desc={r.mod_hint.name + '. Obsydyn never downloads or installs mods.'} kind="button" value="Open" onclick={() => open(r.mod_hint!.url)} />{/if}
-          {#if gr.id === 'steam' && r.steam_app}<Row label="Steam controller settings" desc={r.title} kind="button" value="Open" onclick={() => open('steam://controllerconfig/' + r.steam_app)} />{/if}
+          {#if (gr.id === 'steam' || gr.id === 'likely') && r.steam_app}<Row label="Steam controller settings" desc={r.title} kind="button" value="Open" onclick={() => open('steam://controllerconfig/' + r.steam_app)} />{/if}
         {/each}
       {/if}
     {/each}
@@ -101,5 +110,8 @@
   .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-top: 22px; padding-left: 6px; }
   .cap i { font-style: normal; color: var(--dim); margin-left: 8px; }
   .gs { color: var(--dim); font-size: 1.0625rem; padding-left: 6px; margin-bottom: 4px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .cnt { color: var(--dim); font-size: 1rem; display: inline-flex; align-items: baseline; gap: 10px; }
+  .cnt b { font-size: 1.75rem; color: var(--ink); font-weight: 650; }
   .foot { display: flex; gap: 20px; }
 </style>

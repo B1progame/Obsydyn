@@ -4,11 +4,17 @@ import { api, type PhoneSeat } from './api'
 import { app, toast, profile } from './state.svelte'
 
 export const phone = $state({ seats: [] as PhoneSeat[], started: false })
+/** Which on-screen keyboard (the newest one) the phone's text box is filling. */
+export const fieldOwner = { id: 0 }
 const COLORS = ['#7aa2ff', '#ff8fa8', '#7be0b6', '#ffc66d', '#b79bff', '#6fd3ff', '#ff9e6d']
 const colorOf = (i: number) => COLORS[i % COLORS.length]
 
 /** What a phone shows on "who is playing". */
-export const phoneProfiles = () => app.profiles.map((p, i) => ({ name: p.name, color: colorOf(i), pin: !!p.pin }))
+/** Which button symbols a phone draws by default: PlayStation's when a PlayStation controller is the one connected here, otherwise Xbox's. */
+const symbolStyle = () => ([...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && /054c|dualsense|dualshock|playstation/i.test(p.id)) ? 'ps' : 'xbox')
+// the list a phone was shown: a join names a place in it, and the person is found by id even if the list changed since
+let sent: (number | null)[] = []
+export const phoneProfiles = () => { sent = app.profiles.map(p => p.id); return app.profiles.map((p, i) => ({ name: p.name, color: colorOf(i), pin: !!p.pin, style: symbolStyle() })) }
 
 let wired = false
 export async function startPhone() {
@@ -33,6 +39,8 @@ export async function startPhone() {
     })
     api.onPhone<string>('phone-key', k => key(k))
     api.onPhone<string>('phone-text', t => type(t))
+    api.onPhone<{ v: string; submit: boolean }>('phone-field', d => window.dispatchEvent(new CustomEvent('obs-phone-field', { detail: d })))
+    api.onPhone<string>('phone-voice', t => heard(t))
     api.onPhone<[number, number[]]>('phone-pad', ([, s]) => pad(s))
   }
   return info
@@ -40,10 +48,16 @@ export async function startPhone() {
 
 function join(j: { id: number; profile: number | 'guest'; pin: string; device: string }) {
   if (j.profile === 'guest') { api.phoneReply(j.id, { ok: true, name: 'Guest', color: '#c9ced8' }); return }
-  const p = app.profiles[j.profile]
+  const at = sent[j.profile]
+  const p = app.profiles.find(x => x.id === at)
   if (!p) { api.phoneReply(j.id, { ok: false, why: 'That profile is gone. Pick again.' }); return }
-  if (p.pin && p.pin !== String(j.pin ?? '')) { api.phoneReply(j.id, { ok: false, why: 'Wrong PIN' }); return }
-  api.phoneReply(j.id, { ok: true, id: p.id, name: p.name, color: colorOf(j.profile) })
+  const idx = app.profiles.indexOf(p)
+  if (!p.pin) { api.phoneReply(j.id, { ok: true, id: p.id, name: p.name, color: colorOf(idx) }); return }
+  // the app counts wrong tries per profile and locks it (30 s after 5, growing), also across reconnects
+  api.pinCheck(p.id!, String(j.pin ?? '')).then(r => {
+    if (r.ok) api.phoneReply(j.id, { ok: true, id: p.id, name: p.name, color: colorOf(idx) })
+    else api.phoneReply(j.id, { ok: false, why: r.locked > 0 ? `Too many tries. Wait ${r.locked >= 90 ? Math.ceil(r.locked / 60) + ' minutes' : r.locked + ' seconds'}.` : 'Wrong PIN' })
+  }).catch(() => api.phoneReply(j.id, { ok: false, why: 'Wrong PIN' }))
 }
 
 // a key the menus understand, sent as if it was typed
@@ -52,6 +66,14 @@ const KEYS: Record<string, string> = { up: 'ArrowUp', down: 'ArrowDown', left: '
 function key(k: string) {
   if (k === 'home') { import('./nav').then(n => n.goHome()); return }
   if (KEYS[k]) press(KEYS[k])
+}
+
+/** Spoken on the phone (its browser recognised it): the Voice card takes it when it is open, otherwise it goes into Find. */
+function heard(t: string) {
+  if (app.ov.includes('voice')) { window.dispatchEvent(new CustomEvent('obs-phone-voice', { detail: t })); return }
+  const go = () => { app.findText = t.slice(0, 60) }
+  if (app.ov.includes('find')) { go(); return }
+  import('./nav').then(n => n.openFind()).then(go)
 }
 
 /** Typed on the phone: into the field that has focus, otherwise into search. */
