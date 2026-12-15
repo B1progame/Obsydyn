@@ -1,5 +1,5 @@
 import { tr, locale, systemLang, setLanguage } from './lang.svelte'
-import { api, type Shot, native } from './api'
+import { api, type Shot, native, yearMock } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 import { dndHolds } from './dnd.svelte'
 
@@ -153,11 +153,11 @@ export function decorate(c: CoreGame): Game {
   const h = hash(c.id)
   const page = c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
   // Steam's own library artwork needs no account; SteamGridDB fills in the rest (enrichArt)
-  const st = c.source === 'steam' && c.native_id ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/` : ''
+  const st = c.source === 'steam' && c.native_id ? (yearMock() ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${c.native_id}/` : `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/`) : ''
   const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
   const icon = gs('icon:' + c.id, '')
   // the person's own choice (Game page, Look) wins over everything found automatically
-  const img = { ...(st ? { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}), ...lookOf(c.id) }
+  const img = { ...(st ? { tile: st + (yearMock() ? 'library_600x900.jpg' : 'library_600x900_2x.jpg'), hero: st + 'library_hero.jpg', logo: st + 'logo.png' } : {}), ...(cached ?? {}), ...(icon.startsWith('data:') ? { icon } : {}), ...lookOf(c.id) }
   // 'none': the person took the picture away, so the drawn artwork shows instead
   for (const k of ['tile', 'hero', 'logo'] as const) if ((img as Record<string, string>)[k] === 'none') delete (img as Record<string, string>)[k]
   return {

@@ -2816,5 +2816,20 @@
  "{0} days": "{0} Tage",
  "Longest streak": "Längste Serie",
  "Wrapped {0}": "Wrapped {0}",
- "Puts the whole file back as it was before Obsydyn changed it.": "Stellt die ganze Datei so wieder her, wie sie vor der Änderung durch Obsydyn war."
+ "Puts the whole file back as it was before Obsydyn changed it.": "Stellt die ganze Datei so wieder her, wie sie vor der Änderung durch Obsydyn war.",
+ "in games.": "in Spielen.",
+ "and your day is": "und dein Tag ist",
+ "hours": "Stunden",
+ "minutes": "Minuten",
+ "played this year": "dieses Jahr gespielt",
+ "played in total, as your launchers counted": "insgesamt gespielt, wie deine Launcher es zählen",
+ "new game joined your library": "neues Spiel in deiner Bibliothek",
+ "new games joined your library": "neue Spiele in deiner Bibliothek",
+ "game finished, every trophy earned": "Spiel beendet, jede Trophäe verdient",
+ "games finished, every trophy earned": "Spiele beendet, jede Trophäe verdient",
+ "trophy": "Trophäe",
+ "trophies": "Trophäen",
+ "h": "Std.",
+ "min": "Min.",
+ "in a row, from {0} to {1}.": "in Folge, vom {0} bis zum {1}."
 }

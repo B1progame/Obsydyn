@@ -150,8 +150,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
     case 'bootstrap':
-      return { profiles: M.profiles, games: [], settings: M.settings['0'] ?? {}, platform: 'linux' } as T
-    case 'scan': return [] as T
+      return { profiles: M.profiles, games: yearGames(), settings: { ...yearSettings(), ...(M.settings['0'] ?? {}) }, platform: 'linux' } as T
+    case 'scan': return yearGames() as T
     case 'add_profile': {
       const p: Profile = { id: M.next++, name: a.name, kind: a.guest ? { kind: 'guest', temporary: true } : { kind: 'full' }, pin: null }
       M.profiles.push(p); persist(); return p as T
@@ -335,11 +335,24 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
   throw new Error('unknown mock command ' + cmd)
 }
 
+/** `obsydyn.mock.year` = 1 also gives the preview a real library: six well known Steam games with their real art (used by Obsydyn Wrapped). */
+export const YEAR_GAMES: [string, string][] = [['367520', 'Hollow Knight'], ['1245620', 'Elden Ring'], ['1091500', 'Cyberpunk 2077'], ['1551360', 'Forza Horizon 5'], ['1145360', 'Hades'], ['413150', 'Stardew Valley']]
+export const yearMock = () => { if (native) return false; try { return localStorage.getItem('obsydyn.mock.year') === '1' } catch { return false } }
+const yearGames = (): CoreGame[] => yearMock() ? YEAR_GAMES.map(([id, title]) => ({ id: 'steam:' + id, title, source: 'steam', exe: null, args: [], native_id: id, owner: null, share: 'always_allow', installed: true })) : []
+/** The two games added last count as new in the year. */
+const yearSettings = (): Record<string, string> => {
+  if (!yearMock()) return {}
+  const seen: Record<string, number> = {}
+  YEAR_GAMES.forEach(([id], i) => { seen['steam:' + id] = i >= 4 ? Math.floor(Date.now() / 1000) - 86400 * (35 + (i - 4) * 70) : 0 })
+  return { seen: JSON.stringify(seen) }
+}
+
 /** Realistic demo plays for screenshots and tests: only when localStorage `obsydyn.mock.stats` lists game ids. Fixed seed, 120 days. */
 function demoPlays(): [string, number, number, number][] {
   if (native) return []
   let ids: string[] = []
   try { ids = JSON.parse(localStorage.getItem('obsydyn.mock.stats') || '[]') } catch {}
+  if (!ids.length && yearMock()) ids = YEAR_GAMES.map(([id]) => 'steam:' + id)
   if (!ids.length) return []
   let seed = 7
   const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
@@ -412,7 +425,9 @@ function demoTrophies(ids: string[]): GameTrophies[] {
   const words = ['First Steps', 'Getting Warm', 'No Looking Back', 'Sharpshooter', 'Collector', 'Night Owl', 'Untouchable', 'Speed Demon', 'Explorer', 'Perfectionist', 'Team Player', 'Lucky Break', 'Old Hand', 'Marathon', 'Secret Keeper', 'Champion']
   return ids.slice(0, 7).map((g, gi) => {
     const n = 10 + ((gi * 7) % 9), got = gi === 1 ? n : Math.round(n * [0.6, 1, 0.3, 0.8, 0.1, 0.45, 0][gi])
-    return { game: g, appid: g.replace('steam:', ''), list: Array.from({ length: n }, (_, i) => ({ id: 'A' + i, name: words[(i + gi * 3) % words.length], desc: 'Do the thing that earns ' + words[(i + gi * 3) % words.length].toLowerCase() + '.', hidden: i === n - 1, icon: '', icon_gray: '', earned: i < got ? Math.round(Date.now() / 1000 - (gi * 9 + i) * 86400 * 1.7) : null })) }
+    // for the year preview: a few rare ones, so the rarest card has something to say
+    const rarity = yearMock() ? { A2: [6.2, 1.8, 24, 3.1, 12, 2.4, 48][gi], A5: 14, A7: 31 } as Record<string, number> : undefined
+    return { game: g, appid: g.replace('steam:', ''), ...(rarity ? { rarity } : {}), list: Array.from({ length: n }, (_, i) => ({ id: 'A' + i, name: words[(i + gi * 3) % words.length], desc: 'Do the thing that earns ' + words[(i + gi * 3) % words.length].toLowerCase() + '.', hidden: i === n - 1, icon: '', icon_gray: '', earned: i < got ? Math.round(Date.now() / 1000 - (gi * 9 + i) * 86400 * 1.7) : null })) }
   })
 }
 
