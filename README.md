@@ -19,16 +19,16 @@ Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games yo
 
 <br />
 
-<img src="docs/media/hero.webp" alt="The Obsydyn Home screen: a row of game tiles, the selected game filling the screen behind a Play button" width="100%" />
+<img src="docs/media/hero.webp" alt="The Obsydyn Home screen: the games row, a greeting, the time and weather, and cards for trophies and the system" width="100%" />
 
-<sub>The interface shown with sample games. Obsydyn ships with no demo data: your own library fills these rows.</sub>
+<sub>Real screenshots of Obsydyn with a real library. Game artwork belongs to its respective owners.</sub>
 
 </div>
 
 <br />
 
 > [!NOTE]
-> Obsydyn is in **beta** (0.2.0 beta 22). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
+> Obsydyn is in **beta** (0.2.0 beta 24). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
 
 ## Why Obsydyn
 
@@ -50,33 +50,33 @@ You own games in five launchers. Each one wants a mouse, its own sign-in, and it
 Steam, Epic, GOG, Amazon, Ubisoft, Xbox and Game Pass, Heroic, Lutris, Prism, emulators, PC ports and recomps, and any folder you point it at. <a href="docs/FEATURES.md#library-and-launching">More</a>
 </td>
 <td width="50%" valign="top">
-<img src="docs/media/control-center.webp" alt="The control center sliding up over Home, with a row of drawn icons" width="100%" /><br />
+<img src="docs/media/control-center.webp" alt="The control center over Home: a row of drawn icons and the game you played last" width="100%" /><br />
 <b>A control center, like a console</b><br />
 Press the Guide button anywhere, even over a running game: sound, downloads, network, controllers, performance, notes, power. <a href="docs/FEATURES.md#control-center">More</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/media/buttons.webp" alt="A card showing which Switch button matches which PlayStation button" width="100%" /><br />
+<img src="docs/media/buttons.webp" alt="Buttons in this game: the Xbox prompts of Forza Horizon 5 matched to PlayStation buttons" width="100%" /><br />
 <b>The right button prompts in every game</b><br />
 When a game shows "A" and your pad has "Circle", a calm card says which is which. Button style is set before launch where it is safe. <a href="docs/FEATURES.md#controllers">More</a>
 </td>
 <td valign="top">
-<img src="docs/media/trophies.webp" alt="The trophy room: level, trophy counts and progress per game" width="100%" /><br />
+<img src="docs/media/trophies.webp" alt="The trophy room: level, trophy counts and progress for each game" width="100%" /><br />
 <b>One trophy room</b><br />
 Steam, Epic, GOG, Xbox, RetroAchievements, RPCS3, Minecraft advancements and Obsydyn's own, with a pop-up over the game when you earn one. <a href="docs/FEATURES.md#trophies">More</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/media/profiles.webp" alt="Who is playing: three profiles, add a profile, add a guest" width="100%" /><br />
-<b>Everyone gets a profile</b><br />
-Own games row, own look, own saves and trophies. PINs, guests, children's daily time and bedtime. <a href="docs/FEATURES.md#profiles-and-family">More</a>
+<img src="docs/media/profiles.webp" alt="The library: recently played and a row of games to play together" width="100%" /><br />
+<b>One library, and everyone gets a profile</b><br />
+Filters by source, a row of games to play together. Each profile has its own games row, look, saves and trophies. PINs, guests, children's daily time and bedtime. <a href="docs/FEATURES.md#profiles-and-family">More</a>
 </td>
 <td valign="top">
-<img src="docs/media/settings.webp" alt="Settings, Appearance: seven themes, wallpaper, effects" width="100%" /><br />
-<b>It looks the way you set it</b><br />
-Seven themes, seasons that change the scene, snow you can wipe away with the mouse, animated wallpapers, weather on Home. <a href="docs/FEATURES.md#look-and-sound">More</a>
+<img src="docs/media/settings.webp" alt="Settings, Controllers: test buttons, phone as a controller, button style, remapping" width="100%" /><br />
+<b>Every controller, set up your way</b><br />
+Test every button, use your phone as a controller, remap buttons for everything or one game. Seven themes, seasons and animated wallpapers too. <a href="docs/FEATURES.md#look-and-sound">More</a>
 </td>
 </tr>
 </table>
