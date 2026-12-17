@@ -8,7 +8,7 @@
   import { api, type FamilyReport } from './api'
   import { askParent, famSet, lockText } from './parent.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { locale, tr, tf } from './lang.svelte'
+  import { locale, tr, tf, raw } from './lang.svelte'
   import { pairs } from './Opt'
   import { onMount } from 'svelte'
 
@@ -99,7 +99,7 @@
           <Row label="Games without a rating" desc="Most games outside Steam have none." kind="cycle" value={gs('age_unknown', 'hide')} options={pairs([['hide', 'Hide unknown'], ['allow', 'Allow unknown']])} onchange={v => unknown(String(v))} />
           {#each hidden as g (g.id)}
             {@const ok = gs('age_allow:' + g.id) === 'true'}
-            <Row label={g.title} desc={app.ages[g.id]?.[1] || tr('No rating')} kind="toggle" on={ok} onchange={v => allow(g.id, !!v)} />
+            <Row label={raw(g.title)} desc={app.ages[g.id]?.[1] || tr('No rating')} kind="toggle" on={ok} onchange={v => allow(g.id, !!v)} />
           {/each}
         </section>
         <div class="acts"><button class="lg-pill" data-f onclick={() => closeOv('parental')}>{tr('Close')}</button></div>

@@ -87,6 +87,13 @@ impl Lock {
     /// Seconds left to wait, if locked.
     pub fn wait(&self, now: u64) -> Option<u64> { (self.until > now).then(|| self.until - now) }
     pub fn fail(&mut self, now: u64) { self.fails += 1; self.until = now + lock_secs(self.fails) }
+    /// Wrong tries in a row, but only while the last one is at most `window` seconds old (from 5 tries on the
+    /// lock-out end tells when the last one was; fewer tries are returned as they are).
+    pub fn recent_fails(&self, now: u64, window: u64) -> u32 {
+        if self.fails < 5 { return self.fails }
+        let last = self.until.saturating_sub(lock_secs(self.fails));
+        if now.saturating_sub(last) <= window { self.fails } else { 0 }
+    }
 }
 
 // ---- time: local day and minute of day ----
@@ -211,6 +218,22 @@ mod tests {
         assert_eq!(l.wait(1010), Some(20));
         assert_eq!(l.wait(1030), None);
         assert_eq!(Lock::parse(&l.text()), l);
+    }
+
+    #[test]
+    fn old_wrong_tries_stop_counting() {
+        let mut l = Lock::default();
+        for _ in 0..4 { l.fail(1000) }
+        assert_eq!(l.recent_fails(1000, 600), 4);
+        l.fail(1000);
+        // during the 30 s wait and a while after it the five still count, later they do not
+        assert_eq!(l.recent_fails(1010, 600), 5);
+        assert_eq!(l.recent_fails(1600, 600), 5);
+        assert_eq!(l.recent_fails(1601, 600), 0);
+        // a longer lock-out: the time of the last try is still found
+        l.fail(5000);
+        assert_eq!(l.recent_fails(5600, 600), 6);
+        assert_eq!(l.recent_fails(5601, 600), 0);
     }
 
     #[test]

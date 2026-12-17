@@ -23,7 +23,7 @@ const MB = 1_000_000
 export const size = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) + ' GB' : b >= 1e6 ? Math.round(b / MB) + ' MB' : b > 0 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : '0 MB')
 export const speedText = (b: number) => (b >= 1e6 ? (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB/s' : b >= 1e3 ? Math.round(b / 1e3) + ' KB/s' : '')
 export function etaText(s: number | null) {
-  if (s === null || s === undefined) return ''
+  if (s === null || s === undefined || !Number.isFinite(s) || s < 0) return ''
   if (s < 60) return s < 5 ? 'a few seconds' : s + ' s'
   const m = Math.round(s / 60)
   if (m < 60) return m + ' min'
@@ -42,7 +42,8 @@ export function detail(r: Row): string {
   if (r.total > 0) parts.push(`${size(r.got)} of ${size(r.total)}`)
   else if (r.pct !== null) parts.push(Math.round(r.pct * 100) + '%')
   if (r.speed > 0) parts.push(speedText(r.speed))
-  if (r.eta) parts.push(etaText(r.eta) + ' left')
+  const left = r.eta ? etaText(r.eta) : ''
+  if (left) parts.push(left + ' left')
   return parts.join('  ·  ') || 'Starting…'
 }
 
@@ -159,6 +160,6 @@ function demo() {
   dl.ready = true
   // a little life: the running ones creep forward
   setInterval(() => {
-    for (const j of dl.jobs) if (j.state === 'active' && j.total) { j.got = Math.min(j.total, j.got + j.speed); j.pct = j.got / j.total; j.eta = Math.max(0, Math.round((j.total - j.got) / j.speed)) }
+    for (const j of dl.jobs) if (j.state === 'active' && j.total) { j.got = Math.min(j.total, j.got + j.speed); j.pct = j.got / j.total; j.eta = j.speed > 0 ? Math.max(0, Math.round((j.total - j.got) / j.speed)) : null }
   }, 1000)
 }

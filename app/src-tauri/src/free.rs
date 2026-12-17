@@ -213,11 +213,15 @@ pub fn steam_trailer(appid: &str) -> Result<Option<String>, String> {
     Ok(pick_trailer(&v[appid]["data"]["movies"]))
 }
 
-fn pick_trailer(movies: &Value) -> Option<String> {
+fn pick_trailer(movies: &Value) -> Option<String> { pick_trailer_for(movies, !cfg!(windows)) }
+
+/// Linux (WebKitGTK) may have no H.264 decoder, and decodes in software: it gets the small VP9 WebM first.
+fn pick_trailer_for(movies: &Value, linux: bool) -> Option<String> {
     let mut list: Vec<&Value> = movies.as_array()?.iter().collect();
     list.sort_by_key(|m| !m["highlight"].as_bool().unwrap_or(false));
     let m = list.first()?;
-    ["mp4", "webm"].iter().find_map(|k| m[k]["max"].as_str().or(m[k]["480"].as_str())).or(m["hls_h264"].as_str()).map(|u| u.replace("http://", "https://"))
+    let order: [(&str, &[&str]); 2] = if linux { [("webm", &["480", "max"]), ("mp4", &["max", "480"])] } else { [("mp4", &["max", "480"]), ("webm", &["max", "480"])] };
+    order.iter().find_map(|(k, q)| q.iter().find_map(|q| m[k][q].as_str())).or(m["hls_h264"].as_str()).map(|u| u.replace("http://", "https://"))
 }
 
 /// Steam's specials, top sellers, new releases and coming soon, as shown on its front page.
@@ -419,6 +423,10 @@ mod tests {
         let v: Value = serde_json::json!([{ "hls_h264": "https://v/a.m3u8" }, { "highlight": true, "hls_h264": "https://v/b.m3u8" }]);
         assert_eq!(pick_trailer(&v).as_deref(), Some("https://v/b.m3u8"));
         let old: Value = serde_json::json!([{ "mp4": { "480": "http://v/c480.mp4", "max": "http://v/c.mp4" } }]);
-        assert_eq!(pick_trailer(&old).as_deref(), Some("https://v/c.mp4"));
+        assert_eq!(pick_trailer_for(&old, false).as_deref(), Some("https://v/c.mp4"));
+        // Linux asks for the small WebM first
+        let both: Value = serde_json::json!([{ "mp4": { "max": "http://v/m.mp4" }, "webm": { "480": "http://v/s.webm", "max": "http://v/m.webm" } }]);
+        assert_eq!(pick_trailer_for(&both, true).as_deref(), Some("https://v/s.webm"));
+        assert_eq!(pick_trailer_for(&both, false).as_deref(), Some("https://v/m.mp4"));
     }
 }

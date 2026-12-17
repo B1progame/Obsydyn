@@ -1,64 +1,23 @@
 // Obsydyn Wrapped: a year in review, worked out from what Obsydyn really has.
-// Dated numbers come from the play log (stats.svelte.ts: every play Obsydyn saw, with start and end) and from
-// trophy dates. A launcher's own hour total has no dates, so it is only used (and says so) when the log has nothing
-// for the year. Nothing here is guessed: a card with no data behind it is left out.
-import { app, byId, openOv, profile } from './state.svelte'
-import { tro, loadTrophies, loadSessions, full, tierOf, rarityOf, lastEarned, type Tier } from './trophies.svelte'
-import { stats, loadLog, eachHour, hrs, type Ses } from './stats.svelte'
-import { seenAt } from './libmeta.svelte'
+// Dated numbers come from the play log (stats.svelte.ts: every play Obsydyn saw, from every launcher, with start and end)
+// and from trophy dates. A launcher's own hour total has no dates, so it is only used (and says so) when the log has
+// nothing for the year. Nothing here is guessed: a card with no data behind it is left out. The sums themselves are in
+// wrapcalc.ts (pure, tested); this file hands them what the app knows and adds the words.
+import { app, byId, openOv, pid, profile, pv, setP } from './state.svelte'
+import { baseKey, baseReady, makeBase, needsBase, parseBase, yearlyTotals } from './wrapbase'
+import { tro, loadTrophies, loadSessions, tierOf, rarityOf } from './trophies.svelte'
+import { stats, loadLog } from './stats.svelte'
+import { seenAt, metaOf } from './libmeta.svelte'
 import { tr, tf } from './lang.svelte'
-import { native } from './api'
+import { hrs, fmt, count } from './wrapfmt'
+import { native, api } from './api'
+import { calcWrapped, cardsOf, PARTS, type CalcIn, type Wrap } from './wrapcalc'
 import type { Game } from './types'
 
-export type Part = 'morning' | 'afternoon' | 'evening' | 'night'
-export const PARTS: { key: Part; label: string; hours: string; from: number; to: number }[] = [
-  { key: 'morning', label: 'Morning', hours: '5 am to noon', from: 5, to: 12 },
-  { key: 'afternoon', label: 'Afternoon', hours: 'noon to 5 pm', from: 12, to: 17 },
-  { key: 'evening', label: 'Evening', hours: '5 pm to 10 pm', from: 17, to: 22 },
-  { key: 'night', label: 'Night', hours: '10 pm to 5 am', from: 22, to: 29 },
-]
-export type CardId = 'intro' | 'hours' | 'top' | 'month' | 'rhythm' | 'longest' | 'library' | 'trophies' | 'streak' | 'style' | 'final'
-
-export type WTop = { id: string; secs: number; sessions: number }
-export type WTrophy = { game: string; name: string; icon: string; tier: Tier; pct: number | null; at: number }
-export type Wrap = {
-  year: number
-  name: string
-  /** Obsydyn saved dated plays in this year */
-  dated: boolean
-  secs: number
-  sessions: number
-  days: number
-  /** launcher totals (no dates): only shown when `dated` is false */
-  allTime: number
-  top: WTop[]
-  /** the top list is all-time launcher hours, not this year's */
-  topAllTime: boolean
-  months: number[]
-  bestMonth: number
-  monthsWithPlay: number
-  longest: { game: string; secs: number; at: number } | null
-  parts: { key: Part; secs: number }[]
-  bestPart: number
-  weekdays: number[]
-  bestDay: number
-  weekendShare: number
-  newGames: string[]
-  finished: string[]
-  tro: { n: number; tiers: Record<Tier, number>; rarest: WTrophy | null }
-  streak: { best: number; from: number; to: number }
-  /** play seconds for each day of the year, January 1 first */
-  grid: number[]
-  gridStart: number
-  style: { id: string; title: string; icon: string; why: string } | null
-  sessionCount: number
-  cards: CardId[]
-}
+export { PARTS }
+export type { Part, CardId, WTop, WTrophy, WLauncher, WGenre, Wrap } from './wrapcalc'
 
 export const wrapped = $state({ year: 0 })
-
-/** Days from January 1 of `base` to the local date y-m-d. */
-const ymd = (base: number, y: number, m: number, d: number) => Math.round((Date.UTC(y, m, d) - Date.UTC(base, 0, 1)) / 86400000)
 
 /** Every year with something to show: a dated play or a dated trophy. */
 export function wrappedYears(): number[] {
@@ -76,7 +35,30 @@ export function wrappedSeason(now = new Date()): number | null {
 }
 export function devFlag() {
   if (native) return false
-  try { return !!import.meta.env.DEV && localStorage.getItem('obsydyn.dev.wrapped') === '1' } catch { return false }
+  try { return !!(import.meta.env.DEV || import.meta.env.MODE === 'qa') && localStorage.getItem('obsydyn.dev.wrapped') === '1' } catch { return false }
+}
+
+/**
+ * Saves the launchers' totals for the current year when there are none yet (called after the play times load, and
+ * again every hour while Obsydyn runs, so a year that begins while it is open gets its baseline too). Older years' totals
+ * are never deleted: last year's Wrapped needs this year's first ones as its end.
+ */
+export async function ensureWrapBaseline() {
+  try {
+    if (!profile() || !app.games.length) return
+    // totals without the launchers' hours would make the whole lifetime count as this year's play: wait for the next try
+    if (!baseReady(app.secsMergedFor, pid())) return
+    const now = Date.now() / 1000
+    const y = new Date(now * 1000).getFullYear()
+    if (!needsBase(pv(baseKey(y)), now)) return
+    await setP(baseKey(y), JSON.stringify(makeBase(app.secs, now)))
+  } catch { /* tried again at the next start or hour */ }
+}
+let baseTimer = 0
+/** Starts the hourly check once. */
+export function watchWrapBaseline() {
+  void ensureWrapBaseline()
+  if (!baseTimer) baseTimer = window.setInterval(() => void ensureWrapBaseline(), 3600_000)
 }
 
 export async function loadWrappedData() {
@@ -88,127 +70,59 @@ export function openWrapped(year: number) {
   openOv('wrapped')
 }
 
-const num = (n: number) => Math.round(n)
+/** What the app knows, in the plain shape the sums take. */
+function gather(year: number): CalcIn {
+  const now = Date.now() / 1000
+  const seen: Record<string, number> = {}
+  for (const g of app.games) { const a = seenAt(g.id); if (a) seen[g.id] = a }
+  return {
+    year, now,
+    log: stats.log,
+    games: app.games.map(g => ({ id: g.id, source: g.source })),
+    secs: app.secs,
+    yearTotals: () => yearlyTotals(year, now, app.secs, y => parseBase(pv(baseKey(y)), y)),
+    trophies: (tro.list ?? []).map(g => ({ game: g.game, list: g.list.map(t => ({ earned: t.earned, name: t.name, icon: t.icon, tier: tierOf(g.game, t), pct: rarityOf(g.game, t) })) })),
+    seen,
+    genreOf: id => metaOf(id).genre,
+    name: profile()?.name ?? '',
+  }
+}
 
 /** All the numbers for one year of the active profile, or null when there is nothing at all to say. */
 export function buildWrapped(year: number): Wrap | null {
-  const t0 = new Date(year, 0, 1).getTime() / 1000, t1 = new Date(year + 1, 0, 1).getTime() / 1000
-  const nDays = ymd(year, year + 1, 0, 1)
-  const months = Array(12).fill(0) as number[]
-  const parts = PARTS.map(p => ({ key: p.key, secs: 0 }))
-  const weekdays = Array(7).fill(0) as number[]
-  const grid = Array(nDays).fill(0) as number[]
-  const per = new Map<string, { secs: number; sessions: number }>()
-  let secs = 0, sessions = 0
-  let longest: Wrap['longest'] = null
-  for (const s of stats.log as Ses[]) {
-    if (s.end <= t0 || s.start >= t1 || s.secs < 1) continue
-    let mine = 0
-    eachHour(s, (h, sec) => {
-      if (h < t0 || h >= t1) return
-      const d = new Date(h * 1000)
-      mine += sec
-      months[d.getMonth()] += sec
-      weekdays[(d.getDay() + 6) % 7] += sec
-      let hr = d.getHours(); if (hr < 5) hr += 24
-      const pi = PARTS.findIndex(p => hr >= p.from && hr < p.to); if (pi >= 0) parts[pi].secs += sec
-      const di = ymd(year, d.getFullYear(), d.getMonth(), d.getDate()); if (di >= 0 && di < nDays) grid[di] += sec
-    })
-    if (mine <= 0) continue
-    secs += mine
-    const rec = per.get(s.g) ?? { secs: 0, sessions: 0 }
-    rec.secs += mine
-    if (s.start >= t0) { sessions++; rec.sessions++ }
-    per.set(s.g, rec)
-    if (s.start >= t0 && (!longest || s.secs > longest.secs)) longest = { game: s.g, secs: s.secs, at: s.start }
-  }
-  const dated = secs >= 60
-  const days = grid.filter(v => v >= 60).length
-
-  // launcher totals: no dates, so they only stand in when the log has nothing for this year
-  const launcher = Object.entries(app.secs).filter(([id, v]) => v > 0 && byId(id)).sort((a, b) => b[1] - a[1])
-  const allTime = launcher.reduce((n, [, v]) => n + v, 0)
-  const top: WTop[] = dated
-    ? [...per.entries()].filter(([id]) => byId(id)).sort((a, b) => b[1].secs - a[1].secs).slice(0, 5).map(([id, v]) => ({ id, secs: v.secs, sessions: v.sessions }))
-    : launcher.slice(0, 5).map(([id, v]) => ({ id, secs: v, sessions: 0 }))
-
-  // the trophies earned in this year
-  const tiers: Record<Tier, number> = { platinum: 0, gold: 0, silver: 0, bronze: 0 }
-  let trN = 0, rarest: WTrophy | null = null
-  const finished: string[] = []
-  for (const g of tro.list ?? []) {
-    if (full(g)) { const le = lastEarned(g); if (le >= t0 && le < t1) { finished.push(g.game); tiers.platinum++ } }
-    for (const t of g.list) {
-      if (!t.earned || t.earned < t0 || t.earned >= t1) continue
-      trN++
-      const tier = tierOf(g.game, t)
-      tiers[tier]++
-      const pct = rarityOf(g.game, t)
-      if (pct !== null && (!rarest || pct < (rarest.pct ?? 101))) rarest = { game: g.game, name: t.name, icon: t.icon, tier, pct, at: t.earned }
-    }
-  }
-  const newGames = app.games.filter(g => { const a = seenAt(g.id); return a >= t0 && a < t1 }).map(g => g.id)
-
-  // the longest run of days with play
-  let best = 0, bFrom = 0, bTo = -1, run = 0
-  for (let i = 0; i < nDays; i++) {
-    if (grid[i] >= 60) { run++; if (run > best) { best = run; bTo = i; bFrom = i - run + 1 } } else run = 0
-  }
-  const at = (i: number) => new Date(year, 0, 1 + i).getTime() / 1000
-
-  const monthsWithPlay = months.filter(v => v >= 60).length
-  const bestMonth = months.some(v => v >= 60) ? months.indexOf(Math.max(...months)) : -1
-  const bestPart = parts.some(p => p.secs >= 60) ? parts.indexOf(parts.reduce((b, p) => (p.secs > b.secs ? p : b))) : -1
-  const bestDay = weekdays.some(v => v >= 60) ? weekdays.indexOf(Math.max(...weekdays)) : -1
-  const weekendShare = secs ? (weekdays[5] + weekdays[6]) / secs : 0
-
-  const w: Wrap = {
-    year, name: profile()?.name ?? '', dated, secs, sessions, days, allTime, top, topAllTime: !dated, months, bestMonth, monthsWithPlay,
-    longest, parts, bestPart, weekdays, bestDay, weekendShare, newGames, finished,
-    tro: { n: trN, tiers, rarest },
-    streak: best >= 1 ? { best, from: at(bFrom), to: at(bTo) } : { best: 0, from: 0, to: 0 },
-    grid, gridStart: t0, style: null, sessionCount: stats.log.length, cards: [],
-  }
+  let inp = gather(year)
+  // the browser preview's test sets (the build used for screenshots) can swap what the sums are given
+  if (qa.patch) inp = qa.patch(inp)
+  const w = calcWrapped(inp)
+  if (!w) return null
   w.style = personality(w)
   w.cards = cardsOf(w)
-  // nothing but the introduction: nothing to review
+  // nothing but the introduction and the end: nothing to review
   return w.cards.length > 2 ? w : null
-}
-
-/** Which cards have real data behind them. */
-function cardsOf(w: Wrap): CardId[] {
-  const c: CardId[] = ['intro']
-  if (w.dated || w.allTime > 0) c.push('hours')
-  if (w.top.length) c.push('top')
-  if (w.dated && w.monthsWithPlay >= 2) c.push('month')
-  if (w.dated && w.sessions >= 5 && w.bestPart >= 0) c.push('rhythm')
-  if (w.dated && w.longest && w.longest.secs >= 600) c.push('longest')
-  if (w.newGames.length || w.finished.length) c.push('library')
-  if (w.tro.n > 0) c.push('trophies')
-  if (w.dated && w.days >= 5) c.push('streak')
-  if (w.style) c.push('style')
-  c.push('final')
-  return c
 }
 
 /** A play style from simple rules on the person's own numbers; the first rule that fits wins, and it says why. */
 function personality(w: Wrap): Wrap['style'] {
   if (!w.dated || w.sessions < 8 || w.secs < 3 * 3600) return null
   const share = (i: number) => (w.secs ? w.parts[i].secs / w.secs : 0)
-  const pct = (x: number) => num(x * 100)
+  const pct = (x: number) => fmt(Math.round(x * 100))
   const avg = w.secs / Math.max(1, w.sessions)
   const topShare = w.top[0] && w.secs ? w.top[0].secs / w.secs : 0
-  const played = new Set<string>()
-  for (const s of stats.log) if (s.end > w.gridStart && s.start < w.gridStart + 366 * 86400 && new Date(s.start * 1000).getFullYear() === w.year) played.add(s.g)
-  if (w.finished.length >= 2) return { id: 'completionist', title: tr('Completionist'), icon: 'trophy', why: tf('You finished {0} games this year.', w.finished.length) }
+  if (w.finished.length >= 2) return { id: 'completionist', title: tr('Completionist'), icon: 'trophy', why: tf('You finished {0} this year.', count(w.finished.length, 'game')) }
   if (share(3) >= 0.35) return { id: 'owl', title: tr('Night Owl'), icon: 'moon', why: tf('{0}% of your hours came between 10 pm and 5 am.', pct(share(3))) }
   if (share(0) >= 0.4) return { id: 'bird', title: tr('Early Bird'), icon: 'sun', why: tf('{0}% of your hours came between 5 am and noon.', pct(share(0))) }
   if (avg >= 2 * 3600) return { id: 'marathon', title: tr('Marathoner'), icon: 'clock', why: tf('Your average session lasted {0}.', hrs(avg)) }
-  if (w.streak.best >= 14) return { id: 'streaker', title: tr('Streaker'), icon: 'bolt', why: tf('You played {0} days in a row.', w.streak.best) }
+  if (w.streak.best >= 14) return { id: 'streaker', title: tr('Streaker'), icon: 'bolt', why: tf('You played {0} in a row.', count(w.streak.best, 'day')) }
   if (topShare >= 0.5 && w.top[0].secs >= 20 * 3600) return { id: 'loyal', title: tr('Loyalist'), icon: 'heart', why: tf('{0}% of your year went into one game.', pct(topShare)) }
   if (w.weekendShare >= 0.55) return { id: 'weekend', title: tr('Weekend Warrior'), icon: 'calendar', why: tf('{0}% of your hours were on a Saturday or Sunday.', pct(w.weekendShare)) }
-  if (played.size >= 10 || (played.size >= 6 && topShare < 0.3)) return { id: 'explorer', title: tr('Explorer'), icon: 'globe', why: tf('You played {0} different games.', played.size) }
-  return { id: 'steady', title: tr('Steady Player'), icon: 'chart', why: tf('You played on {0} days of the year.', w.days) }
+  if (w.played >= 10 || (w.played >= 6 && topShare < 0.3)) return { id: 'explorer', title: tr('Explorer'), icon: 'globe', why: tf('You played {0} this year.', count(w.played, 'game')) }
+  return { id: 'steady', title: tr('Steady Player'), icon: 'chart', why: tf('You played on {0} of the year.', count(w.days, 'day')) }
+}
+
+/** Test hook of the preview builds (never in a release): lets a script swap the sums' input, or reach the app's state. */
+export const qa: { patch: ((i: CalcIn) => CalcIn) | null } = { patch: null }
+if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.MODE === 'qa')) {
+  ;(window as unknown as Record<string, unknown>).__wrapQA = { qa, app, stats, tro, wrapped, openWrapped, buildWrapped, loadWrappedData }
 }
 
 // ---- the accent colour of a game's art ----
@@ -218,13 +132,14 @@ const asked = new Set<string>()
 export function accentOf(g: Game | undefined): string {
   if (!g) return '#8aa4ff'
   if (!asked.has(g.id)) { asked.add(g.id); read(g) }
-  return found[g.id] ?? g.palette[2]
+  return found[g.id] ?? lift(hex(g.palette[2]))
 }
 function read(g: Game) {
   const src = g.img?.hero ?? g.img?.tile
   if (!src) return
   const img = new Image()
   img.crossOrigin = 'anonymous'
+  img.onerror = () => { /* the drawn art's colour stays */ }
   img.onload = () => {
     try {
       const n = 24, cv = document.createElement('canvas'); cv.width = cv.height = n
@@ -247,8 +162,11 @@ function read(g: Game) {
       found[g.id] = lift([best.r / best.w, best.g / best.w, best.b / best.w])
     } catch { /* a picture the browser will not let us read: the drawn art's colour stays */ }
   }
-  img.src = src
+  // a web picture comes through the Rust side (the canvas could not read it otherwise); a server that allows CORS works as it is
+  if (/^https:\/\//i.test(src)) api.artData(src).then(d => { img.src = d || src })
+  else img.src = src
 }
+function hex(c: string): number[] { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : [138, 164, 255] }
 /** Brightens a colour to a level that reads on dark glass without turning pastel. */
 function lift([r, g, b]: number[]): string {
   const mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, l = (mx + mn) / 2

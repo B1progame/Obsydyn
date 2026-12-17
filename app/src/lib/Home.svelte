@@ -285,7 +285,8 @@
   .tile:not(.sel):not(:focus):hover { transform: translateY(-4px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 20px 44px rgba(0, 0, 0, 0.5); }
   .tiles:has(.tile:focus) .tile.sel:not(:focus) { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
   /* the gem is drawn large and scaled down while the tile is small, so it stays sharp and fills the grown tile */
-  .gemw { display: grid; place-items: center; transform: scale(0.5); transition: transform 0.5s var(--spring); }
+  /* placed from the middle: the gem is larger than the small tile, so a grid cell would push it to the lower right */
+  .gemw { position: absolute; left: 50%; top: 50%; margin: -58px 0 0 -56px; transform: scale(0.5); transition: transform 0.5s var(--spring); }
   .tile.home.sel .gemw, .tile.home:focus .gemw { transform: scale(1); }
   .tile.home.sel, .tile.home:focus { background: radial-gradient(70% 70% at 50% 45%, color-mix(in srgb, var(--ac) 26%, transparent), transparent 75%), linear-gradient(150deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05)), rgba(10, 12, 22, 0.5); }
   .tile.lib { flex-direction: column; gap: 8px; }

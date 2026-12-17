@@ -13,6 +13,9 @@ pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+/// How old the last heartbeat of an open play may be for it to be continued instead of closed (seconds).
+const OPEN_FRESH: i64 = 150;
+
 pub struct Store {
     db: Connection,
 }
@@ -28,6 +31,64 @@ impl Store {
         let _ = db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 3000;");
         Self::init(db)
     }
+
+    /// Opens the database of an installed Obsydyn for the background recorder: never creates it, never changes
+    /// its layout and never closes other programs' plays. `None` when the file is missing or still has the
+    /// layout of an older version (Obsydyn migrates it at its next start; the recorder waits until then).
+    pub fn open_light(path: &Path) -> Result<Option<Store>> {
+        if !path.is_file() { return Ok(None) }
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        // short waits: a locked database means Obsydyn is writing; the recorder tries again at its next look
+        db.busy_timeout(std::time::Duration::from_millis(1500))?;
+        let ok = Self::has_layout(&db)?;
+        Ok(ok.then_some(Store { db }))
+    }
+
+    fn has_layout(db: &Connection) -> Result<bool> {
+        let cols = |t: &str, want: &[&str]| -> Result<bool> {
+            let mut st = db.prepare(&format!("SELECT name FROM pragma_table_info('{t}')"))?;
+            let have: Vec<String> = st.query_map([], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()).collect();
+            Ok(want.iter().all(|w| have.iter().any(|h| h == w)))
+        };
+        Ok(cols("plays", &["id", "profile", "game", "secs", "at", "started", "open", "via"])?
+            && cols("games", &["id", "json", "missing"])?
+            && cols("settings", &["profile", "key", "value"])?
+            && cols("profiles", &["id", "name", "kind"])?)
+    }
+
+    /// Plays that still look open with a heartbeat at or after `since` (Unix time): (row, profile, game, start, last heartbeat).
+    pub fn open_plays(&self, since: i64) -> Result<Vec<(i64, i64, String, i64, i64)>> {
+        let mut st = self.db.prepare("SELECT id, profile, game, started, at FROM plays WHERE open != 0 AND at >= ?1 ORDER BY id")?;
+        let rows = st.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Closes plays still marked open whose heartbeat is older than `before`.
+    pub fn close_stale_plays(&self, before: i64) -> Result<usize> {
+        Ok(self.db.execute("UPDATE plays SET open = 0 WHERE open != 0 AND at < ?1", params![before])?)
+    }
+
+    /// The same as `begin_play`, saying how the play was noticed (see the `via` column).
+    pub fn begin_play_via(&self, profile: &ProfileId, game: &GameId, started: i64, via: &str) -> Result<i64> {
+        let row = self.begin_play(profile, game, started)?;
+        self.db.execute("UPDATE plays SET via = ?2 WHERE id = ?1", params![row, via])?;
+        Ok(row)
+    }
+
+    /// How a play was noticed: "", "outside" or "recorder".
+    pub fn play_via(&self, row: i64) -> Result<String> {
+        Ok(self.db.query_row("SELECT via FROM plays WHERE id = ?1", params![row], |r| r.get(0))?)
+    }
+
+    /// Seconds per game of plays noticed in this way ("recorder", "outside") that ended since `since`, most first.
+    pub fn plays_via_since(&self, via: &str, since: i64) -> Result<Vec<(String, i64)>> {
+        let mut st = self.db.prepare("SELECT game, SUM(secs) AS s FROM plays WHERE via = ?1 AND at >= ?2 GROUP BY game ORDER BY s DESC")?;
+        let rows = st.query_map(params![via, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// How long a heartbeat counts as fresh (seconds).
+    pub fn open_fresh() -> i64 { OPEN_FRESH }
 
     /// Runs several changes as one write (one disk sync instead of one per change).
     pub fn batch<T>(&self, f: impl FnOnce(&Store) -> Result<T>) -> Result<T> {
@@ -71,8 +132,13 @@ impl Store {
             let has: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = ?1")?.exists([col])?;
             if !has { db.execute(&format!("ALTER TABLE plays ADD COLUMN {col} INTEGER NOT NULL DEFAULT {def}"), [])?; }
         }
-        // plays that still looked open when the app last stopped (crash, power loss): they keep what the last heartbeat wrote
-        db.execute("UPDATE plays SET open = 0 WHERE open != 0", [])?;
+        // how a play was noticed: "" started by Obsydyn, "outside" seen running while Obsydyn watched,
+        // "recorder" seen by the background recorder
+        let has_via: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = 'via'")?.exists([])?;
+        if !has_via { db.execute("ALTER TABLE plays ADD COLUMN via TEXT NOT NULL DEFAULT ''", [])?; }
+        // plays that still looked open when the app last stopped (crash, power loss): they keep what the last heartbeat wrote.
+        // One whose heartbeat is fresh stays open: the background recorder (or this app, restarted) is still on it and continues it.
+        db.execute("UPDATE plays SET open = 0 WHERE open != 0 AND at < ?1", params![unix_now() - OPEN_FRESH])?;
         Ok(Store { db })
     }
 

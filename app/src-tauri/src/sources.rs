@@ -91,7 +91,28 @@ pub fn other_play() -> Vec<(String, u64, u64)> {
             if hours > 0.0 { out.push((format!("lutris:{id}"), (hours * 3600.0) as u64, last.max(0) as u64)) }
         }
     }
+    // GOG Galaxy (Windows): only the table of game times, from a copy, since Galaxy keeps its database open
+    out.extend(galaxy_play());
     out
+}
+
+/// GOG Galaxy 2.0 keeps minutes per game in its database (GameTimes: releaseKey such as gog_1207658924 and minutesInGame).
+/// Only that table is read, from a temporary copy that is deleted again; accounts, friends and tokens are never looked at.
+fn galaxy_play() -> Vec<(String, u64, u64)> {
+    let db = std::path::PathBuf::from(std::env::var_os("PROGRAMDATA").unwrap_or_default()).join("GOG.com/Galaxy/storage/galaxy-2.0.db");
+    if !db.is_file() { return Vec::new() }
+    let copy = std::env::temp_dir().join(format!("obsydyn-galaxy-{}.db", std::process::id()));
+    if std::fs::copy(&db, &copy).is_err() { return Vec::new() }
+    let out = galaxy_times(&copy);
+    let _ = std::fs::remove_file(&copy);
+    out
+}
+
+fn galaxy_times(path: &Path) -> Vec<(String, u64, u64)> {
+    let Ok(c) = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX) else { return Vec::new() };
+    let Ok(mut st) = c.prepare("SELECT releaseKey, SUM(minutesInGame) FROM GameTimes GROUP BY releaseKey") else { return Vec::new() };
+    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)));
+    rows.into_iter().flatten().flatten().filter_map(|(k, m)| k.strip_prefix("gog_").filter(|_| m > 0).map(|id| (format!("gog:{id}"), m as u64 * 60, 0))).collect()
 }
 
 /// Every Steam library, also on other drives, from libraryfolders.vdf.
@@ -110,6 +131,8 @@ pub fn steam_libraries() -> Vec<PathBuf> {
     steam.retain(|p| seen.insert(p.to_string_lossy().to_lowercase().replace('\\', "/")));
     steam
 }
+
+pub fn heroic_roots_pub() -> Vec<PathBuf> { heroic_roots() }
 
 fn heroic_roots() -> Vec<PathBuf> {
     let h = home();
@@ -199,6 +222,7 @@ pub fn all(extra: &str) -> Vec<Src> {
         Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
         Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts the port's own program; RecompLauncher only sets it up", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
         Src { id: "recomp", name: "Other PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
+        Src { id: "folders", name: "Your game folders", present: !crate::folderscan::roots(extra).is_empty(), install: None, how: "Starts each game's own program", adapter: Box::new(crate::folderscan::FolderScanAdapter::new(crate::folderscan::roots(extra), crate::folderscan::skip_set())) },
         Src { id: "steamsc", name: "Non-Steam games in Steam", present: steam_roots().iter().any(|r| r.join("userdata").is_dir()), install: None, how: "Starts through Steam, with its controller setup", adapter: Box::new(SteamShortcutsAdapter::new(steam_roots().into_iter().filter(|r| r.is_dir()).collect())) },
         Src { id: "goginfo", name: "GOG games without Galaxy", present: true, install: None, how: "Starts the game's own program (DRM-free)", adapter: Box::new(GogInfoAdapter::new({
             let mut r: Vec<PathBuf> = ["C", "D", "E", "F"].iter().flat_map(|d| [PathBuf::from(format!("{d}:/GOG Games")), PathBuf::from(format!("{d}:/Games"))]).collect();
@@ -458,5 +482,17 @@ mod play_tests {
     #[ignore]
     fn prints_other_play_on_this_pc() {
         for (id, s, l) in super::other_play() { println!("{id}: {} h, last {l}", s / 3600) }
+    }
+}
+
+#[cfg(test)]
+mod galaxy_tests {
+    #[test]
+    fn galaxy_minutes_become_seconds_of_gog_games() {
+        let p = std::env::temp_dir().join(format!("obsydyn-galaxy-test-{}.db", std::process::id()));
+        { let c = rusqlite::Connection::open(&p).unwrap(); c.execute_batch("CREATE TABLE GameTimes (userId INTEGER, releaseKey TEXT, minutesInGame INTEGER); INSERT INTO GameTimes VALUES (1, 'gog_1207658924', 90), (1, 'steam_5', 10), (1, 'gog_7', 0);").unwrap(); }
+        let v = super::galaxy_times(&p);
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(v, vec![("gog:1207658924".to_string(), 5400, 0)]);
     }
 }

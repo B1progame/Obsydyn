@@ -49,6 +49,8 @@ pub fn mango_env(show: bool, cap: u32) -> Vec<(String, String)> {
 }
 
 pub fn on_path(name: &str) -> bool {
+    // the games start on the host: inside the Flatpak the sandbox's own PATH shows nothing of it
+    if cfg!(not(windows)) && crate::proton::on_path(name).is_some() { return true }
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file() || d.join(format!("{name}.exe")).is_file()))
 }
 

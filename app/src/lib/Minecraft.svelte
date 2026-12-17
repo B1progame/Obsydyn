@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
+  import Art from './Art.svelte'
   import { app, playGame, playSecs, srcLabel, openGame, openOv } from './state.svelte'
   import { duration } from './i18n'
   const inst = $derived(app.games.filter(g => g.source.startsWith('minecraft')))
@@ -12,7 +13,7 @@
     <div class="tiles">
       {#each inst as g (g.id)}
         <button class="tile2" data-f onclick={() => (openGame(g))} onoptions={() => playGame(g)}>
-          <span class="ic" style="--g:linear-gradient(135deg,{g.palette[1]},{g.palette[2]})"><Icon name="cube" size={34} /></span>
+          <span class="ic" style="--g:linear-gradient(135deg,{g.palette[1]},{g.palette[2]}); position:relative; overflow:hidden">{#if g.img?.tile}<Art {g} />{:else}<Icon name="cube" size={34} />{/if}</span>
           <span class="tt">{g.title}<small>{srcLabel(g.source)} · {duration(playSecs(g))}</small></span>
         </button>
       {:else}

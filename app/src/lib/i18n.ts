@@ -17,7 +17,7 @@ const en: Record<string, string> = {
   'guide.welcome': 'Welcome to Obsydyn', 'guide.welcome.text': 'Your games in one calm place. This short guide sets things up and shows you around. It takes about two minutes.',
   'guide.start': 'Start the guide', 'guide.later': 'Not now',
   'set.sound': 'Sound', 'set.look': 'Appearance', 'set.controllers': 'Controllers', 'set.profiles': 'Profiles', 'set.accounts': 'Accounts',
-  'set.library': 'Library', 'set.pc': 'Network and devices', 'set.display': 'Display', 'set.startup': 'Startup', 'set.updates': 'Updates', 'set.about': 'About',
+  'set.library': 'Library', 'set.storage': 'Storage', 'set.pc': 'Network and devices', 'set.display': 'Display', 'set.startup': 'Startup', 'set.extras': 'Extras', 'set.updates': 'Updates', 'set.about': 'About',
   'offline': 'Offline',
 }
 export function t(key: string): string {

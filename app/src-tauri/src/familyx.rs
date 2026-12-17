@@ -3,7 +3,7 @@
 
 use super::{err, App, LaunchResult, Shared};
 use obsydyn_core::family::{self, AgeCheck, Lock};
-use obsydyn_core::{Game, GameId, ProfileId, ProfileKind};
+use obsydyn_core::{Game, GameId, ProfileId, ProfileKind, SharePolicy};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -12,6 +12,8 @@ use tauri::Manager;
 /// Settings only a parent may change once a parent PIN exists.
 const PROTECTED: &[&str] = &["limit", "limit_mode", "bedtime", "wake", "age", "child", "age_unknown", "family_manager"];
 pub fn is_protected(key: &str) -> bool { PROTECTED.contains(&key) || key.starts_with("age_allow:") }
+/// Values only this file writes (bedtime exception, PIN lock-out, cached age ratings), never the interface.
+pub fn is_internal(key: &str) -> bool { key == "bed_ok" || key.starts_with("pinlock:") || key.starts_with("age:") }
 
 fn unix() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 
@@ -102,6 +104,83 @@ pub fn pin_set(app: Shared, profile: i64, pin: String, current: Option<String>) 
     }
     a.store.set_profile_pin(&pid, &pin).map_err(err)?;
     Ok(PinResult { ok: true, ..Default::default() })
+}
+
+/// Forgot PIN: removes a profile's PIN after 5 recent wrong tries, but only while no family rules are
+/// in use (see `may_forget`), so it can not be used to get around them. On Windows the Windows
+/// sign-in (Windows Hello: PIN, face or fingerprint) is asked as well when it is set up.
+#[tauri::command]
+pub async fn pin_forgot(app: Shared<'_>, h: tauri::AppHandle, profile: i64) -> Result<PinResult, String> {
+    let pid = ProfileId(profile);
+    {
+        let a = app.lock().map_err(err)?;
+        if a.store.profile_pin(&pid).map_err(err)?.is_none() { return Ok(PinResult { ok: true, ..Default::default() }) }
+        may_forget(&a, &pid, unix())?;
+    }
+    // Windows also asks for the Windows sign-in when Windows Hello is set up
+    #[cfg(windows)]
+    {
+        let hwnd = h.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize).unwrap_or(0);
+        match tauri::async_runtime::spawn_blocking(move || windows_hello(hwnd)).await.map_err(err)? {
+            Ok(true) | Err(Hello::Missing) => {}
+            Ok(false) => return Ok(PinResult { ok: false, ..Default::default() }),
+            Err(Hello::Failed(e)) => return Err(e),
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = &h;
+    let a = app.lock().map_err(err)?;
+    // the sign-in above can take a while and the rules may have changed: look again before removing
+    may_forget(&a, &pid, unix())?;
+    a.store.set_profile_pin(&pid, "").map_err(err)?;
+    let _ = a.store.set_setting(None, &format!("pinlock:{}", pid.0), "");
+    Ok(PinResult { ok: true, ..Default::default() })
+}
+
+/// How old the last of the 5 wrong tries may be. The lock-out wait after the fifth one (30 s) is inside it.
+const FORGET_WINDOW: u64 = 600;
+
+/// Why a PIN may not be removed with "Forgot PIN" right now. Pure checks, no sign-in.
+fn may_forget(a: &App, pid: &ProfileId, now: u64) -> Result<(), String> {
+    let lock = a.store.get_setting(None, &format!("pinlock:{}", pid.0)).ok().flatten().map(|s| Lock::parse(&s)).unwrap_or_default();
+    if lock.recent_fails(now, FORGET_WINDOW) < 5 { return Err("Try the PIN 5 times first".into()) }
+    if rules_in_use(a, pid)? { return Err("Family rules are set up, so the PIN can only be removed by a parent".into()) }
+    Ok(())
+}
+
+/// Do family rules rely on a parent PIN? A child profile, a time limit, bedtime or age limit on any
+/// profile, a chosen family manager, or shared games that this profile's PIN approves.
+fn rules_in_use(a: &App, pid: &ProfileId) -> Result<bool, String> {
+    let profiles = a.store.list_profiles().map_err(err)?;
+    for p in &profiles {
+        let s = settings_of(a, p.id.as_ref().unwrap_or(pid));
+        if s.get("child").map(String::as_str) == Some("true") { return Ok(true) }
+        let r = rules_of(&s);
+        if r.limit_secs.is_some() || r.bed.is_some() || r.age.is_some() { return Ok(true) }
+    }
+    let chosen = a.store.get_setting(None, "family_manager").ok().flatten().and_then(|s| s.parse::<i64>().ok());
+    if chosen.is_some_and(|c| profiles.iter().any(|p| p.id.as_ref().map(|i| i.0) == Some(c))) { return Ok(true) }
+    let fallback = manager(a);
+    // approval_ok: the game's owner, else the manager, approves a share with the PIN
+    Ok(a.store.list_games().map_err(err)?.iter().any(|g| g.share == SharePolicy::AskOwner && (g.owner.as_ref() == Some(pid) || (g.owner.is_none() && fallback.as_ref() == Some(pid)))))
+}
+
+#[cfg(windows)]
+enum Hello { Missing, Failed(String) }
+
+#[cfg(windows)]
+fn windows_hello(hwnd: isize) -> Result<bool, Hello> {
+    use windows::core::{factory, HSTRING};
+    use windows::Security::Credentials::UI::{UserConsentVerifier, UserConsentVerifierAvailability, UserConsentVerificationResult};
+    use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
+    use windows::Win32::Foundation::HWND;
+    let f = |e: windows::core::Error| Hello::Failed(e.to_string());
+    let avail = UserConsentVerifier::CheckAvailabilityAsync().and_then(|o| o.join()).map_err(f)?;
+    if avail != UserConsentVerifierAvailability::Available { return Err(Hello::Missing) }
+    let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>().map_err(f)?;
+    let msg = HSTRING::from("Obsydyn: confirm it is you to remove the profile PIN");
+    let op: windows_future::IAsyncOperation<UserConsentVerificationResult> = unsafe { interop.RequestVerificationForWindowAsync(HWND(hwnd as *mut _), &msg) }.map_err(f)?;
+    Ok(op.join().map_err(f)? == UserConsentVerificationResult::Verified)
 }
 
 /// A family setting (limit, bedtime, age, child, ...). With a parent PIN set up, it needs that PIN.
@@ -394,6 +473,87 @@ mod tests {
         assert_eq!(gate(&a, &g, &kid, false, None).unwrap().status, "age");
         a.store.set_setting(None, "age_allow:steam:1", "true").unwrap();
         assert!(gate(&a, &g, &kid, false, None).is_none());
+    }
+
+    fn misses(a: &App, p: &ProfileId, n: u32, at: u64) {
+        let mut l = Lock::default();
+        for _ in 0..n { l.fail(at) }
+        a.store.set_setting(None, &format!("pinlock:{}", p.0), &l.text()).unwrap();
+    }
+
+    #[test]
+    fn forgot_pin_works_for_a_single_pin_without_family_rules() {
+        let (a, parent, kid, _) = app();
+        a.store.set_profile_pin(&parent, "4321").unwrap();
+        // the only PIN is also the fallback manager's: still removable, nothing relies on it
+        assert!(manager(&a) == Some(parent.clone()));
+        misses(&a, &parent, 5, 10_000);
+        assert!(may_forget(&a, &parent, 10_010).is_ok());
+        // a second profile with a PIN and no rules works the same way
+        a.store.set_profile_pin(&kid, "1111").unwrap();
+        misses(&a, &kid, 7, 10_000);
+        assert!(may_forget(&a, &kid, 10_100).is_ok());
+    }
+
+    #[test]
+    fn forgot_pin_needs_five_recent_tries() {
+        let (a, parent, _, _) = app();
+        a.store.set_profile_pin(&parent, "4321").unwrap();
+        assert!(may_forget(&a, &parent, 10_000).is_err());
+        misses(&a, &parent, 4, 10_000);
+        assert!(may_forget(&a, &parent, 10_001).is_err());
+        misses(&a, &parent, 5, 10_000);
+        assert!(may_forget(&a, &parent, 10_000).is_ok());
+        assert!(may_forget(&a, &parent, 10_000 + FORGET_WINDOW).is_ok());
+        assert!(may_forget(&a, &parent, 10_000 + FORGET_WINDOW + 1).is_err());
+    }
+
+    #[test]
+    fn forgot_pin_is_refused_when_family_rules_are_in_use() {
+        let rules = [("child", "true"), ("limit", "90"), ("bedtime", "21:00"), ("age", "12")];
+        for (key, val) in rules {
+            let name = key;
+            let (a, parent, kid, _) = app();
+            a.store.set_profile_pin(&parent, "4321").unwrap();
+            a.store.set_profile_pin(&kid, "1111").unwrap();
+            misses(&a, &parent, 5, 10_000);
+            misses(&a, &kid, 5, 10_000);
+            a.store.set_setting(Some(&kid), key, val).unwrap();
+            assert!(may_forget(&a, &parent, 10_001).is_err(), "{name}: the parent PIN");
+            assert!(may_forget(&a, &kid, 10_001).is_err(), "{name}: the child's PIN");
+        }
+        // "off" values are no rules
+        let (a, parent, kid, _) = app();
+        a.store.set_profile_pin(&parent, "4321").unwrap();
+        misses(&a, &parent, 5, 10_000);
+        a.store.set_setting(Some(&kid), "child", "false").unwrap();
+        a.store.set_setting(Some(&kid), "limit", "off").unwrap();
+        a.store.set_setting(Some(&kid), "age", "all").unwrap();
+        assert!(may_forget(&a, &parent, 10_001).is_ok());
+    }
+
+    #[test]
+    fn forgot_pin_is_refused_for_a_chosen_manager_and_for_shared_games() {
+        let (a, parent, kid, g) = app();
+        a.store.set_profile_pin(&kid, "1111").unwrap();
+        misses(&a, &kid, 5, 10_000);
+        a.store.set_setting(None, "family_manager", &parent.0.to_string()).unwrap();
+        assert!(may_forget(&a, &kid, 10_001).is_err());
+        a.store.set_setting(None, "family_manager", "").unwrap();
+        assert!(may_forget(&a, &kid, 10_001).is_ok());
+        // the PIN of a game's owner approves shares of that game
+        let mut shared = g.clone();
+        shared.owner = Some(kid.clone());
+        shared.share = SharePolicy::AskOwner;
+        a.store.upsert_game(&shared).unwrap();
+        assert!(may_forget(&a, &kid, 10_001).is_err());
+    }
+
+    #[test]
+    fn the_interface_can_not_write_family_state() {
+        assert!(is_internal("bed_ok") && is_internal("pinlock:3") && is_internal("age:steam:620"));
+        assert!(!is_internal("age_allow:steam:620") && !is_internal("launch:steam:620") && !is_internal("theme"));
+        assert!(is_protected("age_allow:steam:620") && is_protected("limit"));
     }
 
     #[test]

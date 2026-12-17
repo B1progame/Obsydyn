@@ -20,6 +20,8 @@
   import Phone from './lib/Phone.svelte'
   import Network from './lib/Network.svelte'
   import System from './lib/System.svelte'
+  import Storage from './lib/Storage.svelte'
+  import AppleHome from './lib/AppleHome.svelte'
   import Bluetooth from './lib/Bluetooth.svelte'
   import Voice from './lib/Voice.svelte'
   import Remap from './lib/Remap.svelte'
@@ -44,8 +46,13 @@
   import Scan from './lib/Scan.svelte'
 import AddGame from './lib/AddGame.svelte'
 import ProtonSetup from './lib/ProtonSetup.svelte'
+  import { tk } from './lib/tricksui.svelte'
+  import WinComponents from './lib/WinComponents.svelte'
+  import PtSetup from './lib/PtSetup.svelte'
+  import DllSheet from './lib/DllSheet.svelte'
   import Analyze from './lib/Analyze.svelte'
   import Approve from './lib/Approve.svelte'
+  import ToolsSheet from './lib/ToolsSheet.svelte'
   import ParentPin from './lib/ParentPin.svelte'
   import ExtraTime from './lib/ExtraTime.svelte'
   import Parental from './lib/Parental.svelte'
@@ -59,6 +66,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import GameWiki from './lib/GameWiki.svelte'
   import StoreFind from './lib/StoreFind.svelte'
   import LookPicker from './lib/LookPicker.svelte'
+  import WhichGame from './lib/WhichGame.svelte'
   import UpdateScreen from './lib/UpdateScreen.svelte'
   import Downloads from './lib/Downloads.svelte'
   import { initDownloads } from './lib/dl.svelte'
@@ -215,13 +223,18 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('wiki')}<GameWiki />{/if}
       {#if hasOv('storefind')}<StoreFind />{/if}
       {#if hasOv('look') && app.pic}<LookPicker />{/if}
+      {#if hasOv('which') && app.which}<WhichGame />{/if}
       {#if hasOv('find')}<Find />{/if}
       {#if hasOv('scan')}<Scan />{/if}
 {#if hasOv('addgame')}<AddGame />{/if}
       {#if hasOv('protonsetup')}<ProtonSetup />{/if}
+      {#if hasOv('components') && tk.game}<WinComponents />{/if}
+      {#if hasOv('ptsetup')}<PtSetup />{/if}
+      {#if hasOv('dlls') && tk.game}<DllSheet />{/if}
       {#if hasOv('analyze')}<Analyze />{/if}
       {#if hasOv('storeitem')}<StoreItem />{/if}
       {#if hasOv('approve')}<Approve />{/if}
+      {#if hasOv('tools')}<ToolsSheet />{/if}
       {#if hasOv('extra')}<ExtraTime />{/if}
       {#if hasOv('parental')}<Parental />{/if}
       {#if hasOv('parentpin')}<ParentPin />{/if}
@@ -235,6 +248,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('phone')}<Phone />{/if}
       {#if hasOv('network')}<Network />{/if}
       {#if hasOv('system')}<System />{/if}
+      {#if hasOv('storage')}<Storage />{/if}
+      {#if hasOv('applehome')}<AppleHome />{/if}
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}

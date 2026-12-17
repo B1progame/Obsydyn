@@ -12,8 +12,9 @@
   import GameLanguage from './GameLanguage.svelte'
   import GamePlayerName from './GamePlayerName.svelte'
   import ProtonSettings from './ProtonSettings.svelte'
-  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav } from './state.svelte'
+  import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav, identOf } from './state.svelte'
   import { t, duration } from './i18n'
+  import { playTotal, priorSecs } from './state.svelte'
   import { openStats } from './stats.svelte'
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
@@ -29,6 +30,7 @@
   const run = $derived(app.running.find(r => r.game === g.id))
   const steamId = $derived(g.source === 'steam' ? g.native_id ?? '' : '')
   let newCol = $state(false)
+  let askPrior = $state(false)
   const cols = $derived(collections())
   const steamUrl = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
   // the install queue: this game's download, when there is one
@@ -109,8 +111,10 @@
         {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id)}>{t('force')}</button>{/if}
       {/if}
       <button class="btn" data-f onclick={() => openStats(g.id)}><Icon name="chart" size={24} />Play details</button>
+      {#if g.source !== 'steam'}<button class="btn" data-f onclick={() => (askPrior = true)}><Icon name="clock" size={24} />Hours played before Obsydyn</button>{/if}
       <div class="facts">
-        <span><b>{duration(playSecs(g))}</b>{t('played')} · {profile()?.name}</span>
+        <span><b>{duration(playTotal(g))}</b>{t('played')} · {profile()?.name}</span>
+        {#if priorSecs(g) > 0}<span class="by-hand"><b>{duration(priorSecs(g))}</b> entered by hand</span>{/if}
         <span><b>{lastPlayedText(g) || t('never')}</b>{t('lastplayed')}</span>
         {#if !g.installed}<span><b>{t('missing')}</b></span>{/if}
         {#if steamId}<span class="chipbox"><CloudChip id={g.id} /></span>{/if}
@@ -159,6 +163,8 @@
       {#if g.installed}<PerfCard {g} />{/if}
       <SavesCard {g} />
 
+      {#if g.source === 'native'}<div class="sub">Game</div>
+      <Row label="Which game is this?" desc="Pick the game to get its name, pictures and store data. Play time and start settings stay." kind="button" value={identOf(g.id)?.by === 'auto' ? 'Recognised' : identOf(g.id)?.by === 'user' ? 'Your choice' : 'Change'} onclick={() => { app.which = g; openOv('which') }} />{/if}
       <div class="sub">Look</div>
       <Row label="Cover" desc="The picture on Home and in the Library" kind="button" value={lookOf(g.id).tile ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'tile' }; openOv('look') }} />
       <Row label="Background" desc="Behind the game on Home" kind="button" value={lookOf(g.id).hero ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'hero' }; openOv('look') }} />
@@ -167,13 +173,14 @@
 
       <div class="sub">Profiles</div>
       <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />
-      {#if g.id.startsWith('native:custom:')}<Row label="Remove from the library" desc="You added this game by hand" kind="button" danger value="Remove" onclick={removeAdded} />{/if}
+      {#if g.id.startsWith('native:custom:')}<Row label="Remove from the library" desc="You added this game by hand" kind="button" danger value="Remove" onclick={removeAdded} />{:else if g.id.startsWith('native:folder:')}<Row label="Remove from the library" desc="Found in one of your game folders. It is not offered again." kind="button" danger value="Remove" onclick={removeAdded} />{/if}
     </div>
   </div>
   </div>
 </section>
 {/if}
 
+{#if askPrior}<AskText title="Hours played before Obsydyn" desc="For a launcher that keeps no play time, such as Epic on Windows. Entered by hand, counted in the total, never in months or Wrapped. Leave empty to remove." value={priorSecs(g) ? String(Math.round(priorSecs(g) / 360) / 10) : ''} placeholder="For example 12.5" onsave={v => { const h = parseFloat(v.replace(',', '.')); setP('prior:' + g.id, h > 0 && h < 100000 ? String(Math.round(h * 3600)) : '') }} onclose={() => (askPrior = false)} />{/if}
 {#if newCol}<AskText title="Name of the collection" placeholder="For example Co-op" onsave={v => addCollection(v, g.id)} onclose={() => (newCol = false)} />{/if}
 {#if edit}
   <Entry title={edit.title} hint={edit.hint} path={edit.key === 'exe'} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />

@@ -34,7 +34,7 @@
 </script>
 
 <div class="sub">Saves <CloudChip id={g.id} /></div>
-<Row label="Save folder" desc={folder ? folder : 'Where this game keeps its saves. Many keep them in Documents or AppData; choose that folder to back it up.'} kind="button" value={folder ? 'Change' : 'Choose'} onclick={choose} />
+<Row label="Save folder" desc={folder ? folder : tr('Where this game keeps its saves. Many keep them in Documents or AppData; choose that folder to back it up.')} kind="button" value={folder ? 'Change' : 'Choose'} onclick={choose} />
 {#if folder}
   <Row label="Back up saves now" desc="A dated copy, kept next to Obsydyn's data. The last 5 are kept." kind="button" value="Back up" onclick={backup} />
   {#each list as b (b.path)}

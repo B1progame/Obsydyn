@@ -2,7 +2,7 @@ export interface Release { version: string; prerelease: boolean; notes: string; 
 export interface NewsItem { title: string; body: string; url: string; author: string; feed: string; date: number }
 export interface ConfigFile { path: string; name: string; place: string; size: number; backed_up: boolean }
 export type ProtonStatus = { linux: boolean; umu: string | null; protons: { name: string; path: string }[]; mangohud: boolean; gamemode: boolean; ge_auto: boolean; install_hint: string }
-export type ProtonCfg = { managed: boolean; proton: string; dxvk: boolean; fsr: boolean; mangohud: boolean; gamemode: boolean; env: string; args: string; game_id: string; store: string; winetricks: string; lang_env: boolean; installer: string; gog_id: string }
+export type ProtonCfg = { managed: boolean; proton: string; dxvk: boolean; fsr: boolean; mangohud: boolean; gamemode: boolean; env: string; args: string; game_id: string; store: string; winetricks: string; lang_env: boolean; installer: string; gog_id: string; dll: string; sync: string; wayland: boolean; hdr: boolean; laa: boolean; log: boolean }
 export type InstallerInfo = { path: string; kind: string; title: string }
 export type ProtonFound = { title: string; store: string; umu_id: string; by: string }
 export type ProtonCand = { exe: string; name: string; why: string; score: number }
@@ -88,13 +88,70 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return mock<T>(cmd, args ?? {})
 }
 
+/** Settings, Extras: one tool Obsydyn uses (see toolsetup.rs). The words for people are in toolsui.ts. */
+export type Tool = { id: string; state: 'ready' | 'missing' | 'update'; source: '' | 'system' | 'own' | 'umu' | 'flatpak'; version: string; latest: string; size: number; size_approx: boolean; installable: boolean; removable: boolean; blocker: '' | 'python3' | 'system' | 'flatpak' }
+export type ToolPlanItem = { id: string; version: string; size: number }
+export type ToolJob = { active: boolean; id: string; phase: '' | 'download' | 'verify' | 'unpack' | 'place'; fraction: number; left: string[]; done: string[]; error: string; cancelled: boolean }
+export type SgdbGame = { id: number; name: string; year: number | null; thumb: string | null }
+export type TricksStatus = { kind: 'umu' | 'steam' | 'wine' | 'none'; ready: boolean; why: '' | 'not_linux' | 'no_prefix' | 'no_protontricks' | 'umu_missing' | 'no_tools' | 'no_winetricks' | 'game_running' | 'no_prefix_launcher' | 'launcher'; prefix: string; prefix_exists: boolean; installed: string[]; steam: boolean; steam_open: boolean; game_running: boolean; protontricks: '' | 'native' | 'flatpak'; flatpak: boolean; who: '' | 'obsydyn' | 'steam' | 'steamshortcut' | 'heroic' | 'lutris' | 'bottles'; hidden: boolean; launcher: '' | 'heroic' | 'lutris' | 'bottles'; launcher_why: string; launcher_flatpak: boolean }
+export type TricksJob = { active: boolean; game: string; what: '' | 'components' | 'install'; verbs: string[]; line: string; tail: string[]; ok: boolean; cancelled: boolean; done: string[]; missing: string[]; error: string }
+const mockTricksListeners = new Set<(j: TricksJob) => void>()
+const mockToolListeners = new Set<(j: ToolJob) => void>()
+const mockTricksHave: string[] = ['vcrun2015', 'corefonts']
+let mockTricksJob: TricksJob = { active: false, game: '', what: '', verbs: [], line: '', tail: [], ok: false, cancelled: false, done: [], missing: [], error: '' }
+function mockTricksRun(game: string, verbs: string[]) {
+  const push = (p: Partial<TricksJob>) => { mockTricksJob = { ...mockTricksJob, ...p }; mockTricksListeners.forEach(f => f(mockTricksJob)) }
+  push({ active: true, game, what: 'components', verbs, line: 'Using winetricks 20260101 with GE-Proton10-3', tail: [], ok: false, done: [], missing: [], error: '' })
+  verbs.forEach((v, i) => setTimeout(() => push({ line: 'Executing w_do_call ' + v, tail: [...mockTricksJob.tail, 'Executing w_do_call ' + v] }), 500 * (i + 1)))
+  setTimeout(() => { for (const v of verbs) if (!mockTricksHave.includes(v)) mockTricksHave.push(v); push({ active: false, ok: true, done: verbs, missing: [] }) }, 500 * (verbs.length + 1))
+}
+const mockTools: Tool[] = [
+  { id: 'umu', state: 'missing', source: '', version: '', latest: '1.4.4', size: 430080, size_approx: false, installable: true, removable: false, blocker: '' },
+  { id: 'ge-proton', state: 'missing', source: '', version: '', latest: 'GE-Proton11-19', size: 599002993, size_approx: false, installable: true, removable: false, blocker: '' },
+  { id: 'mangohud', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
+  { id: 'gamescope', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
+  { id: 'gamemode', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
+  { id: 'winetricks', state: 'ready', source: 'umu', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
+  { id: 'protontricks', state: 'missing', source: '', version: '', latest: '', size: 20000000, size_approx: true, installable: false, removable: false, blocker: '' },
+  { id: 'recorder', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
+  { id: 'ytdlp', state: 'ready', source: 'own', version: '2026.12.01', latest: '2026.12.12', size: 36000000, size_approx: false, installable: true, removable: true, blocker: '' },
+]
+function mockToolsInstall(ids: string[]) {
+  const emit = (j: Partial<ToolJob>) => mockToolListeners.forEach(f => f({ active: true, id: '', phase: '', fraction: 0, left: [], done: [], error: '', cancelled: false, ...j }))
+  let n = 0
+  const queue = [...ids]
+  const run = () => {
+    const id = queue.shift()
+    if (!id) { emit({ active: false }); return }
+    n = 0
+    const t = setInterval(() => {
+      n += 0.1
+      if (n >= 1) { clearInterval(t); const m = mockTools.find(x => x.id === id); if (m) { m.state = 'ready'; m.source = 'own'; m.version = m.latest; m.removable = true } emit({ id, phase: 'place', fraction: 1, left: [...queue] }); setTimeout(run, 200); return }
+      emit({ id, phase: n < 0.75 ? 'download' : n < 0.85 ? 'verify' : 'unpack', fraction: n < 0.75 ? n / 0.75 : (n % 0.1) * 10, left: [...queue] })
+    }, 250)
+  }
+  run()
+}
+
 export type PinResult = { ok: boolean; /** seconds to wait before the next try */ locked: number; left: number }
 export type FamilyStatus = { used: number; limit: number | null; bonus: number; bed_left: number | null; bed_ok: boolean; mode: string; has_parent_pin: boolean }
 export type FamilyReport = { days: [string, number, number][]; top: [string, number][]; hits: [string, number][]; total: number }
+export type HkController = { id: string; admin: boolean }
+/** Apple Home: status is off, starting, running or error; error is a code (port_denied, port_busy, port_failed, mdns, accept, data_dir, keys) */
+export type HkState = { enabled: boolean; consent: boolean; status: 'off' | 'starting' | 'running' | 'error'; error: string; detail: string; name: string; port: number; paired: boolean; controllers: HkController[]; selected: string[]; auto_new: boolean; launcher: boolean; report_running: boolean; off_closes: boolean; exposed: number; limit: number; truncated: boolean }
+export type HkPairing = { code: string; uri: string; qr: string; setup_id: string }
+// browser preview: a pretend bridge that remembers what is changed
+const HKQR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM4 4h3v3H4zM22 4h3v3h-3zM4 22h3v3H4zM11 2h2v2h-2zM14 4h3v2h-3zM11 7h2v2h-2zM16 8h2v3h-2zM2 11h2v2H2zM6 11h3v2H6zM11 11h4v2h-4zM17 12h3v2h-3zM22 11h5v2h-5zM3 15h4v2H3zM9 14h2v4H9zM13 15h3v3h-3zM18 16h2v2h-2zM22 15h2v4h-2zM25 16h2v2h-2zM11 20h3v2h-3zM16 20h2v5h-2zM20 21h3v2h-3zM24 20h3v3h-3zM12 24h2v3h-2zM20 25h5v2h-5z"/></svg>'
+const HKSTATE: HkState = { enabled: false, consent: false, status: 'off', error: '', detail: '', name: 'Obsydyn', port: 0, paired: false, controllers: [], selected: [], auto_new: false, launcher: true, report_running: true, off_closes: false, exposed: 0, limit: 149, truncated: false }
+const hkView = (): HkState => {
+  const on = HKSTATE.enabled
+  return { ...HKSTATE, status: on ? 'running' : 'off', port: on ? 51826 : 0, exposed: on ? Math.min(HKSTATE.limit, HKSTATE.selected.length + (HKSTATE.launcher ? 1 : 0)) : 0, paired: HKSTATE.controllers.length > 0, controllers: HKSTATE.controllers.map(c => ({ ...c })), selected: [...HKSTATE.selected] }
+}
 export interface LocalApi { mode: 'off' | 'local' | 'lan'; port: number; token: string; url: string }
 
 /** What the PC setup step needs to know about the operating system. */
-export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; users: string[]; autologin: string | null; session: string | null; sessions: [string, string][]; console_users: string[] }
+export type RecorderInfo = { on: boolean; record_for: string; profile: string; running: boolean; state: string; looked: number; playing: string[]; today: [string, number][]; found: [string, number][]; asked: boolean }
+export type SysInfo = { os: 'windows' | 'linux'; distro: string; me: string; users: string[]; autologin: string | null; session: string | null; sessions: [string, string][]; console_users: string[]; login?: string }
 export type Mode = { w: number; h: number; hz: number }
 export type DisplayInfo = { current: Mode | null; modes: Mode[]; output: string }
 export type AudioInfo = { volume: number | null; muted: boolean; outputs: [string, string, boolean][] }
@@ -139,16 +196,46 @@ const DISP: DisplayInfo ={ output: 'HDMI-A-1', current: { w: 1920, h: 1080, hz: 
 const AUD: AudioInfo = { volume: 0.4, muted: false, outputs: [['47', 'TV (HDMI)', true], ['52', 'Headphones', false]] }
 // browser preview: a pretend Bazzite or Windows PC, depending on the browser's own system
 const winUA = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
-const SYS: SysInfo = winUA
+const SYS_BASE: SysInfo = winUA
   ? { os: 'windows', distro: 'Windows 11 Pro', me: 'Player', users: ['Player'], autologin: null, session: null, sessions: [], console_users: [] }
-  : { os: 'linux', distro: 'Bazzite 41', me: 'player', users: ['player'], autologin: 'player', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [] }
+  : { os: 'linux', distro: 'Bazzite 41', me: 'player', users: ['player'], autologin: 'player', session: 'plasma', sessions: [['obsydyn', 'Obsydyn'], ['plasma', 'Plasma (Wayland)'], ['gamescope-session-steam', 'Steam Big Picture']], console_users: [], login: 'sddm' }
+const MREC = { on: false, asked: false }
+// the preview can pretend other PCs: localStorage obsydyn.mock.sys holds the fields to change, as JSON
+const SYS: SysInfo = (() => { try { return { ...SYS_BASE, ...JSON.parse(localStorage.getItem('obsydyn.mock.sys') || '{}') } } catch { return SYS_BASE } })()
 
 /** Family, browser preview: PINs and extra time are kept in memory only. */
 const MPIN: Record<number, string> = {}
 const MFAM = { bonus: 0 }
+// browser preview of "Which game is this?", the web picture search and the folder dialog
+const demoPic = (c1: string, c2: string, t: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="200" height="300" fill="url(#g)"/><text x="100" y="160" fill="#fff" fill-opacity=".85" font-family="sans-serif" font-size="22" font-weight="700" text-anchor="middle">${t}</text></svg>`)}`
+// the browser preview's SteamGridDB: it only knows a few names, like the real one does not know "Fabric 1.21.4"
+const sgdbPics = (name: string): ArtChoices => {
+  const mk = (n: number, a: string, b: string, l: string): [string, string][] => Array.from({ length: n }, (_, i) => { const u = demoPic(a, b, l + ' ' + (i + 1)); return [u, u] })
+  return { tile: mk(8, '#2f5d2a', '#7bc043', name), hero: mk(3, '#1d3a5f', '#4aa3e0', name), logo: mk(4, '#2a2a3d', '#9a9ac8', name), icon: [] }
+}
+const sgdbMock = (title: string, key: string): Promise<ArtChoices> =>
+  !key.trim() ? Promise.reject('no key') : /^(minecraft|sample game|hades)$/i.test(title.trim()) ? Promise.resolve(sgdbPics(title.trim())) : Promise.reject('not found on SteamGridDB')
+const identMock = (q: string): IdentHit[] => /indi|lego|indy/i.test(q)
+  ? [{ title: 'LEGO Indiana Jones 2: The Adventure Continues', year: 2009, steam: 32450, gog: 1432943043, sgdb: 5522, thumb: demoPic('#6b4a1d', '#d9a441', 'LEGO Indy 2'), from: 'list' },
+     { title: 'LEGO Indiana Jones: The Original Adventures', year: 2008, steam: 32330, gog: null, sgdb: null, thumb: demoPic('#3b4a22', '#a8b44a', 'LEGO Indy'), from: 'Steam' },
+     { title: 'Indiana Jones and the Great Circle', year: 2024, steam: 2677660, gog: null, sgdb: null, thumb: demoPic('#2a2f3d', '#8a6a3a', 'Great Circle'), from: 'Steam' }]
+  : q.trim().length > 1 ? [{ title: q.trim(), year: 2020, steam: 1, gog: null, sgdb: null, thumb: demoPic('#233a5a', '#5aa0e0', q.trim().slice(0, 14)), from: 'Steam' }] : []
+const webMock = (q: string): WebPic[] => ['#7c3aed', '#0ea5a4', '#e11d48', '#f59e0b', '#2563eb', '#16a34a'].map((c, i) => ({ url: demoPic(c, '#0b1020', `${q.trim().slice(0, 10) || 'Picture'} ${i + 1}`), thumb: demoPic(c, '#0b1020', `${q.trim().slice(0, 10) || 'Picture'} ${i + 1}`), title: `${q.trim() || 'Picture'} ${i + 1}`, from: i % 2 ? 'Wikimedia Commons' : 'Openverse' }))
+const FOLDER_DEMO: FolderReport[] = [{ root: 'D:\\Games', left_out: 14, truncated: false, shared: false, units: [
+  { key: 'a1b2c3d4e5f6', title: 'Classic Pack', dir: 'D:\\Games\\Classic Pack', exe: 'D:\\Games\\Classic Pack\\Alpha.exe', sure: false, why: 'several programs look equally like the game', others: [{ exe: 'D:\\Games\\Classic Pack\\Beta.exe', score: 52, why: 'it sits in the top folder, it is a large program', main: true, size: 10000000 }, { exe: 'D:\\Games\\Classic Pack\\tools\\Editor.exe', score: 4, why: 'it looks like a tool or launcher', main: false, size: 900000 }] },
+  { key: 'f6e5d4c3b2a1', title: 'Mystery', dir: 'D:\\Games\\Mystery', exe: 'D:\\Games\\Mystery\\Launcher.exe', sure: false, why: 'only a launcher or tool, or a very small program', others: [] },
+  { key: '0a0a0a0a0a0a', title: 'Celeste', dir: 'D:\\Games\\Celeste', exe: 'D:\\Games\\Celeste\\Celeste.exe', sure: true, why: 'its name is the folder\'s name', others: [] }] }]
+
 function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
+    case 'homekit_state': return hkView() as T
+    case 'homekit_set_enabled': if (a.on && !a.consent && !HKSTATE.consent) throw 'consent'; if (a.on) HKSTATE.consent = true; HKSTATE.enabled = !!a.on; return hkView() as T
+    case 'homekit_set': { const k = String(a.key); if (k === 'name') HKSTATE.name = String(a.value).trim().slice(0, 64) || 'Obsydyn'; else if (k === 'auto_new' || k === 'launcher' || k === 'report_running' || k === 'off_closes') HKSTATE[k] = a.value === 'true'; else throw 'unknown setting'; return hkView() as T }
+    case 'homekit_set_games': HKSTATE.selected = [...new Set<string>(a.ids)]; return hkView() as T
+    case 'homekit_pairing': return { code: '123-45-678', uri: 'X-HM://0023ISYHKOBSY', qr: HKQR, setup_id: 'OBSY' } as T
+    case 'homekit_unpair': HKSTATE.controllers = a.id ? HKSTATE.controllers.filter(c => c.id !== a.id) : []; return hkView() as T
+    case 'homekit_regenerate': HKSTATE.controllers = []; return hkView() as T
     case 'bootstrap':
       return { profiles: M.profiles, games: yearGames(), settings: { ...yearSettings(), ...(M.settings['0'] ?? {}) }, platform: 'linux' } as T
     case 'scan': return yearGames() as T
@@ -209,7 +296,9 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'force_quit': demoRuns.set(a.game, { ...(demoRuns.get(a.game) ?? { p: 0, t0: Date.now(), quitAsked: null }), quitAsked: 1 }); return undefined as T
     case 'store_search': return storeMock(cmd, a) as T
     case 'store_feed': case 'store_details': case 'store_deals': case 'store_free_more': case 'store_compare': case 'store_reviews': case 'store_genre': case 'store_wish_check': case 'store_ig': case 'store_gamepass': case 'free_games': return storeMock(cmd, a) as T
-    case 'sgdb_choices': return Promise.reject('no key') as T
+    case 'sgdb_choices': return sgdbMock(String(a.title), String(a.key)) as T
+    case 'sgdb_choices_id': return sgdbPics(String(a.id)) as T
+    case 'sgdb_games': return [{ id: 1, name: 'Minecraft', year: 2011, thumb: demoPic('#3b6b2a', '#8bc34a', 'Minecraft') }, { id: 2, name: 'Minecraft Dungeons', year: 2020, thumb: demoPic('#4a2a6b', '#b36bd9', 'Dungeons') }, { id: 3, name: 'Minecraft Legends', year: 2023, thumb: demoPic('#6b4a1d', '#d9a441', 'Legends') }] as T
     case 'wiki_find': return { name: a.title + ' Wiki', base: 'https://' + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/td\d+$/, '') + '.fandom.com', icon: null } as T
     case 'wiki_search': return fandom(a.base, 'action=opensearch&limit=12&namespace=0&search=' + encodeURIComponent(a.q)).then(v => v[1]) as T
     case 'wiki_page': return (async () => {
@@ -234,6 +323,12 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'steam_trailer': return null as T
     case 'yt_dlp_status': return null as T
     case 'yt_dlp_install': return 'tools/yt-dlp' as T
+    case 'tools_list': case 'tools_check': return mockTools.map(t => ({ ...t })) as T
+    case 'tools_plan': return mockTools.filter(t => (a.ids as string[]).includes(t.id) && t.installable).map(t => ({ id: t.id, version: t.latest, size: t.size })) as T
+    case 'tools_install': mockToolsInstall(a.ids as string[]); return undefined as T
+    case 'tools_cancel': case 'tools_decline': return undefined as T
+    case 'tools_job': return { active: false, id: '', phase: '', fraction: 0, left: [], done: [], error: '', cancelled: false } as T
+    case 'tools_remove': { const m = mockTools.find(x => x.id === a.id); if (m) { m.state = 'missing'; m.source = ''; m.version = ''; m.removable = false } return undefined as T }
     case 'youtube_trailer': return null as T
     case 'web_art': return null as T
     case 'game_configs': return [] as T
@@ -252,7 +347,22 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'proton_probe': return /setup/i.test(String(a.path)) ? { path: String(a.path), kind: 'gog', title: 'Sample Game' } as T : null as T
     case 'proton_lookup': return { title: 'Sample Game', store: 'gog', umu_id: 'umu-61500', by: 'title' } as T
     case 'proton_add': return { id: 'native:custom:samplegame-1', prefix: '/home/player/.local/share/obsydyn/prefixes/native_custom_samplegame-1' } as T
-    case 'proton_run_installer': case 'proton_winetricks': case 'proton_open_prefix': case 'proton_reset_prefix': case 'proton_finish': case 'lang_open_steam': case 'lang_restore': return undefined as T
+    case 'tricks_status': {
+      const id = String(a.id), steam = /^steam:/.test(id)
+      const base = { kind: steam ? 'steam' : 'umu', ready: true, why: '', prefix: '/home/player/.local/share/obsydyn/prefixes/x', prefix_exists: true, installed: mockTricksHave.slice(), steam, steam_open: steam, game_running: false, protontricks: steam ? 'flatpak' : '', flatpak: true, who: steam ? 'steam' : 'obsydyn', hidden: false, launcher: '', launcher_why: '', launcher_flatpak: false }
+      if (/^(emu|app|mcj|mcb|recomp|xbox):/.test(id)) return { ...base, kind: 'none', ready: false, hidden: true } as T
+      if (/^(epic|gog):/.test(id)) return { ...base, kind: 'none', ready: false, why: 'launcher', who: 'heroic', launcher: 'heroic', launcher_why: 'no_settings' } as T
+      if (/^lutris:/.test(id)) return { ...base, who: 'lutris' } as T
+      return base as T
+    }
+    case 'tricks_open_launcher': return undefined as T
+    case 'tricks_start': mockTricksRun(String(a.id), a.verbs as string[]); return undefined as T
+    case 'tricks_job': return mockTricksJob as T
+    case 'tricks_cancel': case 'tricks_tool': case 'tricks_run_exe': case 'tricks_open_log': return undefined as T
+    case 'tricks_pt_status': return { protontricks: '', flatpak: true, busy: false } as T
+    case 'tricks_pt_install': return undefined as T
+    case 'proton_reset_prefix': return '/home/player/.local/share/obsydyn/prefixes/x.old-20261216-101500' as T
+    case 'proton_run_installer': case 'proton_winetricks': case 'proton_open_prefix': case 'proton_finish': case 'lang_open_steam': case 'lang_restore': return undefined as T
     case 'proton_candidates': return { candidates: [{ exe: '/p/drive_c/GOG Games/Sample/sample.exe', name: 'sample.exe', why: 'GOG says this starts the game', score: 100 }, { exe: '/p/drive_c/GOG Games/Sample/editor.exe', name: 'editor.exe', why: 'a program in the installed folder', score: 14 }], gog_id: '1207658883' } as T
     case 'playername_info': return { kind: 'emulator', who: 'RetroArch', name: 'Player', sentence: 'Obsydyn sets your profile name in RetroArch before it starts.', game_on: true, profile_on: true, restorable: false, steam_edit: false } as T
     case 'playername_open_steam': case 'playername_restore': return undefined as T
@@ -287,13 +397,25 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'phone_profiles': case 'phone_set_active': case 'phone_reply': case 'phone_kick': return undefined as T
     case 'phone_seats': return [] as T
     case 'system_info': return structuredClone(SYS) as T
+    case 'recorder_info': return { on: MREC.on, record_for: 'last', profile: 'Player', running: MREC.on, state: MREC.on ? 'recording' : '', looked: Math.floor(Date.now() / 1000) - 40, playing: MREC.on ? ['Hollow Knight'] : [], today: MREC.on ? [['Hollow Knight', 5400], ['Fortnite', 1800]] : [], found: MREC.on ? [['Balatro', Math.floor(Date.now() / 1000) - 7200]] : [], asked: MREC.asked } as T
+    case 'recorder_set': MREC.on = !!a.on; MREC.asked = true; return undefined as T
     case 'create_os_user': if (!SYS.users.includes(a.name)) SYS.users.push(a.name); return undefined as T
     case 'setup_pc':
+      if (SYS.os === 'linux' && SYS.login && SYS.login !== 'sddm' && SYS.login !== 'plasmalogin' && (a.autologin || a.mode !== 'desktop')) throw 'login:' + SYS.login
       if (a.mode === 'off') { SYS.console_users = []; if (SYS.autologin && SYS.console_users.includes(SYS.autologin)) SYS.autologin = null; return undefined as T }
       SYS.console_users = [a.user]; if (a.autologin) { SYS.autologin = a.user; SYS.session = a.mode === 'console' ? 'obsydyn' : a.mode === 'steam' ? 'gamescope-session-steam' : (a.session ?? 'plasma') }
       return undefined as T
     case 'open_os': return undefined as T
     case 'steam_find': return null as T
+    case 'ident_guess': return { status: 'skipped', title: '', steam: null, why: '', cands: [] } as T
+    case 'ident_info': return null as T
+    case 'ident_apply': case 'ident_reset': return (cmd === 'ident_reset' ? 'legoindy2' : undefined) as T
+    case 'ident_search': return identMock(String(a.query ?? '')) as T
+    case 'sgdb_art_id': return { tile: null, hero: null, logo: null } as T
+    case 'web_images': return webMock(String(a.query ?? '')) as T
+    case 'art_fetch_any': return String(a.url) as T
+    case 'folder_report': return structuredClone(FOLDER_DEMO) as T
+    case 'folder_decide': return '' as T
     case 'local_art': return [] as T
     case 'analyze': return structuredClone(CHECKS) as T
     case 'sgdb_art': return { tile: null, hero: null, logo: null } as T
@@ -443,6 +565,14 @@ export type StorageOverview = { drives: DriveInfo[]; games: GameSize[]; scanning
 export type SaveBackup = { path: string; at_ms: number }
 export type Rollback = { version: string; source: 'kept' | 'github'; file: string | null; url: string | null }
 export type Preset = { id: string; name: string; icon: string; audio: string; audioName: string; w: number; h: number; hz: number }
+export type IdentCand = { title: string; steam: number | null; gog: number | null; score: number; why: string }
+export type IdentRec = { by: string; title: string; steam: number | null; gog: number | null; sgdb: number | null; orig: string; at: number; cands: IdentCand[] }
+export type IdentGuess = { status: string; title: string; steam: number | null; why: string; cands: IdentCand[] }
+export type IdentHit = { title: string; year: number | null; steam: number | null; gog: number | null; sgdb: number | null; thumb: string; from: string }
+export type WebPic = { url: string; thumb: string; title: string; from: string }
+export type FolderProgram = { exe: string; score: number; why: string; main: boolean; size: number }
+export type FolderUnit = { key: string; title: string; dir: string; exe: string; sure: boolean; why: string; others: FolderProgram[] }
+export type FolderReport = { root: string; units: FolderUnit[]; left_out: number; truncated: boolean; shared: boolean }
 export const api = {
   bootstrap: () => core<Bootstrap>('bootstrap'),
   scan: () => core<CoreGame[]>('scan'),
@@ -517,6 +647,14 @@ export const api = {
     if (native) return core<string>('save_wrapped', { year, png })
     const a = document.createElement('a'); a.href = png; a.download = `Obsydyn Wrapped ${year}.png`; a.click()
     return `Pictures/Obsydyn/Obsydyn Wrapped ${year}.png`
+  },
+  /** A game picture as a data URL a canvas may export ('' when it cannot be had). Native: the Rust side fetches it (https, known art hosts only); the browser preview asks the server directly. */
+  artData: async (url: string): Promise<string> => {
+    try {
+      if (native) return await core<string>('art_data', { url })
+      const b = await (await fetch(url, { mode: 'cors' })).blob()
+      return await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b) })
+    } catch { return '' }
   },
   listClips: () => core<[string, string, number, number][]>('list_clips'),
   clipStatus: () => core<ClipStatus>('clip_status'),
@@ -595,6 +733,7 @@ export const api = {
   telemetryReady: () => core<boolean>('telemetry_ready'),
   /** Family. PINs are checked in the app and never leave it: the interface only learns "set". */
   pinCheck: (profile: number, pin: string) => core<PinResult>('pin_check', { profile, pin }),
+  pinForgot: (profile: number) => core<PinResult>('pin_forgot', { profile }),
   parentCheck: (pin: string) => core<PinResult>('parent_check', { pin }),
   pinSet: (profile: number, pin: string, current?: string) => core<PinResult>('pin_set', { profile, pin, current: current ?? null }),
   familySet: (profile: number | null, key: string, value: string, pin?: string) => core<PinResult>('family_set', { profile, key, value, pin: pin ?? null }),
@@ -623,8 +762,23 @@ export const api = {
   protonFinish: (id: string, exe: string, gameId: string | null, store: string | null) => core<void>('proton_finish', { id, exe, gameId, store }),
   protonPrefix: (id: string) => core<{ path: string; exists: boolean }>('proton_prefix', { id }),
   protonOpenPrefix: (id: string) => core<void>('proton_open_prefix', { id }),
-  protonResetPrefix: (id: string) => core<void>('proton_reset_prefix', { id }),
+  protonResetPrefix: (id: string) => core<string>('proton_reset_prefix', { id }),
   protonWinetricks: (id: string) => core<void>('proton_winetricks', { id }),
+  tricksStatus: (id: string) => core<TricksStatus>('tricks_status', { id }),
+  tricksStart: (id: string, verbs: string[]) => core<void>('tricks_start', { id, verbs }),
+  tricksJob: () => core<TricksJob>('tricks_job'),
+  tricksCancel: () => core<void>('tricks_cancel'),
+  tricksTool: (id: string, tool: 'winecfg' | 'regedit') => core<void>('tricks_tool', { id, tool }),
+  tricksRunExe: (id: string, path: string) => core<void>('tricks_run_exe', { id, path }),
+  tricksOpenLauncher: (launcher: string, flatpak: boolean) => core<void>('tricks_open_launcher', { launcher, flatpak }),
+  tricksOpenLog: (id: string) => core<void>('tricks_open_log', { id }),
+  tricksPtStatus: () => core<{ protontricks: '' | 'native' | 'flatpak'; flatpak: boolean; busy: boolean }>('tricks_pt_status'),
+  tricksPtInstall: () => core<void>('tricks_pt_install'),
+  onTricks: async (cb: (j: TricksJob) => void) => {
+    if (!native) { mockTricksListeners.add(cb); return () => { mockTricksListeners.delete(cb) } }
+    const { listen } = await import('@tauri-apps/api/event')
+    return listen<TricksJob>('obs-tricks', e => cb(e.payload))
+  },
   playerNameInfo: (id: string, profile: number) => core<NameInfo>('playername_info', { id, profile }),
   playerNameOpenSteam: () => core<void>('playername_open_steam'),
   playerNameRestore: (id: string) => core<void>('playername_restore', { id }),
@@ -644,6 +798,19 @@ export const api = {
   steamTrailer: (appid: string) => core<string | null>('steam_trailer', { appid }),
   ytDlpStatus: () => core<string | null>('yt_dlp_status'),
   ytDlpInstall: () => core<string>('yt_dlp_install'),
+  toolsList: () => core<Tool[]>('tools_list'),
+  toolsCheck: () => core<Tool[]>('tools_check'),
+  toolsPlan: (ids: string[]) => core<ToolPlanItem[]>('tools_plan', { ids }),
+  toolsInstall: (ids: string[]) => core<void>('tools_install', { ids }),
+  toolsCancel: () => core<void>('tools_cancel'),
+  toolsJob: () => core<ToolJob>('tools_job'),
+  toolsDecline: () => core<void>('tools_decline'),
+  toolsRemove: (id: string) => core<void>('tools_remove', { id }),
+  onTools: async (cb: (j: ToolJob) => void) => {
+    if (!native) { mockToolListeners.add(cb); return () => { mockToolListeners.delete(cb) } }
+    const { listen } = await import('@tauri-apps/api/event')
+    return listen<ToolJob>('obs-tools', e => cb(e.payload))
+  },
   webArt: (title: string) => core<string | null>('web_art', { title }),
   youtubeTrailer: (title: string) => core<string | null>('youtube_trailer', { title }),
   steamPlay: () => core<[string, number, number][]>('steam_play'),
@@ -662,6 +829,8 @@ export const api = {
   storeGamepass: () => core<string[]>('store_gamepass'),
   storeWishCheck: (items: { id: string; cents: number; soon: boolean }[], cc: string) => core<WishNow[]>('store_wish_check', { items, cc }),
   sgdbChoices: (key: string, title: string, steam: string | null) => core<ArtChoices>('sgdb_choices', { key, title, steam }),
+  sgdbChoicesId: (key: string, id: number) => core<ArtChoices>('sgdb_choices_id', { key, id }),
+  sgdbGames: (key: string, term: string) => core<SgdbGame[]>('sgdb_games', { key, term }),
   wikiFind: (title: string) => core<WikiSite | null>('wiki_find', { title }),
   wikiPage: (base: string, title: string | null, game: string) => core<WikiPage>('wiki_page', { base, title, game }),
   wikiSearch: (base: string, q: string) => core<string[]>('wiki_search', { base, q }),
@@ -670,6 +839,14 @@ export const api = {
   /** The local API (obsydynd-lite): off, local or lan. Only in the app. */
   apiGet: () => (native ? core<LocalApi>('api_get') : Promise.resolve<LocalApi>({ mode: 'off', port: 47810, token: 'preview', url: '' })),
   apiSet: (mode: string) => core<LocalApi>('api_set', { mode }),
+  /** Apple Home (a HomeKit bridge): state, on/off with consent, one choice, the chosen games, the setup code, unpair, new keys. */
+  homekitState: () => core<HkState>('homekit_state'),
+  homekitSetEnabled: (on: boolean, consent: boolean) => core<HkState>('homekit_set_enabled', { on, consent }),
+  homekitSet: (key: string, value: string) => core<HkState>('homekit_set', { key, value }),
+  homekitSetGames: (ids: string[]) => core<HkState>('homekit_set_games', { ids }),
+  homekitPairing: () => core<HkPairing>('homekit_pairing'),
+  homekitUnpair: (id: string | null) => core<HkState>('homekit_unpair', { id }),
+  homekitRegenerate: () => core<HkState>('homekit_regenerate'),
   apiNewToken: () => core<LocalApi>('api_new_token'),
   apiCurrent: (id: string | null, title: string | null) => (native ? core<void>('api_current', { id, title }) : Promise.resolve()),
   /** "Cloud saved", "Not synced yet", or null when it cannot be told. */
@@ -755,6 +932,8 @@ export const api = {
   saveSupportLog: (notes: string) => core<string>('save_support_log', { notes }),
   onStartEvent: async (cb: (what: string) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('start-event', e => cb(e.payload)) },
   setAutostart: (on: boolean) => core<void>('set_autostart', { on }),
+  recorderInfo: () => core<RecorderInfo>('recorder_info'),
+  recorderSet: (on: boolean) => core<void>('recorder_set', { on }),
   systemInfo: () => core<SysInfo>('system_info'),
   createOsUser: (name: string) => core<void>('create_os_user', { name }),
   /** mode: console, desktop, steam or off. Asks for administrator rights through the system. */
@@ -766,6 +945,21 @@ export const api = {
   /** [game id, [cover, background, logo]] that launchers on this PC already know (RecompLauncher) */
   localArt: () => core<[string, [string | null, string | null, string | null]][]>('local_art'),
   steamFind: (title: string) => core<string | null>('steam_find', { title }),
+  /** Which game is this? Looks at one game by itself (app data only; `online` lets it fetch the game list and Steam's name). */
+  identGuess: (game: string, online: boolean) => core<IdentGuess>('ident_guess', { game, online }),
+  identInfo: (game: string) => core<IdentRec | null>('ident_info', { game }),
+  identApply: (game: string, title: string, steam: number | null, gog: number | null, sgdb: number | null) => core<void>('ident_apply', { game, title, steam, gog, sgdb }),
+  identReset: (game: string) => core<string>('ident_reset', { game }),
+  identSearch: (query: string, key: string, online: boolean) => core<IdentHit[]>('ident_search', { query, key, online }),
+  sgdbArtId: (key: string, id: number) => core<{ tile: string | null; hero: string | null; logo: string | null }>('sgdb_art_id', { key, id }),
+  /** free pictures for some words (Openverse, Wikimedia Commons) */
+  webImages: (query: string) => core<WebPic[]>('web_images', { query }),
+  /** a picture behind a link, as a data URL (public https addresses only) */
+  artFetchAny: (url: string) => core<string>('art_fetch_any', { url }),
+  /** what the last scan of the added folders found, and what it was not sure about */
+  folderReport: () => core<FolderReport[]>('folder_report'),
+  /** exe empty: "not a game"; otherwise that program is added as the game */
+  folderDecide: (key: string, title: string, exe: string) => core<string>('folder_decide', { key, title, exe }),
   displayInfo: () => core<DisplayInfo>('display_info'),
   /** keep = false lasts until the next restart; keep = true saves it */
   setDisplayMode: (m: Mode, keep: boolean) => core<void>('set_display_mode', { ...m, keep }),

@@ -20,6 +20,8 @@ const RELEASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download
 #[cfg(all(not(windows), not(target_arch = "aarch64")))]
 const RELEASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux";
 
+pub(crate) fn own_path(dir: &Path) -> PathBuf { own(dir) }
+
 fn own(dir: &Path) -> PathBuf {
     dir.join("tools").join(EXE)
 }
@@ -56,6 +58,12 @@ pub fn query(title: &str) -> String {
     format!("ytsearch3:{} official trailer", t.trim())
 }
 
+/// H.264 up to 1080p for Windows; on Linux the WebKitGTK may have no H.264 decoder and decodes in software, so a 720p VP9 WebM is wanted first.
+fn format() -> &'static str {
+    if cfg!(windows) { "bv*[height<=1080][vcodec^=avc1][ext=mp4]/bv*[height<=1080][ext=mp4]/b[ext=mp4]/b" }
+    else { "bv*[height<=720][vcodec^=vp09][ext=webm]/bv*[height<=1080][vcodec^=avc1][ext=mp4]/bv*[height<=1080][ext=mp4]/b[ext=mp4]/b" }
+}
+
 /// A direct address of the first short trailer YouTube finds for the game: video only (the
 /// background is muted), H.264 up to 1080p so every webview plays it.
 pub fn trailer(bin: &Path, title: &str) -> Result<Option<String>, String> {
@@ -64,7 +72,7 @@ pub fn trailer(bin: &Path, title: &str) -> Result<Option<String>, String> {
     cmd.args([
         "--no-warnings", "--no-playlist", "--quiet", "--simulate", "--get-url",
         "--match-filter", "duration < 600 & !is_live",
-        "-f", "bv*[height<=1080][vcodec^=avc1][ext=mp4]/bv*[height<=1080][ext=mp4]/b[ext=mp4]/b",
+        "-f", format(),
     ]);
     cmd.arg(query(title)).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null());
     #[cfg(windows)]

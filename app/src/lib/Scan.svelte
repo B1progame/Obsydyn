@@ -11,15 +11,35 @@
   import Art from './Art.svelte'
   import { app, closeOv, openOv, rescan, gs, setG, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { api, type Suggestion } from './api'
+  import { api, type Suggestion, type FolderReport, type FolderUnit } from './api'
   import { offerProton, isWindowsProgram } from './protonui.svelte'
   let busy = $state(false)
-  let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where'>('list')
+  let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where' | 'review'>('list')
   let where = $state<{ title: string; exe: string; dir: string; root: string } | null>(null)
   let moving = $state('')
   let path = $state('')
   let sugg = $state<Suggestion[] | null>(null)
   let tip = $state('')
+  // programs in the added folders the scan was not sure about: the person says which one is the game
+  let report = $state<FolderReport[]>([])
+  const unsure = $derived(report.flatMap(r => r.units.filter(u => !u.sure)))
+  const leftOut = $derived(report.reduce((n, r) => n + r.left_out, 0))
+  const cut = $derived(report.some(r => r.truncated))
+  const shy = $derived(report.some(r => r.shared))
+  const notes = $derived([leftOut ? tf('{0} setup, uninstall and helper programs were left out.', leftOut) : '', cut ? tr('Some folders are very large, so only the first part was searched.') : '', shy ? tr('One folder is a general place like Downloads, so only clear matches were taken.') : ''].filter(Boolean).join(' '))
+  const base = (p: string) => p.split(/[\\/]/).pop() ?? p
+  async function loadReport() { report = await api.folderReport().catch(() => []) }
+  loadReport()
+  async function decide(u: FolderUnit, exe: string) {
+    try {
+      await api.folderDecide(u.key, u.title, exe)
+      report = report.map(r => ({ ...r, units: r.units.filter(x => x.key !== u.key) }))
+      await rescan()
+      toast(exe ? tf('{0} was added', u.title) : 'It will not be offered again')
+    } catch (e) { toast(String(e)) }
+    if (!unsure.length) mode = 'list'
+    setTimeout(() => focusFirst(), 60)
+  }
   type Src = { name: string; ids: string[]; desc: string; c: string; icon: string; logos: string[]; match: RegExp }
   // seven groups; each has a tint for the share bar, a store mark (or a drawn icon) and the scan names that belong to it
   const sources: Src[] = [
@@ -66,9 +86,15 @@
     busy = true; app.progress = null
     const n = await rescan()
     busy = false
+    await loadReport()
     toast(app.native ? (n ? `Found ${n} games` : 'No games found. Add the folder where your games are.') : 'Scanning needs the Obsydyn app. This browser view has no access to your disk.')
   }
-  async function addFolder() { const l = gs('scan_roots', ''); await setG('scan_roots', (l ? l + '\n' : '') + path.trim()); path = ''; mode = 'list'; toast('Folder added'); run() }
+  async function addFolder() {
+    const l = gs('scan_roots', ''); await setG('scan_roots', (l ? l + '\n' : '') + path.trim()); path = ''; mode = 'list'; toast('Folder added')
+    await run()
+    // the programs the scan could not decide on are shown right away
+    if (unsure.length) { mode = 'review'; setTimeout(() => focusFirst(), 60) }
+  }
   async function openGames() { mode = 'game'; sugg = null; sugg = await api.suggestions().catch(() => []); setTimeout(() => focusFirst(), 60) }
   /** Before adding: leave the game where it is, or copy or move its folder into Obsydyn's games folder. */
   async function add(title: string, exe: string, skipProton = false) {
@@ -159,10 +185,24 @@
           <button class="lg-pill sm" data-f onclick={openGames}><Icon name="plus" size={22} />Add a game</button>
           <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('addgame') }}><Icon name="wand" size={22} />{tr('Add a game step by step')}</button>
           <button class="lg-pill sm" data-f onclick={() => (mode = 'folder')}><Icon name="folder" size={22} />Add a folder</button>
+          {#if unsure.length}<button class="lg-pill sm" data-f onclick={() => { mode = 'review'; setTimeout(() => focusFirst(), 60) }}><Icon name="search" size={22} />{tf('Check {0} programs', unsure.length)}</button>{/if}
           <button class="lg-pill sm" data-f onclick={() => { closeOv('scan'); openOv('analyze') }}><Icon name="shield" size={22} />Check this PC</button>
         </div>
         <button class="lg-pill sm quiet" data-f onclick={() => closeOv('scan')}>Close</button>
       </div>
+    {:else if mode === 'review'}
+      <header><span class="lg-orb"><Icon name="search" size={28} /></span><div class="ttl"><div class="lg-title">Which of these are games?</div></div></header>
+      <div class="lg-sub lead">{tr('Obsydyn was not sure about these. Pick the program that starts the game, or say it is not a game.')} {notes}</div>
+      <div class="list sug scroll">
+        {#each unsure as u (u.key)}
+          <div class="sub">{u.title}</div>
+          {#each [{ exe: u.exe, why: u.why }, ...u.others.map(o => ({ exe: o.exe, why: o.why }))] as p (p.exe)}
+            <Row label={base(p.exe)} desc={p.exe} kind="button" value="Add" onclick={() => decide(u, p.exe)} />
+          {/each}
+          <Row label="This is not a game" desc={u.dir} kind="button" value="Hide" onclick={() => decide(u, '')} />
+        {/each}
+      </div>
+      <div class="acts end"><button class="lg-pill pri sm" data-f data-default onclick={() => (mode = 'list')}>Done</button></div>
     {:else if mode === 'game'}
       <header><span class="lg-orb"><Icon name="plus" size={28} /></span><div class="ttl"><div class="lg-title">Add a game</div></div></header>
       <div class="lg-sub lead">Any program works: a game from another launcher, a mod loader, a script. These are games Windows has seen running that are not in your library yet.</div>
@@ -263,6 +303,7 @@
   :global([data-motion='reduced']) .spin, :global([data-motion='reduced']) .prop.busy::after, :global([data-motion='reduced']) .card.now .bar i, :global([data-fx='low']) .prop.busy::after { animation: none; }
   :global([data-motion='reduced']) .prop.busy::after, :global([data-fx='low']) .prop.busy::after { display: none; }
   @media (prefers-reduced-motion: reduce) { .spin, .prop.busy::after, .card.now .bar i { animation: none; } .prop.busy::after { display: none; } }
+  .sug .sub { margin: 14px 4px 2px; font-size: 1.125rem; font-weight: 680; letter-spacing: -0.01em; }
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
   .acts { display: flex; gap: 14px; justify-content: space-between; align-items: center; flex: none; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   .acts.end { justify-content: flex-end; }

@@ -42,9 +42,12 @@ export function tr<T>(v: T): T {
 }
 
 /** A text with parts: tf('Playing for {0} min', 12). */
+/** A name that must never be translated (an account, a person): `tr` and `tf` pass it through as it is. */
+export const raw = (s: string): string => (s === null || s === undefined ? s : (new String(s) as unknown as string))
+
 export function tf(key: string, ...parts: unknown[]): string {
   const text = cur.dict?.[key] ?? key
-  return text.replace(/\{(\d)\}/g, (_, i) => { const p = parts[+i]; return p === null || p === undefined ? '' : String(tr(p)) })
+  return text.replace(/\{(\d)\}/g, (_, i) => { const p = parts[+i]; return p === null || p === undefined ? '' : String(tr(p)) }).replace(/([^.])\.\.(\s|$)/g, '$1.$2')
 }
 
 /** For dates and times: the app's language, with the region of this PC when it speaks that language. */

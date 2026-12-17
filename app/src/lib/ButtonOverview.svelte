@@ -39,7 +39,9 @@
     r.helper ? tr('Helper card') + ' (' + tr(LAYOUTS[r.helper] ?? r.helper) + ')' : '',
     gbool('prompt_overlay', false) ? tr('Live overlay') : '',
   ].filter(Boolean).join(', ')
-  const desc = (r: ButtonRow) => [covers(r) ? tr('Covered by:') + ' ' + covers(r) : '', tr(r.state_text), r.group === 'auto' ? tr(r.method) : '', r.hint && (r.state === 'hint' || r.state === 'helper') ? tr(r.hint) : '', r.detect?.libs?.length ? r.detect.libs.join(', ') : '', r.engine ? r.engine : '', r.mod_hint ? tr('A community mod changes the buttons:') + ' ' + r.mod_hint.name : ''].filter(Boolean).join(' · ')
+  // the sentence for an input library carries its name, so it is rebuilt from a template
+  const stateText = (r: ButtonRow) => { const m = /^It uses (.+), which tells controllers apart, so it very likely/.exec(r.state_text); return m ? tf('It uses {0}, which tells controllers apart, so it very likely shows the buttons of the controller you hold. This is not confirmed.', m[1]) : tr(r.state_text) }
+  const desc = (r: ButtonRow) => [covers(r) ? tr('Covered by:') + ' ' + covers(r) : '', stateText(r), r.group === 'auto' ? tr(r.method) : '', r.hint && (r.state === 'hint' || r.state === 'helper') ? tr(r.hint) : '', r.detect?.libs?.length ? r.detect.libs.join(', ') : '', r.engine ? r.engine : '', r.mod_hint ? tr('A community mod changes the buttons:') + ' ' + r.mod_hint.name : ''].filter(Boolean).join(' · ')
   const open = (u: string) => api.openUrl(u).catch(e => toast(String(e)))
 
   let restoring = $state(false)
@@ -82,8 +84,8 @@
   <div class="list">
     {#each GROUPS as gr (gr.id)}
       {#if by(gr.id).length}
-        <div class="cap">{gr.title} <i>{by(gr.id).length}</i></div>
-        <div class="gs">{gr.sub}</div>
+        <div class="cap">{tr(gr.title)} <i>{by(gr.id).length}</i></div>
+        <div class="gs">{tr(gr.sub)}</div>
         {#each by(gr.id) as r (r.id)}
           <Row label={r.title} desc={desc(r)} kind="cycle" value={own(r.id)} options={OPTS} onchange={v => setG('buttons:' + r.id, String(v) === 'default' ? '' : String(v))} />
           {#if r.mod_hint}<Row label="Open the mod page" desc={r.mod_hint.name + '. Obsydyn never downloads or installs mods.'} kind="button" value="Open" onclick={() => open(r.mod_hint!.url)} />{/if}
@@ -107,6 +109,8 @@
   .two { display: flex; gap: 12px; }
   .two .btn { height: 64px; padding: 0 28px; font-size: 1.125rem; }
   .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 12px; scroll-padding: 120px 0; }
+  /* a column that scrolls must not squeeze its rows: long descriptions would be cut at the top and bottom */
+  .list > :global(*) { flex-shrink: 0; }
   .cap { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-top: 22px; padding-left: 6px; }
   .cap i { font-style: normal; color: var(--dim); margin-left: 8px; }
   .gs { color: var(--dim); font-size: 1.0625rem; padding-left: 6px; margin-bottom: 4px; }

@@ -9,7 +9,8 @@
   import Reports from './Reports.svelte'
   import { SUPPORT_URL } from './catalog'
   import UpdateExtras from './UpdateExtras.svelte'
-  import Storage from './Storage.svelte'
+  import ExtrasTools from './ExtrasTools.svelte'
+  import RecorderSettings from './RecorderSettings.svelte'
   import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
   import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep, updDetail, updBar } from './appupdates.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, pid, srcLabel, enrichArt, applyAge, fillAges } from './state.svelte'
@@ -27,7 +28,7 @@
   import { pads, net, watchDevices } from './devices.svelte'
   import { fx } from './padfx.svelte'
   import { changes, globalLayout } from './remap'
-  import { LANGS, setLanguage, tr, tf } from './lang.svelte'
+  import { LANGS, setLanguage, tr, tf, raw } from './lang.svelte'
   import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
@@ -121,13 +122,14 @@
   const battText = (b: { pct: number | null; charging: boolean; wired: boolean }) => (b.wired ? tr('Wired') : (b.pct ?? '?') + '%' + (b.charging ? ', ' + tr('charging') : ''))
   const full = $derived(profile()?.kind.kind === 'full')
 
-  function pickCat(id: string) { app.settingsCat = id }
+  // Storage is its own floating window: its tab opens it
+  function pickCat(id: string) { if (id === 'storage') { openOv('storage'); return } app.settingsCat = id }
   function back() {
     const a = document.activeElement as HTMLElement | null
     if (a?.closest('[data-col="pane"]')) { (document.querySelector('.cat.on') as HTMLElement | null)?.focus(); return }
     closeOv('settings')
   }
-  $effect(() => { backHandlers.settings = back; tabHandlers.settings = (d) => { const i = CATS.findIndex(c => c.id === app.settingsCat); app.settingsCat = CATS[(i + d + CATS.length) % CATS.length].id }; return () => { delete backHandlers.settings; delete tabHandlers.settings } })
+  $effect(() => { backHandlers.settings = back; tabHandlers.settings = (d) => { const i = CATS.findIndex(c => c.id === app.settingsCat); let n = (i + d + CATS.length) % CATS.length; if (CATS[n].id === 'storage') n = (n + d + CATS.length) % CATS.length; app.settingsCat = CATS[n].id }; return () => { delete backHandlers.settings; delete tabHandlers.settings } })
   // Wake on LAN: PCs the person added, woken with one press
   type Wol = { name: string; mac: string }
   const wolList = (): Wol[] => { try { return JSON.parse(gs('wol_pcs', '[]')) } catch { return [] } }
@@ -362,7 +364,7 @@
         </div>
         <div class="sub">Manage my profile</div>
         <Row label="Picture" desc="120 drawn pictures, or a photo from this PC. Photos stay on this PC." kind="button" value="Change" onclick={() => (picking = true)} />
-        <Row label="Name" desc={profile()?.name ?? ''} kind="button" value="Rename" onclick={renameMe} />
+        <Row label="Name" desc={raw(profile()?.name ?? '')} kind="button" value="Rename" onclick={renameMe} />
         <Row label="Use my profile name in games" desc="Where a game or emulator has a player name setting, Obsydyn sets it to your profile name before the game starts. Games that use a store account keep the account name." kind="toggle" on={pbool('pname_use', true)} onchange={P('pname_use')} />
         <Row label="Look" desc="Theme, accent color, wallpaper and sounds belong to this profile" kind="button" value="Open" onclick={() => pickCat('look')} />
         <div class="sub">Family</div>
@@ -426,6 +428,7 @@
         {#if apiSt.mode !== 'off'}
         <Row label={tr('API token')} desc={apiSt.token} kind="button" value={tr('New token')} onclick={async () => { apiSt = await api.apiNewToken(); toast(tr('New token. The old one stopped working.')) }} />
         {/if}
+        <Row label="Apple Home" desc="Start your games from the Home app, with Siri or a scene." kind="button" value="Set up" onclick={() => openOv('applehome')} />
         <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <Row label={tr('YouTube in TV mode')} desc={tr('Opens YouTube in its TV view, which is made for a controller: the d-pad moves, A selects, B goes back, X plays and pauses. Turn it off to get the normal website.')} kind="toggle" on={gbool('web_yt_tv', true)} onchange={G('web_yt_tv')} />
@@ -458,12 +461,16 @@
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
+        <RecorderSettings />
         <Row label="Return to Obsydyn when a game closes" desc="Brings Obsydyn to the front with a short card. On the Steam Deck session the system does this itself." kind="toggle" on={gbool('return_front', true)} onchange={G('return_front')} />
         <Row label="Handheld layout" desc={startSt.model ? 'This looks like a ' + startSt.model + '. Denser layout, battery in the top bar, touch swipes.' : 'Denser layout, battery in the top bar, touch swipes. Automatic turns it on for known handhelds.'} kind="cycle" value={gs('handheld', 'auto')} options={pairs([['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']])} onchange={G('handheld')} />
         <Row label="Language" desc="Names of games and messages from other programs stay as they are" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => lang(String(v))} />
         <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
         <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
+
+      {:else if cat === 'extras'}
+        <ExtrasTools />
 
       {:else if cat === 'updates'}
         {#if app.updRel}
@@ -491,11 +498,12 @@
         <Row label="System" value={app.platform === 'linux' ? 'Linux' : 'Windows'} />
         <Row label="Backend" value={app.native ? 'Obsydyn app' : 'Browser preview'} />
         <Row label="Games" value={String(app.games.length)} />
-        <Storage />
         <Row label="Profiles" value={String(app.profiles.length)} />
         <Row label="Anonymous reports" desc="Once a week: which launchers were found and how many of their games can start. No names, titles, folders or IDs." kind="toggle" on={gs('telemetry', '') === 'on'} onchange={v => { setG('telemetry', v ? 'on' : 'off'); if (v) api.telemetryTick().catch(() => {}) }} />
         <Row label="See what a report holds" kind="button" value="Show" onclick={() => (reports = true)} />
         <Row label="Save a log for support" desc="A zip with Obsydyn's logs, version and system info. Your user name and folders are removed. Opens the folder; you send the file yourself." kind="button" value="Save" onclick={saveLog} />
+        <Row label="Made by B1progame (aka Benji)" />
+        <Row label="GitHub" desc="github.com/B1progame/Obsydyn" kind="button" value="Open" onclick={() => api.openUrl('https://github.com/B1progame/Obsydyn').catch(e => toast(String(e)))} />
         <Row label="License" desc="Source-available: free for personal use. Sharing builds or selling needs permission." value="Obsydyn License 1.0" />
         {#if SUPPORT_URL}<Row label="Support Obsydyn" desc="If you like it, a coffee keeps it going" kind="button" value="Open" onclick={() => api.openUrl(SUPPORT_URL).catch(() => {})} />{/if}
       {/if}

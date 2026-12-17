@@ -2,18 +2,25 @@
   // Choosing a game's cover, background or logo: every picture SteamGridDB has for it (with the
   // person's free key), a picture from this PC, or back to automatic.
   import Icon from './Icon.svelte'
+  import AskText from './AskText.svelte'
   import { app, gs, closeOv, openOv, setLook, lookOf, toast } from './state.svelte'
-  import { api, type ArtChoices } from './api'
+  import { openSite } from './web.svelte'
+  import { api, type ArtChoices, type WebPic, type SgdbGame } from './api'
+  import { searchName, imageQuery } from './artname'
+  import { setG } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { onMount } from 'svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
+  import { tick } from 'svelte'
 
+  // what pictures are searched under: a Minecraft profile or a version number is not a game name
+  const name0 = searchName(app.pic!.g.title, app.pic!.g.source)
   const KINDS = [['tile', 'Cover'], ['hero', 'Background'], ['logo', 'Logo']] as const
   type Kind = (typeof KINDS)[number][0]
   const g = $derived(app.pic!.g)
   let kind = $state<Kind>(app.pic!.kind)
   let choices = $state<ArtChoices | null>(null)
-  let status = $state<'loading' | 'ok' | 'nokey' | 'error'>('loading')
+  let status = $state<'loading' | 'ok' | 'nokey' | 'nogame' | 'error'>('loading')
   let err = $state('')
   let file = $state<HTMLInputElement | null>(null)
   const current = $derived(g.img?.[kind])
@@ -27,8 +34,8 @@
   onMount(async () => {
     if (app.offline) return
     const [appid, wiki] = await Promise.all([
-      (g.source === 'steam' ? Promise.resolve(g.native_id) : api.steamFind(g.title)).catch(() => null),
-      api.webArt(g.title).catch(() => null),
+      (g.source === 'steam' ? Promise.resolve(g.native_id) : api.steamFind(name0)).catch(() => null),
+      api.webArt(name0).catch(() => null),
     ])
     const out: Record<Kind, [string, string][]> = { tile: [], hero: [], logo: [] }
     if (appid) {
@@ -41,24 +48,52 @@
   const webList = $derived(web[kind].filter(([u]) => u !== current && !badWeb[u]))
   let badWeb = $state<Record<string, boolean>>({})
 
-  onMount(async () => {
+  // SteamGridDB: the game remembered for this entry, else the cleaned-up name (and Steam's id for a Steam game)
+  let sgName = $state(name0)
+  let sgGames = $state<SgdbGame[] | null>(null)
+  let sgBusy = $state(false)
+  let sgAsk = $state(false)
+  async function loadSg(id?: number) {
     const key = gs('sgdb_key', '')
     if (!key) { status = 'nokey'; return }
-    try { choices = await api.sgdbChoices(key, g.title, g.source === 'steam' ? g.native_id : null); status = 'ok' }
-    catch (e) { status = 'error'; err = String(e) }
-  })
+    status = 'loading'
+    try {
+      choices = id ? await api.sgdbChoicesId(key, id) : await api.sgdbChoices(key, sgName, g.source === 'steam' ? g.native_id : null)
+      status = 'ok'; sgGames = null
+    } catch (e) {
+      err = String(e)
+      status = /not found/i.test(err) ? 'nogame' : 'error'
+      if (status === 'nogame') showGames(sgName)
+    }
+  }
+  /** The games SteamGridDB knows under a name, to choose from when the first search found none (or the wrong one). */
+  async function showGames(term: string) {
+    const key = gs('sgdb_key', '')
+    if (!key || term.trim().length < 2) return
+    sgName = term.trim(); sgBusy = true
+    sgGames = await api.sgdbGames(key, sgName).catch(() => [])
+    sgBusy = false
+    await tick(); setTimeout(() => focusFirst('.lp .grid [data-f]'), 60)
+  }
+  function showGamesAgain() { status = 'nogame'; showGames(sgName) }
+  async function takeGame(x: SgdbGame) {
+    await setG('sgid:' + g.id, String(x.id))
+    sgName = x.name
+    await loadSg(x.id)
+  }
+  onMount(() => { const saved = parseInt(gs('sgid:' + g.id, '')); loadSg(saved > 0 ? saved : undefined) })
   $effect(() => { kind; setTimeout(() => focusFirst('.lp .grid [data-f]'), 80) })
-  $effect(() => { backHandlers.look = () => closeOv('look'); return () => { delete backHandlers.look } })
+  $effect(() => { backHandlers.look = () => (ask ? (ask = false) : closeOv('look')); return () => { delete backHandlers.look } })
 
   async function pick(url: string) { await setLook(g, kind, url); toast(url === 'none' ? 'Picture removed' : url ? 'Picture changed' : 'Back to the automatic picture') }
 
-  // a picture from this PC, cut to the shape it is shown in and kept small
+  // the shape each picture is shown in
   const SIZE: Record<Kind, [number, number] | null> = { tile: [600, 900], hero: [1920, 620], logo: null }
-  async function fromPc(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0]
-    if (!f || !f.type.startsWith('image/')) return
+  // any picture (a file, the clipboard, a link, a search result): cut to the shape it is shown in, kept small
+  let working = $state(false)
+  async function use(src: string, revoke = false) {
     const img = new Image()
-    img.src = URL.createObjectURL(f)
+    img.src = src
     try { await img.decode() } catch { toast('This picture cannot be read'); return }
     const c = document.createElement('canvas')
     const box = SIZE[kind]
@@ -73,9 +108,69 @@
       c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
     }
-    URL.revokeObjectURL(img.src)
+    if (revoke) URL.revokeObjectURL(src)
     await pick(kind === 'logo' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.86))
   }
+  async function fromBlob(f: Blob) {
+    if (!f.type.startsWith('image/')) return false
+    await use(URL.createObjectURL(f), true)
+    return true
+  }
+  async function fromPc(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0]
+    if (f) await fromBlob(f)
+    ;(e.target as HTMLInputElement).value = ''
+  }
+  async function fromLink(url: string) {
+    if (app.offline) { toast('Offline. This needs the internet.'); return }
+    working = true
+    try { await use(await api.artFetchAny(url.trim())) } catch (e) { toast(/https/.test(String(e)) ? 'Only https links work' : 'That link did not give a picture') }
+    working = false
+  }
+
+  // the clipboard: a copied picture, or a copied link to one (from the web search, or from Google Images)
+  const isLink = (t: string) => /^https:\/\/\S+$/i.test(t.trim())
+  async function paste() {
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find(t => t.startsWith('image/'))
+        if (type) { working = true; const ok = await fromBlob(await it.getType(type)); working = false; if (ok) return }
+      }
+    } catch { /* not allowed, or no picture: the text is tried next */ }
+    try {
+      const t = (await navigator.clipboard.readText()).trim()
+      if (isLink(t)) { await fromLink(t); return }
+    } catch { /* ignore */ }
+    toast('Nothing to paste. Copy a picture or a link to one, then press Paste.')
+  }
+  async function onPaste(e: ClipboardEvent) {
+    if (ask) return
+    const d = e.clipboardData
+    if (!d) return
+    const f = [...d.files].find(x => x.type.startsWith('image/'))
+    if (f) { e.preventDefault(); await fromBlob(f); return }
+    const t = d.getData('text')
+    if (isLink(t)) { e.preventDefault(); await fromLink(t) }
+  }
+
+  // pictures found on the open web (Openverse, Wikimedia Commons), for the words the person types
+  let ask = $state(false)
+  let query = $state('')
+  let found = $state<WebPic[]>([])
+  let finding = $state(false)
+  let searched = $state(false)
+  async function find(q: string) {
+    query = q.trim()
+    if (query.length < 2) return
+    if (app.offline) { toast('Offline. This needs the internet.'); return }
+    finding = true; searched = true
+    try { found = await api.webImages(query) } catch { found = []; toast('The search did not work') }
+    finding = false
+    await tick(); setTimeout(() => focusFirst('.lp .grid [data-f]'), 60)
+  }
+  const foundList = $derived(found.filter(p => !badWeb[p.thumb]))
+  async function useFound(p: WebPic) { await fromLink(p.url) }
+  function googleImages() { openSite('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(imageQuery(g.title, g.source, kind)), 'Google Images', 'game') }
 </script>
 
 <div class="lp lg-scrim">
@@ -88,10 +183,17 @@
       </div>
       <div class="tabs lg-inset quiet">{#each KINDS as [k, l]}<button class="lg-pill sm" class:pri={kind === k} data-f onclick={() => (kind = k)}>{tr(l)}</button>{/each}</div>
       <div class="acts">
-        <button class="lg-pill sm" data-f onclick={() => file?.click()}><Icon name="image" size={22} />From this PC</button>
         {#if own}<button class="lg-pill sm" data-f onclick={() => pick('')}><Icon name="refresh" size={22} />Automatic</button>{/if}
         <button class="lg-pill sm pri" data-f onclick={() => closeOv('look')}>Done</button>
       </div>
+    </div>
+    <div class="tools lg-rise" style:--i="1">
+      <button class="lg-pill sm" data-f onclick={() => (ask = true)}><Icon name="search" size={22} />{tr('Search pictures')}</button>
+      {#if gs('sgdb_key', '') && status !== 'nogame'}<button class="lg-pill sm" data-f onclick={() => showGamesAgain()}><Icon name="refresh" size={22} />{tr('Other game')}</button>{/if}
+      <button class="lg-pill sm" data-f onclick={googleImages}><Icon name="globe" size={22} />{tr('Google Images')}</button>
+      <button class="lg-pill sm" data-f onclick={paste}><Icon name="plus" size={22} />{tr('Paste picture or link')}</button>
+      <button class="lg-pill sm" data-f onclick={() => file?.click()}><Icon name="image" size={22} />{tr('From this PC')}</button>
+      <span class="hint">{tr('Google Images opens in Obsydyn. Copy a picture or its link there, then press Paste.')}</span>
     </div>
     <div class="grid scroll {kind}">
       {#if current}<button class="pic lg-inset cur" data-f onclick={() => pick('none')} title={tr('Remove this picture')}><span class="im"><img src={current} alt="" referrerpolicy="no-referrer" /></span><i>In use</i><span class="rm"><Icon name="x" size={18} />Remove</span></button>{/if}
@@ -99,11 +201,24 @@
       {#each webList as [url, from] (url)}
         <button class="pic lg-inset" data-f onclick={() => pick(url)}><span class="im"><img src={url} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => (badWeb[url] = true)} /></span><i class="src">{from}</i></button>
       {/each}
+      {#each foundList as p (p.url)}
+        <button class="pic lg-inset" data-f disabled={working} onclick={() => useFound(p)} title={p.title}><span class="im"><img src={p.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => (badWeb[p.thumb] = true)} /></span><i class="src">{p.from}</i></button>
+      {/each}
+      {#if finding}<div class="msg lg-inset quiet">Searching the web…</div>
+      {:else if searched && !foundList.length}<div class="msg lg-inset quiet">No pictures found for this search. Try other words, or Google Images.</div>{/if}
       {#if status === 'loading'}<div class="msg lg-inset quiet">Looking for pictures…</div>
       {:else if status === 'nokey'}
         <div class="note lg-inset"><span class="lg-orb"><Icon name="key" size={28} sw={1.5} /></span>
           <div class="nt"><div class="h3">Hundreds of pictures to choose from</div><div class="lg-sub">Add a free SteamGridDB key in Settings, Library, Game artwork. Until then: a picture from this PC.</div></div>
           <button class="lg-pill sm" data-f onclick={() => { closeOv('look'); app.settingsCat = 'library'; openOv('settings') }}><Icon name="key" size={22} />Add a key</button></div>
+      {:else if status === 'nogame'}
+        <div class="note lg-inset"><span class="lg-orb"><Icon name="search" size={28} sw={1.5} /></span>
+          <div class="nt"><div class="h3">{tf('SteamGridDB has no game called {0}', sgName)}</div><div class="lg-sub">{tr('Pick the game it is, or type another name.')}</div></div>
+          <button class="lg-pill sm" data-f onclick={() => (sgAsk = true)}><Icon name="search" size={22} />{tr('Type a name')}</button></div>
+        {#if sgBusy}<div class="msg lg-inset quiet">{tr('Looking for games…')}</div>{/if}
+        {#each sgGames ?? [] as x (x.id)}
+          <button class="pic lg-inset tilepic" data-f onclick={() => takeGame(x)} title={x.name}><span class="im">{#if x.thumb}<img src={x.thumb} alt="" loading="lazy" />{/if}</span><i class="src">{x.name}{x.year ? ' · ' + x.year : ''}</i></button>
+        {/each}
       {:else if status === 'error'}<div class="msg lg-inset quiet">{err.includes('not found') ? 'SteamGridDB has no pictures for this game.' : 'The pictures could not be loaded. ' + err}</div>
       {:else}
         {#each list as [full, thumb] (full)}
@@ -114,6 +229,9 @@
     <input bind:this={file} type="file" accept="image/*" hidden onchange={fromPc} />
   </div>
 </div>
+<svelte:window onpaste={onPaste} />
+{#if sgAsk}<AskText title="Name of the game" desc="What SteamGridDB should look for, for example Minecraft" value={sgName} saveLabel="Search" onsave={v => showGames(v)} onclose={() => (sgAsk = false)} />{/if}
+{#if ask}<AskText title="Search pictures" desc="Words to look for, for example the name of the game" value={query || name0} saveLabel="Search" onsave={find} onclose={() => (ask = false)} />{/if}
 
 <style>
   .lp { z-index: 70; animation: in 0.3s var(--ease); }
@@ -127,10 +245,13 @@
   .tabs .lg-pill { height: 50px; padding: 0 24px; }
   .tabs .lg-pill:not(.pri):not(:focus) { background: transparent; box-shadow: none; color: var(--dim); }
   .acts { display: flex; gap: 12px; margin-left: auto; }
+  .tools { display: flex; align-items: center; gap: 12px; margin-top: -6px; }
+  .hint { margin-left: 10px; font-size: 0.95rem; color: var(--dim); min-width: 0; }
   .grid { flex: 1; overflow-y: auto; display: grid; gap: 18px; align-content: start; padding: 14px; margin: -14px; }
   .grid.tile { grid-template-columns: repeat(7, 1fr); }
   .grid.hero { grid-template-columns: repeat(3, 1fr); }
   .grid.logo { grid-template-columns: repeat(4, 1fr); }
+  .grid.hero .tilepic, .grid.logo .tilepic { aspect-ratio: 2 / 3; }
   .pic { position: relative; padding: 8px; display: block; overflow: hidden; transition: transform 0.25s var(--ease), box-shadow 0.25s, background 0.25s; }
   .tile .pic { aspect-ratio: 2 / 3; }
   .hero .pic { aspect-ratio: 31 / 10; }
@@ -150,7 +271,7 @@
   .rm { position: absolute; right: 18px; top: 18px; display: none; align-items: center; gap: 4px; padding: 6px 14px; border-radius: 999px; background: rgba(10, 12, 24, 0.78); color: #fff; font-size: 0.85rem; font-weight: 700; }
   .cur:focus .rm, .cur:hover .rm { display: flex; }
   .msg { grid-column: 1 / -1; padding: 30px 34px; font-size: 1.1875rem; color: var(--dim); }
-  .note { grid-column: 1 / -1; padding: 26px 30px; display: flex; align-items: center; gap: 24px; }
+  .note { grid-column: 1 / -1; margin-top: 30px; padding: 26px 30px; display: flex; align-items: center; gap: 24px; }
   .note .lg-orb { --s: 64px; }
   .nt { flex: 1; display: flex; flex-direction: column; gap: 6px; }
   .h3 { font-size: 1.5rem; font-weight: 680; letter-spacing: -0.015em; }

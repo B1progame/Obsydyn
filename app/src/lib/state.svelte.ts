@@ -1,3 +1,4 @@
+import { searchNames } from './artname'
 import { tr, locale, systemLang, setLanguage } from './lang.svelte'
 import { api, type Shot, native, yearMock } from './api'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
@@ -37,12 +38,16 @@ export const app = $state({
   progress: null as { task: string; done: number; total: number; label: string } | null,
   /** Look picker: which game and which picture */
   pic: null as { g: Game; kind: 'tile' | 'hero' | 'logo' } | null,
+  /** the game "Which game is this?" is open for */
+  which: null as Game | null,
   /** step the guide opens at, e.g. 'pc' from Settings */
   guideAt: '',
   recent: [] as string[],                 // game ids, newest first, for the active profile
   /** a game picked in the library: it joins the front of Home's row until another is picked */
   pick: '',
   secs: {} as Record<string, number>,     // seconds per game for the active profile
+  /** the profile whose `secs` already include the launchers' totals (0: not yet, or Steam could not be read) */
+  secsMergedFor: 0,
   settingsCat: 'look',
   findText: '',
   input: 'kbd' as 'kbd' | 'pad' | 'mouse',
@@ -149,11 +154,18 @@ export async function setLook(g: Game, kind: 'tile' | 'hero' | 'logo', v: string
   if (app.detailFor?.id === g.id) app.detailFor.img = fresh
 }
 
+/** What "Which game is this?" settled for a game (kept with the settings). */
+export function identOf(id: string): import('./api').IdentRec | null {
+  try { return JSON.parse(gs('ident:' + id, 'null')) } catch { return null }
+}
+
 export function decorate(c: CoreGame): Game {
   const h = hash(c.id)
   const page = c.source === 'recomp' ? 'recomp' : c.source === 'emulator' ? 'emulator' : c.source.startsWith('minecraft') ? 'minecraft' : 'standard'
   // Steam's own library artwork needs no account; SteamGridDB fills in the rest (enrichArt)
-  const st = c.source === 'steam' && c.native_id ? (yearMock() ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${c.native_id}/` : `https://cdn.cloudflare.steamstatic.com/steam/apps/${c.native_id}/`) : ''
+  // a game named by hand or by itself uses the pictures of the Steam game it was named after
+  const sid = c.source === 'steam' ? c.native_id : (identOf(c.id)?.steam ?? null)
+  const st = sid ? (yearMock() ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${sid}/` : `https://cdn.cloudflare.steamstatic.com/steam/apps/${sid}/`) : ''
   const cached = (() => { try { return JSON.parse(gs('art:' + c.id, '')) } catch { return null } })()
   const icon = gs('icon:' + c.id, '')
   // the person's own choice (Game page, Look) wins over everything found automatically
@@ -206,25 +218,48 @@ export async function loadGames(real: CoreGame[]) {
 const lastAt: Record<string, number> = {}
 
 export async function loadPlay() {
+  app.secsMergedFor = 0
   if (!profile()) { app.secs = {}; app.recent = []; return }
-  app.secs = await api.playTimes(pid())
-  app.recent = await api.topRow(pid())
+  const who = pid()
+  const secs: Record<string, number> = await api.playTimes(who)
+  app.recent = await api.topRow(who)
   for (const g of app.games) g.secs = 0
-  // Steam counted its own games too (also play from before Obsydyn): the larger of the two counts
+  // Steam counted its own games too (also play from before Obsydyn): the larger of the two counts.
+  // Built apart and assigned once, so the year's baseline never sees the totals without Steam's hours.
+  let merged = false
   try {
-    for (const [id, secs, last] of await api.steamPlay()) {
-      if (secs > (app.secs[id] ?? 0)) app.secs[id] = secs
+    for (const [id, s, last] of await api.steamPlay()) {
+      if (s > (secs[id] ?? 0)) secs[id] = s
       const g = byId(id)
       if (g && last && !g.lastPlayed) g.lastPlayed = since(last)
       if (last) lastAt[id] = last
     }
+    merged = true
   } catch {}
+  if (who !== pid()) return // another profile was chosen meanwhile: its own load follows
+  app.secs = secs
+  if (merged) {
+    app.secsMergedFor = who
+    // the launchers' totals are complete now: the year's baseline for Wrapped can be saved (wrapbase.ts)
+    import('./wrapdata.svelte').then(m => m.watchWrapBaseline())
+  }
   if (!app.sel || !byId(app.sel)) app.sel = app.recent[0] ?? app.games[0]?.id ?? ''
 }
 
 /** Seconds the active profile played a game. */
 export function playSecs(g: Game) {
   return app.secs[g.id] ?? 0
+}
+
+/** Hours the person entered by hand for play from before Obsydyn (a launcher that keeps no time, such as Epic on Windows).
+ * Never part of `playSecs`: dated figures (months, Wrapped's hours of the year) must not take them in. */
+export function priorSecs(g: Game) {
+  return Math.max(0, parseInt(app.ps['prior:' + g.id] ?? '0') || 0)
+}
+
+/** What a game's page shows as its total: the counted time and the hours entered by hand. */
+export function playTotal(g: Game) {
+  return playSecs(g) + priorSecs(g)
 }
 
 /** Top row: latest played first, then the rest, limited by the profile's setting. */
@@ -285,7 +320,9 @@ export async function boot() {
 /** After the start video: find new and removed games in the background, then fetch artwork. Not
  * during the video, which would stutter while the disk and the database are busy. */
 export function startBackground() {
-  if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => enrichArt()).catch(() => {}), 1500)
+  // people who already use Obsydyn hear about the recorder once, quietly; it stays off until they turn it on
+  if (gbool('guide_done') && !gs('recorder_asked')) setTimeout(() => { toast(tr('New: Obsydyn can note which games you play from any launcher, also when it is closed. Turn it on in Settings, Startup.'), 10000); setG('recorder_asked', '1') }, 7000)
+  if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => import('./identify.svelte').then(m => m.identAuto())).catch(() => {}).then(() => enrichArt()).catch(() => {}), 1500)
   else setTimeout(() => enrichArt(), 1500)
 }
 
@@ -315,20 +352,26 @@ export async function enrichArt(force = false) {
     const had = gs('art:' + g.id, '')
     if (!force && had && (had !== '{}' || gs('artweb:' + g.id, ''))) continue
     let keep: NonNullable<Game['img']> = {}
+    // a Minecraft profile or a version number is searched as the game it belongs to; other titles as they are, then cleaned up
+    const names = searchNames(g.title, g.source)
+    const clean = names[names.length - 1]
     if (key) {
-      try {
-        const a = await api.sgdbArt(key, g.title, g.source === 'steam' ? g.native_id : null)
-        keep = Object.fromEntries(Object.entries(a).filter(([, v]) => v))
-      } catch (e) { if (String(e).includes('not accepted')) { toast('The SteamGridDB key was not accepted'); return n } }
+      for (const name of names) {
+        try {
+          const a = await api.sgdbArt(key, name, g.source === 'steam' ? g.native_id : null)
+          keep = Object.fromEntries(Object.entries(a).filter(([, v]) => v))
+        } catch (e) { if (String(e).includes('not accepted')) { toast('The SteamGridDB key was not accepted'); return n } }
+        if (keep.tile) break
+      }
     }
     if (!keep.tile && g.source !== 'steam') {
       try {
-        const id = await api.steamFind(g.title)
+        const id = await api.steamFind(clean)
         if (id) { const st = `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/`; keep = { tile: st + 'library_600x900_2x.jpg', hero: st + 'library_hero.jpg', logo: st + 'logo.png', ...keep } }
       } catch {}
     }
     if (!keep.tile && !app.offline) {
-      const url = await api.webArt(g.title).catch(() => null)
+      const url = await api.webArt(clean).catch(() => null)
       await setG('artweb:' + g.id, '1')
       if (url) keep = { tile: url, ...keep }
     }
@@ -418,6 +461,10 @@ export async function playGame(g: Game, approved = false, pin?: string) {
     if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => { m.watchTrophies(g); m.clipAuto() }); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; app.approveFor = 'share'; openOv('approve')
+    } else if (r.status === 'tools_missing') {
+      // a Windows game and nothing to start it with: ask once to fetch umu-launcher, then start the game
+      const t = await import('./toolsui.svelte')
+      t.askTools(['umu'], 'ask', () => playGame(g, approved, pin))
     } else if (r.status === 'bedtime') {
       // the app refused: it is past bedtime, a parent can allow one more game
       toast(r.message, 5000, 'family'); app.detailFor = g; app.approveFor = 'bedtime'; openOv('approve')
@@ -579,7 +626,7 @@ async function usualSession(gameId: string): Promise<number | null> {
  *  the download takes, the update downloads quietly now and installs once the game is closed. */
 async function updateWhilePlaying(g: Game) {
   const r = app.updRel, m = updMode()
-  if (!r?.download || (m !== 'play' && m !== 'both') || app.updFor === r.version || failed(r.version) >= 2 || app.offline) return
+  if (!r?.download || r.download.endsWith('.flatpak') || (m !== 'play' && m !== 'both') || app.updFor === r.version || failed(r.version) >= 2 || app.offline) return
   const usual = await usualSession(g.id)
   const speed = Number(gs('upd_speed', '0')) || 1_500_000 // bytes per second; a careful guess before the first download
   const needs = (r.size || 80e6) / speed + 45 // the download, plus installing and starting again

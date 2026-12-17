@@ -104,27 +104,183 @@ fn pids_in(sys: &mut System, dir: &Path) -> Vec<u32> {
     sys.processes().iter().filter(|(_, pr)| pr.exe().map(|e| inside(e, &wants)).unwrap_or(false)).map(|(pid, _)| pid.as_u32()).collect()
 }
 
-/// Looks for games that run, started from Obsydyn or not: a program (not a launcher, helper or crash
-/// reporter) that lives in a game's folder.
+/// One running program, as much of it as is needed to tell which game it belongs to.
+#[derive(Debug, Clone, Default)]
+pub struct Proc {
+    pub pid: u32,
+    /// when the program started (Unix time, 0 unknown)
+    pub start: i64,
+    pub exe: Option<PathBuf>,
+    /// the command line (only read for Wine/Proton programs)
+    pub cmd: Vec<String>,
+    /// the whole command line as one text, for a list from the host (`ps`), where no program path is known on its own
+    pub line: Option<String>,
+}
+
+/// A game's folder in the forms a program can show it in.
+struct Want { id: String, native: Vec<String>, wine: Vec<String> }
+
+fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
+    folders.iter().map(|(id, d)| {
+        let native: Vec<String> = [norm(d), norm(&full(d))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect();
+        // Wine shows a game as a Windows path: Z:\home\... for a Linux folder, C:\... for one inside the prefix
+        let mut wine: Vec<String> = Vec::new();
+        for n in &native {
+            let l = n.to_lowercase();
+            wine.push(l.clone());
+            if let Some(i) = l.find("/drive_c/") { wine.push(format!("c:/{}", &l[i + 9..])) }
+        }
+        wine.sort(); wine.dedup();
+        Want { id: id.clone(), native, wine }
+    }).collect()
+}
+
+/// Whether a program is Wine's own (Proton runs the game's name as the command line of a wine preloader).
+fn is_wine(exe: &Path) -> bool {
+    let n = exe.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    n.contains("wine") || n.contains("proton") || n.contains("preloader")
+}
+
+/// A Windows path as Wine reports it, made comparable: `Z:\home\me\game.exe` becomes `/home/me/game.exe`,
+/// `C:\Games\x.exe` becomes `c:/games/x.exe`. Anything else is not a Windows path.
+fn wine_path(arg: &str) -> Option<String> {
+    let b = arg.as_bytes();
+    if b.len() < 4 || !b[0].is_ascii_alphabetic() || b[1] != b':' || (b[2] != b'\\' && b[2] != b'/') { return None }
+    let rest = arg[2..].replace('\\', "/").to_lowercase();
+    Some(if b[0].eq_ignore_ascii_case(&b'z') { rest } else { format!("{}:{}", (b[0] as char).to_ascii_lowercase(), rest) })
+}
+
+/// The games one program belongs to: it runs from a game's folder (not a launcher, helper or crash reporter),
+/// or it is a Wine/Proton program whose Windows path lies in a game's folder.
+fn belongs_to(p: &Proc, wants: &[Want]) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(exe) = p.exe.as_deref() else { return p.line.as_deref().map(|l| belongs_by_line(l, wants)).unwrap_or(out) };
+    if is_wine(exe) {
+        for a in p.cmd.iter().take(3) {
+            let Some(w) = wine_path(a) else { continue };
+            let stem = Path::new(&a.replace('\\', "/")).file_stem().unwrap_or_default().to_string_lossy().to_string();
+            if helper(&stem) { continue }
+            for want in wants { if !out.contains(&want.id) && want.wine.iter().any(|f| w.starts_with(f)) { out.push(want.id.clone()) } }
+        }
+        return out;
+    }
+    if helper(&exe.file_stem().unwrap_or_default().to_string_lossy()) { return out }
+    for want in wants { if inside(exe, &want.native) { out.push(want.id.clone()) } }
+    out
+}
+
+/// A program known only by its command line (from the host's `ps`): a Windows path is a Wine or Proton program,
+/// anything else starts with the program's own path, which may hold spaces.
+fn belongs_by_line(line: &str, wants: &[Want]) -> Vec<String> {
+    let mut out = Vec::new();
+    let line = line.trim();
+    if let Some(w) = wine_path(line) {
+        let end = w.find(".exe").map(|i| i + 4).unwrap_or(w.len());
+        let stem = Path::new(&w[..end]).file_stem().unwrap_or_default().to_string_lossy().to_string();
+        if helper(&stem) { return out }
+        for want in wants { if want.wine.iter().any(|f| w.starts_with(f.as_str())) { out.push(want.id.clone()) } }
+        return out;
+    }
+    let n = if cfg!(windows) { line.replace('\\', "/").to_lowercase() } else { line.to_string() };
+    for want in wants {
+        for f in &want.native {
+            if let Some(rest) = n.strip_prefix(f.as_str()) {
+                let prog = rest.split(" -").next().unwrap_or(rest);
+                let stem = Path::new(prog).file_stem().unwrap_or_default().to_string_lossy().to_string();
+                if !helper(&stem) { out.push(want.id.clone()); }
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The host's programs from `ps -eo pid=,etimes=,args= -ww` (pid, seconds running, command line); `now` is Unix time.
+pub fn parse_ps(text: &str, now: i64) -> Vec<Proc> {
+    text.lines().filter_map(|l| {
+        let (pid, rest) = l.trim_start().split_once(char::is_whitespace)?;
+        let (et, args) = rest.trim_start().split_once(char::is_whitespace)?;
+        Some(Proc { pid: pid.parse().ok()?, start: now - et.parse::<i64>().ok()?.max(0), exe: None, cmd: Vec::new(), line: Some(args.trim().to_string()) })
+    }).collect()
+}
+
+/// The host's program list. Inside a Flatpak the sandbox sees only its own programs, so one `ps` runs on the
+/// host (flatpak-spawn --host, no shell); `LC_ALL=C` keeps the numbers plain.
+fn host_ps() -> Option<String> {
+    let out = crate::host::command_in("ps", ["-eo", "pid=,etimes=,args=", "-ww"], None, &[("LC_ALL".to_string(), "C".to_string())]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Which games run, from a list of programs. Pure: the same list and folders always give the same answer.
+/// The value is when the oldest program of the game started (0 unknown).
+pub fn match_games(procs: &[Proc], folders: &[(String, PathBuf)]) -> std::collections::HashMap<String, i64> {
+    let wants = wants_of(folders);
+    let mut out: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    for p in procs {
+        for id in belongs_to(p, &wants) {
+            let e = out.entry(id).or_insert(p.start);
+            if p.start > 0 && (*e == 0 || p.start < *e) { *e = p.start }
+        }
+    }
+    out
+}
+
+/// Looks for games that run, started from Obsydyn or not. A program already looked at (same id and start
+/// time) is not looked at again: only new ones cost a path lookup.
 #[derive(Default)]
-pub struct Scanner { sys: Option<System> }
+pub struct Scanner {
+    sys: Option<System>,
+    cache: std::collections::HashMap<(u32, u64), Vec<String>>,
+    wants: Vec<Want>,
+    folders_key: Vec<(String, PathBuf)>,
+}
 
 impl Scanner {
     /// The ids of the games (id, folder) that have a program running right now.
     pub fn running(&mut self, folders: &[(String, PathBuf)]) -> std::collections::HashSet<String> {
-        let mut out = std::collections::HashSet::new();
+        self.running_starts(folders).into_keys().collect()
+    }
+
+    /// The same, with when each game's oldest program started.
+    pub fn running_starts(&mut self, folders: &[(String, PathBuf)]) -> std::collections::HashMap<String, i64> {
+        let mut out: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
         if folders.is_empty() { return out }
+        if crate::host::in_flatpak() {
+            if self.folders_key != folders { self.wants = wants_of(folders); self.folders_key = folders.to_vec(); }
+            let now = crate::store::unix_now();
+            let procs = host_ps().map(|t| parse_ps(&t, now)).unwrap_or_default();
+            for p in &procs { for id in belongs_to(p, &self.wants) { let e = out.entry(id).or_insert(p.start); if p.start > 0 && (*e == 0 || p.start < *e) { *e = p.start } } }
+            return out;
+        }
         if self.sys.is_none() { self.sys = System::new().ok() }
         let Some(sys) = self.sys.as_mut() else { return out };
-        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-        let wants: Vec<(&String, Vec<String>)> = folders.iter().map(|(id, d)| (id, [norm(d), norm(&full(d))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect())).collect();
-        for pr in sys.processes().values() {
-            let Some(exe) = pr.exe() else { continue };
-            if helper(&exe.file_stem().unwrap_or_default().to_string_lossy()) { continue }
-            for (id, w) in &wants {
-                if !out.contains(*id) && inside(exe, w) { out.insert((*id).clone()); }
+        if self.folders_key != folders { self.cache.clear(); self.wants = wants_of(folders); self.folders_key = folders.to_vec(); }
+        // command lines matter for Wine only, and Wine runs on Linux only
+        let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet);
+        let kind = if cfg!(windows) { kind } else { kind.with_cmd(UpdateKind::OnlyIfNotSet) };
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        let mut live: std::collections::HashSet<(u32, u64)> = std::collections::HashSet::new();
+        for (pid, pr) in sys.processes() {
+            let key = (pid.as_u32(), pr.start_time());
+            live.insert(key);
+            let ids = match self.cache.get(&key) {
+                Some(v) => v.clone(),
+                None => {
+                    let cmd = if pr.exe().map(is_wine).unwrap_or(false) { pr.cmd().iter().map(|a| a.to_string_lossy().to_string()).collect() } else { Vec::new() };
+                    let p = Proc { pid: key.0, start: pr.start_time() as i64, exe: pr.exe().map(|e| e.to_path_buf()), cmd, line: None };
+                    let v = belongs_to(&p, &self.wants);
+                    // a program whose path could not be read yet is looked at again next time
+                    if p.exe.is_some() { self.cache.insert(key, v.clone()); }
+                    v
+                }
+            };
+            for id in ids {
+                let e = out.entry(id).or_insert(pr.start_time() as i64);
+                let st = pr.start_time() as i64;
+                if st > 0 && (*e == 0 || st < *e) { *e = st }
             }
         }
+        self.cache.retain(|k, _| live.contains(k));
         out
     }
 }
@@ -286,6 +442,98 @@ mod tests {
         assert!(l.program.to_string_lossy().to_lowercase().ends_with("game.exe"));
         assert_eq!(l.args, vec!["-n", "30", "127.0.0.1"]);
         h.force_kill().unwrap();
+    }
+
+    fn proc(pid: u32, start: i64, exe: &str, cmd: &[&str]) -> Proc {
+        Proc { pid, start, exe: Some(exe.into()), cmd: cmd.iter().map(|s| s.to_string()).collect(), line: None }
+    }
+
+    #[test]
+    fn an_epic_game_is_found_by_its_program_and_not_by_the_launcher_or_other_programs() {
+        let folders = vec![("epic:fort".to_string(), PathBuf::from("C:/Games/Epic/Fortnite")), ("epic:rl".to_string(), PathBuf::from("C:/Games/Epic/RocketLeague"))];
+        let procs = vec![
+            proc(1, 100, "C:/Windows/explorer.exe", &[]),
+            proc(2, 200, "C:/Program Files/Epic Games/Launcher/Portal/Binaries/Win64/EpicGamesLauncher.exe", &[]),
+            proc(3, 300, "C:/Games/Epic/Fortnite/FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe", &[]),
+            proc(4, 250, "C:/Games/Epic/Fortnite/Engine/Binaries/Win64/CrashReportClient.exe", &[]),
+            proc(5, 320, "C:/Games/Epic/Fortnite/FortniteLauncher.exe", &[]),
+            proc(6, 400, "C:/Games/Epic/RocketLeagueOld/RocketLeague.exe", &[]),
+        ];
+        let found = match_games(&procs, &folders);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found["epic:fort"], 300);
+    }
+
+    #[test]
+    fn a_proton_game_is_found_by_the_windows_path_in_its_command_line() {
+        let folders = vec![
+            ("steam:1".to_string(), PathBuf::from("/home/me/.local/share/Steam/steamapps/common/Hollow Knight")),
+            ("lutris:2".to_string(), PathBuf::from("/home/me/Games/x/pfx/drive_c/Program Files/Cool Game")),
+        ];
+        let procs = vec![
+            proc(10, 500, "/home/me/.local/share/Steam/steamapps/common/Proton 9/files/bin/wine64-preloader", &["Z:\\home\\me\\.local\\share\\Steam\\steamapps\\common\\Hollow Knight\\hollow_knight.exe"]),
+            proc(11, 510, "/home/me/.local/share/Steam/steamapps/common/Proton 9/files/bin/wine64-preloader", &["C:\\windows\\system32\\services.exe"]),
+            proc(12, 520, "/usr/bin/wine64-preloader", &["C:\\Program Files\\Cool Game\\CoolGame.exe"]),
+            proc(13, 530, "/usr/bin/wine64-preloader", &["C:\\Program Files\\Cool Game\\UnityCrashHandler64.exe"]),
+        ];
+        let found = match_games(&procs, &folders);
+        assert_eq!(found.get("steam:1"), Some(&500), "{found:?}");
+        assert_eq!(found.get("lutris:2"), Some(&520), "{found:?}");
+        assert_eq!(found.len(), 2, "{found:?}");
+    }
+
+    #[test]
+    fn an_xbox_game_and_the_oldest_program_of_a_game_give_the_start() {
+        let folders = vec![("xbox:forza".to_string(), PathBuf::from("C:/XboxGames/Forza/Content"))];
+        let procs = vec![
+            proc(1, 900, "C:/XboxGames/Forza/Content/ForzaHorizon5.exe", &[]),
+            proc(2, 880, "C:/XboxGames/Forza/Content/gamelaunchhelper.exe", &[]),
+            proc(3, 950, "C:/XboxGames/Forza/Content/Worker.exe", &[]),
+        ];
+        let found = match_games(&procs, &folders);
+        assert_eq!(found["xbox:forza"], 900);
+    }
+
+    /// A sample of what `ps -eo pid=,etimes=,args= -ww` prints on a Bazzite host while a Proton game, a Heroic (Wine)
+    /// game and a native game run.
+    const PS: &str = "    1     5000 /usr/lib/systemd/systemd --system
+ 2210     4000 /usr/bin/plasmashell
+ 3301      900 /home/me/.local/share/Steam/ubuntu12_32/reaper SteamLaunch AppId=367520 -- /home/me/.local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point --verb=waitforexitandrun -- /home/me/.local/share/Steam/compatibilitytools.d/GE-Proton9-20/proton waitforexitandrun /home/me/.local/share/Steam/steamapps/common/Hollow Knight/hollow_knight.exe
+ 3350      898 Z:\\home\\me\\.local\\share\\Steam\\steamapps\\common\\Hollow Knight\\hollow_knight.exe
+ 3351      898 C:\\windows\\system32\\services.exe
+ 3360      897 Z:\\home\\me\\.local\\share\\Steam\\steamapps\\common\\Hollow Knight\\UnityCrashHandler64.exe
+ 4100      300 Z:\\home\\me\\Games\\Heroic\\Fortnite\\FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.exe -epicapp=Fortnite
+ 5200       60 /home/me/Games/Celeste/Celeste.bin.x86_64 --windowed
+ 5300       10 /usr/bin/ps -eo pid=,etimes=,args= -ww
+";
+
+    #[test]
+    fn the_hosts_program_list_finds_proton_heroic_and_native_games() {
+        let folders = vec![
+            ("steam:367520".to_string(), PathBuf::from("/home/me/.local/share/Steam/steamapps/common/Hollow Knight")),
+            ("epic:fortnite".to_string(), PathBuf::from("/home/me/Games/Heroic/Fortnite")),
+            ("native:celeste".to_string(), PathBuf::from("/home/me/Games/Celeste")),
+            ("native:other".to_string(), PathBuf::from("/home/me/Games/Other")),
+        ];
+        let procs = parse_ps(PS, 100_000);
+        assert_eq!(procs.len(), 9);
+        let found = match_games(&procs, &folders);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert_eq!(found["steam:367520"], 100_000 - 898, "the game's program, not its launcher chain or the crash handler");
+        assert_eq!(found["epic:fortnite"], 100_000 - 300);
+        assert_eq!(found["native:celeste"], 100_000 - 60);
+    }
+
+    #[test]
+    fn the_scanner_sees_a_real_program_in_a_folder() {
+        let me = std::env::current_exe().unwrap();
+        let dir = me.parent().unwrap().to_path_buf();
+        let mut sc = Scanner::default();
+        let f = vec![("test:self".to_string(), dir)];
+        let a = sc.running_starts(&f);
+        assert!(a.contains_key("test:self"), "{a:?}");
+        // the second look is answered from what is known
+        assert!(sc.running(&f).contains("test:self"));
     }
 
     #[test]

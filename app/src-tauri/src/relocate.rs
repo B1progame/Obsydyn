@@ -8,15 +8,7 @@ pub fn default_dir() -> PathBuf { crate::sources::home().join("Games").join("Obs
 /// The game's folder for a program, or why it can't be moved: a folder that holds other things too.
 pub fn game_folder(exe: &Path) -> Result<PathBuf, String> {
     let dir = if exe.is_dir() { exe.to_path_buf() } else { exe.parent().ok_or("No folder")?.to_path_buf() };
-    let home = crate::sources::home();
-    let low = dir.to_string_lossy().to_lowercase().replace(char::from(92), "/").trim_end_matches('/').to_string();
-    let named = |n: &str| home.join(n).to_string_lossy().to_lowercase().replace(char::from(92), "/");
-    let shared = ["desktop", "downloads", "documents", "dokumente", "music", "pictures", "videos", "onedrive", "games"].iter().map(|n| named(n))
-        .chain([home.to_string_lossy().to_lowercase().replace(char::from(92), "/")])
-        .chain(["c:/program files", "c:/program files (x86)", "c:/windows", "/usr", "/usr/bin", "/opt", "/home", "/var", "/tmp"].iter().map(|s| s.to_string()))
-        .any(|s| s == low);
-    let root = dir.parent().is_none() || dir.components().count() <= 2;
-    if shared || root { return Err(format!("{} holds other things too, so the game stays where it is", dir.display())) }
+    if crate::sharedfolder::shared(&dir) { return Err(format!("{} holds other things too, so the game stays where it is", dir.display())) }
     Ok(dir)
 }
 
@@ -78,5 +70,9 @@ mod tests {
     #[test]
     fn never_moves_shared_folders() {
         assert!(game_folder(&crate::sources::home().join("Downloads").join("setup.exe")).is_err());
+        // where OneDrive keeps the Desktop, nothing is moved either
+        let od = crate::sources::home().join("OneDrive").join("Desktop").join("setup.exe");
+        assert!(game_folder(&od).is_err());
+        assert!(relocate(&od, &std::env::temp_dir().join("obsydyn-never-created"), true, &|_, _| {}).is_err());
     }
 }

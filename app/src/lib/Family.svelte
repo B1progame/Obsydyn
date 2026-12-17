@@ -10,6 +10,7 @@
   import { avatarGradient } from './util'
   import Avatar from './Avatar.svelte'
   import { pairs } from './Opt'
+  import { raw } from './lang.svelte'
   import { focusFirst } from './nav'
   import { onMount } from 'svelte'
   import { askParent, askOwn, lockText } from './parent.svelte'
@@ -79,7 +80,7 @@
     {#each members.slice(1) as p (p.id)}
       <div class="mem">
         <span class="av"><Avatar id={p.id} name={p.name} /></span>
-        <Row label={p.name} kind="cycle" value={role[p.id!] ?? 'adult'} options={ROLES} onchange={(v) => setRole(p.id!, String(v))} />
+        <Row label={raw(p.name)} kind="cycle" value={role[p.id!] ?? 'adult'} options={ROLES} onchange={(v) => setRole(p.id!, String(v))} />
       </div>
     {/each}
   </div>

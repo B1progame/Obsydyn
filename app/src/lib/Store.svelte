@@ -86,6 +86,10 @@
     'Massively Multiplayer': ['space', ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe']], RPG: ['ember', ['#120804', '#5a1d0a', '#fb923c', '#fde68a']], Racing: ['dunes', ['#07101a', '#1e3a5f', '#60a5fa', '#e0f2fe']],
     Simulation: ['ocean', ['#02101a', '#0a3d52', '#2dd4bf', '#ccfbf1']], Sports: ['peaks', ['#0a0f06', '#35511a', '#a3e635', '#fef9c3']], Strategy: ['facets', ['#080616', '#2b1b66', '#8b5cf6', '#f0abfc']],
   }
+  // a well-known game of each genre; its Steam header is the tile's picture, the drawn scenery stays under it
+  const GENRE_APP: Record<string, number> = { Action: 601150, Adventure: 1426210, Casual: 413150, 'Early Access': 1145350, 'Free to Play': 230410, Indie: 367520, 'Massively Multiplayer': 306130, RPG: 1245620, Racing: 1551360, Simulation: 227300, Sports: 252950, Strategy: 289070 }
+  const genreImg = (g: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${GENRE_APP[g]}/header.jpg`
+  let genreBad = $state<Record<string, boolean>>({})
   const genre = (g: string) => { find.genre = g; find.term = ''; openOv('storefind') }
   const openSearch = () => { find.genre = ''; openOv('storefind') }
   const wishHero = $derived(feat ? isWished(feat.id) : false)
@@ -146,7 +150,7 @@
         <div class="genres">
           {#each GENRES as g}
             {@const lk = GENRE_LOOK[g]}
-            <button class="gn plain" data-f data-hint="pick" onclick={() => genre(g)}><span class="ga"><Art scene={lk[0]} pal={lk[1]} seed={look(g).seed} /></span><span class="gs"></span><span class="gt">{g}</span></button>
+            <button class="gn plain" data-f data-hint="pick" onclick={() => genre(g)}><span class="ga"><Art scene={lk[0]} pal={lk[1]} seed={look(g).seed} /></span>{#if GENRE_APP[g] && !genreBad[g]}<img class="gi" src={genreImg(g)} alt="" loading="lazy" decoding="async" onerror={() => (genreBad[g] = true)} />{/if}<span class="gs"></span><span class="gt">{g}</span></button>
           {/each}
         </div>
       </div>
@@ -198,7 +202,10 @@
   .genres { display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px; padding: 14px 6px 20px; margin: -14px -6px -20px; }
   .gn { position: relative; height: 128px; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); text-align: left; }
   .ga { position: absolute; inset: 0; opacity: 0.85; }
-  .gs { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent 70%); }
-  .gt { position: absolute; left: 20px; bottom: 16px; font-size: 1.25rem; font-weight: 700; }
+  .gi { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s var(--ease); }
+  .gn:focus .gi { transform: scale(1.08); }
+  @media (prefers-reduced-motion: reduce) { .gi { transition: none; } .gn:focus .gi { transform: none; } }
+  .gs { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(4, 5, 9, 0.88), rgba(4, 5, 9, 0.3) 55%, rgba(4, 5, 9, 0.08)); }
+  .gt { position: absolute; left: 20px; right: 16px; bottom: 16px; font-size: 1.25rem; font-weight: 700; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); overflow-wrap: anywhere; line-height: 1.15; }
   .gn:focus { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 20px 50px rgba(0, 0, 0, 0.5); }
 </style>

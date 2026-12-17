@@ -17,6 +17,9 @@ ureq = { version = "2", features = ["json"] }
 png = "0.18"
 # reads the textures of the installed Minecraft jar (a zip file) for the advancement pictures
 miniz_oxide = "0.9"
+# unpacks GE-Proton (tar.gz) and the umu-launcher zipapp (tar) for Settings, Extras
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 base64 = "0.22"
 tauri = { version = "2", features = [] }
 obsydyn-core = { path = "../../crates/obsydyn-core" }
@@ -29,12 +32,21 @@ tauri-plugin-dialog = "2"
 tungstenite = "0.24"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 getrandom = "0.2"
+# Apple Home (HomeKit) bridge: its own small HAP server on maintained crypto crates, and an mDNS advert
+mdns-sd = { version = "0.23", default-features = false }
+num-bigint = "0.5"
+sha2 = "0.11"
+hkdf = "0.13"
+chacha20poly1305 = "0.11"
+ed25519-dalek = "3"
+x25519-dalek = "3"
 adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+windows-future = "0.3"
 # a phone becomes a real Xbox controller through the ViGEmBus driver, when it is installed
 vigem-client = { version = "0.1", features = ["unstable_xtarget_notification"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_Devices_Display"] }
@@ -42,9 +54,11 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Wind
 webview2-com = "0.39"
 # PlayStation controllers read and written directly (touchpad, rumble), without extra system libraries
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
-windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Devices_Radios", "Devices_Bluetooth", "Devices_Bluetooth_Rfcomm", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_SpeechRecognition", "Globalization", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Dwm", "Win32_System_WinRT", "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Devices_Radios", "Devices_Bluetooth", "Devices_Bluetooth_Rfcomm", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_SpeechRecognition", "Globalization", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Dwm", "Win32_System_WinRT", "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11", "Security_Credentials_UI", "Win32_Foundation"] }
 # a list of words for the speech recognizer (voice search)
 windows-collections = "0.3"
 
 [dev-dependencies]
 tempfile.workspace = true
+# only for the RFC 5054 test vector, which uses SHA-1
+sha1 = "0.10"

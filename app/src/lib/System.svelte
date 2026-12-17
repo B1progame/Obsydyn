@@ -68,14 +68,14 @@
         {#if tab === 'storage'}
           {#each sto?.drives ?? [] as d (d.mount)}
             <div class="drive lg-inset quiet">
-              <div class="dl"><b>{d.mount}</b><span>{gb(d.free)} {tr('free')} · {gb(d.total - d.free)} {tr('used')}</span></div>
+              <div class="dl"><b>{d.mount}</b><span>{tf('{0} free', gb(d.free))} · {tf('{0} used', gb(d.total - d.free))}</span></div>
               <div class="bar"><i style:width="{Math.round(((d.total - d.free) / d.total) * 100)}%" class:full={d.free / d.total < 0.1}></i></div>
             </div>
           {/each}
           {#if top.length}<div class="sub2">{tr('Biggest games')}</div>{/if}
           {#each top as g (g.id)}<div class="g"><span>{g.title}</span><b>{gb(g.bytes ?? 0)}</b></div>{/each}
           {#if sto && !top.length}<div class="muted">{tr('Counting the games…')}</div>{/if}
-          <Row label="Storage manager" desc="Every game by size, and moving them between drives" kind="button" value="Open" onclick={() => settings('about')} />
+          <Row label="Storage manager" desc="Every game by size, and moving them between drives" kind="button" value="Open" onclick={() => go('storage')} />
         {:else if tab === 'controllers'}
           {#each pads.list as p (p.index)}<div class="item lg-inset quiet"><Icon name="pad" size={30} /><span class="tx">{p.name}</span></div>{:else}<div class="muted">{tr('No controller found. Connect one, then press a button on it.')}</div>{/each}
           {#each fx.batteries as b (b.id)}<div class="item lg-inset quiet"><span class="batt" class:low={(b.pct ?? 100) <= 20 && !b.charging && !b.wired}><i style:width="{b.wired ? 100 : (b.pct ?? 0)}%"></i></span><span class="tx">{b.name}<small>{b.wired ? tr('Wired') : `${b.pct ?? '?'}%${b.charging ? ', ' + tr('charging') : ''}`}</small></span></div>{/each}
@@ -145,5 +145,6 @@
   .m span { font-size: 0.9375rem; color: var(--dim); }
   .foot { display: flex; gap: 34px; padding: 16px 52px 24px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot .back { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; color: var(--dim); font-size: 1rem; font-weight: 600; cursor: pointer; }
-  .foot .back:hover, .foot .back:focus-visible { color: var(--ink, #fff); }
+  .foot .back:hover:not(:focus) { color: var(--ink, #fff); }
+  .foot .back:focus { color: #0a0c14; }
 </style>

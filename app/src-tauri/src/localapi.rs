@@ -26,7 +26,7 @@ pub struct ApiInfo {
     pub url: String,
 }
 
-struct Running { stop: Arc<AtomicBool>, info: ApiInfo }
+struct Running { stop: Arc<AtomicBool>, info: ApiInfo, thread: std::thread::JoinHandle<()> }
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 static CURRENT: Mutex<Option<(String, String)>> = Mutex::new(None);
@@ -47,28 +47,43 @@ pub fn new_token() -> String {
 }
 
 pub fn stop() {
-    if let Some(r) = RUNNING.lock().unwrap().take() {
+    let old = RUNNING.lock().unwrap().take();
+    if let Some(r) = old {
         r.stop.store(true, Ordering::SeqCst);
         // wake the accept loop so it sees the flag
         let _ = TcpStream::connect(("127.0.0.1", r.info.port));
+        // the port is free again only when that thread has dropped its listener
+        let t = std::time::Instant::now();
+        while !r.thread.is_finished() && t.elapsed() < Duration::from_secs(3) { std::thread::sleep(Duration::from_millis(10)) }
     }
+}
+
+/// Binds the port; a short retry covers a listener that is just closing.
+fn bind(host: &str) -> Result<TcpListener, String> {
+    let mut last = String::new();
+    for _ in 0..10 {
+        match TcpListener::bind((host, PORT)) { Ok(l) => return Ok(l), Err(e) => last = e.to_string() }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(format!("Port {PORT} is taken: {last}"))
 }
 
 /// Starts (or restarts) the API. `lan`: reachable from the home network, not only this PC.
 pub fn start(app: AppHandle, lan: bool, token: String) -> Result<ApiInfo, String> {
     stop();
     let host = if lan { "0.0.0.0" } else { "127.0.0.1" };
-    let listener = TcpListener::bind((host, PORT)).map_err(|e| format!("Port {PORT} is taken: {e}"))?;
+    let listener = bind(host)?;
     let info = ApiInfo { mode: if lan { "lan" } else { "local" }.into(), port: PORT, token: token.clone(), url: format!("http://127.0.0.1:{PORT}") };
     let flag = Arc::new(AtomicBool::new(false));
-    *RUNNING.lock().unwrap() = Some(Running { stop: flag.clone(), info: info.clone() });
-    std::thread::spawn(move || {
+    let stop_flag = flag.clone();
+    let thread = std::thread::spawn(move || {
         for s in listener.incoming().flatten() {
             if flag.load(Ordering::SeqCst) { break }
             let (app, token) = (app.clone(), token.clone());
             std::thread::spawn(move || { let _ = serve(s, &app, &token, lan); });
         }
     });
+    *RUNNING.lock().unwrap() = Some(Running { stop: stop_flag, info: info.clone(), thread });
     Ok(info)
 }
 
@@ -152,5 +167,19 @@ mod tests {
         assert!(h.iter().any(|(k, v)| k == "authorization" && v == "Bearer xyz"));
         assert!(same("abc", "abc") && !same("abc", "abd") && !same("abc", "ab"));
         assert_eq!(new_token().len(), 48);
+    }
+
+    #[test]
+    fn a_closed_listener_is_gone_before_stop_returns() {
+        // the same steps as start and stop, on a free port of this test
+        let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = l.local_addr().unwrap().port();
+        let flag = Arc::new(AtomicBool::new(false));
+        let f = flag.clone();
+        let t = std::thread::spawn(move || { for _ in l.incoming().flatten() { if f.load(Ordering::SeqCst) { break } } });
+        flag.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(("127.0.0.1", port));
+        t.join().unwrap();
+        TcpListener::bind(("127.0.0.1", port)).expect("the port is free after the thread ended");
     }
 }

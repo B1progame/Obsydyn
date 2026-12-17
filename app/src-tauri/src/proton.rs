@@ -9,11 +9,24 @@ pub fn is_windows_program(p: &Path) -> bool {
     p.extension().map(|e| { let e = e.to_string_lossy().to_lowercase(); e == "exe" || e == "bat" || e == "msi" }).unwrap_or(false)
 }
 
+/// A program on the machine Obsydyn starts games on. Inside the Flatpak that is the host, which the
+/// sandbox's own PATH does not show (Bazzite's umu-run, MangoHud and gamescope live there), so it is asked.
+/// A tool Obsydyn fetched itself is found last.
 pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default().into_iter()
+    let local = || std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default().into_iter()
         .chain([home.join(".local/bin"), PathBuf::from("/usr/bin"), PathBuf::from("/usr/local/bin")])
-        .map(|d| d.join(name)).find(|f| f.is_file())
+        .map(|d| d.join(name)).find(|f| f.is_file());
+    let found = if obsydyn_core::host::in_flatpak() { host_which(name).or_else(|| { let p = home.join(".local/bin").join(name); p.is_file().then_some(p) }) } else { local() };
+    found.or_else(|| crate::toolsetup::own_path(name))
+}
+
+/// `command -v name` on the host. Only plain program names are asked.
+fn host_which(name: &str) -> Option<PathBuf> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) { return None }
+    let o = obsydyn_core::host::command("sh").args(["-c", "command -v -- \"$1\"", "sh", name]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+    let p = String::from_utf8_lossy(&o.stdout).lines().next()?.trim().to_string();
+    (o.status.success() && p.starts_with('/')).then(|| PathBuf::from(p))
 }
 
 /// Protons on this machine, best first: GE-Proton (newest), Proton Experimental, then Valve's by version.

@@ -51,7 +51,22 @@ pub fn newer(a: &str, b: &str) -> bool {
 
 fn asset_for_this_system(name: &str) -> bool {
     let n = name.to_lowercase();
-    if cfg!(windows) { n.ends_with("-setup.exe") } else { n.ends_with(".appimage") }
+    if cfg!(windows) { n.ends_with("-setup.exe") } else if obsydyn_core::host::in_flatpak() { n.ends_with(".flatpak") } else { n.ends_with(".appimage") }
+}
+
+/// The Flatpak updates itself through flatpak, from the Obsydyn remote it was installed from
+/// (the release's .flatpak file only shows the update is built). Runs on the host, like the
+/// desktop's software centre would, then starts the new version.
+fn flatpak_update() -> Result<(), String> {
+    let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "dev.obsydyn.app".into());
+    let out = obsydyn_core::host::command("flatpak").args(["update", "-y", "--noninteractive", &id]).output().map_err(|e| format!("flatpak could not start: {e}"))?;
+    if !out.status.success() {
+        let e = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("flatpak update failed: {}", e.trim().lines().last().unwrap_or("unknown error")));
+    }
+    // the new version starts once this one has closed
+    obsydyn_core::host::command("sh").args(["-c", &format!("sleep 2; flatpak run {id} >/dev/null 2>&1 &")]).spawn().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Which releases a channel offers. Stable: full releases. Beta: also pre-releases, except nightly builds.
@@ -135,20 +150,72 @@ fn from_github(url: &str) -> bool {
     url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
 }
 
-/// Downloads the installer (or reuses a finished earlier download of the same file), telling
-/// `progress` how far it is (0 to 1). Returns the saved file and the speed in bytes per second.
+/// A folder only this user can use, for downloaded installers (never a shared /tmp: another account could
+/// plant a file there that would be run as this user).
+fn update_dir() -> Result<PathBuf, String> {
+    let dir = data_base().ok_or("No folder for the update")?.join("Obsydyn").join("update");
+    private_dir(&dir)?;
+    Ok(dir)
+}
+
+/// Creates `dir` (mode 700 on Linux) and refuses a link or a folder that belongs to someone else.
+pub(crate) fn private_dir(dir: &std::path::Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| e.to_string())?;
+        let m = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+        if !m.is_dir() || m.uid() != unsafe { libc::geteuid() } { return Err("The update folder is not private".into()) }
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        if !std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?.is_dir() { return Err("The update folder is not a folder".into()) }
+    }
+    Ok(())
+}
+
+/// The sha256 GitHub publishes for a release asset (`digest`: "sha256:..."), when the release has one.
+fn digest_in(release: &serde_json::Value, name: &str) -> Option<String> {
+    let a = release["assets"].as_array()?.iter().find(|a| a["name"].as_str() == Some(name))?;
+    let d = a["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase();
+    (d.len() == 64 && d.chars().all(|c| c.is_ascii_hexdigit())).then_some(d)
+}
+
+/// The digest for a download URL (https://github.com/<repo>/releases/download/<tag>/<name>). None for
+/// older releases without one, or when GitHub can not be asked: the download then goes on without.
+fn published_digest(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(&format!("https://github.com/{REPO}/releases/download/"))?;
+    let (tag, name) = rest.split_once('/')?;
+    let v: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases/tags/{tag}"))
+        .set("User-Agent", "Obsydyn-updater").set("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(10)).call().ok()?.into_json().ok()?;
+    digest_in(&v, name)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    crate::hapcore::hex(&Sha256::digest(bytes))
+}
+
+/// Downloads the installer, telling `progress` how far it is (0 to 1), into the user's private update
+/// folder. A file from before is used again only when it matches the published sha256. Returns the
+/// saved file and the speed in bytes per second.
 pub fn download(url: &str, progress: impl Fn(f32)) -> Result<(PathBuf, u64), String> {
     if !from_github(url) { return Err("Updates are only taken from the project's GitHub releases".into()) }
     let name = url.rsplit('/').next().unwrap_or("obsydyn-update");
-    if name.contains("..") || name.contains('\\') { return Err("bad file name".into()) }
-    let dir: PathBuf = std::env::temp_dir().join("obsydyn-update");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if name.is_empty() || name.contains("..") || name.contains('\\') { return Err("bad file name".into()) }
+    let want = published_digest(url);
+    let dir = update_dir()?;
     let file = dir.join(name);
+    if let Some(w) = &want {
+        if std::fs::read(&file).map(|b| &sha256_hex(&b) == w).unwrap_or(false) { progress(1.0); return Ok((file, 0)) }
+    }
+    let _ = std::fs::remove_file(&file);
     let started = std::time::Instant::now();
     let resp = ureq::get(url).set("User-Agent", "Obsydyn-updater").timeout(std::time::Duration::from_secs(1800)).call().map_err(|e| e.to_string())?;
     let total: usize = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-    // fail-safe: a complete file from before is used again instead of downloading it twice
-    if total > 0 && std::fs::metadata(&file).map(|m| m.len() as usize == total).unwrap_or(false) { progress(1.0); return Ok((file, 0)) }
     let mut bytes = Vec::with_capacity(total);
     let mut reader = resp.into_reader().take(400 * 1024 * 1024);
     let mut buf = [0u8; 64 * 1024];
@@ -162,17 +229,43 @@ pub fn download(url: &str, progress: impl Fn(f32)) -> Result<(PathBuf, u64), Str
     progress(1.0);
     if bytes.len() < 1024 * 1024 || (total > 0 && bytes.len() != total) { return Err("The download is incomplete".into()) }
     if cfg!(windows) && !bytes.starts_with(b"MZ") { return Err("The download is not a Windows installer".into()) }
+    if !cfg!(windows) && !bytes.starts_with(b"\x7fELF") { return Err("The download is not an AppImage".into()) }
+    if let Some(w) = want { if sha256_hex(&bytes) != w { return Err("The download does not match the checksum GitHub published, so it was not installed".into()) } }
     let part = file.with_extension("part");
-    std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&part);
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(|e| e.to_string())?;
+        f.write_all(&bytes).map_err(|e| e.to_string())?;
+    }
     std::fs::rename(&part, &file).map_err(|e| e.to_string())?;
     let secs = started.elapsed().as_secs_f64().max(0.5);
     Ok((file, (bytes.len() as f64 / secs) as u64))
 }
 
+/// Puts `file` in place of `current`: copied next to it first (the same drive), then renamed over it.
+/// Whatever fails, the old file stays.
+fn replace_file(file: &std::path::Path, current: &std::path::Path) -> Result<(), String> {
+    let staged = current.with_extension("new");
+    let _ = std::fs::remove_file(&staged);
+    let put = || -> std::io::Result<()> {
+        std::fs::copy(file, &staged)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+        }
+        std::fs::rename(&staged, current)
+    };
+    put().map_err(|e| { let _ = std::fs::remove_file(&staged); e.to_string() })
+}
+
 /// Starts a downloaded installer. Windows: the installer is per user, so it runs without
 /// administrator rights, silently (/S), and starts Obsydyn again (/R). Linux AppImage: the file is replaced.
 pub fn apply(file: &std::path::Path) -> Result<(), String> {
-    if !file.starts_with(std::env::temp_dir().join("obsydyn-update")) || !file.is_file() { return Err("The update file is missing".into()) }
+    // only a file this program downloaded into the private update folder is ever run
+    let inside = update_dir().ok().and_then(|d| Some(file.canonicalize().ok()?.starts_with(d.canonicalize().ok()?))).unwrap_or(false);
+    if !inside || !file.is_file() { return Err("The update file is missing".into()) }
     if cfg!(windows) {
         keep_installer(file);
         let mut cmd = std::process::Command::new(file);
@@ -193,28 +286,26 @@ pub fn apply(file: &std::path::Path) -> Result<(), String> {
     let Some(current) = std::env::var_os("APPIMAGE").map(PathBuf::from) else {
         return Err(format!("Saved to {}. Install it the way you installed Obsydyn.", file.display()));
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755));
-    }
     // fail-safe: the running version is kept next to the new one until the new one is in place (and for "go back")
     let keep = current.with_extension("previous");
     let _ = std::fs::copy(&current, &keep);
-    std::fs::rename(file, &current).or_else(|_| std::fs::copy(file, &current).map(|_| ())).map_err(|e| e.to_string())?;
+    replace_file(file, &current)?;
+    let _ = std::fs::remove_file(file);
     std::process::Command::new(&current).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
 
 // ---- going back to the previous version
 
-fn keep_dir() -> Option<PathBuf> {
+/// The user's own data folder: %LOCALAPPDATA%, or ~/.local/share.
+pub(crate) fn data_base() -> Option<PathBuf> {
     #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+    { std::env::var_os("LOCALAPPDATA").map(PathBuf::from) }
     #[cfg(not(windows))]
-    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(base.join("Obsydyn").join("installers"))
+    { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))) }
 }
+
+fn keep_dir() -> Option<PathBuf> { Some(data_base()?.join("Obsydyn").join("installers")) }
 
 /// The version a installer file name carries: Obsydyn_0.2.0_x64-setup.exe gives 0.2.0.
 pub fn version_in_name(name: &str) -> Option<String> {
@@ -277,8 +368,7 @@ pub fn rollback_apply(r: &Rollback) -> Result<(), String> {
     let file = PathBuf::from(r.file.clone().ok_or("No file")?);
     if cfg!(windows) {
         if keep_dir().is_none_or(|d| !file.starts_with(d)) || !file.is_file() { return Err("The saved installer is missing".into()) }
-        let dir = std::env::temp_dir().join("obsydyn-update");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dir = update_dir()?;
         let to = dir.join(file.file_name().ok_or("bad name")?);
         std::fs::copy(&file, &to).map_err(|e| e.to_string())?;
         return apply(&to);
@@ -296,6 +386,7 @@ pub fn rollback_apply(r: &Rollback) -> Result<(), String> {
 
 /// Downloads and starts the installer in one go.
 pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
+    if obsydyn_core::host::in_flatpak() { progress(1.0); return flatpak_update() }
     let (file, _) = download(url, progress)?;
     apply(&file)
 }
@@ -380,6 +471,57 @@ mod tests {
         assert_eq!(pick_kept(&names, "0.3.0").as_deref(), Some("Obsydyn_0.2.0_x64-setup.exe"));
         assert_eq!(pick_kept(&names, "0.1.0"), None);
         assert_eq!(version_in_name("Obsydyn_0.2.0-beta.1_x64-setup.exe").as_deref(), Some("0.2.0-beta.1"));
+    }
+
+    #[test]
+    fn the_published_checksum_is_read_from_the_release() {
+        let r = serde_json::json!({ "assets": [
+            { "name": "a.AppImage", "digest": format!("sha256:{}", "AB".repeat(32)) },
+            { "name": "b.AppImage" },
+            { "name": "c.AppImage", "digest": "sha1:abc" },
+        ]});
+        assert_eq!(digest_in(&r, "a.AppImage").as_deref(), Some("ab".repeat(32).as_str()));
+        assert_eq!(digest_in(&r, "b.AppImage"), None);
+        assert_eq!(digest_in(&r, "c.AppImage"), None);
+        assert_eq!(digest_in(&r, "missing"), None);
+        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn a_new_file_replaces_the_old_one_next_to_it_and_a_failure_keeps_the_old() {
+        let t = tempfile::tempdir().unwrap();
+        let (new, cur) = (t.path().join("new.bin"), t.path().join("Obsydyn.AppImage"));
+        std::fs::write(&new, "new").unwrap();
+        std::fs::write(&cur, "old").unwrap();
+        replace_file(&new, &cur).unwrap();
+        assert_eq!(std::fs::read_to_string(&cur).unwrap(), "new");
+        assert!(!t.path().join("Obsydyn.new").exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&cur).unwrap().permissions().mode() & 0o111, 0o111);
+        }
+        // the source is gone: nothing changes, nothing is left behind
+        assert!(replace_file(&t.path().join("missing"), &cur).is_err());
+        assert_eq!(std::fs::read_to_string(&cur).unwrap(), "new");
+        assert!(!t.path().join("Obsydyn.new").exists());
+    }
+
+    #[test]
+    fn the_update_folder_is_private() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("a").join("update");
+        private_dir(&d).unwrap();
+        private_dir(&d).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700);
+            // a link in its place is refused
+            let l = t.path().join("link");
+            std::os::unix::fs::symlink(&d, &l).unwrap();
+            assert!(private_dir(&l).is_err());
+        }
     }
 
     #[test]

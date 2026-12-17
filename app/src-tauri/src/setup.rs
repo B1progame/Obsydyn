@@ -26,10 +26,13 @@ pub struct SysInfo {
     pub sessions: Vec<(String, String)>,
     /// accounts Obsydyn starts with for everyone (the family / console accounts)
     pub console_users: Vec<String>,
+    /// the login manager (Linux): "sddm", "plasmalogin", "gdm" or "other"
+    pub login: String,
 }
 
+/// Names that are safe in a command line: no leading `-`, so a name is never taken for an option.
 fn safe(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+    !s.is_empty() && s.len() <= 32 && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
 }
 
 #[allow(dead_code)]
@@ -51,6 +54,26 @@ const SESSION_FILE: &str = "/usr/local/share/wayland-sessions/obsydyn.desktop";
 const SDDM_FILE: &str = "/etc/sddm.conf.d/zz-obsydyn.conf";
 #[cfg(not(windows))]
 const MACHINE_CFG: &str = "/etc/obsydyn/console-users";
+/// Plasma Login Manager (a fork of SDDM that newer KDE images use) reads /etc/plasmalogin.conf and its .d folder,
+/// with the same [Autologin] and [Wayland] keys (see invent.kde.org/plasma/plasma-login-manager, CMakeLists.txt).
+#[cfg(not(windows))]
+const PLASMALOGIN_FILE: &str = "/etc/plasmalogin.conf.d/zz-obsydyn.conf";
+
+/// Which login manager starts the sessions: the display-manager.service link names it.
+#[cfg(not(windows))]
+fn login_manager() -> &'static str {
+    let t = std::fs::read_link("/etc/systemd/system/display-manager.service").map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if t.contains("plasmalogin") { "plasmalogin" } else if t.contains("sddm") { "sddm" } else if t.contains("gdm") { "gdm" }
+    else if std::path::Path::new("/etc/sddm.conf.d").is_dir() || std::path::Path::new("/usr/bin/sddm").exists() { "sddm" } else { "other" }
+}
+
+/// The session that starts Steam Gaming Mode on this PC: Bazzite's own image names it
+/// gamescope-session-ogui-steam (usr/lib/sddm/sddm.conf.d/holo.conf), other builds gamescope-session-steam.
+#[cfg(not(windows))]
+fn steam_session() -> String {
+    let have = |id: &str| ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions", "/usr/share/xsessions"].iter().any(|d| std::path::Path::new(&format!("{d}/{id}.desktop")).is_file());
+    ["gamescope-session-steam", "gamescope-session-ogui-steam"].iter().find(|id| have(id)).map(|s| s.to_string()).unwrap_or_else(|| "gamescope-session-steam".into())
+}
 
 #[cfg(not(windows))]
 fn ini_value(text: &str, section: &str, key: &str) -> Option<String> {
@@ -77,12 +100,20 @@ pub fn info() -> SysInfo {
         let uid: u32 = f[2].parse().unwrap_or(0);
         if (1000..60000).contains(&uid) && !f[6].ends_with("nologin") && !f[6].ends_with("false") { s.users.push(f[0].to_string()) }
     }
-    // SDDM reads /etc/sddm.conf, then sddm.conf.d in name order; the last value wins
-    let mut files = vec![std::path::PathBuf::from("/etc/sddm.conf")];
-    if let Ok(rd) = std::fs::read_dir("/etc/sddm.conf.d") {
-        let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
-        v.sort();
-        files.extend(v);
+    s.login = login_manager().into();
+    // SDDM reads /usr/lib/sddm/sddm.conf.d, /etc/sddm.conf.d and /etc/sddm.conf (the last value wins; names in order);
+    // Plasma Login Manager the same with its own names
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    for (lib, etc, main) in [("/usr/lib/sddm/sddm.conf.d", "/etc/sddm.conf.d", "/etc/sddm.conf"), ("/usr/lib/plasmalogin/plasmalogin.conf.d", "/etc/plasmalogin.conf.d", "/etc/plasmalogin.conf")] {
+        if (s.login == "plasmalogin") != main.contains("plasmalogin") { continue }
+        for dir in [lib, etc] {
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+                v.sort();
+                files.extend(v);
+            }
+        }
+        files.push(std::path::PathBuf::from(main));
     }
     for f in files {
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -133,30 +164,49 @@ pub fn create_user(name: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn apply(user: Option<&str>, mode: &str, autologin: bool, desktop_session: Option<&str>) -> Result<(), String> {
     if mode == "off" {
-        return as_root(&format!("rm -f {SDDM_FILE} {SESSION_FILE} {MACHINE_CFG} /etc/xdg/autostart/obsydyn-family.desktop\nexit 0\n"));
+        return as_root(&format!("rm -f {SDDM_FILE} {PLASMALOGIN_FILE} {SESSION_FILE} {MACHINE_CFG} /etc/xdg/autostart/obsydyn-family.desktop\nexit 0\n"));
     }
+    let lm = login_manager();
+    // only SDDM and Plasma Login Manager are known well enough to change; for GDM and others nothing is written
+    // when it would need the login manager (a wrong guess could leave the PC without a way to sign in)
+    if lm != "sddm" && lm != "plasmalogin" && (autologin || mode != "desktop") { return Err(format!("login:{lm}")) }
     let user = user.filter(|u| safe(u)).ok_or("Pick an account")?;
-    // the real binary: an AppImage reports its own file in $APPIMAGE
-    let src = std::env::var("APPIMAGE").ok().map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()).ok_or("cannot find Obsydyn")?;
-    let src = src.display().to_string().replace('\'', "");
+    // what starts Obsydyn outside: a Flatpak only exists inside its sandbox (/app/bin is not on the
+    // host), so it is started through flatpak; otherwise the real binary is copied to /usr/local/bin
+    let flatpak = obsydyn_core::host::in_flatpak();
+    let run = if flatpak { format!("flatpak run {}", std::env::var("FLATPAK_ID").ok().filter(|i| safe(i)).unwrap_or_else(|| "dev.obsydyn.app".into())) } else { "/usr/local/bin/obsydyn".to_string() };
     let session = match mode {
         "console" => "obsydyn".to_string(),
-        "steam" => "gamescope-session-steam".to_string(),
+        "steam" => steam_session(),
         _ => desktop_session.filter(|s| safe(s)).unwrap_or("plasma").to_string(),
     };
     let mut sh = String::from("set -e\n");
-    sh += &format!("install -Dm755 '{src}' /usr/local/bin/obsydyn\n");
+    if !flatpak {
+        // the real binary: an AppImage reports its own file in $APPIMAGE
+        let src = std::env::var("APPIMAGE").ok().map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()).ok_or("cannot find Obsydyn")?;
+        let src = src.display().to_string().replace('\'', "");
+        sh += &format!("install -Dm755 '{src}' /usr/local/bin/obsydyn\n");
+    }
     sh += &format!("mkdir -p /etc/obsydyn && printf '%s\\n' '{user}' > {MACHINE_CFG}\n");
     // console session: gamescope runs Obsydyn alone, like a console
     sh += "mkdir -p /usr/local/share/wayland-sessions\n";
-    sh += &format!("cat > {SESSION_FILE} <<'EOF'\n[Desktop Entry]\nName=Obsydyn\nComment=Obsydyn console mode\nExec=gamescope -e -f -- /usr/local/bin/obsydyn --console\nType=Application\nDesktopNames=gamescope\nEOF\n");
+    sh += &format!("cat > {SESSION_FILE} <<'EOF'\n[Desktop Entry]\nName=Obsydyn\nComment=Obsydyn console mode\nExec=gamescope -e -f -- {run} --console\nType=Application\nDesktopNames=gamescope\nEOF\n");
     // in a desktop session Obsydyn starts for the family account only (it checks the list itself)
-    sh += "cat > /etc/xdg/autostart/obsydyn-family.desktop <<'EOF'\n[Desktop Entry]\nType=Application\nName=Obsydyn\nExec=/usr/local/bin/obsydyn --autostart\nX-GNOME-Autostart-enabled=true\nEOF\n";
-    sh += "mkdir -p /etc/sddm.conf.d\n";
-    if autologin {
-        sh += &format!("cat > {SDDM_FILE} <<'EOF'\n[Autologin]\nUser={user}\nSession={session}.desktop\nRelogin=true\n\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions,/usr/share/wayland-sessions\nEOF\n");
-    } else {
-        sh += &format!("cat > {SDDM_FILE} <<'EOF'\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions,/usr/share/wayland-sessions\nEOF\n");
+    sh += &format!("cat > /etc/xdg/autostart/obsydyn-family.desktop <<'EOF'\n[Desktop Entry]\nType=Application\nName=Obsydyn\nExec={run} --autostart\nX-GNOME-Autostart-enabled=true\nEOF\n");
+    // nothing is written for a sign-in that could not start: the account and the session file must exist
+    sh += &format!("id -u {user} >/dev/null 2>&1 || {{ echo 'no such account' >&2; exit 1; }}\n");
+    sh += &format!("for d in /usr/share/wayland-sessions /usr/local/share/wayland-sessions /usr/share/xsessions; do if [ -f \"$d/{session}.desktop\" ]; then ok=1; fi; done\n[ \"$ok\" = 1 ] || {{ echo 'no such session: {session}' >&2; exit 1; }}\n");
+    if lm == "sddm" || lm == "plasmalogin" {
+        let file = if lm == "plasmalogin" { PLASMALOGIN_FILE } else { SDDM_FILE };
+        let dir = file.rsplit_once('/').map(|x| x.0).unwrap_or("/etc");
+        sh += &format!("mkdir -p {dir}\n");
+        // one file of our own, named to sort last: Bazzite rewrites its own zz-bazzite-autologin.conf and zz-holo-autologin.conf
+        // at every boot (usr/libexec/bazzite-autologin), and a later name wins. Removing this file is the whole undo.
+        if autologin {
+            sh += &format!("cat > {file} <<'EOF'\n[Autologin]\nUser={user}\nSession={session}.desktop\nRelogin=true\n\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions,/usr/share/wayland-sessions\nEOF\n");
+        } else {
+            sh += &format!("cat > {file} <<'EOF'\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions,/usr/share/wayland-sessions\nEOF\n");
+        }
     }
     as_root(&sh)
 }
@@ -197,12 +247,22 @@ pub fn info() -> SysInfo {
     s
 }
 
+/// The elevated script as a `-EncodedCommand` value (base64 of UTF-16LE). It travels in the
+/// arguments of the elevated process, so no file in a folder other programs can write is ever run
+/// as administrator. Exit code 3: the script failed; the script itself may exit 4.
+#[cfg(any(windows, test))]
+fn encoded_script(script: &str) -> String {
+    use base64::Engine;
+    let text = format!("$ErrorActionPreference = 'Stop'\ntry {{\n{script}\n  exit 0\n}} catch {{ exit 3 }}\n");
+    let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
 /// Run a PowerShell script elevated. Windows shows its UAC prompt.
 #[cfg(windows)]
 fn as_admin(script: &str) -> Result<(), String> {
-    let path = std::env::temp_dir().join(format!("obsydyn-setup-{}.ps1", std::process::id()));
-    std::fs::write(&path, format!("$ErrorActionPreference = 'Stop'\ntry {{\n{script}\n  exit 0\n}} catch {{ exit 3 }}\n")).map_err(|e| e.to_string())?;
-    let outer = format!("try {{ $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"{}\"'; exit $p.ExitCode }} catch {{ exit 2 }}", path.display());
+    // exit 2: the UAC prompt was cancelled (Start-Process throws)
+    let outer = format!("try {{ $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','{}'; exit $p.ExitCode }} catch {{ exit 2 }}", encoded_script(script));
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-Command", &outer]);
     {
@@ -210,7 +270,6 @@ fn as_admin(script: &str) -> Result<(), String> {
         cmd.creation_flags(0x0800_0000);
     }
     let code = cmd.status().map_err(|e| e.to_string())?.code();
-    let _ = std::fs::remove_file(&path);
     match code { Some(0) => Ok(()), Some(2) => Err("cancelled".into()), Some(4) => Err("password".into()), _ => Err("Windows refused the change".into()) }
 }
 
@@ -264,4 +323,28 @@ fn info_console_users() -> Vec<String> {
     #[cfg(not(windows))]
     let path = std::path::PathBuf::from(MACHINE_CFG);
     std::fs::read_to_string(path).unwrap_or_default().lines().map(str::trim).filter(|l| safe(l)).map(String::from).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_names_are_plain_and_never_an_option() {
+        assert!(safe("family") && safe("kid.1") && safe("a-b_c"));
+        assert!(!safe("-D") && !safe("--help") && !safe("") && !safe("a b") && !safe("a;b") && !safe(&"x".repeat(33)));
+    }
+
+    #[test]
+    fn the_elevated_script_is_passed_as_utf16_base64() {
+        use base64::Engine;
+        let b64 = encoded_script("  Write-Output 'ä €'");
+        assert!(b64.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='), "nothing the shell could split or quote");
+        let raw = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
+        let units: Vec<u16> = raw.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let text = String::from_utf16(&units).unwrap();
+        assert!(text.contains("Write-Output 'ä €'"));
+        // the exit codes the caller maps: 0 on success, 3 when the script throws
+        assert!(text.contains("exit 0") && text.contains("catch { exit 3 }"));
+    }
 }

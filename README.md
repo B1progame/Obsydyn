@@ -19,16 +19,16 @@ Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games yo
 
 <br />
 
-<img src="docs/media/hero.webp" alt="The Obsydyn Home screen: the games row, a greeting, the time and weather, and cards for trophies and the system" width="100%" />
+<img src="docs/media/hero-loop.webp" alt="A recording of the Obsydyn Home screen: moving along the games row changes the full-screen art for each game, then the control center slides up over Home." width="100%" />
 
-<sub>Real screenshots of Obsydyn with a real library. Game artwork belongs to its respective owners.</sub>
+<sub>Recorded from the real Obsydyn app on Windows, not a mock-up. Game artwork belongs to its respective owners.</sub>
 
 </div>
 
 <br />
 
 > [!NOTE]
-> Obsydyn is in **beta** (0.2.0 beta 25). It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
+> Obsydyn is in **beta**. It is built and tested on Windows. The Linux and Bazzite builds compile and pass the test suite in CI, but several parts have not run on real hardware yet. The list is under [What is tested](#what-is-tested).
 
 ## Why Obsydyn
 
@@ -42,46 +42,66 @@ You own games in five launchers. Each one wants a mouse, its own sign-in, and it
 
 ## What it does
 
+All pictures below are screenshots of the real app on Windows, with a real library.
+
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/media/find-games.webp" alt="The Find games panel: counts of games found per source" width="100%" /><br />
+<img src="docs/media/find-games.webp" alt="The Find games panel: 40 games found, counted per source with cover thumbnails" width="100%" /><br />
 <b>Finds your games</b><br />
 Steam, Epic, GOG, Amazon, Ubisoft, Xbox and Game Pass, Heroic, Lutris, Prism, emulators, PC ports and recomps, and any folder you point it at. <a href="docs/FEATURES.md#library-and-launching">More</a>
 </td>
 <td width="50%" valign="top">
-<img src="docs/media/control-center.webp" alt="The control center over Home: a row of drawn icons and the game you played last" width="100%" /><br />
+<img src="docs/media/control-center.webp" alt="The control center over a game on Home: a bar of icons along the bottom and the Controllers panel above it" width="100%" /><br />
 <b>A control center, like a console</b><br />
 Press the Guide button anywhere, even over a running game: sound, downloads, network, controllers, performance, notes, power. <a href="docs/FEATURES.md#control-center">More</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/media/buttons.webp" alt="Buttons in this game: the Xbox prompts of Forza Horizon 5 matched to PlayStation buttons" width="100%" /><br />
-<b>The right button prompts in every game</b><br />
-When a game shows "A" and your pad has "Circle", a calm card says which is which. Button style is set before launch where it is safe. <a href="docs/FEATURES.md#controllers">More</a>
-</td>
-<td valign="top">
-<img src="docs/media/trophies.webp" alt="The trophy room: level, trophy counts and progress for each game" width="100%" /><br />
+<img src="docs/media/trophies.webp" alt="The trophy page of one game: level, gold, silver and bronze counts, progress and the list of trophies" width="100%" /><br />
 <b>One trophy room</b><br />
 Steam, Epic, GOG, Xbox, RetroAchievements, RPCS3, Minecraft advancements and Obsydyn's own, with a pop-up over the game when you earn one. <a href="docs/FEATURES.md#trophies">More</a>
+</td>
+<td valign="top">
+<img src="docs/media/wrapped.webp" alt="Obsydyn Wrapped: the final card of the year with total hours, the five most played games and the trophy count" width="100%" /><br />
+<b>Your year in games</b><br />
+Obsydyn Wrapped is a short story of your year from your own play time and trophies. Keep the card as a picture or send it to your phone with a QR code.
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/media/profiles.webp" alt="The library: recently played and a row of games to play together" width="100%" /><br />
+<img src="docs/media/library.webp" alt="The library: filter chips by source and a Play together row of games" width="100%" /><br />
 <b>One library, and everyone gets a profile</b><br />
-Filters by source, a row of games to play together. Each profile has its own games row, look, saves and trophies. PINs, guests, children's daily time and bedtime. <a href="docs/FEATURES.md#profiles-and-family">More</a>
+Filters by source, rules and a row of games to play together. Each profile has its own games row, look, saves and trophies. PINs, guests, children's daily time and bedtime. <a href="docs/FEATURES.md#profiles-and-family">More</a>
 </td>
 <td valign="top">
-<img src="docs/media/settings.webp" alt="Settings, Controllers: test buttons, phone as a controller, button style, remapping" width="100%" /><br />
+<img src="docs/media/store.webp" alt="The Store: a featured deal and a Free now row with filters for Epic, Steam and other stores" width="100%" /><br />
+<b>A store that finds the price</b><br />
+Sales, free games and new releases, a wishlist per profile, and a Where to buy list that compares about 35 shops. Buying still happens in the shop itself. <a href="docs/FEATURES.md">More</a>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/media/settings.webp" alt="Settings, Controllers: test buttons, phone as a controller, button style, automatic button style, overlay and vibration" width="100%" /><br />
 <b>Every controller, set up your way</b><br />
-Test every button, use your phone as a controller, remap buttons for everything or one game. Seven themes, seasons and animated wallpapers too. <a href="docs/FEATURES.md#look-and-sound">More</a>
+Test every button, use your phone as a controller, pick PlayStation, Xbox or Nintendo prompts and remap buttons for everything or one game. <a href="docs/FEATURES.md#controllers">More</a>
+</td>
+<td valign="top">
+<img src="docs/media/appearance.webp" alt="Settings, Appearance: seven themes from Obsidian to Aurora, follow the seasons, wallpaper and game background" width="100%" /><br />
+<b>Seven looks</b><br />
+Obsidian, Winter, Autumn, Spring, Summer, Neon and Aurora, or let it follow the seasons. Game backgrounds can play slow motion or trailers, muted. <a href="docs/FEATURES.md#look-and-sound">More</a>
 </td>
 </tr>
 </table>
 
-Also in the box: a Store that compares prices across about 35 shops, a download queue, a phone that works as a controller (scan a QR code), a built-in browser with ad blocking for web apps, and seven languages. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
+Also in the box: a download queue, a phone that works as a controller (scan a QR code), a built-in browser with ad blocking for web apps, and seven languages. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
+
+## Apple Home
+
+<img src="docs/media/apple-home.webp" alt="Settings, Apple Home: the setup page, switched off, explaining that Obsydyn shows up as a bridge with one switch per game" width="100%" />
+
+**New, in beta.** Obsydyn can appear in the Apple Home app as a bridge with one switch per game, so Siri, a scene or an automation can start a game. It is off by default and only works on your home network. It was tested with a simulated controller, not yet with real Apple devices. See the [Apple Home guide](docs/apple-home.md).
 
 ## How games are found
 
@@ -122,7 +142,7 @@ Each adapter lives in [`crates/obsydyn-adapters`](crates/obsydyn-adapters) and c
 flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref
 ```
 
-The repo is signed and updates arrive through `flatpak update`. Details: [docs/flatpak-repo.md](docs/flatpak-repo.md).
+The repo is signed and updates arrive through `flatpak update`. Updating through this repository is new in the beta and has not been proven on a real Bazzite PC yet. Details: [docs/flatpak-repo.md](docs/flatpak-repo.md).
 
 Every release also carries these files:
 
@@ -167,11 +187,11 @@ More: [wiki, Controllers](docs/wiki/Controllers.md).
 
 ## What is tested
 
-Honest status for beta 22:
+Honest status of the current beta:
 
 | Area | State |
 | --- | --- |
-| Rust core and adapters, interface checks | 257 automated tests pass on Linux and Windows in CI |
+| Rust core and adapters, interface checks | over 400 automated tests, run on Linux and Windows in CI |
 | Windows 10 and 11, normal use | the main development platform |
 | Linux and Bazzite | builds and packages in CI; **not yet verified on a real Bazzite PC**, including the boot-into-Obsydyn session |
 | Remapping buttons inside games | **not tested on real hardware** (needs the free ViGEmBus driver on Windows) |

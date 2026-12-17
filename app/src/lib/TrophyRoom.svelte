@@ -262,9 +262,13 @@
   .next { display: flex; align-items: center; gap: 18px; padding: 12px 20px; border-radius: 30px; }
   .next.side { flex-direction: column; align-items: stretch; gap: 8px; border-radius: 24px; }
   .nl { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); flex: none; }
-  .nrow { display: flex; gap: 10px; flex: 1; min-width: 0; overflow: hidden; }
-  .ni { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
-  .ni b { font-variant-numeric: tabular-nums; } .ni span { overflow: hidden; text-overflow: ellipsis; } .ni small { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  .nrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; flex: 1; min-width: 0; }
+  /* percent on the left, name above game on the right: every chip gets the same share of the strip, so no name shrinks to a letter */
+  .ni { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'p n' 'p g'; column-gap: 12px; align-items: center; text-align: left; height: auto; min-height: 56px; padding: 7px 20px; white-space: nowrap; min-width: 0; }
+  .ni b { grid-area: p; font-variant-numeric: tabular-nums; }
+  .ni span { grid-area: n; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1.0625rem; line-height: 1.25; }
+  .ni small { grid-area: g; min-width: 0; color: var(--faint); overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem; line-height: 1.2; }
+  .ni:focus small, .ni:focus-visible small { color: var(--lg-sub, #3b4256); }
   .nh { display: flex; gap: 10px; align-items: baseline; font-size: 0.95rem; } .nh b { font-variant-numeric: tabular-nums; flex: none; } .nh span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
   .mc-wrap { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(4, 5, 10, 0.72); backdrop-filter: blur(14px); animation: in 0.25s var(--ease); }

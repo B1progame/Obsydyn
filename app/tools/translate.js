@@ -6,7 +6,7 @@ import { parse } from 'svelte/compiler'
 const ATTRS = ['placeholder', 'aria-label']
 const letters = s => /[A-Za-zÀ-ÿ]{2}/.test(s)
 // names that belong to people, games and files stay as they are
-const RAW = /\.title\b|profile\(\)|\.gamertag|\bfileTitle\b|\bt\(|toLocale|\bdeg\(|^\s*(shown|value|typed|left|clock)\s*$|@html/
+const RAW = /\.title\b|profile\(\)|\.gamertag|\bfileTitle\b|\bt\(|toLocale|\bdeg\(|^\s*(shown|value|typed|left|clock)\s*$|@html|\b(?:p|k|manager|owner\??)\.name\b|profiles\[[^\]]*\]\.name/
 
 /** Calls `edit(start, end, replacement, key)` for every piece of visible text. */
 export function visit(code, edit) {
@@ -19,7 +19,7 @@ export function visit(code, edit) {
       return
     }
     let key = '', args = []
-    for (const n of run) if (n.type === 'Text') key += n.data; else { key += `{${args.length}}`; args.push(src(n.expression)) }
+    for (const n of run) if (n.type === 'Text') key += n.data; else { key += `{${args.length}}`; args.push(RAW.test(src(n.expression)) ? `__raw(${src(n.expression)})` : src(n.expression)) }
     const lead = key.match(/^\s*/)[0], tail = key.match(/\s*$/)[0]
     key = key.trim().replace(/\s+/g, ' ')
     // the space at the ends stays outside, where Svelte treats it as before
@@ -55,7 +55,7 @@ export default function translate() {
       const edits = []
       const ast = visit(code, (start, end, text) => edits.push({ start, end, text }))
       if (!edits.length) return
-      const imp = `import { tr as __tr, tf as __tf } from '${id.endsWith('/src/App.svelte') ? './lib' : '.'}/lang.svelte'\n`
+      const imp = `import { tr as __tr, tf as __tf, raw as __raw } from '${id.endsWith('/src/App.svelte') ? './lib' : '.'}/lang.svelte'\n`
       if (ast.instance) edits.push({ start: ast.instance.content.start, end: ast.instance.content.start, text: '\n' + imp })
       edits.sort((a, b) => b.start - a.start)
       for (const e of edits) code = code.slice(0, e.start) + e.text + code.slice(e.end)

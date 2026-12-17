@@ -91,6 +91,8 @@
   async function finish() { if (only) { closeOv('guide'); return } await setG('guide_done', 'true'); closeOv('guide'); toast('Welcome') }
   async function skip() { await setG('guide_done', 'true'); closeOv('guide') }
   async function autostart(v: boolean) { await setG('autostart', String(v)); await api.setAutostart(v) }
+  // the recorder is off until the person says yes here
+  async function record(v: boolean) { try { await api.recorderSet(v); app.g['recorder'] = v ? 'on' : 'off' } catch (e) { toast(String(e)) } }
   async function fullscreen(v: boolean) { await setG('fullscreen', String(v)); await api.setFullscreen(v) }
   async function scan() { const n = await rescan(); found = n; toast(n ? `Found ${n} games` : 'No games found yet') }
   $effect(() => { backHandlers.guide = () => { if (pick) pick = false; else if (i > 0) prev(); else skip() }; return () => { delete backHandlers.guide } })
@@ -191,6 +193,7 @@
               <div class="rows">
                 <Row label="Log in automatically" desc="Opens into the last profile. Profiles with a PIN still ask." kind="toggle" on={gbool('auto_login', true)} onchange={(v) => setG('auto_login', String(!!v))} />
                 <Row label="Start when I sign in" desc="Obsydyn opens when this account signs in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
+                <Row label="Record games in the background" desc="Notes which games you play, from any launcher, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={gs('recorder') === 'on'} onchange={(v) => record(!!v)} />
                 <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={(v) => fullscreen(!!v)} />
                 <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm'], ['fast', 'Fast'], ['off', 'Off']])} onchange={(v) => setG('startup_anim', String(v))} />
                 <Row label="Language" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => { setG('lang', String(v)); setLanguage(String(v)).then(() => (app.lang = String(v))) }} />
@@ -199,7 +202,7 @@
               <div class="themes">{#each THEME_IDS as id}<button class="th lg-inset" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i><span>{THEMES[id].name}</span>{#if pv('theme', 'obsidian') === id}<b><Icon name="check" size={20} /></b>{/if}</button>{/each}</div>
               <Row label="Follow the seasons" kind="toggle" on={pbool('auto_season')} onchange={(v) => setP('auto_season', String(v))} />
             {:else if s.id === 'library'}
-              <ul class="srcs">{#each SOURCES as [n, ic]}<li><Icon name={ic} size={26} /><span data-raw>{n}</span></li>{/each}</ul>
+              <ul class="srcs">{#each SOURCES as [n, ic]}<li><Icon name={ic} size={26} /><span>{tr(n)}</span></li>{/each}</ul>
               <div class="scanrow">
                 <button class="lg-pill lg-float" class:pri={plain} data-f data-default onclick={scan}><Icon name="refresh" size={24} />Find my games</button>
                 {#if found >= 0 || app.games.length > 0}<span class="cnt"><Icon name="check" size={22} />{found >= 0 ? found : app.games.length} games</span>{/if}
@@ -256,9 +259,9 @@
   .lhs { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
   .ico { --s: 72px; color: var(--ac); }
   .h1 { font-size: 3.5rem; line-height: 1.08; text-wrap: balance; }
-  .lead { font-size: 1.4375rem; line-height: 1.5; color: var(--dim); margin: 0; }
+  .lead { font-size: 1.4375rem; line-height: 1.5; color: var(--dim); margin: 0; text-wrap: pretty; }
   .acts { display: flex; gap: 16px; margin-top: 14px; }
-  .sub { display: flex; gap: 6px; margin-left: -26px; }
+  .sub { display: flex; gap: 6px; margin-left: 0; }
   .rhs { display: flex; flex-direction: column; gap: 16px; max-height: 980px; padding: 90px 96px; margin: -90px -96px; min-width: 0; align-self: center; }
   .rhs.center { align-self: center; }
   .rows { display: flex; flex-direction: column; gap: 12px; }
@@ -283,7 +286,7 @@
   .dl { max-width: 960px; display: flex; flex-direction: column; gap: 10px; }
   .dt { font-size: 2.25rem; font-weight: 720; letter-spacing: -0.02em; }
   .dp { margin: 0; font-size: 1.25rem; line-height: 1.5; color: var(--dim); }
-  .da { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+  .da { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
   .da .sub { margin-left: 0; }
   .dtrack { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255, 255, 255, 0.1); }
   .dtrack i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); transition: width 0.7s var(--ease); }

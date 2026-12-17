@@ -52,8 +52,12 @@ struct Bootstrap {
 mod familyx;
 mod sources;
 mod localapi;
+mod hapnum;
+mod hapcore;
+mod homekit;
 mod cloud;
 mod icon;
+mod artimg;
 mod shots;
 mod configs;
 mod telemetry;
@@ -86,15 +90,22 @@ mod moments;
 mod share;
 mod proton;
 mod umu;
+mod tricks;
+mod tricksplan;
 mod gamelang;
 mod playername;
 mod steamlang;
 mod relocate;
+mod sharedfolder;
+mod folderscan;
+mod ident;
+mod identx;
 mod xboxauth;
 mod steamacc;
 mod gog;
 mod pop;
 mod ytdlp;
+mod toolsetup;
 mod appupd;
 mod storex;
 mod dl;
@@ -149,6 +160,7 @@ fn progress_to<'a>(h: &'a tauri::AppHandle, task: &'a str) -> impl Fn(usize, usi
 /// Saves what a scan found: new and changed games, and which ones are gone.
 fn store_scan(app: &App, mut all: Vec<Game>) -> Result<usize, String> {
     all.extend(customs(app).iter().map(custom_game));
+    identx::tidy(app, &mut all);
     let existing = app.store.list_games().map_err(err)?;
     app.store.batch(|st| {
         for g in &all {
@@ -186,8 +198,9 @@ fn api_get(app: Shared) -> Result<ApiState, String> {
 
 #[tauri::command]
 fn api_set(app: Shared, h: tauri::AppHandle, mode: String) -> Result<ApiState, String> {
-    app.lock().map_err(err)?.store.set_setting(None, "local_api", &mode).map_err(err)?;
+    // the mode is kept only when the API really started
     if mode == "off" { localapi::stop() } else { localapi::start(h, mode == "lan", api_token(&app)?)?; }
+    app.lock().map_err(err)?.store.set_setting(None, "local_api", &mode).map_err(err)?;
     api_get(app)
 }
 
@@ -225,7 +238,7 @@ fn bootstrap(app: Shared) -> Result<Bootstrap, String> {
 /// Check this PC: every source, whether it is installed, and whether its games can start.
 #[tauri::command]
 async fn analyze(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<sources::Check>, String> {
-    let extra = app.lock().map_err(err)?.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
+    let extra = { let a = app.lock().map_err(err)?; identx::prime(&a); a.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default() };
     tauri::async_runtime::spawn_blocking(move || sources::analyze_with(&extra, &progress_to(&h, "analyze"))).await.map_err(err)
 }
 
@@ -233,7 +246,7 @@ async fn analyze(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<sources::Ch
 /// and shows how far it is.
 #[tauri::command]
 async fn scan(app: Shared<'_>, h: tauri::AppHandle) -> Result<Vec<Game>, String> {
-    let extra = app.lock().map_err(err)?.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default();
+    let extra = { let a = app.lock().map_err(err)?; identx::prime(&a); a.store.get_setting(None, "scan_roots").map_err(err)?.unwrap_or_default() };
     let h1 = h.clone();
     let found = tauri::async_runtime::spawn_blocking(move || sources::scan_all_with(&extra, &progress_to(&h1, "scan"))).await.map_err(err)?;
     let a = app.lock().map_err(err)?;
@@ -284,7 +297,7 @@ fn settings_get(app: Shared, profile: Option<i64>) -> Result<BTreeMap<String, St
 #[tauri::command(async)]
 fn settings_set(app: Shared, profile: Option<i64>, key: String, value: String) -> Result<(), String> {
     // PINs have their own commands (hashed), family limits need the parent PIN (family_set)
-    if key == "pin" || familyx::is_protected(&key) { return Err("This setting needs the parent PIN".into()) }
+    if key == "pin" || familyx::is_protected(&key) || familyx::is_internal(&key) { return Err("This setting needs the parent PIN".into()) }
     app.lock().map_err(err)?.store.set_setting(profile.map(ProfileId).as_ref(), &key, &value).map_err(err)
 }
 
@@ -503,6 +516,11 @@ async fn moment_image(path: String) -> Result<String, String> {
 async fn save_wrapped(year: u32, png: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || shots::save_card(year, &png).map(|p| p.to_string_lossy().into())).await.map_err(err)?
 }
+/// One game picture (https, from the hosts the app takes art from) as a data URL, so the Wrapped card can draw it and still be saved.
+#[tauri::command]
+async fn art_data(url: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || artimg::fetch(&url)).await.map_err(err)?
+}
 /// Serves one capture once to a phone on the home network; the QR code and address.
 #[tauri::command]
 async fn share_capture(app: tauri::AppHandle, path: String) -> Result<share::Info, String> {
@@ -646,6 +664,16 @@ async fn sgdb_choices(key: String, title: String, steam: Option<String>) -> Resu
     tauri::async_runtime::spawn_blocking(move || art::sgdb_choices(&key, &title, steam.as_deref())).await.map_err(err)?
 }
 
+#[tauri::command]
+async fn sgdb_choices_id(key: String, id: u64) -> Result<art::Choices, String> {
+    tauri::async_runtime::spawn_blocking(move || art::sgdb_choices_id(&key, id)).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn sgdb_games(key: String, term: String) -> Vec<art::SgdbGame> {
+    tauri::async_runtime::spawn_blocking(move || art::sgdb_games(&key, &term)).await.unwrap_or_default()
+}
+
 /// This version, and whether this build was made as a pre-release.
 #[tauri::command(async)]
 fn app_version() -> String { update::VERSION.to_string() }
@@ -680,7 +708,7 @@ async fn update_rollback(app: tauri::AppHandle, version: String, source: String,
     let r = update::Rollback { version, source, file, url };
     tauri::async_runtime::spawn_blocking(move || update::rollback_apply(&r)).await.map_err(err)??;
     std::thread::sleep(std::time::Duration::from_millis(900));
-    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
+    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() || obsydyn_core::host::in_flatpak() { app.exit(0) }
     Ok(())
 }
 
@@ -689,6 +717,8 @@ async fn update_rollback(app: tauri::AppHandle, version: String, source: String,
 async fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
     use tauri::Emitter;
     let h = app.clone();
+    // Windows locks a running program: the background recorder ends first (the installer starts it again)
+    recorder::stop_running();
     tauri::async_runtime::spawn_blocking(move || update::install(&url, |p| { let _ = h.emit("obs-upd", p); })).await.map_err(err)??;
     // a moment for the "back in a moment" screen before the installer replaces the program
     std::thread::sleep(std::time::Duration::from_millis(900));
@@ -709,6 +739,7 @@ async fn update_download(app: tauri::AppHandle, url: String) -> Result<(String, 
 /// Installs an update downloaded before; Obsydyn closes so the installer can replace it.
 #[tauri::command]
 async fn update_apply(app: tauri::AppHandle, file: String) -> Result<(), String> {
+    recorder::stop_running();
     tauri::async_runtime::spawn_blocking(move || update::apply(std::path::Path::new(&file))).await.map_err(err)??;
     std::thread::sleep(std::time::Duration::from_millis(900));
     if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { app.exit(0) }
@@ -844,10 +875,13 @@ async fn youtube_trailer(app: tauri::AppHandle, title: String) -> Result<Option<
     tauri::async_runtime::spawn_blocking(move || ytdlp::trailer(&bin, &title)).await.map_err(err)?
 }
 
-/// The folder a game lives in (its program's folder, or the folder itself).
-fn game_folder(g: &Game) -> Option<std::path::PathBuf> {
+/// The folder a game lives in (its program's folder, or the folder itself). None when that folder is shared
+/// with everything else, such as a drive's root, the home folder or Downloads: a program kept there has no
+/// folder of its own, and counting or searching it would take in the whole drive.
+pub(crate) fn game_folder(g: &Game) -> Option<std::path::PathBuf> {
     let e = g.exe.as_ref()?;
-    if e.is_dir() { Some(e.clone()) } else { e.parent().map(|p| p.to_path_buf()).filter(|p| p.is_dir()) }
+    let f = if e.is_dir() { Some(e.clone()) } else { e.parent().map(|p| p.to_path_buf()).filter(|p| p.is_dir()) }?;
+    (!sharedfolder::shared(&f)).then_some(f)
 }
 
 /// A game's real settings files.
@@ -1194,6 +1228,8 @@ async fn relocate_game(app: Shared<'_>, h: tauri::AppHandle, exe: String, mv: bo
 #[tauri::command(async)]
 fn remove_game(app: Shared, id: String) -> Result<(), String> {
     let a = app.lock().map_err(err)?;
+    // a game a folder scan found: left out from now on
+    if identx::remove_folder_game(&a, &id)? { return Ok(()) }
     let list: Vec<Custom> = customs(&a).into_iter().filter(|c| format!("native:custom:{}", c.key) != id).collect();
     a.store.set_setting(None, "custom_games", &serde_json::to_string(&list).map_err(err)?).map_err(err)?;
     a.store.mark_missing(&GameId(id), true).map_err(err)?;
@@ -1212,9 +1248,45 @@ fn refuse(status: &'static str, message: &str) -> LaunchResult {
     LaunchResult { ok: false, status, message: message.into() }
 }
 
+/// Games that are on their way to start (between the check and the entry in `runs`, which has awaits and
+/// a hook of up to 2 minutes in it). A second start of the same game is refused meanwhile.
+static STARTING: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// The place of a starting game; freed on every way out, errors included.
+struct Starting(String);
+impl Starting {
+    fn reserve(game: &str) -> Option<Starting> {
+        STARTING.lock().unwrap_or_else(|e| e.into_inner()).insert(game.to_string()).then(|| Starting(game.to_string()))
+    }
+}
+impl Drop for Starting {
+    fn drop(&mut self) { STARTING.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0); }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::Starting;
+
+    #[test]
+    fn a_game_that_is_starting_is_not_started_again() {
+        let a = Starting::reserve("test:game-a").expect("free");
+        assert!(Starting::reserve("test:game-a").is_none());
+        // another game is not held up
+        let b = Starting::reserve("test:game-b");
+        assert!(b.is_some());
+        drop(a);
+        // every way out frees the place, an early return with an error too
+        let early = |fail: bool| -> Result<(), String> { let _s = Starting::reserve("test:game-a").ok_or("busy")?; if fail { return Err("start failed".into()) } Ok(()) };
+        assert!(early(true).is_err());
+        assert!(early(false).is_ok());
+        assert!(Starting::reserve("test:game-a").is_some());
+    }
+}
+
 #[tauri::command]
 async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64, approved: bool, pin: Option<String>) -> Result<LaunchResult, String> {
     let (spec, from_learned) = match plan_launch(&app, &game, profile, approved, pin.as_deref())? { Ok(s) => s, Err(r) => return Ok(r) };
+    let Some(_starting) = Starting::reserve(&game) else { return Ok(refuse("already_running", "This game is already running.")) };
     // a profile with its own Steam account: Steam is switched to it first (only after every check above passed)
     if let Some(r) = steam_account_for(&app, &h, &game, profile, &spec).await { return Ok(r) }
     // a Windows program on Linux: through umu, Proton or Wine, without Steam
@@ -1222,11 +1294,21 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     let spec = if cfg!(windows) || !win_prog { spec } else {
         let prefixes = h.path().app_data_dir().map_err(err)?.join("prefixes");
         let roots = sources::steam_roots();
+        // nothing to start a Windows game with (no umu-launcher, no Proton, no Wine): the screen asks once to fetch umu-launcher, then starts the game
+        if !toolsetup::declined() && umu::find_umu().is_none() && proton::protons(&roots).is_empty() && proton::on_path("wine").is_none() {
+            return Ok(refuse("tools_missing", "A Windows game needs umu-launcher, which is not on this PC yet."))
+        }
         // umu-launcher with the game's own Proton settings when it is installed, else Proton or Wine as before
         let mut w = if umu::find_umu().is_some() {
             let (cfg, locale) = { let a = app.lock().map_err(err)?; let c = umu::load_cfg(&a, &game); let l = gamelang::code_for_launch(&a, &game).and_then(|c| umu::locale_for(&c)); (c, l) };
             match umu::wrap(spec, &game, &prefixes, &cfg, &roots, locale) { Ok(Some(s)) => s, Ok(None) => return Err("umu-launcher is not available".into()), Err(e) => return Err(e) }
-        } else { match proton::wrap(spec, &game, &prefixes, &roots) { Ok(s) => s, Err(e) => return Err(e) } };
+        } else {
+            let mut s = proton::wrap(spec, &game, &prefixes, &roots)?;
+            // the game's own switches (sync, Wayland, DLL overrides ...) also apply without umu-launcher
+            let cfg = { let a = app.lock().map_err(err)?; umu::load_cfg(&a, &game) };
+            for (k, v) in umu::tweak_env(&umu::prefix_dir(&prefixes, &game), &cfg) { s.env.retain(|(e, _)| e != &k); s.env.push((k, v)) }
+            s
+        };
         // its own shader cache folder (Proton or Wine without Steam), unless switched off in the game's settings
         if app.lock().map_err(err)?.store.get_setting(None, &format!("shadercache:{game}")).ok().flatten().as_deref() != Some("off") { libx::add_cache_env(&game, &mut w.env) }
         w
@@ -1240,6 +1322,8 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     let pre = { let a = app.lock().map_err(err)?; libx::pre_of(&libx::hooks_of(&a, &game)) };
     if let Some((cmd, secs)) = pre { let id = game.clone(); tauri::async_runtime::spawn_blocking(move || { libx::run_hook(&id, "before start", &cmd, secs); }).await.map_err(err)?; }
     let mut a = app.lock().map_err(err)?;
+    // the awaits above gave room for another start of the same game that is not a second click of ours
+    if a.runs.contains_key(&game) { return Ok(refuse("already_running", "This game is already running.")) }
     // the chosen upscaler: per game, else for every game
     let up = a.store.get_setting(None, &format!("upscale:{game}")).ok().flatten().filter(|s| !s.is_empty()).or_else(|| a.store.get_setting(None, "upscale").ok().flatten()).unwrap_or_default();
     let mut spec = spec;
@@ -1453,8 +1537,10 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
             }
         }
     }
+    // from here on nothing returns early: the list of ended games must always reach the interface
     for (k, l) in learned_now {
-        a.store.set_setting(None, &format!("learned:{k}"), &serde_json::to_string(&l).map_err(err)?).map_err(err)?;
+        let saved = serde_json::to_string(&l).map_err(err).and_then(|j| a.store.set_setting(None, &format!("learned:{k}"), &j).map_err(err));
+        if let Err(e) = saved { eprintln!("learned start of {k} not saved: {e}") }
     }
     // heartbeat: a running play's length is written every 30 s
     let now = obsydyn_core::store::unix_now();
@@ -1472,15 +1558,17 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
             perf::restore(k);
             // a learned start that ended at once did not work: back to the usual start next time
             if r.from_learned && r.handle.elapsed().as_secs() < 20 {
-                a.store.set_setting(None, &format!("learned:{k}"), "").map_err(err)?;
+                if let Err(e) = a.store.set_setting(None, &format!("learned:{k}"), "") { eprintln!("learned start of {k} not reset: {e}") }
             }
             let secs = r.handle.elapsed().as_secs();
-            if r.row > 0 {
+            let saved = if r.row > 0 {
                 // a short play may be a store helper handing over: the tracker waits to see the real game
                 let ap = &mut *a;
-                ap.track.run_ended(&ap.store, k,r.row, r.started, secs, obsydyn_core::store::unix_now()).map_err(err)?;
-            } else {
-                a.store.record_play(&r.profile, &GameId(k.clone()), secs).map_err(err)?;
+                ap.track.run_ended(&ap.store, k, r.row, r.started, secs, obsydyn_core::store::unix_now()).map_err(err)
+            } else { Err("no row".to_string()) };
+            // no saved row, or the tracker failed: the play is still written the plain way
+            if saved.is_err() {
+                if let Err(e) = a.store.record_play(&r.profile, &GameId(k.clone()), secs) { eprintln!("play of {k} not saved: {e}") }
             }
             if let Some((cmd, secs)) = libx::post_of(&libx::hooks_of(&a, k)) { let id = k.clone(); std::thread::spawn(move || { libx::run_hook(&id, "after close", &cmd, secs); }); }
         }
@@ -1491,6 +1579,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
         .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() })
         .collect::<Vec<RunInfo>>();
     esckey::set_game_running(!info.is_empty());
+    homekit::note_runs(info.iter().map(|r| r.game.as_str()));
     Ok((info, ended))
 }
 
@@ -1535,9 +1624,10 @@ fn track_external(app: Shared, profile: i64) -> Result<(), String> {
             .collect();
         a.folders_at = now;
     }
-    let found = a.scanner.running(&a.folders);
+    let starts = a.scanner.running_starts(&a.folders);
+    let found: std::collections::HashSet<String> = starts.keys().cloned().collect();
     let busy: std::collections::HashSet<String> = a.runs.keys().cloned().collect();
-    a.track.tick(&a.store, now, &ProfileId(profile), &found, &busy).map_err(err)
+    a.track.tick_at(&a.store, now, &ProfileId(profile), &found, &busy, &starts).map_err(err)
 }
 
 #[tauri::command(async)]
@@ -1585,6 +1675,16 @@ fn set_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> 
     window.set_fullscreen(on).map_err(err)
 }
 
+/// How the host starts Obsydyn: a Flatpak through flatpak (its /app/bin is only inside the sandbox),
+/// an AppImage through its own file, otherwise the program itself.
+#[cfg(not(windows))]
+fn host_exec(exe: &std::path::Path) -> String {
+    if obsydyn_core::host::in_flatpak() { return format!("flatpak run {}", std::env::var("FLATPAK_ID").unwrap_or_else(|_| "dev.obsydyn.app".into())) }
+    let p = std::env::var("APPIMAGE").ok().map(std::path::PathBuf::from).unwrap_or_else(|| exe.to_path_buf());
+    let p = p.display().to_string();
+    if p.contains(' ') { format!("\"{p}\"") } else { p }
+}
+
 /// Start Obsydyn with the system: a Run key on Windows, an autostart entry on Linux.
 #[tauri::command(async)]
 fn set_autostart(on: bool) -> Result<(), String> {
@@ -1612,7 +1712,7 @@ Type=Application
 Name=Obsydyn
 Exec={} --boot
 X-GNOME-Autostart-enabled=true
-", exe.display());
+", host_exec(&exe));
             std::fs::write(&file, body).map_err(err)?;
         } else if file.exists() {
             std::fs::remove_file(&file).map_err(err)?;
@@ -1622,6 +1722,7 @@ X-GNOME-Autostart-enabled=true
 }
 
 mod free;
+pub mod recorder;
 mod setup;
 mod sysctl;
 mod netctl;
@@ -1920,6 +2021,8 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             let _ = std::fs::create_dir_all(dir.join("sources"));
             let _ = sources::ADDON_DIR.set(dir.join("sources"));
+            // the background recorder waits while this lock is held
+            recorder::hold_app_lock();
             let store = Store::open(&dir.join("obsydyn.db"))?;
             app.manage(Mutex::new(App { store, runs: HashMap::new(), track: Default::default(), scanner: Default::default(), folders: Vec::new(), folders_at: 0 }));
             {
@@ -1931,7 +2034,19 @@ pub fn run() {
                     if let Some(t) = a.store.get_setting(None, "local_api_token").ok().flatten().filter(|t| t.len() == 48) { let _ = localapi::start(app.handle().clone(), mode == "lan", t); }
                 }
             }
+            {
+                // sessions the background recorder left open are continued here, not started again; and the recorder's
+                // start entry is made to point to this file again
+                let st = app.state::<Mutex<App>>();
+                let g = st.lock();
+                if let Ok(mut a) = g {
+                    let a = &mut *a;
+                    let _ = a.track.adopt(&a.store, obsydyn_core::store::unix_now());
+                    recorder::ensure(&a.store);
+                }
+            }
             std::thread::spawn(perf::recover);
+            homekit::autostart(app.handle().clone());
             { let st = app.state::<Mutex<App>>(); if let Ok(a) = st.lock() { familyx::migrate(&a) }; }
             familyx::start(app.handle().clone());
             homekey::install(app.handle().clone());
@@ -1943,11 +2058,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, phone::phone_field, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
-            api_get, api_set, api_new_token, api_current, qr_for, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            umu::proton_status, umu::proton_probe, umu::proton_lookup, umu::proton_add, umu::proton_run_installer, umu::proton_candidates, umu::proton_finish, umu::proton_prefix, umu::proton_open_prefix, umu::proton_reset_prefix, umu::proton_winetricks, gamelang::lang_info, gamelang::lang_steam, gamelang::lang_open_steam, gamelang::lang_restore, playername::playername_info, playername::playername_open_steam, playername::playername_restore, steamlang::steam_lang_info, steamlang::steam_lang_set, steamlang::steam_lang_reset,
+            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::pin_forgot, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, phone::phone_field, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, art_data, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
+            identx::ident_guess, identx::ident_info, identx::ident_apply, identx::ident_reset, identx::ident_search, identx::sgdb_art_id, identx::web_images, identx::art_fetch_any, identx::folder_report, identx::folder_decide,
+            api_get, api_set, api_new_token, api_current, qr_for, homekit::homekit_state, homekit::homekit_set_enabled, homekit::homekit_set, homekit::homekit_set_games, homekit::homekit_pairing, homekit::homekit_unpair, homekit::homekit_regenerate, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
+            tricks::tricks_status, tricks::tricks_start, tricks::tricks_job, tricks::tricks_cancel, tricks::tricks_tool, tricks::tricks_run_exe, tricks::tricks_open_log, tricks::tricks_pt_status, tricks::tricks_pt_install, tricks::tricks_open_launcher, umu::proton_status, umu::proton_probe, umu::proton_lookup, umu::proton_add, umu::proton_run_installer, umu::proton_candidates, umu::proton_finish, umu::proton_prefix, umu::proton_open_prefix, umu::proton_reset_prefix, umu::proton_winetricks, gamelang::lang_info, gamelang::lang_steam, gamelang::lang_open_steam, gamelang::lang_restore, playername::playername_info, playername::playername_open_steam, playername::playername_restore, steamlang::steam_lang_info, steamlang::steam_lang_set, steamlang::steam_lang_reset,
             startx::start_flags, startx::bring_to_front, startx::focus_game, startx::handheld_info, startx::sys_battery, startx::wol_send, startx::save_support_log,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_helper, button_helper_pop, button_patch_apply, button_patch_restore, buttons_overview, buttons_restore_all, read_config, write_config, restore_config, open_game_folder, launch_info, libx::find_game_exe, libx::start_log, libx::save_start_report, libx::soundtrack_list, libx::soundtrack_read, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, play_log, track_external, yt_dlp_status, yt_dlp_install, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, pad::pad_game_fx, gyro::pad_gyro, layoutfile::layout_export, layoutfile::layout_import, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall, promptov::prompt_overlay_config, promptov::prompt_overlay_status, promptov::prompt_overlay_test, steamws::steam_workshop, steamws::steam_workshop_open, steamws::steam_start_options
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_choices_id, sgdb_games, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_helper, button_helper_pop, button_patch_apply, button_patch_restore, buttons_overview, buttons_restore_all, read_config, write_config, restore_config, open_game_folder, launch_info, libx::find_game_exe, libx::start_log, libx::save_start_report, libx::soundtrack_list, libx::soundtrack_read, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, play_log, track_external, yt_dlp_status, yt_dlp_install, toolsetup::tools_list, toolsetup::tools_check, toolsetup::tools_plan, toolsetup::tools_install, toolsetup::tools_cancel, toolsetup::tools_job, toolsetup::tools_decline, toolsetup::tools_remove, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, pad::pad_game_fx, gyro::pad_gyro, layoutfile::layout_export, layoutfile::layout_import, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall, promptov::prompt_overlay_config, promptov::prompt_overlay_status, promptov::prompt_overlay_test, steamws::steam_workshop, steamws::steam_workshop_open, steamws::steam_start_options, recorder::recorder_info, recorder::recorder_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running Obsydyn");

@@ -41,11 +41,23 @@ pub struct Cfg {
     /// while the installer has not been run to the end: its path
     pub installer: String,
     pub gog_id: String,
+    /// DLLs that load the game's own copy before Wine's (mods such as dinput8 or version), names separated by spaces
+    pub dll: String,
+    /// "" = automatic, else one of `noesync`, `nofsync`, `nontsync`, `none` (all off): what Proton documents to switch off
+    pub sync: String,
+    /// native Wayland window (GE-Proton, `PROTON_ENABLE_WAYLAND`)
+    pub wayland: bool,
+    /// HDR output (GE-Proton, `PROTON_ENABLE_HDR`)
+    pub hdr: bool,
+    /// force the large-address-aware flag (`PROTON_FORCE_LARGE_ADDRESS_AWARE`), for older 32-bit games that run out of memory
+    pub laa: bool,
+    /// write Proton's debug log (`PROTON_LOG`) into the game's own Windows folder
+    pub log: bool,
 }
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { managed: false, proton: String::new(), dxvk: true, fsr: false, mangohud: false, gamemode: false, env: String::new(), args: String::new(), game_id: String::new(), store: String::new(), winetricks: String::new(), lang_env: false, installer: String::new(), gog_id: String::new() }
+        Cfg { managed: false, proton: String::new(), dxvk: true, fsr: false, mangohud: false, gamemode: false, env: String::new(), args: String::new(), game_id: String::new(), store: String::new(), winetricks: String::new(), lang_env: false, installer: String::new(), gog_id: String::new(), dll: String::new(), sync: String::new(), wayland: false, hdr: false, laa: false, log: false }
     }
 }
 
@@ -162,6 +174,29 @@ fn set_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
     env.push((k.into(), v.into()));
 }
 
+/// The variables the per-game switches set. Names and meanings are the ones Proton and GE-Proton document
+/// (their READMEs): `PROTON_USE_WINED3D`, `PROTON_NO_ESYNC` / `PROTON_NO_FSYNC` / `PROTON_NO_NTSYNC`,
+/// `PROTON_ENABLE_WAYLAND`, `PROTON_ENABLE_HDR`, `PROTON_FORCE_LARGE_ADDRESS_AWARE`, `PROTON_LOG` with
+/// `PROTON_LOG_DIR`; and Wine's `WINEDLLOVERRIDES`. Also used when a game starts through Proton without umu.
+pub fn tweak_env(prefix: &Path, cfg: &Cfg) -> Vec<(String, String)> {
+    let mut e: Vec<(String, String)> = Vec::new();
+    if !cfg.dxvk { set_env(&mut e, "PROTON_USE_WINED3D", "1") }
+    match cfg.sync.as_str() {
+        "noesync" => set_env(&mut e, "PROTON_NO_ESYNC", "1"),
+        "nofsync" => set_env(&mut e, "PROTON_NO_FSYNC", "1"),
+        "nontsync" => set_env(&mut e, "PROTON_NO_NTSYNC", "1"),
+        "none" => { for k in ["PROTON_NO_ESYNC", "PROTON_NO_FSYNC", "PROTON_NO_NTSYNC"] { set_env(&mut e, k, "1") } }
+        _ => {}
+    }
+    if cfg.wayland { set_env(&mut e, "PROTON_ENABLE_WAYLAND", "1") }
+    if cfg.hdr { set_env(&mut e, "PROTON_ENABLE_HDR", "1") }
+    if cfg.laa { set_env(&mut e, "PROTON_FORCE_LARGE_ADDRESS_AWARE", "1") }
+    if cfg.log { set_env(&mut e, "PROTON_LOG", "1"); set_env(&mut e, "PROTON_LOG_DIR", &prefix.to_string_lossy()) }
+    let dll = crate::tricks::dll_overrides(&crate::tricks::dll_names(&cfg.dll));
+    if !dll.is_empty() { set_env(&mut e, "WINEDLLOVERRIDES", &dll) }
+    e
+}
+
 /// The umu environment for a game: its prefix, id, store, Proton and the switches.
 pub fn game_env(prefix: &Path, cfg: &Cfg, detected: &[PathBuf], tools_have_mangohud: bool, locale: Option<&str>) -> Vec<(String, String)> {
     let mut env = Vec::new();
@@ -170,7 +205,7 @@ pub fn game_env(prefix: &Path, cfg: &Cfg, detected: &[PathBuf], tools_have_mango
     let store = cfg.store.trim().to_lowercase();
     if STORES.contains(&store.as_str()) { set_env(&mut env, "STORE", &store) }
     if let Some(p) = proton_path(&cfg.proton, detected) { set_env(&mut env, "PROTONPATH", &p) }
-    if !cfg.dxvk { set_env(&mut env, "PROTON_USE_WINED3D", "1") }
+    for (k, v) in tweak_env(prefix, cfg) { set_env(&mut env, &k, &v) }
     if cfg.fsr { set_env(&mut env, "WINE_FULLSCREEN_FSR", "1") }
     if cfg.mangohud && tools_have_mangohud { set_env(&mut env, "MANGOHUD", "1") }
     if cfg.lang_env { if let Some(l) = locale { set_env(&mut env, "LANG", l); set_env(&mut env, "LC_ALL", l) } }
@@ -216,13 +251,10 @@ pub fn installer_spec(installer: &Path, prefix: &Path, cfg: &Cfg, detected: &[Pa
     build(base, prefix, &plain, detected, tools, None)
 }
 
-/// `umu-run winetricks <verbs>` in the game's prefix (advanced). Only plain verb names pass.
+/// `umu-run winetricks -q <verbs>` in the game's prefix (the typed verbs of the expert field). Only plain verb names pass.
 pub fn winetricks_spec(verbs: &str, prefix: &Path, cfg: &Cfg, detected: &[PathBuf], tools: &Tools) -> Option<LaunchSpec> {
-    let v: Vec<String> = verbs.split_whitespace().map(String::from).collect();
-    if v.is_empty() || v.iter().any(|x| !x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')) { return None }
-    let mut env = Vec::new();
-    for (k, val) in game_env(prefix, cfg, detected, false, None) { set_env(&mut env, &k, &val) }
-    Some(LaunchSpec { program: tools.umu.clone(), args: std::iter::once("winetricks".to_string()).chain(v).collect(), env, ..Default::default() })
+    let v = crate::tricks::verb_list(verbs)?;
+    crate::tricks::components_spec(&crate::tricks::Backend::Umu(tools), &v, prefix, cfg, detected)
 }
 
 // ---- installers ----
@@ -551,25 +583,19 @@ pub fn proton_open_prefix(h: tauri::AppHandle, id: String) -> Result<(), String>
     std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(p).spawn().map(|_| ()).map_err(err)
 }
 
-/// Deletes the game's prefix (its Windows folder, with its Windows settings and saves kept inside). The screen asks first.
+/// Moves the game's prefix (its Windows folder, with its Windows settings, and the saves that may be inside)
+/// aside under a dated name. Nothing is deleted. Returns where it went. The screen asks first.
 #[tauri::command(async)]
-pub fn proton_reset_prefix(app: Shared, h: tauri::AppHandle, id: String) -> Result<(), String> {
-    { let a = app.lock().map_err(err)?; if a.runs.contains_key(&id) { return Err("Close the game first.".into()) } }
-    let root = data_dir(&h)?.join("prefixes");
-    let p = prefix_dir(&root, &id);
-    if p.parent() != Some(root.as_path()) || p == root { return Err("Not a prefix folder".into()) }
-    if p.is_dir() { std::fs::remove_dir_all(&p).map_err(err)? }
-    Ok(())
+pub fn proton_reset_prefix(app: Shared, h: tauri::AppHandle, id: String) -> Result<String, String> {
+    crate::tricks::reset_prefix(&app, &h, &id)
 }
 
-/// Runs the game's winetricks verbs in its prefix (advanced).
+/// Runs the game's typed winetricks verbs in its prefix (advanced), with progress like the components sheet.
 #[tauri::command(async)]
 pub fn proton_winetricks(app: Shared, h: tauri::AppHandle, id: String) -> Result<(), String> {
-    let (cfg, tools) = { let a = app.lock().map_err(err)?; (load_cfg(&a, &id), tools_or_err()?) };
-    let prefix = prefix_dir(&data_dir(&h)?.join("prefixes"), &id);
-    std::fs::create_dir_all(&prefix).map_err(err)?;
-    let spec = winetricks_spec(&cfg.winetricks, &prefix, &cfg, &crate::proton::protons(&crate::sources::steam_roots()), &tools).ok_or("Enter winetricks verbs first, for example vcrun2022 d3dx9")?;
-    run_and_tell(h, id, "winetricks", spec)
+    let verbs = { let a = app.lock().map_err(err)?; load_cfg(&a, &id).winetricks };
+    let list = crate::tricks::verb_list(&verbs).ok_or("Enter winetricks verbs first, for example vcrun2022 d3dx9")?;
+    crate::tricks::start_verbs(&app, &h, &id, &list)
 }
 
 #[cfg(test)]
@@ -627,6 +653,27 @@ mod tests {
     }
 
     #[test]
+    fn the_switches_set_only_what_proton_documents() {
+        let p = Path::new("/p/x");
+        assert!(tweak_env(p, &Cfg::default()).is_empty());
+        let c = Cfg { dxvk: false, sync: "none".into(), wayland: true, hdr: true, laa: true, log: true, dll: "dinput8 version.dll bad;name".into(), ..Default::default() };
+        let e = tweak_env(p, &c);
+        let get = |k: &str| e.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("PROTON_USE_WINED3D"), Some("1"));
+        assert_eq!((get("PROTON_NO_ESYNC"), get("PROTON_NO_FSYNC"), get("PROTON_NO_NTSYNC")), (Some("1"), Some("1"), Some("1")));
+        assert_eq!((get("PROTON_ENABLE_WAYLAND"), get("PROTON_ENABLE_HDR"), get("PROTON_FORCE_LARGE_ADDRESS_AWARE")), (Some("1"), Some("1"), Some("1")));
+        assert_eq!((get("PROTON_LOG"), get("PROTON_LOG_DIR")), (Some("1"), Some("/p/x")));
+        assert_eq!(get("WINEDLLOVERRIDES"), Some("dinput8=n,b;version=n,b;bad=n,b;name=n,b"));
+        let only = tweak_env(p, &Cfg { sync: "nofsync".into(), ..Default::default() });
+        assert_eq!(only, vec![("PROTON_NO_FSYNC".to_string(), "1".to_string())]);
+        // reaches the game's command, and the person's own variable still wins
+        let s = build(spec(), p, &Cfg { dll: "winmm".into(), env: "WINEDLLOVERRIDES=winmm=n".into(), ..Default::default() }, &[], &tools(), None);
+        assert_eq!(env_of(&s, "WINEDLLOVERRIDES").as_deref(), Some("winmm=n"));
+        let s = build(spec(), p, &Cfg { dll: "winmm".into(), ..Default::default() }, &[], &tools(), None);
+        assert_eq!(env_of(&s, "WINEDLLOVERRIDES").as_deref(), Some("winmm=n,b"));
+    }
+
+    #[test]
     fn proton_choices_resolve() {
         let det = vec![PathBuf::from("/c/GE-Proton10-3"), PathBuf::from("/c/Proton 9.0")];
         assert_eq!(proton_path("", &det).as_deref(), Some("/c/GE-Proton10-3"));
@@ -648,9 +695,10 @@ mod tests {
         let m = installer_spec(Path::new("/d/app.msi"), Path::new("/p/x"), &cfg, &[], &tools());
         assert_eq!(m.args, vec!["msiexec", "/i", "/d/app.msi"]);
         let w = winetricks_spec("vcrun2022 d3dx9", Path::new("/p/x"), &cfg, &[], &tools()).unwrap();
-        assert_eq!(w.args, vec!["winetricks", "vcrun2022", "d3dx9"]);
+        assert_eq!(w.args, vec!["winetricks", "-q", "vcrun2022", "d3dx9"]);
         assert_eq!(env_of(&w, "WINEPREFIX").as_deref(), Some("/p/x"));
         assert!(winetricks_spec("vcrun2022; rm -rf", Path::new("/p"), &cfg, &[], &tools()).is_none());
+        assert!(winetricks_spec("--self-update", Path::new("/p"), &cfg, &[], &tools()).is_none());
         assert!(winetricks_spec("  ", Path::new("/p"), &cfg, &[], &tools()).is_none());
     }
 
