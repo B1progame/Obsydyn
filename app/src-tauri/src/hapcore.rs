@@ -671,12 +671,17 @@ impl Server {
                 let req = match take_request(&mut buf) { Ok(Some(r)) => r, Ok(None) => break, Err(_) => break 'conn };
                 sess.flow.lock().unwrap().busy = true;
                 let reply = self.route(&sess, &mut conn, req);
+                // a verified controller is in the list before it hears that it is in. Removing a pairing forgets it first and
+                // closes the listed connections after, so one removed at this very moment is caught by either of the two.
+                if let Some((_, _, id)) = conn.upgrade.as_ref() {
+                    *sess.controller.lock().unwrap() = Some(id.clone());
+                    self.sessions.lock().unwrap().push(sess.clone());
+                    if self.closed.load(Ordering::SeqCst) || !self.pairings.lock().unwrap().iter().any(|p| p.id == *id) { break 'conn }
+                }
                 if sess.write_raw(&reply.bytes()).is_err() { break 'conn }
-                if let Some((r, w, id)) = conn.upgrade.take() {
+                if let Some((r, w, _)) = conn.upgrade.take() {
                     sess.out.lock().unwrap().enc = Some(w);
                     dec = Some(r);
-                    *sess.controller.lock().unwrap() = Some(id);
-                    self.sessions.lock().unwrap().push(sess.clone());
                 }
                 sess.finish();
                 if reply.close { break 'conn }

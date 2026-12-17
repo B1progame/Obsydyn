@@ -13,24 +13,22 @@ Local preview: `python -m http.server 8765` inside this folder, then open `http:
 
 ## Screenshots and clips
 
-All page media live in `assets/shots/` (WebP stills, WebM and MP4 clips). Overwrite a file with the same name and a 16:9 image to swap it. Sources are the captures in `review/real/`.
+All page media live in `assets/shots/`: captures of the real Obsydyn app on Windows (hidden desktop, muted, profile "Player", city Berlin). No drawn or mock-up screens.
 
 | File | Used in |
 | --- | --- |
-| `hero.webp` | Hero (Home) still, 1600x900. Also the poster of the hero loop |
-| `hero-loop.mp4/.webm` | Hero (Home) loop, 1280x720, 7.8 s, about 1.1 MB and 1.5 MB. Plays over the poster while in view |
-| `clip-row.mp4/.webm`, `clip-row-poster.webp` | Home row recording, Library section |
-| `find-games.webp` | Library section, Find games |
-| `controllers-settings.webp` | Controllers, Settings |
-| `control-center-controller.webp` | Controllers, control center pane |
-| `trophies.webp` | Trophies |
-| `store.webp`, `store-game.webp` | Store |
-| `control-center-network.webp`, `control-center-downloads.webp`, `control-center-perf.webp` | In the box |
-| `game-page-hub.webp` | In the box, game page |
-| `clip-cc.mp4/.webm`, `clip-cc-poster.webp` | Control center recording |
+| `row.mp4/.webm`, `row-poster.webp` | Home: the screen that grows under the headline (1280x720, 9 s, about 1.6 and 1.5 MB) |
+| `cc.webm/.mp4`, `cc-poster.webp` | Chapter 02, control center (7.6 s, about 0.3 MB) |
+| `s-find-games`, `s-trophies`, `s-wrapped`, `s-store`, `s-settings`, `s-home`, `s-apple-home` (`.webp`) | Chapters 01, 03 to 08, each about 40 to 100 KB |
 
-Clips are muted loops with a poster. They play only while in view, have a Pause button, and stay a still poster with reduced motion. The hero loop follows the same pattern. It has no `autoplay` attribute: the observer in `js/main.js` starts it when it is in view, so with reduced motion or without JS it stays on the poster. Keep each clip under about 2 MB. Keep width and height attributes in `index.html` in step if a ratio changes.
+`s-trophies.webp` is cropped to the game's trophy list on purpose. Do not use the trophy room's "Next easiest" strip or the "Button style for your games" overview: both show cut-off text.
+
+The home page has two modes, chosen by a small script in `<head>` (class `stage` or `no-grow` on `<html>`). Wide and tall windows with motion allowed get the growing screen and the sticky stage. Phones, narrow windows, reduced motion and no JavaScript get a plain order: picture, then text. Clips are muted loops that load and play only while visible, with a Pause button. `js/v2.js` does all of this and the release lookup; `css/v2.css` is the shared style. `css/site.css` is only used by `flatpak/index.html` and `404.html`.
+
+`download/index.html` is the download page. It puts the visitor's system first and reads the version and file links from the GitHub API (`#ver`, `#rel-line`, `data-asset`, `data-notes`); without it the links go to `releases/latest`. Old anchors on the home page (`#launchers`, `#controllers`, `#store`, `#phone`, `#people`, `#more`, `#try`, `#install`, `#faq`, `#compare`) still exist.
 
 The 42-second promo film (`promo2/renders/obsydyn-promo-real-42s.mp4`, 38 MB) is not on the page. Keep it out of `site/` unless it is re-encoded to a small size.
 
 Release version and download links are read client-side from the GitHub API, with the plain `releases/latest` link as fallback.
+
+The MP4 is listed first on purpose: some graphics drivers fail to decode VP9 in Chrome (seen in headless Chrome here), and a browser does not fall back after a decode error. WebM stays as a second source.

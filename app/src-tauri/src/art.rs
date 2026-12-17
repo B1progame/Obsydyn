@@ -32,7 +32,7 @@ pub fn sgdb(key: &str, title: &str, steam: Option<&str>) -> Result<Art, String> 
     let by_steam = steam.filter(|s| s.chars().all(|c| c.is_ascii_digit())).and_then(|s| get(&format!("/games/steam/{s}")).ok()).and_then(|v| v["data"]["id"].as_u64());
     let id = match by_steam {
         Some(id) => id,
-        None => get(&format!("/search/autocomplete/{}", enc(title)))?["data"][0]["id"].as_u64().ok_or("not found on SteamGridDB")?,
+        None => pick_hit(title, &get(&format!("/search/autocomplete/{}", enc(title)))?["data"]).ok_or("not found on SteamGridDB")?,
     };
     let first = |path: String| get(&path).ok().and_then(|v| v["data"][0]["url"].as_str().map(String::from));
     Ok(Art {
@@ -40,6 +40,53 @@ pub fn sgdb(key: &str, title: &str, steam: Option<&str>) -> Result<Art, String> 
         hero: first(format!("/heroes/game/{id}")),
         logo: first(format!("/logos/game/{id}")),
     })
+}
+
+/// The hit whose name fits the title. The search always answers with something, and taking the first hit blindly gave
+/// "Sub Folder Game" the cover of "Sub Rosa": no picture is better than the one of another game.
+fn pick_hit(title: &str, hits: &Value) -> Option<u64> {
+    let words = |t: &str| -> Vec<String> { t.to_lowercase().replace(['\'', '’'], "").split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect() };
+    let want = words(title);
+    let score = |name: &str| -> u32 {
+        let have = words(name);
+        if want.is_empty() || have.is_empty() { return 0 }
+        let (a, b) = (want.concat(), have.concat());
+        if a == b { return 100 }
+        let (short, long) = if want.len() <= have.len() { (&want, &have) } else { (&have, &want) };
+        if short.iter().all(|w| long.contains(w)) { return 80 }
+        // small differences in spelling: pairs of letters both names share
+        let pairs = |t: &str| -> Vec<(char, char)> { t.chars().zip(t.chars().skip(1)).collect() };
+        let (x, mut y) = (pairs(&a), pairs(&b));
+        let all = x.len() + y.len();
+        if all == 0 { return 0 }
+        let same = x.iter().filter(|p| y.iter().position(|q| q == *p).map(|i| y.swap_remove(i)).is_some()).count();
+        (200 * same / all) as u32
+    };
+    let mut best: Option<(u32, u64)> = None;
+    for h in hits.as_array()? {
+        let (Some(id), Some(name)) = (h["id"].as_u64(), h["name"].as_str()) else { continue };
+        let n = score(name);
+        if n >= 65 && best.is_none_or(|(b, _)| n > b) { best = Some((n, id)) }
+    }
+    best.map(|(_, id)| id)
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::pick_hit;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_fitting_name_gets_a_cover_by_itself() {
+        let hits = |names: &[&str]| json!(names.iter().enumerate().map(|(i, n)| json!({ "id": i + 1, "name": n })).collect::<Vec<_>>());
+        assert_eq!(pick_hit("Sub Folder Game", &hits(&["Sub Rosa", "Subnautica"])), None);
+        assert_eq!(pick_hit("Hades", &hits(&["Hades II", "Hades"])), Some(2));
+        assert_eq!(pick_hit("LEGO Indiana Jones 2", &hits(&["LEGO® Indiana Jones™ 2: The Adventure Continues"])), Some(1));
+        assert_eq!(pick_hit("Marvels Spider-Man Miles Morales", &hits(&["Marvel's Spider-Man: Miles Morales"])), Some(1));
+        assert_eq!(pick_hit("Totaly Accurate Battle Simulator", &hits(&["Totally Accurate Battle Simulator"])), Some(1));
+        assert_eq!(pick_hit("原神", &hits(&["原神"])), Some(1));
+        assert_eq!(pick_hit("Anything", &json!(null)), None);
+    }
 }
 
 /// Every picture SteamGridDB has for a game, to choose from: (full picture, small preview).

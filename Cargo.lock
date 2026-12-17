@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-adapters"
-version = "0.2.0-beta.25"
+version = "0.2.0-beta.26"
 dependencies = [
  "obsydyn-core",
  "rusqlite",
@@ -2590,7 +2590,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-app"
-version = "0.2.0-beta.25"
+version = "0.2.0-beta.26"
 dependencies = [
  "adblock",
  "base64 0.22.1",
@@ -2632,7 +2632,7 @@ dependencies = [
 
 [[package]]
 name = "obsydyn-core"
-version = "0.2.0-beta.25"
+version = "0.2.0-beta.26"
 dependencies = [
  "getrandom 0.2.17",
  "rusqlite",
