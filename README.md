@@ -251,7 +251,25 @@ More: [wiki, Building](docs/wiki/Building.md) and [Packaging and testing](docs/P
 
 ## Roadmap and ideas
 
-What is built, what is in progress and what comes next is in [ROADMAP.md](ROADMAP.md). Ideas that are not promised yet, each with a rough size, are in [docs/IDEAS.md](docs/IDEAS.md). Release notes are in [docs/releases](docs/releases).
+Nothing below is released yet. This is the plan, and it can change.
+
+**Beta 27 (coming)**
+- Bug fixes, the old-style Wrapped, family codes with Siri and wake-up, ReShade, Liquid Glass look everywhere
+- Google Home through Home Assistant (needs that extra program)
+
+**Beta 28 (coming)**
+- Website login with an online PC manager, an All apps tab with screen time, friends and chat
+- Mod manager, handheld mode (Steam Deck, ROG Ally, Legion Go), performance history per game
+- LAN party mode, play-time limits per weekday
+- Achievements in every game, including an unofficial Epic reader
+- Trailers and screenshots per game
+
+**Later ideas**
+- Cloud saves, save backup and restore, shared controller profiles, game invites
+- HDR and VRR per game, price alerts, game news, couch co-op helper
+- Weekly parent report, a smarter what-to-play-next, quick resume, voice search on TV
+
+More detail is in [ROADMAP.md](ROADMAP.md) and [docs/IDEAS.md](docs/IDEAS.md). Release notes are in [docs/releases](docs/releases).
 
 ## Contributing
 
