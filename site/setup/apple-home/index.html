@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-sub="2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apple Home and Siri with Obsydyn: setup guide</title>
+<meta name="description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/apple-home/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obsydyn">
+<meta property="og:title" content="Apple Home and Siri with Obsydyn: setup guide">
+<meta property="og:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/apple-home/">
+<meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Apple Home and Siri with Obsydyn: setup guide">
+<meta name="twitter:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<link rel="icon" href="../../favicon.ico" sizes="48x48">
+<link rel="icon" href="../../favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preload" href="../../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../css/site.css">
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
+</head>
+<body data-page="setup">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="nav-in glass" data-lens>
+    <a class="brand" href="../../" aria-label="Obsydyn, home"><img src="../../assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <ul class="nav-links">
+      <li><a href="../../#games">Features</a></li>
+      <li><a href="../../#platforms">Platforms</a></li>
+      <li><a href="../../#privacy">Privacy</a></li>
+      <li><a href="../../setup/" aria-current="page">Setup guide</a></li>
+    </ul>
+    <span class="acc-wrap" data-accent-slot></span>
+    <a class="btn pri" href="../../download/">Download</a>
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+  <nav class="sheet glass dark-glass" id="sheet" aria-label="Menu">
+    <a href="../../#games">Features</a>
+    <a href="../../#platforms">Platforms</a>
+    <a href="../../#privacy">Privacy</a>
+    <a href="../../setup/" aria-current="page">Setup guide</a>
+    <a class="btn pri" href="../../download/">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head">
+  <div class="light" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="crumb"><a href="../">Setup guide</a><span aria-hidden="true"> / </span>Apple Home</p>
+    <span class="badge pill">Coming in beta 27</span>
+    <h1>Apple Home and Siri.</h1>
+    <p class="lead">Start a game from the Home app, say it to Siri, or ask for twenty minutes of it. Step by step, with an iPhone and your PC.</p>
+  </div>
+</section>
+<div class="wrap guide">
+  <aside class="toc glass" aria-label="Chapters"><h2>On this page</h2><ol>
+<li><a href="#get">What you get</a></li>
+<li><a href="#need">What you need</a></li>
+<li><a href="#on">Turn it on</a></li>
+<li><a href="#scan">Scan the code</a></li>
+<li><a href="#games">Choose games and use Siri</a></li>
+<li><a href="#play">Play for a set time</a></li>
+<li><a href="#kids">Time codes for children</a></li>
+<li><a href="#wake">Wake the PC</a></li>
+<li><a href="#trouble">When something is off</a></li>
+  </ol></aside>
+  <div>
+<details class="toc-m glass dark-glass"><summary>On this page</summary><ol><li><a href="#get">What you get</a></li>
+<li><a href="#need">What you need</a></li>
+<li><a href="#on">Turn it on</a></li>
+<li><a href="#scan">Scan the code</a></li>
+<li><a href="#games">Choose games and use Siri</a></li>
+<li><a href="#play">Play for a set time</a></li>
+<li><a href="#kids">Time codes for children</a></li>
+<li><a href="#wake">Wake the PC</a></li>
+<li><a href="#trouble">When something is off</a></li>
+</ol></details>
+<section class="chapter" id="get"><span class="num">01</span><h2>What you get</h2>
+<p>Obsydyn can appear in the Apple Home app as a bridge with one switch per game. Then a game starts from the Home app, with Siri, in a scene or from an automation. A second path, a Siri Shortcut, starts a game for a set number of minutes.</p><figure class="flow"><div class="flow-in"><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="20" y="7" width="24" height="50" rx="6"/><path d="M28 50h8"/></svg><strong>iPhone</strong><span>Home app and Siri</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>Wi-Fi</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="11" width="46" height="31" rx="4"/><path d="M22 54h20M32 42v12"/></svg><strong>Your PC</strong><span>Obsydyn runs here</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>HDMI</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="12" width="54" height="35" rx="5"/><path d="M20 56h24M32 47v9"/></svg><strong>Your TV</strong><span>The game appears</span></div></div><figcaption>The phone talks to Obsydyn over your home Wi-Fi. Obsydyn starts the game on the PC, and the PC is already connected to the TV.</figcaption></figure><div class="cards"><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="20" width="48" height="24" rx="12"/><circle cx="44" cy="32" r="7"/></svg><h3>One switch per game</h3><p>Each game you choose becomes a switch you can rename, put in a room and use like any other.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="32" r="22"/><path d="M32 18v15l10 6"/></svg><h3>Play for a set time</h3><p>A Shortcut says how many minutes. When the time is up the game closes and the console locks.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="28" width="36" height="26" rx="6"/><path d="M22 28v-8a10 10 0 0 1 20 0v8"/></svg><h3>Time codes for children</h3><p>A parent makes a code that gives a child more time. Without one, nothing restarts.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 6 16 36h14l-3 22 21-32H34z"/></svg><h3>Wake the PC</h3><p>Wake a sleeping PC with Wake-on-LAN or a Bluetooth controller. Not from a full shutdown.</p></div></div>
+</section>
+<section class="chapter" id="need"><span class="num">02</span><h2>What you need</h2>
+<ul><li><strong>The PC</strong>, switched on, with Obsydyn running. Otherwise the switches show No Response in the Home app.</li><li><strong>An iPhone or iPad</strong> on the same Wi-Fi as the PC. A guest network that separates devices will not work.</li><li><strong>Optional: a HomePod or an Apple TV</strong> as home hub. Siri and automations from outside the house need one. That is Apple's rule, not Obsydyn's.</li><li><strong>For play-for-minutes:</strong> the local API switched on for the home network, its token, and a parent PIN in Settings, Family.</li></ul><p class="note"><strong>Honest status.</strong> The Apple Home bridge was checked against its own test vectors and a program that behaves like a Home app, but it is not yet tested on real hardware: no iPhone, iPad, HomePod or Apple TV so far. Please tell us how it goes.</p>
+</section>
+<section class="chapter" id="on"><span class="num">03</span><h2>Turn it on</h2>
+<ol class="steps"><li><strong>Open the setting.</strong> In Obsydyn open Settings, then <em>Network and devices</em>, then <em>Apple Home</em>.</li><li><strong>Read the notice.</strong> It says that devices on your home network can find Obsydyn, that whoever has the setup code can pair and start the games you chose, and that Obsydyn itself sends nothing to the internet.</li><li><strong>Press Turn on, twice.</strong> The second press confirms. The status line changes from <em>Starting</em> to <em>Running</em>.</li></ol><p>If Windows asks about the firewall the first time, allow Obsydyn on private networks. Obsydyn announces itself with mDNS (<code>_hap._tcp</code>) and listens on TCP port 47811, or another free port if that one is taken.</p>
+</section>
+<section class="chapter" id="scan"><span class="num">04</span><h2>Scan the code</h2>
+<ol class="steps"><li><strong>Show the code.</strong> Press <em>Show the code</em> in the window. It is never shown by itself.</li><li><strong>Add it in the Home app.</strong> On the iPhone or iPad open the Home app, tap <em>Add accessory</em> and scan the code. Or choose <em>More options</em> and type the number.</li><li><strong>Accept the notice.</strong> The Home app says the accessory is not certified. That is expected, because Obsydyn is not an Apple-certified product.</li><li><strong>Hide the code again.</strong> Anyone who sees it can pair.</li></ol><p class="note"><strong>Not certified.</strong> The bridge has no Apple hardware authentication, so some Home app versions show this notice. It does not change how the switches work.</p>
+</section>
+<section class="chapter" id="games"><span class="num">05</span><h2>Choose games and use Siri</h2>
+<ol class="steps"><li><strong>Open the list.</strong> <em>Games in the Home app</em> lists your installed games, with a search and <em>All</em> and <em>None</em>.</li><li><strong>Switch games on.</strong> Each game you switch on becomes a switch in the Home app. <em>Show new games automatically</em> adds games you install later. <em>Show the Obsydyn switch</em> adds one extra switch that brings Obsydyn to the front.</li><li><strong>Rename and place them.</strong> In the Home app give a game a short name and a room, so Siri hears it clearly.</li></ol><table><tr><th>Turn on a game</th><td>&ldquo;Hey Siri, turn on Hollow Skies.&rdquo; The game starts through the normal start of Obsydyn.</td></tr><tr><th>A scene</th><td>&ldquo;Movie night&rdquo; can start a game and dim the lights.</td></tr><tr><th>An automation</th><td>For example start a game when you arrive home. Outside the house this needs a HomePod or Apple TV.</td></tr><tr><th>Show what runs</th><td><em>Show which game is running</em> makes a switch follow the real state.</td></tr><tr><th>Turn off</th><td><em>Turning a switch off closes the game</em> asks it to close like closing its window. Off by default; unsaved progress is not guaranteed.</td></tr></table><p>Profile rules such as bedtime, approval and daily time still apply. A refused start puts the switch back to off. A bridge holds at most 149 switches, so with the Obsydyn switch on, 148 games fit.</p>
+</section>
+<section class="chapter" id="play"><span class="num">06</span><h2>Play for a set time</h2>
+<p>Apple Home switches have no time. For &ldquo;Hey Siri, play Portal for 20 minutes&rdquo; you make a Shortcut once. It calls Obsydyn's local API on your PC.</p><figure class="flow"><div class="flow-in"><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="20" y="7" width="24" height="50" rx="6"/><path d="M28 50h8"/></svg><strong>Shortcut</strong><span>POST /play</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>Wi-Fi</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="11" width="46" height="31" rx="4"/><path d="M22 54h20M32 42v12"/></svg><strong>Obsydyn</strong><span>Starts, then counts</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>HDMI</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="12" width="54" height="35" rx="5"/><path d="M20 56h24M32 47v9"/></svg><strong>TV</strong><span>Closes at the end</span></div></div><figcaption>The Shortcut sends one request with the game and the minutes. Obsydyn starts the game and runs the clock.</figcaption></figure><h3>Before you start</h3><ol class="steps"><li>In Obsydyn open Settings, <em>Local API</em>, and switch the API on for the home network.</li><li>Copy the <em>API token</em> shown there. Treat it like a password.</li><li>Make a parent PIN in Settings, <em>Family</em>. Without one nothing can lock.</li><li>Find the PC's address on your network, for example in your router. The API listens on port 47810. Give the PC a fixed address in the router so it stays the same.</li></ol><h3>The Shortcut, once</h3><ol class="steps"><li>Open the <strong>Shortcuts</strong> app, tap <strong>+</strong>, and name the shortcut <em>Play game</em>.</li><li>Add <strong>Ask for Input</strong> (type Text) with the question <em>Which game?</em>. Add a second one (type Number) with the question <em>How many minutes?</em>.</li><li>Add <strong>Get contents of URL</strong>. Build the URL from the address and the two answers:<div class="cmd"><code class="">http://&lt;pc-ip&gt;:47810/play?game=&lt;first answer&gt;&amp;minutes=&lt;second answer&gt;</code><button type="button" data-copy>Copy</button></div>Open <em>Show More</em>, set <em>Method</em> to <strong>POST</strong>, and add a header <code>Authorization</code> with the value <code>Bearer </code> followed by your token.</li><li>Say <em>&ldquo;Hey Siri, Play game&rdquo;</em> and answer the two questions.</li><li>For one fixed game, make a second shortcut named <em>Play Portal for 20 minutes</em> with the game and minutes typed into the URL and no questions.</li><li>Make a shortcut <em>Stop the game</em> with the URL <code>http://&lt;pc-ip&gt;:47810/stop</code>, method POST, and the same header.</li></ol><table><tr><th>Action</th><td>Get contents of URL</td></tr><tr><th>Method</th><td>POST</td></tr><tr><th>Header</th><td>Authorization: Bearer &lt;token&gt;</td></tr><tr><th>URL</th><td>http://&lt;pc-ip&gt;:47810/play?game=&hellip;&amp;minutes=&hellip;</td></tr><tr><th>Stop</th><td>POST http://&lt;pc-ip&gt;:47810/stop</td></tr><tr><th>State</th><td>GET http://&lt;pc-ip&gt;:47810/kid shows the lock, the running time and open codes</td></tr></table><p>The game name can be a part of the title if only one game fits. If more than one fits, the answer says so. The clock starts when the game has really started.</p><p class="note"><strong>Voice safety.</strong> Use your own voice only: in the Home app, Siri, turn on <em>Recognise My Voice</em> for the HomePod, so a child cannot run the shortcut with a spoken sentence.</p>
+</section>
+<section class="chapter" id="kids"><span class="num">07</span><h2>Time codes for children</h2>
+<p>When a played time runs out, the child gets a warning 5 minutes and 1 minute before the end. Then the game is asked to close, and ended 30 seconds later if it does not. Then Obsydyn locks.</p><ol class="steps"><li><strong>While locked,</strong> games are refused until the parent PIN, or a time code from a parent, is entered.</li><li><strong>The voice path is locked too.</strong> While the console is locked, <code>/play</code> answers <em>locked</em>, so nobody can start again by voice.</li><li><strong>A parent makes a code</strong> in Obsydyn, Time codes: minutes, one game or any, and how long the code stays valid. Time codes need a parent PIN, so a child cannot make one.</li><li><strong>The child types the code</strong> with the controller on the lock screen.</li></ol>
+</section>
+<section class="chapter" id="wake"><span class="num">08</span><h2>Wake the PC</h2>
+<p>A sleeping PC cannot start a game. Two ways wake it. Neither works from a full shutdown.</p><h3>By controller (Bluetooth)</h3><ol class="steps"><li>Open Settings, <em>Time codes</em>, <em>Voice and wake-up</em> and press <em>Open Device Manager</em>. Obsydyn never switches this on for you.</li><li>Open <em>Bluetooth</em>, double-click your adapter, <em>Power Management</em>, and tick <em>Allow this device to wake the computer</em>.</li><li>Now the PS button wakes the PC from sleep. Some PCs also need a BIOS option such as <em>Wake on USB</em>. The screen shows whether Windows lists a Bluetooth device as able to wake.</li></ol><h3>By voice or phone (Wake-on-LAN)</h3><ol class="steps"><li>In the BIOS switch on <em>Wake on LAN</em> (or <em>Power on by PCI-E</em>).</li><li>In Device Manager open the network adapter. Under Advanced set <em>Wake on Magic Packet</em> to Enabled. Under Power Management tick <em>Allow this device to wake the computer</em> and <em>Only allow a magic packet</em>.</li><li>Switch off <em>Fast startup</em> in the power options. Use a cable: over Wi-Fi it works on very few PCs.</li></ol><p class="note"><strong>A sleeping PC cannot send the packet itself.</strong> Apple Shortcuts cannot send a magic packet. The packet must come from a device that stays on: the router, Home Assistant, or a second PC or Steam Deck with Obsydyn on. On that device save this PC's address as <em>PC to wake</em>. Its phone page then shows a <em>Wake the PC</em> button, and <code>POST /wake</code> with the token sends the packet, so a Shortcut can use it.</p>
+</section>
+<section class="chapter" id="trouble"><span class="num">09</span><h2>When something is off</h2>
+<details><summary>The Home app does not find Obsydyn.</summary><div><p>The phone and the PC must be on the same network, not a guest network. If you refused the Windows firewall question, allow Obsydyn on private networks in the firewall settings. Obsydyn shows Running even then, because opening the port works. The window shows a hint under the code while nothing is paired.</p></div></details><details><summary>The switches show No Response.</summary><div><p>The PC is off, asleep, or Obsydyn is not running. Wake it or start Obsydyn.</p></div></details><details><summary>A switch goes back to off.</summary><div><p>Obsydyn refused the start, for example because of bedtime, approval or the daily time in the profile.</p></div></details><details><summary>The Shortcut cannot connect.</summary><div><p>Check the PC's address and port 47810, that the API is on for the home network, and that the header value has the word Bearer and a space before the token. A request from a web page is always refused; the Shortcuts app is not a web page.</p></div></details><details><summary>The answer is unauthorized.</summary><div><p>The token is wrong or old. <em>New token</em> in Settings makes the old one stop working. Copy the new one into the Shortcut.</p></div></details><details><summary>The answer is locked.</summary><div><p>The console is locked after a played time ended. Enter the parent PIN or a time code from a parent.</p></div></details><details><summary>The Home app wants a new pairing.</summary><div><p><em>New code</em> makes new keys and a new code, so the Home app sees a new bridge. <em>Reset pairing</em> forgets every device but keeps the same code. <em>Remove</em> forgets one device. Each needs a second press.</p></div></details><details><summary>Siri does not work away from home.</summary><div><p>That needs a HomePod or an Apple TV as home hub, and remote access turned on in Apple's Home settings. Obsydyn itself sends nothing to the internet.</p></div></details><p>Reference: <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/apple-home.md">Apple Home on GitHub</a>.</p>
+</section>
+<p class="note"><strong>Not on real hardware yet.</strong> This guide describes the feature as built for beta 27. Beta 26 is the released version and does not have it. Next: <a href="../google-home/">Google Home through Home Assistant</a>.</p>
+  </div>
+</div>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="../../"><img src="../../assets/mark.webp" alt="" width="30" height="30" loading="lazy">Obsydyn</a>
+      <p class="fine" style="max-width:34em">Source-available and free for personal use. Game and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="../../download/">Download</a>
+      <a href="../../setup/">Setup guide</a>
+      <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+      <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+      <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+<script src="../../js/site.js" defer></script>
+</body>
+</html>

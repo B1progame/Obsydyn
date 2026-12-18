@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-sub="2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Home with Obsydyn through Home Assistant: setup guide</title>
+<meta name="description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/google-home/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obsydyn">
+<meta property="og:title" content="Google Home with Obsydyn through Home Assistant: setup guide">
+<meta property="og:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/google-home/">
+<meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Google Home with Obsydyn through Home Assistant: setup guide">
+<meta name="twitter:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<link rel="icon" href="../../favicon.ico" sizes="48x48">
+<link rel="icon" href="../../favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preload" href="../../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../css/site.css">
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
+</head>
+<body data-page="setup">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="nav-in glass" data-lens>
+    <a class="brand" href="../../" aria-label="Obsydyn, home"><img src="../../assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <ul class="nav-links">
+      <li><a href="../../#games">Features</a></li>
+      <li><a href="../../#platforms">Platforms</a></li>
+      <li><a href="../../#privacy">Privacy</a></li>
+      <li><a href="../../setup/" aria-current="page">Setup guide</a></li>
+    </ul>
+    <span class="acc-wrap" data-accent-slot></span>
+    <a class="btn pri" href="../../download/">Download</a>
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+  <nav class="sheet glass dark-glass" id="sheet" aria-label="Menu">
+    <a href="../../#games">Features</a>
+    <a href="../../#platforms">Platforms</a>
+    <a href="../../#privacy">Privacy</a>
+    <a href="../../setup/" aria-current="page">Setup guide</a>
+    <a class="btn pri" href="../../download/">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head">
+  <div class="light" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="crumb"><a href="../">Setup guide</a><span aria-hidden="true"> / </span>Google Home</p>
+    <span class="badge pill">Coming in beta 27</span>
+    <h1>Google Home.</h1>
+    <p class="lead">Say it to Google, Home Assistant runs the script, Obsydyn starts the game. Step by step.</p>
+  </div>
+</section>
+<div class="wrap guide">
+  <aside class="toc glass" aria-label="Chapters"><h2>On this page</h2><ol>
+<li><a href="#get">What you get</a></li>
+<li><a href="#need">What you need</a></li>
+<li><a href="#ha">Install Home Assistant</a></li>
+<li><a href="#obsydyn">Turn it on in Obsydyn</a></li>
+<li><a href="#paste">Paste, set the token, restart</a></li>
+<li><a href="#google">Show the scripts to Google</a></li>
+<li><a href="#voice">Voice commands</a></li>
+<li><a href="#find">Finding the PC</a></li>
+<li><a href="#trouble">When something is off</a></li>
+  </ol></aside>
+  <div>
+<details class="toc-m glass dark-glass"><summary>On this page</summary><ol><li><a href="#get">What you get</a></li>
+<li><a href="#need">What you need</a></li>
+<li><a href="#ha">Install Home Assistant</a></li>
+<li><a href="#obsydyn">Turn it on in Obsydyn</a></li>
+<li><a href="#paste">Paste, set the token, restart</a></li>
+<li><a href="#google">Show the scripts to Google</a></li>
+<li><a href="#voice">Voice commands</a></li>
+<li><a href="#find">Finding the PC</a></li>
+<li><a href="#trouble">When something is off</a></li>
+</ol></details>
+<section class="chapter" id="get"><span class="num">01</span><h2>What you get</h2>
+<p>Google Home cannot call Obsydyn directly. Google offers no keyless way for a routine to send a web request to a PC, and a custom Google smart home action needs a Google Cloud project, which Obsydyn cannot ship. So the path goes through <strong>Home Assistant</strong>, a free program for your home network. Obsydyn copies a ready configuration for it.</p><figure class="flow"><div class="flow-in"><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="8" width="32" height="48" rx="8"/><circle cx="32" cy="36" r="8"/><circle cx="32" cy="19" r="2"/></svg><strong>Google Home</strong><span>&ldquo;Hey Google&hellip;&rdquo;</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>Google</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 31 32 10l23 21M15 27v27h34V27"/><rect x="26" y="38" width="12" height="16" rx="2"/></svg><strong>Home Assistant</strong><span>Runs your scripts</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>Wi-Fi</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="11" width="46" height="31" rx="4"/><path d="M22 54h20M32 42v12"/></svg><strong>Your PC</strong><span>Obsydyn local API</span></div><span class="arr" aria-hidden="true"><svg viewBox="0 0 56 16" width="56" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h50M45 2l7 6-7 6"/></svg><em>HDMI</em></span><div class="nd"><svg class="ico" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="12" width="54" height="35" rx="5"/><path d="M20 56h24M32 47v9"/></svg><strong>Your TV</strong><span>The game appears</span></div></div><figcaption>Your voice goes to Google, Google asks Home Assistant to run a script, and the script sends one request to Obsydyn on the PC.</figcaption></figure><div class="cards"><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 6 16 36h14l-3 22 21-32H34z"/></svg><h3>Scripts as scenes</h3><p>Each script appears in the Google Home app as a scene you can say or put in a routine.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="32" r="22"/><path d="M32 18v15l10 6"/></svg><h3>Play for a set time</h3><p>A script starts a game for the minutes you set. After that it closes and locks.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="28" width="36" height="26" rx="6"/><path d="M22 28v-8a10 10 0 0 1 20 0v8"/></svg><h3>Time codes</h3><p>A child needs a time code from a parent to continue, as with Siri.</p></div><div class="card"><svg class="ico" viewBox="0 0 64 64" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 46a11 11 0 0 1-1-22 15 15 0 0 1 29-3 12 12 0 0 1 1 25z"/></svg><h3>Stays at home</h3><p>Nothing leaves your network except what Google gets for the voice command.</p></div></div>
+</section>
+<section class="chapter" id="need"><span class="num">02</span><h2>What you need</h2>
+<ul><li><strong>Obsydyn on the PC</strong>, with <em>Home network</em> turned on under Settings, Network and devices, Local API. Anyone on your network who has the token can start games, so use it only on a network you trust.</li><li><strong>Home Assistant</strong> on the same network: a Raspberry Pi, a mini PC or a container.</li><li><strong>A link from Home Assistant to Google:</strong> either Home Assistant Cloud (paid, one switch for Google) or the manual Google Assistant integration (free, needs a Google Cloud project).</li><li><strong>A parent PIN</strong> in Obsydyn, Settings, Family, if you want the time to lock.</li></ul><p class="note"><strong>Honest status.</strong> The configuration is generated by Obsydyn and checked by tests, but it is not yet tested on real hardware: no real Google Home and no real Home Assistant so far. If you only have an iPhone, use the <a href="../apple-home/">Apple Home guide</a>.</p>
+</section>
+<section class="chapter" id="ha"><span class="num">03</span><h2>Install Home Assistant</h2>
+<p>If you already run Home Assistant, skip to the next chapter. Otherwise choose the way that fits your hardware on the official page and follow it.</p><ol class="steps"><li>Open the <a href="https://www.home-assistant.io/installation/" rel="noopener">official installation page</a> and pick your device.</li><li>Finish the first-start steps and open Home Assistant in a browser on your network.</li><li>Make sure you can edit <code>configuration.yaml</code> and <code>secrets.yaml</code>. The File editor add-on or the Studio Code Server add-on does this from the browser.</li></ol>
+</section>
+<section class="chapter" id="obsydyn"><span class="num">04</span><h2>Turn it on in Obsydyn</h2>
+<ol class="steps"><li><strong>Open the setting.</strong> Settings, <em>Network and devices</em>, <em>Local API</em>.</li><li><strong>Choose the home network.</strong> Set the API to the home network option. It is off by default, and the this-PC-only option cannot be reached by Home Assistant.</li><li><strong>Note the token.</strong> The <em>API token</em> row shows it. You need it in a minute.</li><li><strong>Press Copy for Home Assistant.</strong> The row is called <em>Home Assistant and Google Home</em>. The text holds the address of the PC and a place for the token. The token is never copied.</li></ol><p>Give the PC a fixed address in your router, so the address in the copied text stays right.</p>
+</section>
+<section class="chapter" id="paste"><span class="num">05</span><h2>Paste, set the token, restart</h2>
+<ol class="steps"><li><strong>Paste into configuration.yaml.</strong> Put the copied text into <code>configuration.yaml</code>, or into a package file. It looks like this, with your own address:<div class="cmd"><code class="blk">rest_command:
+  obsydyn_play:
+    url: &quot;http://192.168.1.20:47810/play?game={{ game | urlencode }}&amp;minutes={{ minutes | default(30) }}&quot;
+    method: POST
+    headers:
+      Authorization: !secret obsydyn_token_header
+    timeout: 20
+  obsydyn_stop:
+    url: &quot;http://192.168.1.20:47810/stop&quot;
+    method: POST
+    headers:
+      Authorization: !secret obsydyn_token_header
+  obsydyn_wake:
+    url: &quot;http://192.168.1.20:47810/wake&quot;
+    method: POST
+    headers:
+      Authorization: !secret obsydyn_token_header
+
+script:
+  obsydyn_play_30:
+    alias: &quot;Play my game for 30 minutes&quot;
+    sequence:
+      - action: rest_command.obsydyn_play
+        data:
+          game: &quot;YOUR GAME NAME&quot;
+          minutes: 30
+  obsydyn_stop:
+    alias: &quot;Stop the game&quot;
+    sequence:
+      - action: rest_command.obsydyn_stop
+  obsydyn_wake:
+    alias: &quot;Wake the game PC&quot;
+    sequence:
+      - action: rest_command.obsydyn_wake</code><button type="button" data-copy>Copy</button></div></li><li><strong>Put the token in secrets.yaml.</strong> Add one line, the word Bearer, a space, then your token:<div class="cmd"><code class="">obsydyn_token_header: Bearer PASTE_YOUR_TOKEN_HERE</code><button type="button" data-copy>Copy</button></div>Keep this file private. Do not share it or put it in a public repository.</li><li><strong>Edit the names.</strong> Change <code>YOUR GAME NAME</code> and the alias of the play script. Copy the script once per game or length you want. The alias is what you say to Google.</li><li><strong>Restart Home Assistant.</strong> Check the configuration first under Developer tools, then restart.</li><li><strong>Test a script.</strong> Open Settings, Automations and scenes, Scripts, and run one. The game starts on the PC for the time you set.</li></ol><p>More about the pieces: <a href="https://www.home-assistant.io/integrations/rest_command/" rel="noopener">REST command</a> and <a href="https://www.home-assistant.io/docs/configuration/secrets/" rel="noopener">secrets</a> in the Home Assistant documentation.</p>
+</section>
+<section class="chapter" id="google"><span class="num">06</span><h2>Show the scripts to Google</h2>
+<p>Pick one of the two ways. Both are Home Assistant features with their own official guides.</p><table><tr><th>Home Assistant Cloud</th><td>Paid, simplest. In Home Assistant open Settings, Home Assistant Cloud, Google Assistant, and switch the scripts on. <a href="https://www.home-assistant.io/cloud/" rel="noopener">About Home Assistant Cloud</a></td></tr><tr><th>Manual integration</th><td>Free, needs a Google Cloud project. Follow the official guide, then list the scripts in the <code>google_assistant</code> entity config. <a href="https://www.home-assistant.io/integrations/google_assistant/" rel="noopener">Google Assistant integration</a></td></tr></table><p>In the Google Home app the scripts then appear as scenes. Say them, or put them in a routine.</p>
+</section>
+<section class="chapter" id="voice"><span class="num">07</span><h2>Voice commands</h2>
+<p>Home Assistant shows scripts to Google as scenes, so the phrase starts with <em>activate</em>.</p><table><tr><th>Start a game</th><td>&ldquo;Hey Google, activate Play my game for 30 minutes.&rdquo; Use the alias of your script.</td></tr><tr><th>Stop</th><td>&ldquo;Hey Google, activate Stop the game.&rdquo;</td></tr><tr><th>Wake the PC</th><td>&ldquo;Hey Google, activate Wake the game PC.&rdquo; The PC must be asleep, not shut down, and Wake-on-LAN set up.</td></tr><tr><th>In a routine</th><td>Use a script as an action, for example together with the lights.</td></tr></table><p>When the time ends Obsydyn warns the child 5 minutes and 1 minute before, closes the game, and locks. While it is locked <code>/play</code> answers <em>locked</em>. A parent opens it with the PIN or a time code. The same <code>/stop</code>, <code>/kid</code> and <code>/wake</code> requests exist; see <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/local-api.md">the local API reference</a>.</p>
+</section>
+<section class="chapter" id="find"><span class="num">08</span><h2>Finding the PC</h2>
+<p>While the home network option is on, Obsydyn announces itself on the network as <code>_obsydyn._tcp</code> (mDNS) with its port. Tools that browse mDNS can find it. Home Assistant does not use this by itself: you still need the address in the pasted text. That is why a fixed address in the router helps.</p>
+</section>
+<section class="chapter" id="trouble"><span class="num">09</span><h2>When something is off</h2>
+<details><summary>The script runs but nothing starts.</summary><div><p>Check that the PC is on and Obsydyn is running, that the API is on for the home network, and that the address in the YAML is the PC's current address. The Home Assistant log shows the answer Obsydyn gave.</p></div></details><details><summary>The answer is unauthorized.</summary><div><p>The token is wrong or old, or the line in <code>secrets.yaml</code> lacks the word Bearer and a space. <em>New token</em> in Obsydyn makes the old one stop working.</p></div></details><details><summary>The answer is locked.</summary><div><p>A played time ended and the console is locked. Enter the parent PIN or a time code from a parent.</p></div></details><details><summary>More than one game fits.</summary><div><p>The name in the script is part of several titles. Use a longer name.</p></div></details><details><summary>Google does not list my scripts.</summary><div><p>Check that they are switched on in Home Assistant Cloud, or listed in the <code>google_assistant</code> config, and that Home Assistant is linked in the Google Home app.</p></div></details><details><summary>The Wake script does nothing.</summary><div><p>A sleeping PC cannot run its own API. The packet must come from a device that stays on, such as the router, Home Assistant, or a second PC with Obsydyn. Wake-on-LAN also needs the BIOS and network adapter settings described in the <a href="../apple-home/#wake">Apple Home guide</a>, and works from sleep, not from a full shutdown.</p></div></details><p>Reference: <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/google-home.md">Google Home on GitHub</a>.</p>
+</section>
+<p class="note"><strong>Not on real hardware yet.</strong> This guide describes the feature as built for beta 27. Beta 26 is the released version and does not have it. See also <a href="../apple-home/">Apple Home and Siri</a>.</p>
+  </div>
+</div>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="../../"><img src="../../assets/mark.webp" alt="" width="30" height="30" loading="lazy">Obsydyn</a>
+      <p class="fine" style="max-width:34em">Source-available and free for personal use. Game and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="../../download/">Download</a>
+      <a href="../../setup/">Setup guide</a>
+      <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+      <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+      <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+<script src="../../js/site.js" defer></script>
+</body>
+</html>

@@ -99,7 +99,7 @@
   var det = detect(), choice = det.key;
   var saved = store.get('obsydyn-os'); if (saved && OS[saved]) choice = saved;
   var onSub = root.hasAttribute('data-sub');          /* page lives one folder down */
-  var base = onSub ? '../' : '';
+  var base = onSub ? (root.getAttribute('data-sub') === '2' ? '../../' : '../') : '';
   var onDl = d.body.getAttribute('data-page') === 'download';
   var rel = null;                                      /* the release, once GitHub answered */
   var LATEST = 'https://github.com/B1progame/Obsydyn/releases/latest';

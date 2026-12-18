@@ -462,3 +462,36 @@ footer{position:relative;padding:clamp(40px,5vw,64px) 0 clamp(40px,5vw,64px);bor
 .big .btn,.file .btn{max-width:100%;white-space:normal;text-align:center;flex-wrap:wrap;justify-content:center}
 .big,.file>div{min-width:0}
 .chapter .steps+p,.chapter .steps+.note{margin-top:22px}
+
+/* setup sub-guides: flow diagram, cards, code blocks */
+.crumb{margin:0 0 18px;font-size:.92rem;color:var(--t2)}
+.crumb a{color:var(--t2)}
+.badge.pill{margin:0 0 18px;margin-left:0;display:inline-block}
+.flow{margin:28px 0 0;padding:clamp(18px,3vw,32px);border-radius:var(--r-l);background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line);color:var(--a)}
+.flow-in{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.flow .nd{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.flow .nd .ico{color:var(--a);margin-bottom:4px}
+.flow .nd strong{color:var(--t1);font-weight:500;font-size:1rem}
+.flow .nd span{color:var(--t2);font-size:.86rem;line-height:1.3}
+.flow .arr{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--a);opacity:.85}
+.flow .arr em{font-style:normal;font-size:.78rem;color:var(--t2)}
+.flow figcaption{margin-top:20px;padding-top:16px;border-top:1px solid var(--line2);color:var(--t2);font-size:.92rem;max-width:44em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin-top:22px}
+.card{padding:22px;border-radius:var(--r-m);background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line)}
+.card .ico{color:var(--a)}
+.chapter .card h3{margin:14px 0 6px;font-size:1.25rem}
+.card p{margin:0;color:var(--t2);font-size:.95rem}
+.cmd code.blk{white-space:pre;font:.84rem/1.55 var(--mono);max-height:420px;overflow:auto}
+.steps .cmd{margin:14px 0 10px}
+.chapter ul{max-width:44em;color:var(--t2)}
+.chapter ul li{margin:8px 0}
+.chapter ul strong{color:var(--t1)}
+@media (max-width:760px){
+  .flow-in{flex-direction:column;gap:6px}
+  .flow .nd{flex-direction:row;text-align:left;gap:14px;width:100%;flex:none;flex-wrap:wrap}
+  .flow .nd .ico{margin:0;flex:none}
+  .flow .nd strong,.flow .nd span{flex:1 1 calc(100% - 80px)}
+  .flow .nd span{margin-top:-4px;margin-left:66px;flex-basis:100%}
+  .flow .arr{flex-direction:row;gap:10px;padding-left:12px}
+  .flow .arr svg{transform:rotate(90deg);width:36px;height:16px}
+}
