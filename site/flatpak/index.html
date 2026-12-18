@@ -1,69 +1,80 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-sub>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Obsydyn for Linux: install with Flatpak and get updates</title>
-<meta name="description" content="Install Obsydyn from the terminal with Flatpak and let your system keep it up to date.">
-<meta name="robots" content="noindex,nofollow">
-<link rel="canonical" href="https://b1progame.github.io/Obsydyn/flatpak/">
-<meta name="theme-color" content="#06070c">
+<title>Install Obsydyn with Flatpak</title>
+<meta name="description" content="Install Obsydyn with Flatpak and keep it up to date.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../css/site.css">
-<style>.fp-hero{padding:clamp(120px,16vh,170px) 0 clamp(24px,4vw,48px)}.fp-hero h1{font-size:clamp(2.4rem,6vw,4.8rem)}.fp-hero::before{content:"";position:absolute;inset:0 0 auto;height:420px;z-index:-1;background:radial-gradient(50% 60% at 70% 20%,rgba(138,164,255,.2),transparent 70%)}.fp-hero{position:relative;isolation:isolate}.small-nav{position:fixed;inset:12px 0 auto;z-index:50;pointer-events:none}.small-nav .bar{pointer-events:auto}.cmd+.cmd{margin-top:10px}.alt{margin-top:14px;font-size:.95rem}</style>
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
 </head>
-<body>
+<body data-page="flatpak">
 <a class="skip" href="#main">Skip to content</a>
-<header class="small-nav"><div class="bar nav-bar" style="width:min(var(--w),100% - 24px);margin-inline:auto;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;border-radius:999px;background:rgba(14,17,34,.78);backdrop-filter:blur(26px) saturate(1.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 0 0 1px rgba(255,255,255,.1)">
-  <a class="brand" href="../"><img src="../assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
-  <a class="btn sm" href="../">Back to the site</a>
-</div></header>
-<main id="main">
-<section class="fp-hero"><div class="wrap">
-  <span class="cap">Linux, Bazzite, Steam Deck style systems</span>
-  <h1 style="margin:14px 0 22px">Install with Flatpak. Stay up to date.</h1>
-  <p class="lead">One command installs Obsydyn, and your system updates it for you from then on.</p>
-</div></section>
-
-<section class="wrap" style="padding-bottom:clamp(60px,8vw,110px)">
-  <div class="steps">
-    <div class="step">
-      <h2>Install in one line</h2>
-      <p>This adds Obsydyn's repository and installs the app in your own account. No root needed.</p>
-      <div class="cmd"><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy>Copy</button></div>
-      <p class="alt">Prefer clicking? <a href="../obsydyn.flatpakref">Open the .flatpakref file</a> with GNOME Software or KDE Discover.</p>
-    </div>
-    <div class="step">
-      <h2>Or add the repository yourself</h2>
-      <p>Two commands, and you can install or reinstall by name any time.</p>
-      <div class="cmd"><code>flatpak remote-add --user --if-not-exists obsydyn https://b1progame.github.io/Obsydyn/obsydyn.flatpakrepo</code><button type="button" data-copy>Copy</button></div>
-      <div class="cmd"><code>flatpak install --user obsydyn dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div>
-    </div>
-    <div class="step">
-      <h2>Start it</h2>
-      <p>Find Obsydyn in your app menu, or run:</p>
-      <div class="cmd"><code>flatpak run dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div>
-      <p class="note">Obsydyn is a launcher, so the Flatpak may read your game folders and start games on the host system. That is what it needs to do its job.</p>
-    </div>
-    <div class="step">
-      <h2>Updates</h2>
-      <p>Update by hand any time:</p>
-      <div class="cmd"><code>flatpak update</code><button type="button" data-copy>Copy</button></div>
-      <p style="margin-top:14px">Or do nothing. GNOME Software and KDE Discover list new versions and can install them automatically. On Bazzite, the system's own update service also updates Flatpak apps, so Obsydyn follows along with everything else.</p>
-    </div>
-    <div class="step">
-      <h2>Uninstall</h2>
-      <div class="cmd"><code>flatpak uninstall --user dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div>
-      <p style="margin-top:14px">Add <code>--delete-data</code> to remove your profiles and settings too. To drop the repository as well:</p>
-      <div class="cmd"><code>flatpak remote-delete --user obsydyn</code><button type="button" data-copy>Copy</button></div>
-    </div>
+<header class="nav">
+  <div class="nav-in glass" data-lens>
+    <a class="brand" href="../" aria-label="Obsydyn, home"><img src="../assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <ul class="nav-links">
+      <li><a href="../#games" aria-current="page">Features</a></li>
+      <li><a href="../#platforms" aria-current="page">Platforms</a></li>
+      <li><a href="../#privacy" aria-current="page">Privacy</a></li>
+      <li><a href="../setup/">Setup guide</a></li>
+    </ul>
+    <span class="acc-wrap" data-accent-slot></span>
+    <a class="btn pri" href="../download/">Download</a>
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
   </div>
-  <p class="note" style="margin-top:clamp(36px,5vw,64px)">Other formats (AppImage, .deb, .rpm) and the Windows installer are on the <a href="https://github.com/B1progame/Obsydyn/releases/latest">latest release</a>. Obsydyn is a beta, source-available and free for personal use.</p>
+  <nav class="sheet glass dark-glass" id="sheet" aria-label="Menu">
+    <a href="../#games" aria-current="page">Features</a>
+    <a href="../#platforms" aria-current="page">Platforms</a>
+    <a href="../#privacy" aria-current="page">Privacy</a>
+    <a href="../setup/">Setup guide</a>
+    <a class="btn pri" href="../download/">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head">
+  <div class="light" aria-hidden="true"></div>
+  <div class="wrap">
+    <h1>Install with Flatpak.</h1>
+    <p class="lead">Linux, Bazzite and similar systems. One command installs Obsydyn, and your system updates it from then on.</p>
+  </div>
 </section>
+<div class="wrap" style="padding-bottom:clamp(80px,10vw,160px)"><div class="chapter" style="max-width:52em;padding-top:0;border:0">
+<ol class="steps">
+<li><strong>Install in one line.</strong> Adds the repository and installs the app in your own account. No root needed.<div class="cmd"><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy>Copy</button></div><p style="margin-top:12px">Prefer clicking? <a href="../obsydyn.flatpakref">Open the .flatpakref file</a> with GNOME Software or KDE Discover.</p></li>
+<li><strong>Or add the repository yourself.</strong> Two commands, and you can install or reinstall by name any time.<div class="cmd"><code>flatpak remote-add --user --if-not-exists obsydyn https://b1progame.github.io/Obsydyn/obsydyn.flatpakrepo</code><button type="button" data-copy>Copy</button></div><div class="cmd"><code>flatpak install --user obsydyn dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div></li>
+<li><strong>Start it.</strong> From the app menu, or:<div class="cmd"><code>flatpak run dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div></li>
+<li><strong>Updates.</strong> Update by hand any time, or let GNOME Software or KDE Discover do it. On Bazzite the system update also updates Flatpak apps.<div class="cmd"><code>flatpak update</code><button type="button" data-copy>Copy</button></div></li>
+<li><strong>Uninstall.</strong> Add --delete-data to remove profiles and settings too.<div class="cmd"><code>flatpak uninstall --user dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div><div class="cmd"><code>flatpak remote-delete --user obsydyn</code><button type="button" data-copy>Copy</button></div></li>
+</ol>
+<p class="note">Obsydyn is a launcher, so the Flatpak may read your game folders and start games on the host system. Other formats and the Windows installer are on the <a href="../download/">download page</a>. Next: the <a href="../setup/#bazzite">setup guide</a>.</p>
+</div></div>
 </main>
-<script src="../js/copy.js" defer></script>
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="../"><img src="../assets/mark.webp" alt="" width="30" height="30" loading="lazy">Obsydyn</a>
+      <p class="fine" style="max-width:34em">Source-available and free for personal use. Game and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="../download/">Download</a>
+      <a href="../setup/">Setup guide</a>
+      <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+      <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+      <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+<script src="../js/site.js" defer></script>
 </body>
 </html>

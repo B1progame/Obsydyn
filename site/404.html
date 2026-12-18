@@ -4,19 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Obsydyn</title>
+<meta name="description" content="This page does not exist.">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
 <base href="/Obsydyn/">
-<link rel="icon" href="favicon-32.png" type="image/png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
 </head>
-<body>
-<main style="min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(50% 50% at 50% 40%,rgba(138,164,255,.18),transparent 70%)">
-  <div>
-    <img src="assets/mark.webp" alt="" width="64" height="64" style="margin:0 auto 28px;border-radius:18px">
-    <h1 style="font-size:clamp(2.4rem,7vw,5rem)">That row is empty.</h1>
-    <p style="margin:18px auto 32px">There is no page at this address. Home has everything.</p>
-    <a class="btn pri" href="./">Back to Obsydyn</a> <a class="btn" href="download/">Download</a>
+<body data-page="nf">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="nav-in glass" data-lens>
+    <a class="brand" href="./" aria-label="Obsydyn, home"><img src="./assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <ul class="nav-links">
+      <li><a href="./#games" aria-current="page">Features</a></li>
+      <li><a href="./#platforms" aria-current="page">Platforms</a></li>
+      <li><a href="./#privacy" aria-current="page">Privacy</a></li>
+      <li><a href="./setup/">Setup guide</a></li>
+    </ul>
+    <span class="acc-wrap" data-accent-slot></span>
+    <a class="btn pri" href="./download/">Download</a>
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
   </div>
+  <nav class="sheet glass dark-glass" id="sheet" aria-label="Menu">
+    <a href="./#games" aria-current="page">Features</a>
+    <a href="./#platforms" aria-current="page">Platforms</a>
+    <a href="./#privacy" aria-current="page">Privacy</a>
+    <a href="./setup/">Setup guide</a>
+    <a class="btn pri" href="./download/">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="nf">
+  <div class="light" aria-hidden="true"></div>
+  <div>
+    <h1>That row is empty.</h1>
+    <p class="lead">There is no page at this address. Home has everything, and the setup guide has the rest.</p>
+    <div class="btns"><a class="btn pri lg" href="./"><span>Back to Obsydyn</span></a><a class="btn lg glass" href="download/" data-lens><span>Download</span></a></div>
+  </div>
+</section>
 </main>
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="./"><img src="./assets/mark.webp" alt="" width="30" height="30" loading="lazy">Obsydyn</a>
+      <p class="fine" style="max-width:34em">Source-available and free for personal use. Game and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="./download/">Download</a>
+      <a href="./setup/">Setup guide</a>
+      <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+      <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+      <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+<script src="./js/site.js" defer></script>
 </body>
 </html>

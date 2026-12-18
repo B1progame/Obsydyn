@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-sub>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Obsydyn setup guide: install, first start, stores, controller, phone</title>
+<meta name="description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Apple Home, updates, the background recorder and troubleshooting.">
+<link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obsydyn">
+<meta property="og:title" content="Obsydyn setup guide: install, first start, stores, controller, phone">
+<meta property="og:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Apple Home, updates, the background recorder and troubleshooting.">
+<meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/">
+<meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Obsydyn setup guide: install, first start, stores, controller, phone">
+<meta name="twitter:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Apple Home, updates, the background recorder and troubleshooting.">
+<meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/site.css">
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
+</head>
+<body data-page="setup">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="nav-in glass" data-lens>
+    <a class="brand" href="../" aria-label="Obsydyn, home"><img src="../assets/mark.webp" alt="" width="30" height="30">Obsydyn</a>
+    <ul class="nav-links">
+      <li><a href="../#games">Features</a></li>
+      <li><a href="../#platforms">Platforms</a></li>
+      <li><a href="../#privacy">Privacy</a></li>
+      <li><a href="../setup/" aria-current="page">Setup guide</a></li>
+    </ul>
+    <span class="acc-wrap" data-accent-slot></span>
+    <a class="btn pri" href="../download/">Download</a>
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+  <nav class="sheet glass dark-glass" id="sheet" aria-label="Menu">
+    <a href="../#games">Features</a>
+    <a href="../#platforms">Platforms</a>
+    <a href="../#privacy">Privacy</a>
+    <a href="../setup/" aria-current="page">Setup guide</a>
+    <a class="btn pri" href="../download/">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head">
+  <div class="light" aria-hidden="true"></div>
+  <div class="wrap">
+    <h1>Set up Obsydyn.</h1>
+    <p class="lead">From the installer to the first game on your TV, in ten short chapters. Skip what you do not need.</p>
+  </div>
+</section>
+<div class="wrap guide">
+  <aside class="toc glass" aria-label="Chapters"><h2>On this page</h2><ol>
+<li><a href="#windows">Windows</a></li>
+<li><a href="#bazzite">Bazzite and Linux</a></li>
+<li><a href="#first-start">First start</a></li>
+<li><a href="#stores">Stores</a></li>
+<li><a href="#controller">Controller</a></li>
+<li><a href="#phone">Phone</a></li>
+<li><a href="#apple-home">Apple Home</a></li>
+<li><a href="#updates">Updates</a></li>
+<li><a href="#recorder">Background recorder</a></li>
+<li><a href="#trouble">Troubleshooting</a></li>
+  </ol></aside>
+  <div>
+<details class="toc-m glass dark-glass"><summary>On this page</summary><ol><li><a href="#windows">Windows</a></li>
+<li><a href="#bazzite">Bazzite and Linux</a></li>
+<li><a href="#first-start">First start</a></li>
+<li><a href="#stores">Stores</a></li>
+<li><a href="#controller">Controller</a></li>
+<li><a href="#phone">Phone</a></li>
+<li><a href="#apple-home">Apple Home</a></li>
+<li><a href="#updates">Updates</a></li>
+<li><a href="#recorder">Background recorder</a></li>
+<li><a href="#trouble">Troubleshooting</a></li></ol></details>
+<section class="chapter" id="windows"><span class="num">01</span><h2>Install on Windows</h2>
+<p>Windows 10 and 11, 64-bit. Obsydyn installs for your own account and needs no administrator rights.</p>
+<ol class="steps">
+<li><strong>Download the installer.</strong> On the <a href="../download/">download page</a>, the file ends in <code>-setup.exe</code>.</li>
+<li><strong>Run it.</strong> Windows SmartScreen may say the app is unrecognised, because the installer is not code-signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+<li><strong>Wait for it to open.</strong> Obsydyn starts by itself when the installer is done. WebView2 is part of Windows 11; on Windows 10 the installer fetches it if it is missing.</li>
+</ol>
+<p class="note"><strong>Old copy.</strong> Older versions installed for every account on the PC. If you still have that copy, Settings, Updates shows <em>Remove the old copy</em>. It asks for permission once.</p>
+<p class="note"><strong>Uninstall.</strong> Settings, Apps, Obsydyn, Uninstall. Profiles and settings stay in <code>%APPDATA%\dev.obsydyn.app</code> until you delete that folder.</p>
+</section>
+<section class="chapter" id="bazzite"><span class="num">02</span><h2>Install on Bazzite and Linux</h2>
+<p>Bazzite is image based and already has Flatpak, so the Flatpak is the way to install Obsydyn there. It works the same on any distribution with Flatpak.</p>
+<ol class="steps">
+<li><strong>Install with one line.</strong> It adds the signed repository that delivers updates. No root needed.<div class="cmd"><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy>Copy</button></div></li>
+<li><strong>Start it</strong> from the app menu, or with:<div class="cmd"><code>flatpak run dev.obsydyn.app</code><button type="button" data-copy>Copy</button></div></li>
+</ol>
+<p>Prefer clicking? Open <a href="../obsydyn.flatpakref">the .flatpakref file</a> with GNOME Software or KDE Discover. More commands are on the <a href="../flatpak/">Flatpak page</a>.</p>
+<h3>Other files</h3>
+<table>
+<tr><th>AppImage</th><td>Any distribution, no install. Make it executable and run it. Bazzite also has <code>packaging/install-bazzite.sh</code> in the source, which puts it in <code>~/Applications</code> and adds a menu entry.</td></tr>
+<tr><th>.deb</th><td>Debian, Ubuntu, Mint, Pop!_OS.</td></tr>
+<tr><th>.rpm</th><td>Fedora and other rpm systems. Not for Bazzite, which is image based.</td></tr>
+<tr><th>.flatpak</th><td>The same Flatpak as a single file, for an offline install: <code>flatpak install --user &lt;file&gt;</code>.</td></tr>
+</table>
+<p class="note"><strong>Honest status.</strong> The Linux and Bazzite builds pass the automated tests, but several parts have not run on a real Bazzite PC yet, including the Flatpak update route and the boot-into-Obsydyn session. Tell us how it goes. The Flatpak starts games on the host system, so it asks for host access. That is how a launcher sees your other launchers.</p>
+</section>
+<section class="chapter" id="first-start"><span class="num">03</span><h2>The first start</h2>
+<p>A short guide opens the first time. Everything in it can be changed later in Settings.</p>
+<table>
+<tr><th>You</th><td>Your name and picture.</td></tr>
+<tr><th>Family</th><td>Family members, a manager PIN and children's daily time. Skip it if you play alone.</td></tr>
+<tr><th>This PC</th><td>Set up this PC: an optional family account that signs in by itself and opens Obsydyn. It says in three short lines what will happen before it does anything.</td></tr>
+<tr><th>Start</th><td>Whether Obsydyn starts with the PC, opens fullscreen, and takes over the Windows key.</td></tr>
+<tr><th>Look</th><td>Background, effects and colours.</td></tr>
+<tr><th>Games</th><td>Which launchers and folders to show.</td></tr>
+</table>
+<p>The system language is suggested at the start: English, Deutsch, Fran&ccedil;ais, Espa&ntilde;ol, Italiano, Portugu&ecirc;s and Polski.</p>
+<figure class="shot" style="margin:28px 0 0"><img src="../assets/media/home.webp" alt="The Obsydyn Home screen after the first start: a row of games and the selected game filling the screen." width="1600" height="900" loading="lazy" decoding="async"></figure>
+</section>
+<section class="chapter" id="stores"><span class="num">04</span><h2>Connect your stores</h2>
+<p>Obsydyn finds the games of Steam, Epic, GOG, Ubisoft, Xbox and more by itself, and needs no sign-in for that. Sign-ins are only for trophies and friends. Missing a game? Rescan in Settings, Library, or press <strong>+</strong> in the top bar and <strong>Add a game</strong>. <em>Scan folders</em> in Settings, Library adds whole folders, and new games in them show up by themselves.</p>
+<p>Everything below is in <strong>Settings, Accounts</strong>.</p>
+<table>
+<tr><th>Steam</th><td>Nothing to do. Trophies are read from Steam's files on this PC. For your friends and what they play, add a Steam Web API key from <code>steamcommunity.com/dev/apikey</code>; any domain name works.</td></tr>
+<tr><th>Epic Games</th><td>Sign in once on Epic's own page. Obsydyn never sees your password. Achievements are read every 6 hours.</td></tr>
+<tr><th>GOG</th><td>If GOG Galaxy is on the PC, its achievements are read from it. Sign in on GOG's own page to cover the rest.</td></tr>
+<tr><th>Xbox</th><td>Microsoft asks every app to be registered once, for free: in Azure, App registrations, create one named Obsydyn for personal Microsoft accounts, and paste its app ID into Obsydyn. Then sign in with a code on your phone. As an alternative, an OpenXBL key from <code>xbl.io</code> works too.</td></tr>
+<tr><th>RetroAchievements</th><td>Your user name and web API key from retroachievements.org, Settings, Keys.</td></tr>
+</table>
+<p class="note">Trophies are read, never written. Obsydyn cannot unlock anything for you. Games that need their store's DRM still start through that store.</p><figure class="shot" style="margin:28px 0 0"><img src="../assets/media/find-games.webp" alt="The Find games panel: games counted per source, with cover thumbnails." width="1600" height="900" loading="lazy" decoding="async"></figure>
+</section>
+<section class="chapter" id="controller"><span class="num">05</span><h2>Use a controller</h2>
+<p>Xbox pads, DualSense, DualSense Edge, DualShock 4, Switch Pro and most XInput pads work, over USB or Bluetooth. Plug in or pair it, and press a button. Mouse and keyboard work everywhere too.</p>
+<table>
+<tr><th>A / Cross</th><td>Choose.</td></tr>
+<tr><th>B / Circle</th><td>Back.</td></tr>
+<tr><th>Y / Triangle</th><td>Options for the selected item.</td></tr>
+<tr><th>X / Square</th><td>The screen's extra action.</td></tr>
+<tr><th>Guide / PS</th><td>Home, or the control center during a game.</td></tr>
+<tr><th>LB, RB / L1, R1</th><td>Switch tabs.</td></tr>
+</table>
+<ul>
+<li><strong>Test it.</strong> Settings, Controllers, <em>Test buttons</em> shows every button, the touchpad fingers and the tilt, and lets you feel both rumble motors.</li>
+<li><strong>Button prompts.</strong> Choose PlayStation, Xbox or Nintendo prompts in Settings, Controllers. For games with a safe setting, Obsydyn switches it before launch, keeps a backup and has <em>Restore all</em>. Games with anti-cheat or online play are never touched.</li>
+<li><strong>Several pads.</strong> The pad you pressed last is the one Obsydyn listens to.</li>
+<li><strong>Steam open.</strong> Steam's desktop layout turns a pad into mouse and keyboard presses. Obsydyn ignores those, so it works with Steam running.</li>
+<li><strong>Remapping inside games</strong> on Windows needs the free ViGEmBus driver, which Obsydyn never installs by itself. It is not tested on real hardware yet.</li>
+</ul><figure class="shot" style="margin:28px 0 0"><img src="../assets/media/settings.webp" alt="Settings, Controllers: test buttons, phone as a controller and button style." width="1600" height="900" loading="lazy" decoding="async"></figure>
+</section>
+<section class="chapter" id="phone"><span class="num">06</span><h2>Phone page at home</h2>
+<p>A phone can be a controller or a remote. Nothing to install on the phone.</p>
+<ol class="steps">
+<li><strong>Join the same Wi-Fi.</strong> The phone and the PC must be on the same network. A guest network that separates devices will not work.</li>
+<li><strong>Open the code.</strong> Settings, Controllers, <em>Use a phone as a controller</em>, <em>Connect</em>. Or scan the code on Home.</li>
+<li><strong>Scan it with the phone's camera.</strong> Sideways it is a full controller, upright it is a remote with a keyboard.</li>
+</ol>
+<p class="note"><strong>Games.</strong> On Windows a phone moves through Obsydyn only, unless ViGEmBus is installed, a free driver that adds virtual Xbox controllers. Obsydyn offers a button to get it, and never installs it by itself. On Linux, games need a real controller for now.</p>
+</section>
+<section class="chapter" id="apple-home"><span class="num">07</span><h2>Apple Home</h2>
+<p>Obsydyn can show up in the Apple Home app as a bridge with one switch per game, so Siri, a scene or an automation can start a game. It is new and in beta, off until you turn it on, and works on your home network only.</p>
+<ol class="steps">
+<li><strong>Turn it on.</strong> Settings, Network and devices, Apple Home. Read the notice and press <em>Turn on</em> twice. The status changes from Starting to Running.</li>
+<li><strong>Scan the code.</strong> Press <em>Show the code</em>, then in the Home app on an iPhone or iPad choose Add accessory and scan it. Hide the code again afterwards, because anyone who sees it can pair.</li>
+<li><strong>Accept the notice.</strong> The Home app says the accessory is not certified. That is expected, because Obsydyn is not an Apple-certified product.</li>
+<li><strong>Choose games.</strong> <em>Games in the Home app</em> lists your games; each one you switch on becomes a switch. Then you can rename it, put it in a room and use it with Siri.</li>
+</ol>
+<p>Starting a game goes through the normal start, so profile rules such as bedtime or daily time still apply. Siri and automations from outside the house need a HomePod or Apple TV; that is Apple's rule. The PC must be on and Obsydyn running, or the switches show No Response. Full guide: <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/apple-home.md">Apple Home on GitHub</a>.</p>
+<p class="note"><strong>Honest status.</strong> Tested with a simulated Home controller, not yet with a real iPhone, HomePod or Apple TV. Please tell us how it goes.</p><figure class="shot" style="margin:28px 0 0"><img src="../assets/media/apple-home.webp" alt="Settings, Apple Home: the setup page, switched off, explaining the bridge with one switch per game." width="1600" height="900" loading="lazy" decoding="async"></figure>
+</section>
+<section class="chapter" id="updates"><span class="num">08</span><h2>Keep it up to date</h2>
+<ul>
+<li><strong>Windows.</strong> Settings, Updates, <em>Check now</em> asks GitHub for the newest release. <em>Install</em> downloads the installer from this project's releases, checks it against GitHub's checksum, closes Obsydyn and updates it. Profiles and settings stay. <em>Beta updates</em> also offers pre-releases. <em>When</em> chooses whether it installs at the next start, after a long game, or only when you say so.</li>
+<li><strong>Flatpak.</strong> Install in Settings, Updates runs <code>flatpak update</code> for you. You can run it yourself, or let GNOME Software or KDE Discover offer new versions. On Bazzite the system update also updates Flatpak apps. This route is new and has not been proven on a real Bazzite PC.</li>
+<li><strong>AppImage.</strong> Install replaces the file and starts it again. The old version stays next to it as a <code>.previous</code> file.</li>
+<li><strong>Apps on this PC.</strong> Settings, Updates, <em>Apps on this PC</em> keeps launchers and emulators up to date through winget or Flatpak, once a day when no game runs.</li>
+</ul>
+</section>
+<section class="chapter" id="recorder"><span class="num">09</span><h2>Count every game</h2>
+<p>Obsydyn can note which games you play in the background, from any launcher, also while it is closed. That way Epic games get a play time too.</p>
+<ol class="steps">
+<li>Open <strong>Settings, Startup</strong>.</li>
+<li>Turn on <em>Record games in the background</em>.</li>
+</ol>
+<p>It is off until you turn it on. Everything stays on this PC, and it needs only a few MB of memory. Play time from GOG Galaxy is read too, and you can enter the hours you played before Obsydyn by hand.</p>
+</section>
+<section class="chapter" id="trouble"><span class="num">10</span><h2>When something is off</h2>
+<details><summary>Windows warns about the installer.</summary><div><p>The installer is not code-signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div></details><details><summary>A PlayStation controller over Bluetooth is not seen by a game after using Obsydyn.</summary><div><p>Switch the controller off by holding the PS button for about 10 seconds, then switch it on again. Or use the USB cable. A fix is being worked on.</p></div></details><details><summary>A game is missing from the library.</summary><div><p>Rescan in Settings, Library. For a launcher that keeps games somewhere unusual, press <strong>+</strong> and add the game by hand, or add its folder with <em>Scan folders</em>.</p></div></details><details><summary>Trophies are missing.</summary><div><p>Steam, RPCS3 and Obsydyn's own trophies work at once. Epic, GOG, Xbox and RetroAchievements need a sign-in or key once, in Settings, Accounts.</p></div></details><details><summary>The phone cannot connect.</summary><div><p>Check that the phone and the PC are on the same Wi-Fi, not a guest network. If Windows asked about the firewall, allow Obsydyn on private networks.</p></div></details><details><summary>The Home app does not find Obsydyn.</summary><div><p>Same network is required. If you refused the Windows firewall question, allow Obsydyn on private networks in the firewall settings. Obsydyn shows Running even then, because opening the port works.</p></div></details><details><summary>Buttons do not change inside a game.</summary><div><p>Remapping in games needs the free ViGEmBus driver on Windows. Without it, games see your controller unchanged.</p></div></details><details><summary>An update fails or the app says it is in use.</summary><div><p>Settings, Updates names the reason in plain words. Close the programs it names and press <em>Try again</em>.</p></div></details><details><summary>Where are my screenshots?</summary><div><p>In <code>Pictures\Obsydyn</code>. Open them in Obsydyn under Captures.</p></div></details>
+<p style="margin-top:28px">Still stuck? The <a href="https://github.com/B1progame/Obsydyn/issues/new?template=bug_report.yml">bug report form</a> asks for the few facts needed to fix it.</p>
+</section>
+
+  </div>
+</div>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="../"><img src="../assets/mark.webp" alt="" width="30" height="30" loading="lazy">Obsydyn</a>
+      <p class="fine" style="max-width:34em">Source-available and free for personal use. Game and launcher names belong to their owners. Game artwork shown belongs to its respective owners.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="../download/">Download</a>
+      <a href="../setup/">Setup guide</a>
+      <a href="https://github.com/B1progame/Obsydyn">GitHub</a>
+      <a href="https://github.com/B1progame/Obsydyn/releases">Releases</a>
+      <a href="https://github.com/B1progame/Obsydyn/issues">Issues</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+<script src="../js/site.js" defer></script>
+</body>
+</html>

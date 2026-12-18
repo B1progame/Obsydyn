@@ -1,21 +1,18 @@
 <div align="center">
 
-<img src="app/src-tauri/icons/128x128@2x.png" width="88" alt="Obsydyn logo, a faceted violet crystal" />
-
-# Obsydyn
-
-**A controller-first launcher that turns your PC into a console.**<br />
-Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games you forgot about, on one screen made for the sofa.
+<img src="docs/media/banner.webp" alt="Obsydyn: every game on one screen. A controller-first launcher for Windows and Bazzite, shown with the Home screen in a pane of glass." width="100%" />
 
 <br />
 
-[![Release](https://img.shields.io/github/v/release/B1progame/Obsydyn?include_prereleases&style=flat-square&label=release&color=6f8dff&labelColor=11142a)](https://github.com/B1progame/Obsydyn/releases)
-[![Downloads](https://img.shields.io/github/downloads/B1progame/Obsydyn/total?style=flat-square&label=downloads&color=7ad8ff&labelColor=11142a)](https://github.com/B1progame/Obsydyn/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/B1progame/Obsydyn/check.yml?branch=master&style=flat-square&label=CI&labelColor=11142a)](https://github.com/B1progame/Obsydyn/actions/workflows/check.yml)
-[![License](https://img.shields.io/badge/license-source--available-c18bff?style=flat-square&labelColor=11142a)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Bazzite-8f9ac8?style=flat-square&labelColor=11142a)](#install)
+**Steam, Epic, GOG, Ubisoft, Xbox, emulators, Minecraft and the folder of games you forgot about, on one screen made for the sofa.**
 
-[Website](https://b1progame.github.io/Obsydyn/) &nbsp;|&nbsp; [Download](https://github.com/B1progame/Obsydyn/releases) &nbsp;|&nbsp; [Features](docs/FEATURES.md) &nbsp;|&nbsp; [Roadmap](ROADMAP.md) &nbsp;|&nbsp; [Wiki](docs/wiki/Home.md) &nbsp;|&nbsp; [Contributing](CONTRIBUTING.md)
+<br />
+
+[![Release](https://img.shields.io/github/v/release/B1progame/Obsydyn?include_prereleases&style=flat-square&label=release&color=6f8dff&labelColor=000000)](https://github.com/B1progame/Obsydyn/releases)
+[![License](https://img.shields.io/badge/license-source--available-8f9ac8?style=flat-square&labelColor=000000)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Bazzite-8f9ac8?style=flat-square&labelColor=000000)](#install)
+
+[Website](https://b1progame.github.io/Obsydyn/) &nbsp;|&nbsp; [Download](https://b1progame.github.io/Obsydyn/download/) &nbsp;|&nbsp; [Setup guide](https://b1progame.github.io/Obsydyn/setup/) &nbsp;|&nbsp; [Features](docs/FEATURES.md) &nbsp;|&nbsp; [Roadmap](ROADMAP.md) &nbsp;|&nbsp; [Wiki](docs/wiki/Home.md)
 
 <br />
 
@@ -38,7 +35,7 @@ You own games in five launchers. Each one wants a mouse, its own sign-in, and it
 - **It starts the game, not a store page.** For each launcher it learns how the real game starts and runs that, so you skip the middle window wherever the game allows it.
 - **Built for a controller first.** Every screen, the keyboard, the Store, Settings and the web apps work from a pad. Mouse and keyboard still work.
 - **A house with more than one player.** Profiles with PINs, guests, children with daily time limits, their own saves and trophies.
-- **Yours to read.** The code is public. Reports about you are off unless you turn them on.
+- **Yours to read.** The source is public to read. Reports about you are off unless you turn them on.
 
 ## What it does
 
@@ -195,6 +192,7 @@ Honest status of the current beta:
 | Windows 10 and 11, normal use | the main development platform |
 | Linux and Bazzite | builds and packages in CI; **not yet verified on a real Bazzite PC**, including the boot-into-Obsydyn session |
 | Remapping buttons inside games | **not tested on real hardware** (needs the free ViGEmBus driver on Windows) |
+| PlayStation controller over Bluetooth | after using Obsydyn a game may not see it: switch it off (hold PS for about 10 seconds) and on again, or use the cable. A fix is being worked on |
 | DualSense extras: light bar, mute button, touchpad as mouse | **not tested on real hardware** |
 | The experimental button overlay on running games | **not tested on real games**; off by default |
 | Wi-Fi and Bluetooth inside Obsydyn on Linux | **not tested on real hardware** |
