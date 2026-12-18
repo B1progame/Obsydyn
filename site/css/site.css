@@ -495,3 +495,26 @@ footer{position:relative;padding:clamp(40px,5vw,64px) 0 clamp(40px,5vw,64px);bor
   .flow .arr{flex-direction:row;gap:10px;padding-left:12px}
   .flow .arr svg{transform:rotate(90deg);width:36px;height:16px}
 }
+
+/* sitefix: footer links align with the text above, copy buttons reachable, commands wrap on phones */
+.foot nav{margin-left:-12px}
+.cmd button{min-height:40px}
+@media (max-width:640px){
+  .cmd code:not(.blk){white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:visible}
+  .cmd button{min-height:44px}
+}
+@media (max-width:760px){
+  .flow .nd{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:2px;align-items:center}
+  .flow .nd .ico{grid-row:1/3}
+  .flow .nd strong,.flow .nd span{grid-column:2;margin:0;flex:none}
+  .flow .arr{padding-left:4px;min-height:36px}
+  .flow .arr svg{margin:10px 0}
+}
+.file{grid-template-columns:minmax(0,1.3fr) minmax(0,1.4fr) 200px}
+.foot nav{max-width:46em}
+@media (max-width:900px){.file{grid-template-columns:minmax(0,1fr)}}
+.cmd code:not(.blk){white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:visible;text-wrap:balance}
+.file .btn{white-space:nowrap}
+.file .act{min-width:0}
+.digest{text-wrap:balance;overflow-wrap:anywhere;word-break:normal}
+@media (max-width:640px){.digest{word-break:break-all;max-width:32.5ch}}

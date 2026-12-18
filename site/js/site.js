@@ -370,13 +370,20 @@
 
   /* ---------- guide: the chapter in view is marked in the table of contents ---------- */
   var tocLinks = $$('.toc a'), chs = $$('.chapter');
-  if (tocLinks.length && chs.length && 'IntersectionObserver' in window) {
-    var cio = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        tocLinks.forEach(function (a) { if (a.getAttribute('href') === '#' + e.target.id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-      });
-    }, { rootMargin: '-30% 0px -60% 0px' });
-    chs.forEach(function (c) { cio.observe(c); });
+  if (tocLinks.length && chs.length) {
+    var tick = 0, cur = null;
+    var mark = function () {
+      tick = 0;
+      var vh = window.innerHeight, pick = null;
+      chs.forEach(function (c) { if (c.getBoundingClientRect().top <= vh * 0.35) pick = c; });
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) pick = chs[chs.length - 1];
+      if (!pick || pick === cur) return;
+      cur = pick;
+      tocLinks.forEach(function (a) { if (a.getAttribute('href') === '#' + pick.id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    };
+    var req = function () { if (!tick) tick = requestAnimationFrame(mark); };
+    window.addEventListener('scroll', req, { passive: true });
+    window.addEventListener('resize', req);
+    mark();
   }
 })();
