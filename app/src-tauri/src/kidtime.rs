@@ -544,7 +544,7 @@ pub fn kt_wake_send(app: Shared, mac: Option<String>) -> Result<(), String> {
 
 /// Opens Windows Device Manager so the person can switch "Allow this device to wake the computer" on
 /// themselves. Obsydyn changes nothing there.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn kt_open_devmgr() -> Result<(), String> {
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; std::process::Command::new("cmd").args(["/C", "start", "", "devmgmt.msc"]).creation_flags(0x0800_0000).spawn().map_err(err)?; Ok(()) }

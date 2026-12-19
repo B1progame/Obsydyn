@@ -25,7 +25,7 @@ pub fn steam_status(appid: &str) -> Option<bool> {
 }
 
 /// "Cloud saved", "Not synced yet", or nothing when it cannot be told.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cloud_status(game: String) -> Option<&'static str> {
     let appid = game.strip_prefix("steam:")?;
     steam_status(appid).map(|ok| if ok { "Cloud saved" } else { "Not synced yet" })

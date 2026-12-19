@@ -127,7 +127,7 @@ fn collect() -> Vec<PadBattery> {
     v
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_batteries() -> Vec<PadBattery> { LAST.lock().map(|l| l.clone()).unwrap_or_default() }
 
 /// Remembers per pad which warnings were said, so each comes once: at about 20 percent, and again at

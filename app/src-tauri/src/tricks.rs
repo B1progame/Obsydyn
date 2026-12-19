@@ -534,10 +534,10 @@ pub fn start_verbs(app: &Shared, h: &tauri::AppHandle, id: &str, verbs: &[String
     run_job(h.clone(), spec, id.to_string(), "components", verbs, Some(c.prefix.clone()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricks_job() -> Job { lock(&JOB).clone() }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricks_cancel() { cancel() }
 
 fn detach(spec: LaunchSpec) -> Result<(), String> {

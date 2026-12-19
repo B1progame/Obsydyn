@@ -84,14 +84,14 @@ pub struct BtStatus {
     pub known: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_bt_status() -> BtStatus {
     let s = SEEN.lock().map(|s| (s.bt, s.enhanced, !s.addr.is_empty())).unwrap_or_default();
     BtStatus { bt: s.0, enhanced: s.0 && s.1, full: FULL_BT.load(Ordering::Relaxed), known: s.2 }
 }
 
 /// A game starts or ends (any way it started, also one Obsydyn only noticed).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_game_state(running: bool) { crate::pad::game_state(running) }
 
 // ------------------------------------------------------------------ the address
@@ -108,7 +108,7 @@ pub fn addr_colons(d: &str) -> String { d.as_bytes().chunks(2).map(|p| String::f
 
 /// Disconnects the Bluetooth pad (never unpairs it). The person then presses the PS button and the pad
 /// comes back in the short report.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_bt_reset() -> Result<String, String> {
     let digits = SEEN.lock().map(|s| s.addr.clone()).unwrap_or_default();
     let hold = || "If that did not work, hold the PS button for 10 seconds until the light goes out, then press it once.".to_string();

@@ -757,7 +757,7 @@ fn safe_app(a: &str) -> bool { !a.is_empty() && a.len() < 120 && a.chars().all(|
 fn snapshot(h: &AppHandle) -> Vec<Job> { ensure(h); st().lock().unwrap().q.jobs.clone() }
 
 /// Starts the manager (it follows Steam from then on) and returns the queue.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_list(h: AppHandle) -> Vec<Job> { snapshot(&h) }
 
 #[tauri::command]
@@ -827,23 +827,23 @@ fn with<F: FnOnce(&mut Inner) -> Result<(), String>>(h: &AppHandle, f: F) -> Res
     r
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_pause(h: AppHandle, id: String) -> Result<(), String> {
     with(&h, |g| { g.q.pause(&id, false)?; stop_child(g, &id); Ok(()) })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_resume(h: AppHandle, id: String) -> Result<(), String> { with(&h, |g| g.q.resume(&id)) }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_cancel(h: AppHandle, id: String) -> Result<(), String> {
     with(&h, |g| { stop_child(g, &id); g.q.cancel(&id) })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_top(h: AppHandle, id: String) -> Result<(), String> { with(&h, |g| { g.q.to_front(&id); Ok(()) }) }
 /// Takes finished, failed and cancelled entries off the list.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_clear(h: AppHandle) -> Result<(), String> { with(&h, |g| { g.q.tidy(0); Ok(()) }) }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_config(h: AppHandle, cfg: Config) -> Result<(), String> {
     ensure(&h);
     let s = st();
@@ -855,7 +855,7 @@ pub fn dl_config(h: AppHandle, cfg: Config) -> Result<(), String> {
 }
 
 /// A game started or stopped: when the person chose so, downloads wait while it runs.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_playing(h: AppHandle, on: bool) {
     ensure(&h);
     let s = st();
@@ -865,7 +865,7 @@ pub fn dl_playing(h: AppHandle, on: bool) {
 }
 
 /// Opens Steam's own download page, the one place Steam's downloads can be paused.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dl_steam_page() -> Result<(), String> { steam_quiet(); open_link("steam://open/downloads") }
 
 /// Removes a game: Steam asks the person itself; Epic goes through legendary.

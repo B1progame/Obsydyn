@@ -710,20 +710,20 @@ pub async fn tools_plan(h: tauri::AppHandle, ids: Vec<String>) -> Result<Vec<Pla
 }
 
 /// Starts the download of these tools (after a person said yes). Progress comes as `obs-tools` events.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_install(h: tauri::AppHandle, ids: Vec<String>) -> Result<(), String> {
     let d = app_dir(&h)?;
     start(h, d, ids)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_cancel() { cancel() }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_job() -> Job { job() }
 
 /// "No" at the question when a game starts: it is not asked again until Obsydyn restarts.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_decline() { decline() }
 
 #[tauri::command]

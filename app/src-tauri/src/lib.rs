@@ -193,7 +193,7 @@ fn api_token(app: &Shared) -> Result<String, String> {
     Ok(t)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn api_get(app: Shared) -> Result<ApiState, String> {
     let token = api_token(&app)?;
     Ok(match localapi::info() {
@@ -202,7 +202,7 @@ fn api_get(app: Shared) -> Result<ApiState, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn api_set(app: Shared, h: tauri::AppHandle, mode: String) -> Result<ApiState, String> {
     // the mode is kept only when the API really started
     if mode == "off" { localapi::stop() } else { localapi::start(h, mode == "lan", api_token(&app)?)?; }
@@ -211,10 +211,10 @@ fn api_set(app: Shared, h: tauri::AppHandle, mode: String) -> Result<ApiState, S
 }
 
 /// Home Assistant configuration for this PC (the token stays a placeholder).
-#[tauri::command]
+#[tauri::command(async)]
 fn api_ha_config() -> String { localapi::ha_config(&localapi::lan_ip().unwrap_or_else(|| "YOUR_PC_ADDRESS".into()), localapi::PORT) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn api_new_token(app: Shared, h: tauri::AppHandle) -> Result<ApiState, String> {
     let t = localapi::new_token();
     let mode = {
@@ -228,10 +228,10 @@ fn api_new_token(app: Shared, h: tauri::AppHandle) -> Result<ApiState, String> {
 
 /// The interface says which game is being played, for `GET /current`.
 /// A QR code (SVG) for an official address, so a phone can open it.
-#[tauri::command]
+#[tauri::command(async)]
 fn qr_for(text: String) -> String { phone::qr_svg_h(&text) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn api_current(id: Option<String>, title: Option<String>) { localapi::set_current(id.zip(title)) }
 
 #[tauri::command(async)]
@@ -405,7 +405,7 @@ async fn xbox_signin_poll(h: tauri::AppHandle, client_id: String, device_code: S
     tauri::async_runtime::spawn_blocking(move || xboxauth::poll(&client_id, &device_code, &f)).await.map_err(err)?
 }
 /// Whether a Microsoft app (client) ID looks right; the person makes their own, see Settings.
-#[tauri::command]
+#[tauri::command(async)]
 fn xbox_ready(client_id: String) -> bool { xboxauth::valid_client(&client_id) }
 /// The signed-in gamertag, if any.
 #[tauri::command(async)]
@@ -440,11 +440,11 @@ async fn trophies_local(h: tauri::AppHandle, lang: String, key: String, skip: Ve
 }
 
 /// GOG sign-in on GOG's own page (a window), like Epic's.
-#[tauri::command]
+#[tauri::command(async)]
 fn gog_signin(h: tauri::AppHandle) -> Result<(), String> { gog::start(&h) }
-#[tauri::command]
+#[tauri::command(async)]
 fn gog_account(h: tauri::AppHandle) -> Option<String> { gog::file(&h).ok().and_then(|f| gog::load(&f)).map(|s| if s.name.is_empty() { "Signed in".into() } else { s.name }) }
-#[tauri::command]
+#[tauri::command(async)]
 fn gog_signout(h: tauri::AppHandle) { if let Ok(f) = gog::file(&h) { gog::sign_out(&f) } }
 /// Whether GOG Galaxy's local database is on this PC.
 #[tauri::command(async)]
@@ -463,13 +463,13 @@ fn steam_accounts() -> Vec<steamacc::Remembered> { steamacc::remembered() }
 #[tauri::command(async)]
 fn steam_open() -> Result<(), String> { steamacc::open() }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn epic_signin(h: tauri::AppHandle) -> Result<(), String> { epic::start(&h) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn epic_account(h: tauri::AppHandle) -> Option<String> { epic::file(&h).ok().and_then(|f| epic::load(&f)).map(|s| if s.name.is_empty() { "Signed in".into() } else { s.name }) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn epic_signout(h: tauri::AppHandle) { if let Ok(f) = epic::file(&h) { epic::sign_out(&f) } }
 
 #[tauri::command]
@@ -601,20 +601,20 @@ async fn steam_play() -> Result<Vec<(String, u64, u64)>, String> {
 }
 
 /// The phone controller: starts the page on the home network and gives its address and QR code.
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_start(app: tauri::AppHandle) -> Result<phone::PhoneInfo, String> { phone::start(app) }
 /// Who a phone can pick on "who is playing" (names, colours, whether a PIN is asked).
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_profiles(list: serde_json::Value) { phone::set_profiles(list) }
 /// The profile that is playing now, or none on "Who is playing?": only it may hold a phone's remote.
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_set_active(id: Option<i64>, name: Option<String>) { phone::set_active(id, name.unwrap_or_default()) }
 /// The interface's answer to a phone that wants to join.
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_reply(id: u32, answer: serde_json::Value) { phone::reply(id, answer) }
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_seats() -> Vec<phone::PhoneSeat> { phone::seats() }
-#[tauri::command]
+#[tauri::command(async)]
 fn phone_kick(id: u32) { phone::kick(id) }
 
 /// Takes a real screenshot. Obsydyn steps aside for a moment so the game underneath is saved.
@@ -823,11 +823,11 @@ async fn app_update(h: tauri::AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 async fn upscale_caps() -> upscale::Caps { tauri::async_runtime::spawn_blocking(upscale::caps).await.unwrap_or_default() }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_nvidia_app() -> Result<(), String> { upscale::open_nvidia_app() }
 
 /// Rumbles the controller: PlayStation ones directly, Xbox ones through XInput.
-#[tauri::command]
+#[tauri::command(async)]
 fn pad_rumble(strong: f32, weak: f32, ms: u64) -> bool { pad::rumble(strong, weak, ms) }
 
 /// Removes an app and installs its newest version.
@@ -1901,11 +1901,11 @@ async fn voice_listen(titles: Vec<String>, words: Vec<String>, free: bool) -> Re
     tauri::async_runtime::spawn_blocking(move || voice::listen(titles, words, free)).await.map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn voice_cancel() { voice::cancel() }
 
 /// 0..1, the microphone's loudness right now (the waveform)
-#[tauri::command]
+#[tauri::command(async)]
 fn voice_level() -> f32 { voice::level() }
 
 #[tauri::command(async)]
@@ -2078,13 +2078,17 @@ pub fn run() {
             {
                 // sessions the background recorder left open are continued here, not started again; and the recorder's
                 // start entry is made to point to this file again
-                let st = app.state::<Mutex<App>>();
-                let g = st.lock();
-                if let Ok(mut a) = g {
-                    let a = &mut *a;
-                    let _ = a.track.adopt(&a.store, obsydyn_core::store::unix_now());
-                    recorder::ensure(&a.store);
-                }
+                // off the main thread: the recorder's start entry touches the registry and files
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    let st = h.state::<Mutex<App>>();
+                    let g = st.lock();
+                    if let Ok(mut a) = g {
+                        let a = &mut *a;
+                        let _ = a.track.adopt(&a.store, obsydyn_core::store::unix_now());
+                        recorder::ensure(&a.store);
+                    }
+                });
             }
             std::thread::spawn(perf::recover);
             homekit::autostart(app.handle().clone());

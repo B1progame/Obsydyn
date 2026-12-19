@@ -290,6 +290,8 @@ static GAME_TRIG: Mutex<TrigFx> = Mutex::new(TrigFx::Off);
 /// rumble strength for the running game in percent (100 leaves it alone)
 static RUMBLE_PCT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);
 static KBM_GAME: AtomicBool = AtomicBool::new(false);
+/// The settings changed: the pad thread sends them (a command never writes to the pad itself, over Bluetooth a write can block for seconds).
+static DIRTY: AtomicBool = AtomicBool::new(false);
 
 /// The running game uses keyboard and mouse: Obsydyn's pad shortcuts, the pad as keys outside Obsydyn and
 /// the remap feeder stay off (the touchpad mouse and the gyro mouse may still be used).
@@ -301,12 +303,12 @@ pub fn scale_rumble(v: u8) -> u8 { ((v as u32 * RUMBLE_PCT.load(Ordering::Relaxe
 /// The game that is starting or running: its trigger effect ("off", "soft", "weapon", "bow"), its rumble
 /// strength in percent (0 to 150, 100 changes nothing) and whether it is played with keyboard and mouse.
 /// All off when no game runs. Only DualSense controllers take the trigger effect.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_game_fx(trig: String, rumble: u16, kbm: bool) {
     KBM_GAME.store(kbm, Ordering::Relaxed);
     RUMBLE_PCT.store(rumble.min(150), Ordering::Relaxed);
     if let Ok(mut f) = GAME_TRIG.lock() { *f = TrigFx::parse(&trig) }
-    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { sync_look(c) } }
+    DIRTY.store(true, Ordering::Relaxed);
 }
 
 /// Whether Obsydyn may rumble the controller (the Vibration setting).
@@ -392,14 +394,14 @@ fn sync_look(c: &mut Conn) {
 
 /// The person's settings for the controller: vibration, light bar colour, player lights, the mute
 /// button, the trigger click and the touchpad as a mouse.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_config(rumble: bool, light: Option<[u8; 3]>, leds: u8, mute: bool, click: bool, mouse: bool, full_bt: Option<bool>) {
     FULL_BT.store(full_bt.unwrap_or(false), Ordering::Relaxed);
     RUMBLE_OK.store(rumble, Ordering::Relaxed);
     MOUSE_ON.store(mouse, Ordering::Relaxed);
     MUTE_ON.store(mute, Ordering::Relaxed);
     if let Ok(mut l) = LOOK.lock() { *l = Look { light, leds: leds.min(5), mute, click, mouse } }
-    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { sync_look(c) } }
+    DIRTY.store(true, Ordering::Relaxed);
 }
 
 /// Watches for a PlayStation controller and tells the app where the fingers are on its touchpad
@@ -445,6 +447,7 @@ pub fn start(app: AppHandle) {
             let got = {
                 let mut g = PAD.lock().unwrap();
                 let Some(c) = g.as_mut() else { continue };
+                if DIRTY.swap(false, Ordering::Relaxed) { sync_look(c) }
                 match read(c, &mut buf) {
                     Ok(0) => None,
                     Ok(n) => {
@@ -582,6 +585,16 @@ pub fn rumble(strong: f32, weak: f32, ms: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_does_not_wait_for_the_pad() {
+        // a command must come back at once while the pad thread holds the connection (a Bluetooth write can take seconds)
+        let g = PAD.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || { pad_config(true, None, 0, false, false, false, None); pad_game_fx("off".into(), 100, false); let _ = tx.send(()); });
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok(), "pad_config waited for the pad");
+        drop(g);
+    }
 
     #[test]
     fn reads_the_touchpad() {

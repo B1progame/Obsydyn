@@ -115,7 +115,7 @@ static FIELD: Mutex<(u64, Option<(String, String)>)> = Mutex::new((0, None));
 fn clean_text(s: &str, max: usize, lines: bool) -> String { s.chars().filter(|c| !c.is_control() || (lines && *c == '\n')).take(max).collect() }
 
 /// The interface shows or closes a text field (open with its title and the text so far).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn phone_field(open: bool, title: String, value: String) {
     if let Ok(mut f) = FIELD.lock() {
         let next = open.then(|| (clean_text(&title, 80, false), clean_text(&value, 400, false)));

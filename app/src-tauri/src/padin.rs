@@ -180,7 +180,7 @@ fn blockers_from(names: &[String], hidhide_installed: bool) -> Blockers {
 }
 
 /// What is running that could be holding the controller (the controller test shows a hint only for these).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_blockers() -> Blockers {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let Ok(mut s) = System::new() else { return Blockers::default() };

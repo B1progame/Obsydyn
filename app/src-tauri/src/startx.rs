@@ -24,7 +24,7 @@ pub fn flags_from(args: &[String]) -> StartFlags {
     StartFlags { boot: args.iter().any(|a| a == "--boot" || a == "--autostart") }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_flags() -> StartFlags {
     flags_from(&std::env::args().collect::<Vec<_>>())
 }

@@ -249,7 +249,7 @@ pub fn listen(titles: Vec<String>, words: Vec<String>, free: bool) -> Result<Hea
 pub fn cancel() { CANCEL.store(true, Ordering::SeqCst) }
 
 /// Text that was already recognized somewhere else (the phone's speech recognition), matched to the library.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_match(text: String, titles: Vec<String>) -> Heard {
     let text: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
     let matches = if text.trim().is_empty() { vec![] } else { match_titles(&text, &titles) };

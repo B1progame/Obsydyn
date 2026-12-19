@@ -286,7 +286,7 @@ mod tests {
 }
 
 /// Settings, for the page: the lists with their update time.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ads_lists(app: AppHandle) -> Vec<ListInfo> { info(&app) }
 
 /// Downloads the lists again. Returns how many were updated.

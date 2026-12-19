@@ -225,7 +225,7 @@ pub async fn storage_scan(app: Shared<'_>, h: tauri::AppHandle, force: bool) -> 
 }
 
 /// The storage page was closed: stop counting.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_cancel() { CANCEL.store(true, Ordering::Relaxed) }
 
 /// Opens one of a game's folders (a part listed by `storage_overview`) in the file manager. Only listed folders open.

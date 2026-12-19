@@ -892,7 +892,7 @@ fn state_of(app: &AppHandle) -> HkState {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn homekit_state(h: AppHandle) -> HkState { state_of(&h) }
 
 /// On needs the person's yes: `consent` is true once they read the text and agreed.
@@ -911,7 +911,7 @@ pub fn homekit_set_enabled(h: AppHandle, on: bool, consent: bool) -> Result<HkSt
 }
 
 /// One choice: name, auto_new, launcher, report_running, off_closes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn homekit_set(h: AppHandle, key: String, value: String) -> Result<HkState, String> {
     let (store_key, v) = match key.as_str() {
         "name" => ("homekit_name", clean_name(&value)),
@@ -935,7 +935,7 @@ pub fn homekit_set(h: AppHandle, key: String, value: String) -> Result<HkState, 
 }
 
 /// The games to show in the Home app.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn homekit_set_games(h: AppHandle, ids: Vec<String>) -> Result<HkState, String> {
     let mut seen = HashSet::new();
     let ids: Vec<String> = ids.into_iter().filter(|i| seen.insert(i.clone())).collect();
@@ -958,7 +958,7 @@ pub struct HkPairing {
 }
 
 /// The setup code and its QR code, only when asked for.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn homekit_pairing(h: AppHandle) -> Result<HkPairing, String> {
     let dir = h.path().app_data_dir().map_err(err)?;
     let s = { let _g = FILES.lock().unwrap_or_else(|e| e.into_inner()); load_or_create(&dir) };
@@ -967,7 +967,7 @@ pub fn homekit_pairing(h: AppHandle) -> Result<HkPairing, String> {
 }
 
 /// Forgets one controller, or all of them (`id` empty). The bridge can be paired again with the same code.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn homekit_unpair(h: AppHandle, id: Option<String>) -> Result<HkState, String> {
     let active = ACTIVE.lock().map_err(err)?.clone();
     match (&active, id.as_deref().filter(|i| !i.is_empty())) {

@@ -322,7 +322,7 @@ pub fn apply_layout(layout: Option<String>, hide: bool, bridge: bool) -> Status 
     status()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remap_status() -> Status { status() }
 
 #[tauri::command]

@@ -46,7 +46,7 @@ pub fn set_cfg(mode: &str, hold: &str, sens: f32, inv_x: bool, inv_y: bool) {
     if mode != Mode::Stick { set_stick((0, 0)) }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_gyro(mode: String, hold: String, sens: f32, invert_x: bool, invert_y: bool) { set_cfg(&mode, &hold, sens, invert_x, invert_y) }
 
 /// The gyro is meant to steer the virtual controller: the remap feeder starts even without a layout.

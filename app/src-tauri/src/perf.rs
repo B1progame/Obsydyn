@@ -428,13 +428,13 @@ pub async fn perf_set_hdr(on: bool) -> Result<(), String> {
 }
 
 /// Windows: the overlay with the game's numbers; the person turns it on or off in the Control Center.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn perf_overlay(h: tauri::AppHandle, on: bool) -> Result<(), String> {
     if on { overlay_show(&h) } else { overlay_hide(&h); Ok(()) }
 }
 
 /// Opens the Windows page where variable refresh rate lives.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn perf_open_vrr() -> Result<(), String> {
     if cfg!(windows) { quiet("cmd", &["/c", "start", "", "ms-settings:display-advancedgraphics"]).map(|_| ()).ok_or_else(|| "Could not open Windows settings".into()) } else { Err("Not on Linux".into()) }
 }
