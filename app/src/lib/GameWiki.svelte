@@ -114,7 +114,7 @@
 </div>
 
 <style>
-  .wk { position: absolute; inset: 0; z-index: 64; background: rgba(5, 6, 10, 0.92); backdrop-filter: blur(30px); display: flex; flex-direction: column; gap: 26px; padding: 56px 96px 40px; animation: in 0.35s var(--ease); }
+  .wk { position: absolute; inset: 0; z-index: 64; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; gap: 26px; padding: 56px 96px 40px; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   header { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
   .who { min-width: 360px; }

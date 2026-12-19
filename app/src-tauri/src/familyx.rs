@@ -11,9 +11,11 @@ use tauri::Manager;
 
 /// Settings only a parent may change once a parent PIN exists.
 const PROTECTED: &[&str] = &["limit", "limit_mode", "bedtime", "wake", "age", "child", "age_unknown", "family_manager"];
-pub fn is_protected(key: &str) -> bool { PROTECTED.contains(&key) || key.starts_with("age_allow:") }
+pub fn is_protected(key: &str) -> bool { PROTECTED.contains(&key) || key == "limit_wd" || is_day_key(key) || key.starts_with("age_allow:") }
+/// `limit_d0` (Monday) to `limit_d6` (Sunday): the daily minutes of one weekday.
+fn is_day_key(key: &str) -> bool { key.len() == 8 && key.starts_with("limit_d") && key.as_bytes()[7].is_ascii_digit() && key.as_bytes()[7] <= b'6' }
 /// Values only this file writes (bedtime exception, PIN lock-out, cached age ratings), never the interface.
-pub fn is_internal(key: &str) -> bool { key == "bed_ok" || key.starts_with("pinlock:") || key.starts_with("age:") }
+pub fn is_internal(key: &str) -> bool { key == "bed_ok" || key.starts_with("pinlock:") || key.starts_with("age:") || key.starts_with("kt:") }
 
 fn unix() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 
@@ -45,8 +47,15 @@ pub fn now() -> family::Local { family::local_from(unix() as i64, tz_offset()) }
 // ---- PINs ----
 
 #[derive(Serialize, Default)]
-pub struct PinResult { ok: bool, /// seconds to wait before the next try
-    locked: u64, left: u32 }
+pub struct PinResult { pub ok: bool, /// seconds to wait before the next try
+    pub locked: u64, pub left: u32 }
+
+/// For time codes (kidtime.rs): is there a parent PIN, whose profile is it, and is this PIN right.
+pub fn has_parent(a: &App) -> bool { manager(a).is_some() }
+pub fn parent_id(a: &App) -> Option<i64> { manager(a).map(|m| m.0) }
+pub fn parent_verify(a: &App, pin: Option<&str>) -> PinResult {
+    match manager(a) { None => PinResult { ok: true, ..Default::default() }, Some(m) => check_pin(a, &m, pin.unwrap_or("")) }
+}
 
 /// Checks a profile's PIN and counts wrong tries (kept on disk, so a restart does not reset them).
 fn check_pin(a: &App, pid: &ProfileId, pin: &str) -> PinResult {
@@ -156,7 +165,7 @@ fn rules_in_use(a: &App, pid: &ProfileId) -> Result<bool, String> {
         let s = settings_of(a, p.id.as_ref().unwrap_or(pid));
         if s.get("child").map(String::as_str) == Some("true") { return Ok(true) }
         let r = rules_of(&s);
-        if r.limit_secs.is_some() || r.bed.is_some() || r.age.is_some() { return Ok(true) }
+        if r.limit_secs.is_some() || week_limits(&s).iter().any(Option::is_some) || r.bed.is_some() || r.age.is_some() { return Ok(true) }
     }
     let chosen = a.store.get_setting(None, "family_manager").ok().flatten().and_then(|s| s.parse::<i64>().ok());
     if chosen.is_some_and(|c| profiles.iter().any(|p| p.id.as_ref().map(|i| i.0) == Some(c))) { return Ok(true) }
@@ -204,12 +213,25 @@ pub fn migrate(a: &App) { let _ = a.store.migrate_pins(); }
 
 fn settings_of(a: &App, pid: &ProfileId) -> BTreeMap<String, String> { a.store.all_settings(Some(pid)).unwrap_or_default() }
 
+/// The daily limit in seconds for one weekday (0 = Monday). With `limit_wd` on, every day has its own minutes
+/// (`limit_d0`..`limit_d6`, empty or "off" = no limit that day, "0" = no play); otherwise `limit` counts every day.
+pub fn limit_for(s: &BTreeMap<String, String>, weekday: u8) -> Option<u64> {
+    let g = |k: &str| s.get(k).map(String::as_str).unwrap_or("");
+    if g("limit_wd") == "true" {
+        return g(&format!("limit_d{}", weekday.min(6))).trim().parse::<u64>().ok().map(|m| m.min(1440) * 60)
+    }
+    g("limit").parse::<u64>().ok().filter(|m| *m > 0).map(|m| m * 60)
+}
+
+/// The seven limits in seconds, Monday first.
+pub fn week_limits(s: &BTreeMap<String, String>) -> Vec<Option<u64>> { (0..7).map(|d| limit_for(s, d)).collect() }
+
 pub struct Rules { pub limit_secs: Option<u64>, pub mode: String, pub bed: Option<(i32, i32)>, pub age: Option<u8> }
 
 pub fn rules_of(s: &BTreeMap<String, String>) -> Rules {
     let g = |k: &str| s.get(k).map(String::as_str).unwrap_or("");
     Rules {
-        limit_secs: g("limit").parse::<u64>().ok().filter(|m| *m > 0).map(|m| m * 60),
+        limit_secs: limit_for(s, now().weekday),
         mode: if g("limit_mode").is_empty() { "quit".into() } else { g("limit_mode").to_string() },
         bed: family::parse_hhmm(g("bedtime")).map(|b| (b, family::parse_hhmm(g("wake")).unwrap_or(family::WAKE_DEFAULT))),
         age: g("age").parse::<u8>().ok(),
@@ -231,6 +253,10 @@ pub fn gate(a: &App, g: &Game, pid: &ProfileId, approved: bool, pin: Option<&str
     let t = now();
     let gid = &g.id.0;
     let log = |kind: &str| { let _ = a.store.log_family(pid, t.day, kind, gid); };
+    // a time code or a locked console (kidtime.rs); a right parent PIN passes
+    let parent = pin.is_some() && manager(a).is_some() && check_pin(a, &manager(a).unwrap_or(ProfileId(0)), pin.unwrap_or("")).ok;
+    if let Some(r) = super::kidtime::gate(a, gid, &g.title, parent) { log("refused_locked"); return Some(r) }
+    let kid_time = super::kidtime::active_for(a, gid);
     if r.age.is_some() {
         let allow_unknown = a.store.get_setting(None, "age_unknown").ok().flatten().as_deref() == Some("allow");
         let allowed = a.store.get_setting(None, &format!("age_allow:{gid}")).ok().flatten().as_deref() == Some("true");
@@ -249,7 +275,7 @@ pub fn gate(a: &App, g: &Game, pid: &ProfileId, approved: bool, pin: Option<&str
             } else { log("refused_bedtime"); return Some(refuse("bedtime", "It is past bedtime. A parent can allow one more game.")) }
         }
     }
-    if let (Some(limit), true) = (r.limit_secs, r.mode != "warn") {
+    if let (Some(limit), true, false) = (r.limit_secs, r.mode != "warn", kid_time) {
         let (used, bonus) = a.store.daily(pid, t.day).unwrap_or((0, 0));
         if used >= limit + bonus { log("refused_limit"); return Some(refuse("limit", "The time for today is used up. A parent can add time.")) }
     }
@@ -270,7 +296,8 @@ pub fn approval_ok(a: &App, g: &Game, approved: bool, pin: Option<&str>) -> bool
 // ---- status, extra time, weekly report ----
 
 #[derive(Serialize)]
-pub struct Status { used: u64, limit: Option<u64>, bonus: u64, /// minutes to bedtime (zero or less: it is bedtime)
+pub struct Status { used: u64, limit: Option<u64>, /// every weekday's limit (Monday first) and today's index
+    week: Vec<Option<u64>>, weekday: u8, bonus: u64, /// minutes to bedtime (zero or less: it is bedtime)
     bed_left: Option<i32>, bed_ok: bool, mode: String, has_parent_pin: bool }
 
 #[tauri::command(async)]
@@ -281,7 +308,7 @@ pub fn family_status(app: Shared, profile: i64) -> Result<Status, String> {
     let t = now();
     let (used, bonus) = a.store.daily(&pid, t.day).map_err(err)?;
     let ok_until = a.store.get_setting(Some(&pid), "bed_ok").ok().flatten().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-    Ok(Status { used, limit: r.limit_secs, bonus, bed_left: r.bed.map(|(b, w)| family::bed_left(b, w, t.minutes)), bed_ok: ok_until > unix(), mode: r.mode, has_parent_pin: manager(&a).is_some() })
+    Ok(Status { used, limit: r.limit_secs, week: week_limits(&settings_of(&a, &pid)), weekday: t.weekday, bonus, bed_left: r.bed.map(|(b, w)| family::bed_left(b, w, t.minutes)), bed_ok: ok_until > unix(), mode: r.mode, has_parent_pin: manager(&a).is_some() })
 }
 
 /// Extra time today, with the parent PIN.
@@ -412,7 +439,9 @@ fn tick(a: &mut App, dt: u64) {
         let (used, bonus) = a.store.daily(&pid, t.day).unwrap_or((0, 0));
         // a minute of grace after the limit: the interface shows its warnings and closes the game itself
         let mut over: Option<u64> = None;
-        if let (Some(l), true) = (r.limit_secs, r.mode != "warn") {
+        // time from a time code replaces the daily limit while it runs (kidtime.rs ends the game itself)
+        let kid_time = super::kidtime::active_for(a, &game);
+        if let (Some(l), true, false) = (r.limit_secs, r.mode != "warn", kid_time) {
             if used >= l + bonus { let _ = a.store.log_family(&pid, t.day, "limit", &game); over = Some(used - l - bonus) }
         }
         if let Some((b, w)) = r.bed {
@@ -479,6 +508,39 @@ mod tests {
         let mut l = Lock::default();
         for _ in 0..n { l.fail(at) }
         a.store.set_setting(None, &format!("pinlock:{}", p.0), &l.text()).unwrap();
+    }
+
+    #[test]
+    fn weekday_limits_follow_the_switch() {
+        let mut s = BTreeMap::new();
+        s.insert("limit".to_string(), "60".to_string());
+        s.insert("limit_d0".to_string(), "30".to_string());
+        s.insert("limit_d5".to_string(), "180".to_string());
+        s.insert("limit_d6".to_string(), "0".to_string());
+        assert_eq!(week_limits(&s), vec![Some(3600); 7]);
+        s.insert("limit_wd".to_string(), "true".to_string());
+        assert_eq!(limit_for(&s, 0), Some(1800));
+        assert_eq!(limit_for(&s, 1), None);
+        assert_eq!(limit_for(&s, 5), Some(10800));
+        assert_eq!(limit_for(&s, 6), Some(0));
+        s.insert("limit_d3".to_string(), "99999".to_string());
+        assert_eq!(limit_for(&s, 3), Some(86400));
+        assert!(is_protected("limit_wd") && is_protected("limit_d0") && is_protected("limit_d6"));
+        assert!(!is_protected("limit_d7") && !is_protected("limit_dx"));
+    }
+
+    #[test]
+    fn todays_weekday_limit_gates_a_launch() {
+        let (a, _, kid, g) = app();
+        a.store.set_setting(Some(&kid), "limit_wd", "true").unwrap();
+        let today = now().weekday;
+        for d in 0..7u8 { a.store.set_setting(Some(&kid), &format!("limit_d{d}"), if d == today { "1" } else { "120" }).unwrap(); }
+        a.store.add_daily(&kid, now().day, 30).unwrap();
+        assert!(gate(&a, &g, &kid, true, None).is_none());
+        a.store.add_daily(&kid, now().day, 60).unwrap();
+        assert_eq!(gate(&a, &g, &kid, true, None).unwrap().status, "limit");
+        a.store.set_setting(Some(&kid), "limit_wd", "false").unwrap();
+        assert!(gate(&a, &g, &kid, true, None).is_none());
     }
 
     #[test]

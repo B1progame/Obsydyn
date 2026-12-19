@@ -9,6 +9,7 @@
 use base64::Engine;
 use std::path::{Path, PathBuf};
 
+#[allow(dead_code)]
 pub fn folder() -> PathBuf { crate::shots::folder().join("Trophy moments") }
 
 /// (width, height, RGBA) of the game that is in front right now.
@@ -60,19 +61,15 @@ fn grab_game() -> Result<(u32, u32, Vec<u8>), String> {
 pub fn capture(game: &str, trophy: &str) -> Result<PathBuf, String> {
     let (w, h, rgba) = grab_game()?;
     let (tw, th, small) = if w > 960 { crate::shots::shrink(w, h, &rgba, 960) } else { (w, h, rgba) };
-    let dir = folder();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let name = format!("{} {} {}.png", crate::shots::safe(game), crate::shots::safe(trophy), ms);
-    let path = dir.join(name);
-    std::fs::write(&path, crate::shots::encode(tw, th, &small).ok_or("could not encode the image")?).map_err(|e| e.to_string())?;
-    Ok(path)
+    crate::shots::write_capture(Some("Trophy moments"), &name, &crate::shots::encode(tw, th, &small).ok_or("could not encode the image")?, None).map(|x| x.0)
 }
 
 /// A moment picture as a data URL. Only files in the moments folder.
 pub fn image(path: &str) -> Result<String, String> {
     let p = PathBuf::from(path);
-    if !inside(&p, &folder()) { return Err("not a trophy moment".into()) }
+    if !crate::shots::folders().iter().any(|f| inside(&p, &f.join("Trophy moments"))) { return Err("not a trophy moment".into()) }
     let b = std::fs::read(&p).map_err(|e| e.to_string())?;
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
 }

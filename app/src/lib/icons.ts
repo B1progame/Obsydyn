@@ -51,6 +51,7 @@ export const ICONS: Record<string, string> = {
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  drive: '<path d="M5.5 14.5h13a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-1.5a2 2 0 0 1 2-2z"/><path d="M5.2 14.5l1.7-7.1A2 2 0 0 1 8.8 6h6.4a2 2 0 0 1 1.9 1.4l1.7 7.1"/><path d="M16.5 17.25h.01M13.5 17.25h.01" stroke-width="2.2"/>',
   folder: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7v8.8A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
   monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
   key: '<circle cx="8" cy="15.5" r="4"/><path d="m10.9 12.6 8.6-8.6M15.8 7.7l2.5 2.5M13.6 9.9l1.9 1.9"/>',

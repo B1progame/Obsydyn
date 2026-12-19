@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getPads } from './padsrc.svelte'
   // Remap buttons: press the button to change, then press the button it should become.
   // One layout for the profile, and an own layout for single games.
   import { onMount } from 'svelte'
@@ -12,6 +13,14 @@
   import { CTL, NINTENDO, nameOf, changes, globalLayout, layoutFor, hasOwn, saveLayout, removeOwn, type Ctl, type Layout } from './remap'
   import { remapState, buzz } from './padfx.svelte'
   import ControllerFx from './ControllerFx.svelte'
+  import { glyphSvg } from './glyphs'
+
+  let showWhere = $state(false)
+  const GX: Record<string, string> = { select: 'view', start: 'menu' }
+  const GP: Record<string, string> = { a: 'cross', b: 'circle', x: 'square', y: 'triangle', lb: 'l1', rb: 'r1', lt: 'l2', rt: 'r2', select: 'create', start: 'options' }
+  const OK = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start']
+  /** the drawn symbol of a button, in the style of the controller in hand; null where there is none */
+  const sym = (c: Ctl, h = 84) => (OK.includes(c) ? glyphSvg(ps ? 'ps' : 'xbox', ps ? GP[c] : (GX[c] ?? c), h) : null)
 
   let scope = $state('')
   const game = $derived(scope ? app.games.find(g => g.id === scope) : undefined)
@@ -40,14 +49,14 @@
   let settle = false
 
   const pressedNow = () => {
-    const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
+    const l: Gamepad[] = getPads()
     ps = l.some(p => /054c|dualsense|dualshock|wireless controller|playstation/i.test(p.id))
     const down: number[] = []
     for (const p of l) for (let i = 0; i < 16; i++) if (p.buttons[i]?.pressed && !down.includes(i)) down.push(i)
     return down
   }
   function begin() {
-    if (![...(navigator.getGamepads?.() ?? [])].some(p => p?.connected)) { toast('Connect a controller first'); return }
+    if (!getPads().length) { toast('Connect a controller first'); return }
     app.padTest = true
     stage = 1; from = -1; armed = false; settle = false
     deadline = performance.now() + 12000
@@ -143,6 +152,11 @@
         {:else}
           <div class="cap lg-cap">{stage === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}</div>
           <div class="ask">{stage === 1 ? 'Press the button you want to change' : tf('Now press the button {0} should act as', nm(CTL[from]))}</div>
+          <div class="big">
+            <span class="bg">{#if stage === 2 && sym(CTL[from])}{@html sym(CTL[from])}{:else if stage === 2}<b>{nm(CTL[from])}</b>{:else}<i class="q">?</i>{/if}</span>
+            <Icon name="right" size={44} />
+            <span class="bg"><i class="q">?</i></span>
+          </div>
           <p>{stage === 2 ? 'Press the same button again to take the change back. ' : ''}Esc stops without changing anything.</p>
           <div class="pulse"></div>
         {/if}
@@ -158,12 +172,14 @@
     </section>
 
     <aside class="card lg-inset">
-      <div class="cap lg-cap">Where this works</div>
+      <Row label="Where this works" desc="Obsydyn, games on this PC and Steam games" kind="toggle" on={showWhere} onchange={v => (showWhere = !!v)} />
+      {#if showWhere}
       <div class="w"><b>Obsydyn</b><span>Menus, search and the control center follow the layout, on every controller.</span></div>
       <div class="w"><b>Games on this PC</b><span>{where}</span></div>
       <Row label="Hide the real controller from games" desc={st?.hidhide ? 'Uses HidHide, which is installed, so games only see the remapped one.' : 'Needs HidHide, which is not installed. Without it a game may also see your real controller.'} kind="toggle" on={pbool('remap_hide', false) && !!st?.hidhide} disabled={!st?.hidhide} onchange={v => setP('remap_hide', String(v))} />
       <div class="w"><b>Steam games</b><span>Steam can remap per game with its own Steam Input. Obsydyn does not write Steam's files.</span></div>
       {#if steamId}<Row label="Open Steam Input for this game" kind="button" value="Open" onclick={() => api.openUrl('steam://controllerconfig/' + steamId).catch(e => toast(String(e)))} />{/if}
+      {/if}
     </aside>
   </div>
 
@@ -177,7 +193,7 @@
   .h1 { font-size: 3.25rem; }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
   .who { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.0625rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 640px; gap: 48px; align-items: start; overflow-y: auto; padding-bottom: 8px; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px; align-items: start; overflow-y: auto; padding-bottom: 8px; }
   section { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
   .card { border-radius: 34px; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
   .cap.pad { margin-top: 10px; padding-left: 6px; }
@@ -185,6 +201,11 @@
   .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
   .acts .lg-pill { height: 60px; padding: 0 30px; font-size: 1.1875rem; }
   .ask { font-size: 1.875rem; font-weight: 720; letter-spacing: -0.01em; }
+  .big { display: flex; align-items: center; justify-content: center; gap: 36px; min-height: 120px; color: var(--dim); }
+  .bg { min-width: 120px; height: 100px; display: grid; place-items: center; color: var(--ink); }
+  .bg :global(svg) { height: 96px; width: auto; }
+  .bg b { font-size: 2.5rem; font-weight: 760; }
+  .q { font-style: normal; font-size: 3rem; font-weight: 300; color: var(--dim); }
   .pulse { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #8b7bff, #4fb6ff); animation: wait 1.6s ease-in-out infinite; transform-origin: left; }
   @keyframes wait { 0%, 100% { transform: scaleX(0.15); opacity: 0.6; } 50% { transform: scaleX(1); opacity: 1; } }
   .chips { display: flex; flex-wrap: wrap; gap: 10px; min-height: 52px; align-content: flex-start; }

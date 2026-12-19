@@ -68,6 +68,7 @@ pub fn apply(l: &Layout, s: &XState) -> XState {
 
 /// A DualSense input report as an XInput state (the layout the Linux driver documents). USB reports
 /// start with 0x01, Bluetooth ones with 0x31 and carry one more byte before the data.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn ds5_state(bt: bool, r: &[u8]) -> Option<XState> {
     let (id, base) = if bt { (0x31, 2) } else { (0x01, 1) };
     if r.len() < base + 10 || r[0] != id { return None }
@@ -189,6 +190,14 @@ struct Feeder { stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, s
 #[cfg(windows)]
 static FEED: Mutex<Option<Feeder>> = Mutex::new(None);
 
+/// A virtual controller is running for a game.
+pub fn feeding() -> bool {
+    #[cfg(windows)]
+    { FEED.lock().map(|g| g.is_some()).unwrap_or(false) }
+    #[cfg(not(windows))]
+    { false }
+}
+
 pub fn driver_found() -> bool {
     #[cfg(windows)]
     { vigem_client::Client::connect().is_ok() }
@@ -285,9 +294,10 @@ fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Ar
 
 /// Starts, changes or stops the virtual controller. `layout` is the saved JSON of the layout that
 /// applies (None or a layout that changes nothing stops it).
-pub fn apply_layout(layout: Option<String>, hide: bool) -> Status {
+/// `bridge`: the virtual controller runs even for a layout that changes nothing (a Bluetooth pad that games cannot read).
+pub fn apply_layout(layout: Option<String>, hide: bool, bridge: bool) -> Status {
     // a game played with keyboard and mouse never gets a virtual controller; the gyro as a stick needs one even without a layout
-    let l = layout.as_deref().map(Layout::parse).filter(|l| !crate::pad::kbm_active() && (!l.is_identity() || crate::gyro::stick_wanted()));
+    let l = layout.as_deref().map(Layout::parse).filter(|l| !crate::pad::kbm_active() && (!l.is_identity() || crate::gyro::stick_wanted() || bridge));
     #[cfg(windows)]
     {
         let mut g = FEED.lock().unwrap();
@@ -307,7 +317,7 @@ pub fn apply_layout(layout: Option<String>, hide: bool) -> Status {
         }
     }
     #[cfg(not(windows))]
-    let _ = (l, hide);
+    let _ = (l, hide, bridge);
     std::thread::sleep(std::time::Duration::from_millis(if cfg!(windows) { 250 } else { 0 }));
     status()
 }
@@ -316,8 +326,8 @@ pub fn apply_layout(layout: Option<String>, hide: bool) -> Status {
 pub fn remap_status() -> Status { status() }
 
 #[tauri::command]
-pub async fn remap_apply(layout: Option<String>, hide: bool) -> Status {
-    tauri::async_runtime::spawn_blocking(move || apply_layout(layout, hide)).await.unwrap_or_default()
+pub async fn remap_apply(layout: Option<String>, hide: bool, bridge: Option<bool>) -> Status {
+    tauri::async_runtime::spawn_blocking(move || apply_layout(layout, hide, bridge.unwrap_or(false))).await.unwrap_or_default()
 }
 
 #[cfg(test)]

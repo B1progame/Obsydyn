@@ -18,7 +18,7 @@
   {#if card.rows.length}
     <div class="rows">
       {#each card.rows as r (r.game.id)}
-        <div class="r lg-inset quiet">
+        <div class="r lg-inset quiet" style:min-height="{size + 24}px">
           <span class="s">{@html g(r.game)}</span>
           <span class="eq">=</span>
           {#if r.pad}<span class="s">{@html g(r.pad)}</span><span class="n">{tr(r.pad.label)}</span>{:else}<span class="n off">{tr('not on your controller')}</span>{/if}
@@ -36,11 +36,11 @@
   .who { font-size: 1.375rem; font-weight: 650; color: var(--ink); }
   .says { font-size: 1.0625rem; color: var(--dim); }
   .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
-  .r { display: flex; align-items: center; gap: 12px; padding: 8px 18px; min-height: 58px; }
+  .r { display: flex; align-items: center; gap: 14px; padding: 8px 22px; min-height: 58px; }
   .s { display: grid; place-items: center; flex: none; }
   .s :global(svg) { display: block; }
   .eq { color: var(--faint); font-size: 1.125rem; }
-  .n { font-size: 1.125rem; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .n { font-size: 1.25rem; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .n.off { color: var(--faint); font-weight: 500; }
   .foot { font-size: 0.9375rem; color: var(--faint); }
 </style>

@@ -71,7 +71,7 @@
 
 <style>
   .as { z-index: 70; }
-  .panel { width: 1220px; padding: 40px 48px 34px; display: flex; flex-direction: column; gap: 22px; }
+  .panel { width: 1220px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 48px 34px; display: flex; flex-direction: column; gap: 22px; }
   header { display: flex; align-items: center; gap: 22px; }
   header .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }

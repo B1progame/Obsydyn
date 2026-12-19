@@ -29,7 +29,9 @@ pub fn to_desktop(w: &tauri::WebviewWindow) -> tauri::Result<()> {
     w.minimize()
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Obsydyn is minimized so the desktop can be used.
+pub(crate) fn on_desktop() -> bool { DESKTOP.load(Ordering::SeqCst) }
+
 pub(crate) fn fire() {
     DESKTOP.store(false, Ordering::SeqCst);
     if let Some(app) = APP.get() {

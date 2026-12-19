@@ -48,9 +48,9 @@
       <div class="seats">
         {#each phone.seats as s (s.id)}
           <div class="seat lg-inset"><span class="av" style:background={s.color}>{s.name.charAt(0).toUpperCase()}</span><span class="sn"><b>{s.name}</b><small>{s.device}{info?.pad ? ' · Xbox controller' : ' · menus'}</small></span>
-            <button class="lg-pill sm" data-f onclick={() => kick(s.id, s.name)}>Disconnect</button></div>
+            <button class="lg-pill sm quiet" data-f onclick={() => kick(s.id, s.name)}>Disconnect</button></div>
         {:else}
-          <div class="none muted">No phone connected yet</div>
+          <div class="none muted"><Icon name="phone" size={24} />No phone connected yet</div>
         {/each}
       </div>
 
@@ -84,4 +84,6 @@
   .acts { display: flex; gap: 14px; margin-top: 6px; }
   .spin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgba(10, 12, 20, 0.15); border-top-color: #0a0c14; animation: r 0.9s linear infinite; }
   @keyframes r { to { transform: rotate(1turn); } }
+  .none { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-radius: 26px; border: 1px dashed rgba(255, 255, 255, 0.2); font-size: 1.125rem; }
+  .acts { padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
 </style>

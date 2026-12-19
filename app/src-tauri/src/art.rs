@@ -45,7 +45,7 @@ pub fn sgdb(key: &str, title: &str, steam: Option<&str>) -> Result<Art, String> 
 /// The hit whose name fits the title. The search always answers with something, and taking the first hit blindly gave
 /// "Sub Folder Game" the cover of "Sub Rosa": no picture is better than the one of another game.
 fn pick_hit(title: &str, hits: &Value) -> Option<u64> {
-    let words = |t: &str| -> Vec<String> { t.to_lowercase().replace(['\'', '’'], "").split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect() };
+    let words = |t: &str| -> Vec<String> { t.to_lowercase().replace(['\'', '’', '™', '®', '©'], "").split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !["edition", "remastered", "definitive", "goty", "deluxe", "complete", "enhanced", "ultimate"].contains(w)).map(String::from).collect() };
     let want = words(title);
     let score = |name: &str| -> u32 {
         let have = words(name);
@@ -85,6 +85,8 @@ mod pick_tests {
         assert_eq!(pick_hit("Marvels Spider-Man Miles Morales", &hits(&["Marvel's Spider-Man: Miles Morales"])), Some(1));
         assert_eq!(pick_hit("Totaly Accurate Battle Simulator", &hits(&["Totally Accurate Battle Simulator"])), Some(1));
         assert_eq!(pick_hit("原神", &hits(&["原神"])), Some(1));
+        assert_eq!(pick_hit("kerbal space program", &hits(&["Kerbal Space Program 2", "Kerbal Space Program"])), Some(2));
+        assert_eq!(pick_hit("Hades Definitive Edition", &hits(&["Hades II", "Hades"])), Some(2));
         assert_eq!(pick_hit("Anything", &json!(null)), None);
     }
 }
@@ -131,7 +133,10 @@ pub fn sgdb_choices(key: &str, title: &str, steam: Option<&str>) -> Result<Choic
     let by_steam = steam.filter(|s| s.chars().all(|c| c.is_ascii_digit())).and_then(|s| sgdb_agent_get(&agent, key, &format!("/games/steam/{s}")).ok()).and_then(|v| v["data"]["id"].as_u64());
     let id = match by_steam {
         Some(id) => id,
-        None => sgdb_agent_get(&agent, key, &format!("/search/autocomplete/{}", enc(title)))?["data"][0]["id"].as_u64().ok_or("not found on SteamGridDB")?,
+        None => {
+            let hits = sgdb_agent_get(&agent, key, &format!("/search/autocomplete/{}", enc(title)))?;
+            pick_hit(title, &hits["data"]).ok_or("not found on SteamGridDB")?
+        }
     };
     Ok(choices_of(&agent, key, id))
 }

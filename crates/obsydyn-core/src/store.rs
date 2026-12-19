@@ -347,6 +347,40 @@ impl Store {
         Ok(())
     }
 
+    /// Joins sittings of one game by one profile that follow each other within `gap` seconds (a launcher restart, a
+    /// crash and a relaunch) into one play: the first start, the last end, the seconds added up. Plays still open and
+    /// plays without dates are left alone. The same call again changes nothing. Returns how many rows are gone.
+    /// Older rows are NOT rolled up into day totals: Wrapped and the statistics read each play's start and end
+    /// (time of day, month, rhythm), so that detail is kept.
+    pub fn merge_close_plays(&self, gap: i64) -> Result<usize> {
+        let mut st = self.db.prepare("SELECT id, profile, game, secs, at, CASE WHEN started > 0 THEN started ELSE at - secs END AS s FROM plays WHERE open = 0 AND at > 0 ORDER BY profile, game, s, id")?;
+        let rows: Vec<(i64, i64, String, i64, i64, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<std::result::Result<_, _>>()?;
+        drop(st);
+        let mut gone = 0;
+        let mut cur: Option<(i64, i64, String, i64, i64, i64)> = None;
+        let mut dirty = false;
+        let tx = self.db.unchecked_transaction()?;
+        let flush = |c: &Option<(i64, i64, String, i64, i64, i64)>, dirty: bool| -> Result<()> {
+            if let (Some(c), true) = (c, dirty) { tx.execute("UPDATE plays SET secs = ?2, at = ?3, started = ?4 WHERE id = ?1", params![c.0, c.3, c.4, c.5])?; }
+            Ok(())
+        };
+        for r in rows {
+            match cur.as_mut() {
+                Some(c) if c.1 == r.1 && c.2 == r.2 && r.5 - c.4 < gap => {
+                    c.3 += r.3;
+                    c.4 = c.4.max(r.4);
+                    tx.execute("DELETE FROM plays WHERE id = ?1", params![r.0])?;
+                    gone += 1;
+                    dirty = true;
+                }
+                _ => { flush(&cur, dirty)?; dirty = false; cur = Some(r); }
+            }
+        }
+        flush(&cur, dirty)?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
     /// Every play with its times: (game, start, end, seconds), oldest first. Start falls back to end minus
     /// length; plays from before dates were kept (end 0) are left out, nothing is made up for them.
     pub fn play_log(&self, profile: &ProfileId) -> Result<Vec<(String, i64, i64, u64)>> {
@@ -463,6 +497,53 @@ mod tests {
 
     fn store() -> Store {
         Store::open_memory().unwrap()
+    }
+
+    fn play(s: &Store, profile: i64, game: &str, started: i64, secs: i64) {
+        s.db.execute("INSERT INTO plays (profile, game, secs, at, started) VALUES (?1, ?2, ?3, ?4, ?5)", params![profile, game, secs, started + secs, started]).unwrap();
+    }
+
+    #[test]
+    fn sittings_less_than_two_minutes_apart_become_one_play() {
+        let s = store();
+        play(&s, 1, "a", 1000, 600); // ends 1600
+        play(&s, 1, "a", 1700, 300); // 100 s later: joined
+        play(&s, 1, "a", 2300, 60);  // 300 s after 2000: separate
+        play(&s, 1, "b", 1650, 50);  // another game: untouched
+        play(&s, 2, "a", 1650, 50);  // another profile: untouched
+        assert_eq!(s.merge_close_plays(120).unwrap(), 1);
+        let log = s.play_log(&ProfileId(1)).unwrap();
+        let a: Vec<_> = log.iter().filter(|l| l.0 == "a").collect();
+        assert_eq!(a.len(), 2);
+        assert_eq!((a[0].1, a[0].2, a[0].3), (1000, 2000, 900));
+        assert_eq!(s.play_time(&ProfileId(1), &GameId("a".into())).unwrap(), 960);
+        assert_eq!(s.merge_close_plays(120).unwrap(), 0);
+    }
+
+    /// Makes a test data folder for measuring the recorder: `OBSYDYN_MAKE_DB=<path> cargo test -p obsydyn-core make_db -- --ignored`
+    #[test]
+    #[ignore]
+    fn make_db() {
+        let Some(p) = std::env::var_os("OBSYDYN_MAKE_DB") else { return };
+        let s = Store::open(Path::new(&p)).unwrap();
+        let id = s.add_profile(&Profile::full("Player")).unwrap();
+        s.set_setting(None, "recorder", "on").unwrap();
+        s.set_setting(None, "last_profile", &id.0.to_string()).unwrap();
+    }
+
+    /// Measured size of the plays: `cargo test -p obsydyn-core play_size -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn play_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let s = Store::open(&path).unwrap();
+        s.db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;").unwrap();
+        let base = std::fs::metadata(&path).unwrap().len();
+        for i in 0..5000i64 { play(&s, 1, &format!("steam:{}", 100000 + i % 40), 1_700_000_000 + i * 20_000, 1800 + i % 3000) }
+        s.db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;").unwrap();
+        let full = std::fs::metadata(&path).unwrap().len();
+        println!("empty db {base} B, 5000 plays {full} B, {:.1} bytes per play", (full - base) as f64 / 5000.0);
     }
 
     #[test]

@@ -11,6 +11,7 @@
   import { pairs } from './Opt'
   import { dl, rows, detail, size, speedText, totalSpeed, loadTools, install, pause, resume, cancel, top, clearDone, chosenDir, setDir, pushCfg, STORE_NAME } from './dl.svelte'
   import { onMount } from 'svelte'
+  import { tf } from './lang.svelte'
 
   const list = $derived(rows())
   const live = $derived(list.filter(r => r.state === 'active' || r.state === 'queued' || r.state === 'paused'))
@@ -83,7 +84,7 @@
             <small>{gb(d.free)} free of {gb(d.total)}</small>
           </button>
         {:else}<div class="muted">The drives show up in the Obsydyn app.</div>{/each}
-        <div class="note">Steam asks where to install in its own window, with its own libraries{#if dl.steamLibs.length}: {dl.steamLibs.map(l => gb(l.free) + ' free in ' + l.path.replace(/steamapps$/i, '').replace(/[\\/]$/, '')).join('; ')}{/if}.</div>
+        <div class="note">Steam asks where to install in its own window, with its own libraries{#if dl.steamLibs.length}: {dl.steamLibs.map(l => tf('{0} free in {1}', gb(l.free), l.path.replace(/steamapps$/i, '').replace(/[\\/]$/, ''))).join('; ')}{/if}.</div>
 
         <div class="sub">Epic, GOG and Amazon</div>
         {#if dl.tools}
@@ -118,7 +119,7 @@
 </div>
 
 <style>
-  .dp { position: absolute; inset: 0; z-index: 64; background: rgba(5, 6, 10, 0.92); backdrop-filter: blur(30px); padding: 120px 96px 48px; animation: in 0.35s var(--ease); }
+  .dp { position: absolute; inset: 0; z-index: 64; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); padding: 120px 96px 48px; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .in { height: 100%; display: flex; flex-direction: column; gap: 28px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 24px; }
@@ -128,7 +129,7 @@
   .sum b { font-size: 1.75rem; font-weight: 700; }
   .sum small { color: var(--dim); font-size: 1rem; }
   .round { width: 68px; padding: 0; }
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 560px; gap: 40px; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 560px); gap: 40px; }
   .main, .side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px; margin: -6px; min-height: 0; }
   .main > :global(*), .side > :global(*) { flex: none; }
   .card { border-radius: 30px; padding: 22px 26px 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -148,10 +149,10 @@
   .done { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-radius: 26px; color: var(--dim); }
   .done.bad { color: #ff9b9b; }
   .nm2 { flex: 1; font-weight: 620; font-size: 1.125rem; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .done small { color: var(--dim); font-size: 0.9375rem; max-width: 280px; text-align: right; }
+  .done small { color: var(--dim); font-size: 0.9375rem; max-width: 280px; text-align: right; flex: none; overflow-wrap: anywhere; }
   .drv { border-radius: 28px; padding: 14px 20px; display: flex; flex-direction: column; gap: 8px; }
   .drv.on:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
-  .dn { font-weight: 650; font-size: 1.125rem; }
+  .dn { font-weight: 650; font-size: 1.125rem; overflow-wrap: anywhere; }
   .drv small { color: var(--lg-sub); font-size: 0.9375rem; }
   .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
   .bar i { display: block; height: 100%; background: rgba(255, 255, 255, 0.5); }

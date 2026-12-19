@@ -19,9 +19,16 @@ export const TEXT: Record<string, { name: string; what: string; steps?: string }
   winetricks: { name: 'winetricks', what: 'Adds Windows parts such as vcrun2022 to a game. umu-launcher brings its own, so nothing has to be installed for it.', steps: 'Comes with umu-launcher. For plain Wine without it, install the winetricks package from your distribution.' },
   protontricks: { name: 'protontricks', what: 'Adds Windows parts to Steam games, in Steam\'s own Windows folders.', steps: 'Install the protontricks package from your distribution, or the Flatpak: flatpak install flathub com.github.Matoking.protontricks' },
   recorder: { name: 'GPU Screen Recorder', what: 'Saves the last seconds of play as a clip.', steps: 'Install it from Flathub: flatpak install flathub com.dec05eba.gpu_screen_recorder' },
+  vkbasalt: { name: 'vkBasalt', what: 'Gives Linux games the look you set for them, such as sharper colours.', steps: 'Part of Bazzite. Elsewhere, install the vkBasalt package from your distribution.' },
+  vigembus: { name: 'ViGEmBus', what: 'Lets Obsydyn make a virtual controller, for a phone as a pad, button remapping and gyro.' },
+  hidhide: { name: 'HidHide', what: 'Hides your real controller from games, so they only see the remapped one.' },
+  reshade: { name: 'ReShade', what: 'Gives a game the look you set for it. Obsydyn fetches it for that game when you turn a look on, so nothing is installed here.' },
 }
 
-export const ORDER = ['umu', 'ge-proton', 'ytdlp', 'mangohud', 'gamescope', 'gamemode', 'winetricks', 'protontricks', 'recorder']
+export const ORDER = ['vigembus', 'hidhide', 'umu', 'ge-proton', 'ytdlp', 'mangohud', 'gamescope', 'gamemode', 'vkbasalt', 'winetricks', 'protontricks', 'recorder', 'reshade']
+
+/** The drivers whose installer Windows asks permission for. */
+export const isDriver = (id: string) => id === 'vigembus' || id === 'hidhide'
 
 /** 430 KB, 36 MB, 1.2 GB */
 export function bytes(n: number): string {
@@ -47,6 +54,7 @@ export async function loadTools(check = true) {
       if (was && !j.active) {
         if (j.error) toast(tr(j.error), 6000)
         else if (j.cancelled) toast(tr('Download cancelled'))
+        else if (j.done.some(isDriver)) toast(tr('The installer is open. Finish it there, then come back here.'), 7000)
         else if (j.done.length) toast(tf('Ready: {0}', j.done.map(i => TEXT[i]?.name ?? i).join(', ')))
         loadTools(false)
         if (!j.error && !j.cancelled) { const s = tl.sheet; if (s && j.done.length) { const after = s.after; tl.sheet = null; closeOv('tools'); after?.() } }

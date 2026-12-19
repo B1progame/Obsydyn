@@ -34,10 +34,10 @@
   .sc:focus .pic { box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 26px 60px rgba(0, 0, 0, 0.55), 0 0 70px color-mix(in srgb, var(--ac) 30%, transparent); }
   .tag { position: absolute; top: 14px; left: 14px; font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 5px 13px; border-radius: 15px; background: #fff; color: #0a0c14; }
   .tag.free, .tag.new { background: var(--ac2, var(--ac)); color: #0a0c14; }
-  .tag.soon { background: rgba(8, 10, 16, 0.62); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); backdrop-filter: blur(10px); }
+  .tag.soon { background: rgba(8, 10, 16, 0.62); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3);  }
   .wi { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; color: #ff8fb1; }
   .wi :global(svg) { fill: currentColor; }
-  .own { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 0.8125rem; font-weight: 650; padding: 4px 11px 4px 8px; border-radius: 13px; background: rgba(8, 10, 16, 0.7); backdrop-filter: blur(10px); }
+  .own { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 0.8125rem; font-weight: 650; padding: 4px 11px 4px 8px; border-radius: 13px; background: rgba(8, 10, 16, 0.7);  }
   .meta { display: flex; flex-direction: column; gap: 4px; padding: 0 6px; }
   .tt { font-size: 1.25rem; font-weight: 680; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pr { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 1rem; color: var(--dim); }

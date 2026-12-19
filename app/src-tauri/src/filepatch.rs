@@ -27,7 +27,7 @@ pub struct Manifest {
 pub const WARNING: &str = "This changes the game's files. Online play could get you banned; store updates may undo it.";
 
 /// Names that show a game has anti-cheat. A hit refuses the change, whatever the database says.
-fn anticheat_names(name: &str) -> bool {
+pub fn anticheat_names(name: &str) -> bool {
     let n = name.to_lowercase();
     ["easyanticheat", "easy anti-cheat", "battleye", "beservice", "beclient", "vgc.exe", "vanguard", "xigncode", "gameguard", "nprotect", "punkbuster", "faceit", "eaanticheat"]
         .iter().any(|w| n.contains(w))

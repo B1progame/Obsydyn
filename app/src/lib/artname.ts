@@ -22,10 +22,12 @@ export function searchName(title: string, source = ''): string {
 }
 
 /** The names to try one after the other: the clean one first for Minecraft, else the title as it is, then the clean one. */
-export function searchNames(title: string, source = ''): string[] {
+export function searchNames(title: string, source = '', nativeId: string | null = null): string[] {
   const clean = searchName(title, source)
-  if (clean === 'Minecraft' || clean === title.trim()) return [clean]
-  return [title.trim(), clean]
+  // a program found among the PC's apps knows what game it starts ("pcapp:<key>|Divine Knockout|<folder>"): tried last
+  const alt = nativeId?.startsWith('pcapp:') ? (nativeId.split('|')[1] ?? '').trim() : ''
+  const base = clean === 'Minecraft' || clean === title.trim() ? [clean] : [title.trim(), clean]
+  return alt && !base.some(n => n.toLowerCase() === alt.toLowerCase()) ? [...base, alt] : base
 }
 
 export type LookKind = 'tile' | 'hero' | 'logo'
@@ -33,3 +35,16 @@ const WORD: Record<LookKind, string> = { tile: 'cover', hero: 'wallpaper', logo:
 
 /** The Google Images search for a game's picture: "Minecraft cover", "Hades wallpaper". */
 export const imageQuery = (title: string, source: string, kind: LookKind) => `${searchName(title, source)} ${WORD[kind]}`
+
+const EDITION_WORDS = /\b(?:the|a|an|edition|remastered|remaster|definitive|goty|game of the year|deluxe|complete|enhanced|ultimate|anniversary|standard|digital|special|collectors?|gold)\b/g
+/** A name for comparing only: no case, punctuation, trademark signs or edition words. */
+export function sameKey(s: string): string {
+  return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[™®©'’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(EDITION_WORDS, ' ').replace(/\s+/g, '').trim()
+}
+/** The one hit whose name is the same as the wanted one, if there is exactly such a hit. */
+export function exactHit<T extends { name: string }>(want: string, hits: T[]): T | null {
+  const k = sameKey(want)
+  if (k.length < 2) return null
+  const m = hits.filter(h => sameKey(h.name) === k)
+  return m.length ? m[0] : null
+}

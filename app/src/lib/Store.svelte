@@ -191,7 +191,7 @@
   .ft .lead { margin: 0; }
   .tag { font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 6px 14px; border-radius: 16px; background: #fff; color: #0a0c14; width: fit-content; }
   .pr { font-size: 1.5rem; font-weight: 700; } .pr s { color: var(--dim); font-weight: 500; margin-right: 12px; }
-  .hw { position: absolute; top: 28px; right: 32px; display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px 8px 14px; border-radius: 20px; background: rgba(8, 10, 16, 0.6); backdrop-filter: blur(12px); font-size: 1rem; font-weight: 650; color: #ffb3c9; }
+  .hw { position: absolute; top: 28px; right: 32px; display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px 8px 14px; border-radius: 20px; background: var(--lg-chip-bg); font-size: 1rem; font-weight: 650; color: #ffb3c9; }
   .slide { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; animation: fadein 0.9s var(--ease); }
   @keyframes fadein { from { opacity: 0; } }
   .dots { position: absolute; right: 48px; bottom: 44px; display: flex; gap: 8px; }

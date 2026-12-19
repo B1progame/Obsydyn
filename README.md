@@ -251,23 +251,24 @@ More: [wiki, Building](docs/wiki/Building.md) and [Packaging and testing](docs/P
 
 ## Roadmap and ideas
 
-Nothing below is released yet. This is the plan, and it can change.
+Beta 27 is being released now. Everything after it is a plan and can change.
 
-**Beta 27 (coming)**
-- Bug fixes, the old-style Wrapped, family codes with Siri and wake-up, ReShade, Liquid Glass look everywhere
-- Google Home through Home Assistant (needs that extra program)
-
-**Beta 28 (coming)**
-- Website login with an online PC manager, an All apps tab with screen time, friends and chat
+**Beta 28 (big update, coming)**
+- Every player gets their own save game, language and player name in single-player games (not online or anti-cheat games)
+- Several adults, each with their own account; parents manage only their own children
+- Website login with an online PC manager; an All apps tab with usage time
+- Friends, groups, chat and calls; a buy button with price comparison
 - Mod manager, handheld mode (Steam Deck, ROG Ally, Legion Go), performance history per game
-- LAN party mode, play-time limits per weekday
-- Achievements in every game, including an unofficial Epic reader
-- Trailers and screenshots per game
+- LAN party mode, play-time limits per weekday, bedtime for children, weekly parent report
+- Achievements in every game, an unofficial Epic reader, comparing achievements at home
+- Trailers and screenshots per game, play history with screenshots per player
+- Cloud saves to your own storage, save backups you can restore
+- Controller layout per player, quick player switch with the controller, own theme and avatar, a continue-playing row per player
 
 **Later ideas**
-- Cloud saves, save backup and restore, shared controller profiles, game invites
-- HDR and VRR per game, price alerts, game news, couch co-op helper
-- Weekly parent report, a smarter what-to-play-next, quick resume, voice search on TV
+- Shared controller profiles, game invites, HDR and VRR per game
+- Price alerts, game news, couch co-op helper
+- A smarter what-to-play-next, quick resume, voice search on TV
 
 More detail is in [ROADMAP.md](ROADMAP.md) and [docs/IDEAS.md](docs/IDEAS.md). Release notes are in [docs/releases](docs/releases).
 

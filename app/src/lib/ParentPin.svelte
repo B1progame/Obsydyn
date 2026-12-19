@@ -17,5 +17,6 @@
 </div>
 
 <style>
-  .pp { position: absolute; inset: 0; z-index: 96; background: rgba(4, 5, 9, 0.88); backdrop-filter: blur(40px); display: flex; align-items: center; justify-content: center; }
+  .pp { position: absolute; inset: 0; z-index: 96; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; align-items: center; justify-content: center; animation: in 0.35s var(--ease); }
+  @keyframes in { from { opacity: 0; } }
 </style>

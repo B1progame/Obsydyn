@@ -11,9 +11,11 @@
   import CloudChip from './CloudChip.svelte'
   import GameLanguage from './GameLanguage.svelte'
   import GamePlayerName from './GamePlayerName.svelte'
+  import GameLook from './GameLook.svelte'
   import ProtonSettings from './ProtonSettings.svelte'
   import { app, playSecs, lastPlayedText, playGame, pv, setP, gs, setG, toast, profile, rescan, lookOf, openOv, isFav, toggleFav, identOf } from './state.svelte'
   import { t, duration } from './i18n'
+  import { tr } from './lang.svelte'
   import { playTotal, priorSecs } from './state.svelte'
   import { openStats } from './stats.svelte'
   import { opts } from './Opt'
@@ -29,6 +31,14 @@
   const g = $derived(app.detailFor!)
   const run = $derived(app.running.find(r => r.game === g.id))
   const steamId = $derived(g.source === 'steam' ? g.native_id ?? '' : '')
+  // the settings below the game, in a few tabs; Compatibility only where it can apply (Linux)
+  const tabList = $derived([
+    { id: 'start', label: 'Start' }, ...(app.platform === 'linux' ? [{ id: 'compat', label: 'Compatibility' }] : []),
+    { id: 'controls', label: 'Controls' }, { id: 'display', label: 'Display' }, { id: 'files', label: 'Files' }, { id: 'advanced', label: 'Advanced' },
+  ])
+  let tab = $state('start')
+  let tabsEl = $state<HTMLDivElement | null>(null)
+  $effect(() => { g.id; tab = 'start' })
   let newCol = $state(false)
   let askPrior = $state(false)
   const cols = $derived(collections())
@@ -123,57 +133,72 @@
     <div class="more" class:gone={scrolled > 40}><Icon name="down" size={22} />Game settings</div>
   </div>
 
-  <div class="grid">
+<div class="grid">
     <div class="col">
-      <div class="sub">Start</div>
+      <div class="tabs" bind:this={tabsEl} role="tablist" aria-label={tr('Game settings')}>
+        {#each tabList as tb (tb.id)}<button class="tab lg-pill sm" class:on={tab === tb.id} role="tab" aria-selected={tab === tb.id} data-f onclick={() => { tab = tb.id; if (pager && tabsEl) pager.scrollTo({ top: pager.scrollTop + tabsEl.getBoundingClientRect().top - 130, behavior: 'smooth' }) }}>{tr(tb.label)}</button>{/each}
+      </div>
+
+      {#if tab === 'start'}
       <Row label="Program" desc={over.exe ? 'Your choice' : learned ? 'Learned from your last play: ' + shown : found ? 'As found: ' + shown : 'As found'} kind="button" value={over.exe ? over.exe.split(/[\\/]/).pop() : 'Change'} onclick={() => (edit = { key: 'exe', title: 'Program to start', hint: 'The full path of the game\'s program, a script or another launcher. Empty: as found.' })} />
       <Row label="Launch options" desc="Added after the program, for example -dx11 or --fullscreen" kind="button" value={over.args || 'None'} onclick={() => (edit = { key: 'args', title: 'Launch options', hint: 'Separated by spaces. Quotes keep spaces inside one option.' })} />
       <Row label="Environment" desc="For example DXVK_HUD=fps; PROTON_ENABLE_NVAPI=1" kind="button" value={over.env ? over.env.split('\n').length + ' set' : 'None'} onclick={() => (edit = { key: 'env', title: 'Environment', hint: 'NAME=value, separated by semicolons.' })} />
       {#if learned && !over.exe}<Row label="Forget the learned start" desc="Obsydyn saw how this game really runs and starts it that way. Forget it to start as found again." kind="button" value="Forget" onclick={forgetLearned} />{/if}
-      {#if steamId}<SteamExtras {g} {steamId} />{/if}
-      <div class="sub">Collections</div>
-      {#each Object.keys(cols) as c}<Row label={c} kind="toggle" on={cols[c].includes(g.id)} onchange={() => toggleIn(c, g.id)} />{/each}
-      <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Create" onclick={() => (newCol = true)} />
-      <Row label="Couch co-op" desc={'Shows in Party mode. ' + (gs('coopsteam:' + g.id) === 'true' ? 'Steam says it has local co-op or split screen.' : 'Turn on for games you play together on one screen.')} kind="toggle" on={isCouch(g)} onchange={v => setP('couch:' + g.id, v ? 'true' : 'false')} />
-      {#if steamId}<Row label="Controller layout" desc="Steam Input: buttons, sticks and gyro for this game" kind="button" value="Open" onclick={() => steamUrl('steam://controllerconfig/' + steamId)} />{/if}
-      <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
-      {#if g.installed}<Row label="Start this on boot" desc="When Obsydyn opens with the PC, this game starts after 5 seconds, with the settings saved here. B stays on Home." kind="toggle" on={gs('boot_game') === g.id} onchange={v => setBootGame(g, !!v)} />{/if}
-      <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
-      {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="Opens without a frame, covering the screen" kind="cycle" value={gs('borderless:' + g.id, 'auto')} options={[{ v: 'auto', l: 'As in Settings' }, { v: 'on', l: 'On' }, { v: 'off', l: 'Off' }]} onchange={v => setG('borderless:' + g.id, String(v))} />{/if}
       <Row label="Skip the game's launcher" desc="Play opens the game itself, not its own launcher window, where Obsydyn can tell the two apart" kind="toggle" on={!over.keep_launcher} onchange={v => setSkip(!!v)} />
+      {#if g.installed}<Row label="Start this on boot" desc="When Obsydyn opens with the PC, this game starts after 5 seconds, with the settings saved here. B stays on Home." kind="toggle" on={gs('boot_game') === g.id} onchange={v => setBootGame(g, !!v)} />{/if}
       {#if changed}<Row label="Start as found" desc="Forget your changes to how it starts" kind="button" value="Reset" onclick={resetOver} />{/if}
-      <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
-
-      <ButtonStyle id={g.id} />
-      <GameLanguage {g} />
-      <GamePlayerName {g} />
-      <ProtonSettings {g} />
-
-      <GameExtras {g} />
-
-      <div class="sub">Settings files</div>
-      {#if files === null}<div class="lead">Looking for settings files…</div>
-      {:else if !files.length}<div class="lead">No settings files found. Many games keep settings inside the game, in the registry or in the cloud.</div>
-      {:else}
-        {#each files as f (f.path)}
-          <Row label={f.name} desc="{f.place} · {f.path}" kind="button" value={f.backed_up ? 'Changed' : 'Edit'} onclick={() => (open = f)} />
-        {/each}
       {/if}
 
-      {#if g.installed}<PerfCard {g} />{/if}
-      <SavesCard {g} />
+      {#if tab === 'compat'}
+      <ProtonSettings {g} />
+      {/if}
 
-      {#if g.source === 'native'}<div class="sub">Game</div>
-      <Row label="Which game is this?" desc="Pick the game to get its name, pictures and store data. Play time and start settings stay." kind="button" value={identOf(g.id)?.by === 'auto' ? 'Recognised' : identOf(g.id)?.by === 'user' ? 'Your choice' : 'Change'} onclick={() => { app.which = g; openOv('which') }} />{/if}
-      <div class="sub">Look</div>
+      {#if tab === 'controls'}
+      {#if steamId}<Row label="Controller layout" desc="Steam Input: buttons, sticks and gyro for this game" kind="button" value="Open" onclick={() => steamUrl('steam://controllerconfig/' + steamId)} />{/if}
+      <ButtonStyle id={g.id} />
+      <Row label="Couch co-op" desc={'Shows in Party mode. ' + (gs('coopsteam:' + g.id) === 'true' ? 'Steam says it has local co-op or split screen.' : 'Turn on for games you play together on one screen.')} kind="toggle" on={isCouch(g)} onchange={v => setP('couch:' + g.id, v ? 'true' : 'false')} />
+      {/if}
+
+      {#if tab === 'display'}
+      {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="Opens without a frame, covering the screen" kind="cycle" value={gs('borderless:' + g.id, 'auto')} options={[{ v: 'auto', l: 'As in Settings' }, { v: 'on', l: 'On' }, { v: 'off', l: 'Off' }]} onchange={v => setG('borderless:' + g.id, String(v))} />{/if}
+      <div class="sub">Pictures</div>
       <Row label="Cover" desc="The picture on Home and in the Library" kind="button" value={lookOf(g.id).tile ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'tile' }; openOv('look') }} />
       <Row label="Background" desc="Behind the game on Home" kind="button" value={lookOf(g.id).hero ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'hero' }; openOv('look') }} />
       <Row label="Logo" desc="The title on Home" kind="button" value={lookOf(g.id).logo ? 'Your choice' : 'Change'} onclick={() => { app.pic = { g, kind: 'logo' }; openOv('look') }} />
       <Row label="Background motion" desc="For this game. Trailers come from Steam and start after a moment, muted." kind="cycle" value={gs('motion:' + g.id, 'default')} options={[{ v: 'default', l: 'Like all games' }, { v: 'still', l: 'Still' }, { v: 'drift', l: 'Slow motion' }, { v: 'trailer', l: 'Trailer' }, { v: 'scene', l: 'Living scene' }]} onchange={v => setG('motion:' + g.id, v === 'default' ? '' : String(v))} />
+      <GameLook {g} />
+      {#if g.installed}<PerfCard {g} />{/if}
+      {/if}
 
+      {#if tab === 'files'}
+      <Row label="Game folder" kind="button" value="Open" onclick={() => api.openGameFolder(g.id).catch(e => toast(String(e)))} />
+      <div class="sub">Settings files</div>
+      {#if files === null}<div class="lead">Looking for settings files…</div>
+      {:else if !files.length}<div class="lead">No settings files found. Many games keep settings inside the game, in the registry or in the cloud.</div>
+      {:else}
+      {#each files as f (f.path)}
+      <Row label={f.name} desc="{f.place} · {f.path}" kind="button" value={f.backed_up ? 'Changed' : 'Edit'} onclick={() => (open = f)} />
+      {/each}
+      {/if}
+      <SavesCard {g} />
+      {#if steamId}<SteamExtras {g} {steamId} />{/if}
+      {/if}
+
+      {#if tab === 'advanced'}
+      <GameLanguage {g} />
+      <GamePlayerName {g} />
+      <div class="sub">Collections</div>
+      {#each Object.keys(cols) as c}<Row label={c} kind="toggle" on={cols[c].includes(g.id)} onchange={() => toggleIn(c, g.id)} />{/each}
+      <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Create" onclick={() => (newCol = true)} />
+      <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
+      <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
       <div class="sub">Profiles</div>
       <Row label="Sharing" kind="cycle" value={k('share', 'Always allow')} options={opts('Always allow', 'Ask the owner', 'Block')} onchange={v => set('share', v)} desc="Whether other profiles may start this game." />
+      {#if g.source === 'native'}
+      <Row label="Which game is this?" desc="Pick the game to get its name, pictures and store data. Play time and start settings stay." kind="button" value={identOf(g.id)?.by === 'auto' ? 'Recognised' : identOf(g.id)?.by === 'user' ? 'Your choice' : 'Change'} onclick={() => { app.which = g; openOv('which') }} />{/if}
       {#if g.id.startsWith('native:custom:')}<Row label="Remove from the library" desc="You added this game by hand" kind="button" danger value="Remove" onclick={removeAdded} />{:else if g.id.startsWith('native:folder:')}<Row label="Remove from the library" desc="Found in one of your game folders. It is not offered again." kind="button" danger value="Remove" onclick={removeAdded} />{/if}
+      <GameExtras {g} />
+      {/if}
     </div>
   </div>
   </div>
@@ -211,11 +236,15 @@
   .acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
   .dlbox { display: flex; align-items: center; gap: 14px; min-width: 460px; }
   .facts { display: flex; gap: 40px; margin-left: 24px; }
-  .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; color: var(--faint); font-weight: 550; }
+  .facts span { display: flex; flex-direction: column; gap: 4px; font-size: 1.0625rem; color: var(--faint); font-weight: 550; }
   .chipbox { justify-content: flex-end; }
-  .facts b { font-size: 1.25rem; color: var(--ink); font-weight: 650; }
+  .facts b { font-size: 1.375rem; color: var(--ink); font-weight: 650; }
   .grid { position: relative; padding: 0 96px 120px; }
   .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 18px 4px 2px; }
   .sub:first-child { margin-top: 0; }
+  .tabs { scroll-margin-top: 130px; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .tab { height: 52px; padding: 0 26px; font-size: 1.0625rem; color: var(--dim); }
+  .tab.on { color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 46%, rgba(255, 255, 255, 0.2)), color-mix(in srgb, var(--ac) 24%, rgba(20, 24, 50, 0.6))); }
+  .tab.on:focus { color: #0a0c14; }
   .col { display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
 </style>

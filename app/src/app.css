@@ -39,12 +39,9 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
   -webkit-backdrop-filter: blur(30px) saturate(1.35);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.32);
 }
-[data-glass='frosted'] .glass { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)); backdrop-filter: blur(70px) saturate(1.3) brightness(1.15); }
-[data-glass='tinted'] .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 26%, rgba(10, 12, 24, 0.5)), color-mix(in srgb, var(--ac) 12%, rgba(10, 12, 24, 0.5))); }
-[data-glass='clear'] .glass { background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); }
 
 /* buttons */
-.btn { display: inline-flex; align-items: center; gap: 14px; height: 72px; padding: 0 44px; border-radius: 36px; font-size: 1.5rem; font-weight: 650; backdrop-filter: blur(18px); white-space: nowrap; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); }
+.btn { display: inline-flex; align-items: center; gap: 14px; height: 72px; padding: 0 44px; border-radius: 36px; font-size: 1.5rem; font-weight: 650; white-space: nowrap; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); }
 .btn.sm { height: 52px; padding: 0 24px; font-size: 1.125rem; border-radius: 26px; }
 .btn.primary { background: #fff; color: #0a0c14; border-color: transparent; }
 .btn.primary:focus { background: #fff; transform: scale(1.05); }
@@ -87,6 +84,8 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 /* every scrolling area (.scroll, or .fade for one that scrolls by other rules) fades softly at the top and the
    bottom edge, only where more content is hidden; src/lib/fade.ts sets data-fade, --ft and --fb. .nofade opts out. */
 :is(.scroll, .fade)[data-fade]:not(.nofade, .hub, [data-ov], pre) { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), transparent 100%); }
+/* room below the last element, so it can be scrolled fully into view above the bottom fade (fade.ts subtracts it) */
+:is(.scroll, .fade)[data-fade]:not(.nofade, .hub, [data-ov], pre)::after { content: ''; display: block; flex: none; grid-column: 1 / -1; height: 72px; }
 .pg .sec { display: flex; flex-direction: column; gap: 18px; }
 .pg .sec > .h2 { margin-left: 6px; }
 .pg .lead { font-size: 1.3125rem; color: var(--dim); max-width: 900px; line-height: 1.45; margin-left: 6px; }
@@ -101,7 +100,6 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 .pg .pill { font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.14); color: var(--dim); width: fit-content; }
 
 /* panels inside overlays need a readable base, whatever the glass style */
-[data-glass='clear'] [data-ov] .glass { background: linear-gradient(180deg, rgba(24, 27, 46, 0.88), rgba(12, 14, 26, 0.92)); backdrop-filter: blur(50px) saturate(1.2); }
 
 /* motion: one set of entrances so everything moves the same way */
 @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
@@ -123,17 +121,16 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 .glass, .btn:not(.primary), .chip, .srow, .tile2, .tile.home, .tab-capsule, .tile-cc {
   position: relative;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%);
-  backdrop-filter: blur(30px) saturate(1.9) brightness(1.1);
-  -webkit-backdrop-filter: blur(30px) saturate(1.9) brightness(1.1);
   border: 0;
   box-shadow:
     inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.26),
     inset -1.5px -1.5px 0 rgba(255, 255, 255, 0.07),
     inset 0 0 26px rgba(255, 255, 255, 0.06),
-    inset 2px 3px 7px rgba(140, 180, 255, 0.12),
-    inset -2px -3px 7px rgba(255, 150, 210, 0.08),
     0 22px 56px rgba(0, 0, 0, 0.34), 0 2px 10px rgba(0, 0, 0, 0.24);
 }
+/* only a few big surfaces blur their backdrop; buttons, chips and rows inside panels are fill + rim (cheap, no stacked blurs) */
+.glass, .tile.home, .tab-capsule, .tile-cc { -webkit-backdrop-filter: blur(30px) saturate(1.9) brightness(1.1); backdrop-filter: blur(30px) saturate(1.9) brightness(1.1); }
+.glass { -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright)); backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright)); }
 .glass::before, .btn:not(.primary)::before, .chip::before, .srow::before, .tile2::before, .tile.home::before, .tab-capsule::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
   background: linear-gradient(140deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.1) 34%, rgba(255, 255, 255, 0.04) 66%, rgba(255, 255, 255, 0.45));
@@ -141,10 +138,6 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .glass, .srow, .tile2 { overflow: hidden; }
-[data-glass='frosted'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.14)); backdrop-filter: blur(60px) saturate(1.6) brightness(1.2); }
-[data-glass='tinted'] .glass { background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 34%, rgba(10, 12, 24, 0.45)), color-mix(in srgb, var(--ac) 12%, rgba(10, 12, 24, 0.5))); }
-[data-glass='clear'] .glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 42%, rgba(255, 255, 255, 0.1) 100%); }
-[data-glass='clear'] [data-ov] .glass { background: linear-gradient(135deg, rgba(40, 46, 78, 0.78), rgba(14, 16, 30, 0.86)); }
 .srow:focus, .tile2:focus, .chip:focus, .btn:not(.primary):focus { background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(235, 240, 255, 0.82)); color: #0a0c14; }
 .srow:focus::before, .tile2:focus::before, .chip:focus::before { opacity: 0.3; }
 
@@ -170,14 +163,19 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
    Nested glass (pill, inset, orb) never blurs again; only fill and rim, which is also cheaper. */
 :root {
   --lg-blur: 32px;
-  --lg-sat: 1.75;
-  --lg-bright: 0.84;
-  --lg-fill: rgba(18, 22, 42, 0.42);       /* adaptive tint: dark leaning, keeps light text above AA over bright art */
-  --lg-solid: #161a2e;                      /* what the material becomes when transparency is off */
+  --lg-sat: 1.9;
+  --lg-bright: 0.95;
+  --lg-fill: rgba(34, 35, 40, 0.36);       /* neutral dark grey tint, keeps light text above AA over bright art */
+  --lg-solid: #17181b;                      /* what the material becomes when transparency is off */
+  --lg-pill-fill: rgba(40, 41, 46, 0.34);   /* controls floating on a panel */
+  --lg-sheet-bg: rgba(6, 7, 9, 0.9);        /* full-screen sheets (Trophies, Stats, News ...) */
+  --lg-dim-bg: rgba(6, 7, 9, 0.76);         /* dialogs that dim the screen behind them */
+  --lg-sheet-blur: blur(28px) saturate(1.3);/* one blur per sheet, nothing inside it blurs again */
+  --lg-chip-bg: rgba(10, 11, 14, 0.7);      /* small badges on covers: fill only, no blur */
   --lg-r: 46px;                             /* panel corner */
   --lg-r-in: 30px;                          /* inset corner */
   --lg-rim: 1.25px;
-  --lg-rim-hi: rgba(255, 255, 255, 0.8);
+  --lg-rim-hi: rgba(255, 255, 255, 0.9);
   --lg-rim-lo: rgba(255, 255, 255, 0.26);
   --lg-shadow: 0 34px 90px -14px rgba(0, 0, 0, 0.6), 0 8px 22px rgba(0, 0, 0, 0.3);
   --lg-ok: #6ee7b7;
@@ -188,7 +186,7 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 
 .lg-scrim { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 42%, rgba(4, 5, 9, 0.3), rgba(4, 5, 9, 0.66)); }
 
-.lg {
+.lg, .glass {
   --lg-base: var(--lg-fill);
   position: relative; isolation: isolate; border-radius: var(--lg-r);
   background:
@@ -200,28 +198,28 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
     inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    inset 0 22px 34px -24px rgba(255, 255, 255, 0.22),
+    inset 0 26px 40px -24px rgba(255, 255, 255, 0.3), inset 0 0 60px -20px rgba(255, 255, 255, 0.08),
     inset 0 -26px 40px -28px rgba(0, 0, 0, 0.4),
     var(--lg-shadow);
 }
 /* the specular rim: bright where light hits (top left), faint on the sides, a second glint at the bottom right */
-.lg::before, .lg-pill::before, .lg-inset::before, .lg-orb::before {
+.lg::before, .glass::before, .lg-pill::before, .lg-inset::before, .lg-orb::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: var(--lg-rim); pointer-events: none;
   background: linear-gradient(162deg, var(--lg-rim-hi) 0%, rgba(255, 255, 255, 0.14) 24%, rgba(255, 255, 255, 0.04) 52%, rgba(255, 255, 255, 0.12) 80%, var(--lg-rim-lo) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 /* lens: the edge bends the light, so a thin band of cool light rides the top left and warm light the bottom right */
-.lg::after {
+.lg::after, .glass::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: screen;
-  box-shadow: inset 7px 9px 26px -12px rgba(130, 195, 255, 0.28), inset -7px -9px 26px -12px rgba(255, 150, 215, 0.2), inset 0 0 2px rgba(255, 255, 255, 0.1);
+  box-shadow: inset 6px 8px 24px -14px rgba(255, 255, 255, 0.2), inset -6px -8px 24px -16px rgba(255, 255, 255, 0.1), inset 0 0 2px rgba(255, 255, 255, 0.08);
 }
 
 .lg-pill {
   --lg-sub: var(--dim);
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 12px; flex: none;
   height: 68px; padding: 0 34px; border-radius: 999px; font-size: 1.3125rem; font-weight: 620; letter-spacing: -0.005em; white-space: nowrap; color: var(--ink);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)), rgba(26, 30, 54, 0.3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)), var(--lg-pill-fill);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.26), inset 0 10px 14px -8px rgba(255, 255, 255, 0.2), 0 12px 28px -8px rgba(0, 0, 0, 0.5);
 }
 .lg-pill.sm { height: 56px; padding: 0 26px; font-size: 1.125rem; gap: 10px; }
@@ -266,14 +264,21 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 @keyframes lg-rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
 .lg-rise { animation: lg-rise 0.7s calc(var(--i, 0) * 55ms + 120ms) var(--ease) both; }
 
+/* sheets and chips: every full-screen layer uses var(--lg-sheet-bg) + var(--lg-sheet-blur) (or --lg-dim-bg), badges use --lg-chip-bg */
+@media (prefers-reduced-transparency: reduce) { :root { --lg-sheet-blur: none; --lg-sheet-bg: rgba(6, 7, 9, 0.97); --lg-dim-bg: rgba(6, 7, 9, 0.9); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --lg-sheet-blur: none; --lg-sheet-bg: rgba(6, 7, 9, 0.97); --lg-dim-bg: rgba(6, 7, 9, 0.9); } }
+[data-fx='low'], [data-contrast='high'] { --lg-sheet-blur: none; --lg-sheet-bg: rgba(6, 7, 9, 0.97); --lg-dim-bg: rgba(6, 7, 9, 0.9); }
+[data-fx='low'] .glass, [data-contrast='high'] .glass, [data-fx='low'] .tab-capsule, [data-fx='low'] .tile-cc, [data-fx='low'] .tile.home { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) { .glass, .tab-capsule, .tile-cc, .tile.home { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
 /* material off: no transparency wanted, no backdrop-filter support, high contrast, or the low-effects switch */
-@media (prefers-reduced-transparency: reduce) { .lg { --lg-base: var(--lg-solid); backdrop-filter: none; -webkit-backdrop-filter: none; } .lg-float { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--lg-solid); } .lg-scrim { background: rgba(4, 5, 9, 0.82); } }
+@media (prefers-reduced-transparency: reduce) { .lg, .glass { --lg-base: var(--lg-solid); backdrop-filter: none; -webkit-backdrop-filter: none; } .lg-float { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--lg-solid); } .lg-scrim { background: rgba(4, 5, 9, 0.82); } }
 @media (prefers-reduced-motion: reduce) { .lg-rise { animation: none; } .lg-pill, .lg-inset { transition: none; } .lg-pill:focus, .lg-inset[data-f]:focus { transform: none; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .lg { --lg-base: var(--lg-solid); } .lg-scrim { background: rgba(4, 5, 9, 0.82); } }
-[data-fx='low'] .lg, [data-contrast='high'] .lg { --lg-base: var(--lg-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-fx='low'] .lg, [data-contrast='high'] .lg, [data-fx='low'] .glass, [data-contrast='high'] .glass { --lg-base: var(--lg-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
 [data-fx='low'] .lg-float, [data-contrast='high'] .lg-float { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--lg-solid); }
 [data-fx='low'] .lg-scrim, [data-contrast='high'] .lg-scrim { background: rgba(4, 5, 9, 0.82); }
-[data-fx='low'] .lg::after { display: none; }
+[data-fx='low'] .lg::after, [data-fx='low'] .glass::after { display: none; }
 [data-motion='reduced'] .lg-rise { animation: none; }
 [data-contrast='high'] .lg { --lg-rim-hi: #fff; --lg-rim-lo: rgba(255, 255, 255, 0.7); }
 

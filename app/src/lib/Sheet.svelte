@@ -45,6 +45,8 @@
   .body { padding: 30px 52px 0; }
   .acts { display: flex; gap: 14px; padding: 34px 52px 0; }
   .acts :global(.lg-pill) { flex: 1; justify-content: center; height: 68px; font-size: 1.1875rem; padding: 0 20px; }
+  .acts :global(.lg-pill.quiet) { flex: 0 0 auto; padding: 0 36px; }
+  .acts :global(.lg-pill.pri) { flex: 1.6; }
   .foot { padding: 20px 52px 0; color: var(--faint); font-size: 1rem; line-height: 1.45; }
   .card > :last-child { margin-bottom: 40px; }
 </style>

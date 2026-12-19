@@ -51,3 +51,10 @@ export function bigTime(secs: number): { n: number; kind: 'hour' | 'minute' } {
 export const clock = (t: number) => new Date(t * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 /** An hour of the clock for the axis: 22:00 or 10 PM. */
 export const hourLabel = (h: number) => new Date(2024, 0, 1, ((h % 24) + 24) % 24).toLocaleTimeString(locale(), { hour: 'numeric' })
+
+/** "A, B and C" in the language's way. */
+export function listOf(items: string[]): string {
+  try { return new Intl.ListFormat(locale(), { style: 'long', type: 'conjunction' }).format(items) } catch { return items.join(', ') }
+}
+/** A name cut at a word for the places that only list it: long titles end in an ellipsis. */
+export const cutName = (s: string, n = 26) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…')

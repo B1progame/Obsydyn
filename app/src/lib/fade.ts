@@ -4,14 +4,17 @@
 // Opt out with the class `nofade`.
 const SEL = '.scroll, .fade'
 const SIZE = 44
+// the empty room app.css adds below the last element of a fading area, so it can scroll clear of the fade
+const ROOM = 72
 const seen = new WeakSet<Element>()
 const live = new Set<HTMLElement>()
 let started = false
 
 function measure(el: HTMLElement) {
-  const over = el.scrollHeight - el.clientHeight > 2
+  const room = el.hasAttribute('data-fade') ? ROOM : 0
+  const over = el.scrollHeight - room - el.clientHeight > 2
   if (!over) { el.removeAttribute('data-fade'); el.style.removeProperty('--ft'); el.style.removeProperty('--fb'); return }
-  const top = el.scrollTop, bottom = el.scrollHeight - el.clientHeight - top
+  const top = el.scrollTop, bottom = Math.max(0, el.scrollHeight - room - el.clientHeight - top)
   // the gradient grows from nothing over the first pixels scrolled, so it never pops in
   el.style.setProperty('--ft', Math.min(SIZE, Math.max(0, top - 2) * 1.5) + 'px')
   el.style.setProperty('--fb', Math.min(SIZE, Math.max(0, bottom - 2) * 1.5) + 'px')

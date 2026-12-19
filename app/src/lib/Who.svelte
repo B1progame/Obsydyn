@@ -114,22 +114,22 @@
 {/if}
 
 <style>
-  .who { position: absolute; inset: 0; z-index: 70; background: rgba(4, 5, 9, 0.82); backdrop-filter: blur(40px) saturate(1.3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; animation: in 0.4s var(--ease); }
+  .who { position: absolute; inset: 0; z-index: 70; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .title { font-size: 3rem; text-align: center; }
   .danger { color: #ff9a9a; }
   .row { display: flex; gap: 52px; flex-wrap: wrap; justify-content: center; max-width: 1500px; }
-  .prof { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 200px; padding: 14px; border-radius: 34px; }
+  .prof { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 200px; padding: 14px; border-radius: 34px; }
   .av { position: relative; overflow: visible; width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; font-size: 4rem; font-weight: 750; color: #0a0c14; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.4); transition: box-shadow 0.3s; }
   .prof:focus .av { box-shadow: 0 0 0 4px rgba(10, 12, 20, 0.2), 0 14px 34px rgba(0, 0, 0, 0.4); }
   .av.add { background: rgba(255, 255, 255, 0.07); border: 2px dashed rgba(255, 255, 255, 0.28); color: var(--ink); text-shadow: none; }
   .lk { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #0a0c14; color: #fff; }
-  .nm { font-size: 1.5rem; font-weight: 650; text-align: center; }
-  .tag { font-size: 0.875rem; font-weight: 650; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: var(--lg-sub); margin-top: -6px; }
-  .hint { font-size: 1.0625rem; }
-  .field { min-width: 560px; height: 84px; border-radius: 42px; padding: 0 36px; font-size: 2rem; font-weight: 600; word-break: normal; }
+  .nm { font-size: 1.5rem; font-weight: 650; text-align: center; max-width: 100%; overflow-wrap: anywhere; line-height: 1.2; text-wrap: balance; }
+  .tag { font-size: 0.9375rem; font-weight: 650; padding: 4px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: var(--lg-sub); margin-top: -6px; }
+  .hint { font-size: 1.125rem; max-width: 760px; text-align: center; line-height: 1.4; }
+  .field { min-width: min(560px, 90vw); height: 84px; border-radius: 42px; padding: 0 36px; font-size: 2rem; font-weight: 600; word-break: normal; }
   .avm { position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 750; color: #0a0c14; margin: 0 18px 0 -16px; flex: none; }
-  .menu, .acts { display: flex; gap: 16px; }
+  .menu, .acts { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 1200px; }
   .small { font-size: 1.0625rem; max-width: 700px; text-align: center; }
   .forgot { align-self: center; margin-top: 18px; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px; font-weight: 620; }
 </style>

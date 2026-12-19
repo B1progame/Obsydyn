@@ -92,7 +92,7 @@
 {/if}
 
 <style>
-  .ce { position: absolute; inset: 0; z-index: 66; background: rgba(4, 5, 9, 0.78); backdrop-filter: blur(26px); display: grid; place-items: center; }
+  .ce { position: absolute; inset: 0; z-index: 66; background: var(--lg-dim-bg); backdrop-filter: var(--lg-sheet-blur); display: grid; place-items: center; }
   .panel { width: 1500px; height: 940px; border-radius: 44px; padding: 36px 42px; display: flex; flex-direction: column; gap: 16px; }
   .top { display: flex; justify-content: space-between; gap: 30px; align-items: flex-start; }
   .path { font-size: 0.9375rem; color: var(--faint); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }

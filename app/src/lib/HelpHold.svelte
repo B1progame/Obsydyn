@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { firstPad } from './padsrc.svelte'
   // Hold Y (Triangle): a calm glass card with what the buttons do on the screen in front. The actions come from
   // the same data-hint sets the Store's hint line uses, plus the buttons that work everywhere. The symbols are
   // drawn in the style of the controller in your hands.
@@ -31,11 +32,11 @@
     const m: Record<string, string> = ps
       ? { a: 'cross', b: 'circle', x: 'square', y: 'triangle', lb: 'l1', rb: 'r1', menu: 'options', view: 'create' }
       : { a: 'a', b: 'b', x: 'x', y: 'y', lb: 'lb', rb: 'rb', menu: 'menu', view: 'view' }
-    return glyphSvg(ps ? 'ps' : 'xbox', m[id] ?? id, 34)
+    return glyphSvg(ps ? 'ps' : 'xbox', m[id] ?? id, 52)
   }
 
   function collect() {
-    const pad = [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected && p.buttons.some(b => b.pressed)) ?? [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected)
+    const pad = firstPad()
     ps = !!pad && STYLE_PS.test(pad.id)
     const top = app.ov[app.ov.length - 1]
     title = top ? (TITLES[top] ?? 'This screen') : (TABNAMES[app.tab as string] ?? 'This screen')
@@ -86,14 +87,15 @@
 
 <style>
   .hh { position: absolute; inset: 0; z-index: 120; display: grid; place-items: center; pointer-events: none; background: radial-gradient(60% 60% at 50% 50%, rgba(4, 5, 9, 0.35), rgba(4, 5, 9, 0.62)); }
-  .card { width: 760px; padding: 36px 44px 28px; display: flex; flex-direction: column; gap: 14px; }
+  .card { width: 900px; padding: 40px 52px 30px; display: flex; flex-direction: column; gap: 14px; }
   .ttl { font-size: 2.25rem; font-weight: 720; letter-spacing: -0.01em; margin-bottom: 8px; }
-  .rows { display: flex; flex-direction: column; gap: 10px; }
-  .r { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 18px; min-height: 44px; }
+  .rows { display: flex; flex-direction: column; gap: 6px; }
+  .r { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 24px; min-height: 62px; padding: 0 6px; border-radius: 20px; }
+  .r + .r { border-top: 1px solid rgba(255, 255, 255, 0.07); }
   .ks { display: inline-flex; align-items: center; gap: 8px; }
   .sym { display: inline-flex; }
   .and { color: var(--dim); font-size: 0.9375rem; }
   .gd { font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; border-radius: 14px; border: 1.5px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.07); }
-  .lb { font-size: 1.25rem; font-weight: 600; }
+  .lb { font-size: 1.5rem; font-weight: 600; }
   .foot { margin-top: 10px; color: var(--dim); font-size: 0.9375rem; }
 </style>

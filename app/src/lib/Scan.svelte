@@ -246,7 +246,7 @@
 <style>
   .sc { z-index: 65; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1360px; max-height: 1000px; padding: 40px 52px 36px; display: flex; flex-direction: column; gap: 24px; }
+  .panel { width: 1360px; max-width: calc(100vw - 64px); box-sizing: border-box; max-height: 1000px; max-height: calc(100vh - 64px); padding: 40px 52px 36px; display: flex; flex-direction: column; gap: 24px; }
   header { display: flex; align-items: center; gap: 22px; }
   header .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -305,8 +305,9 @@
   @media (prefers-reduced-motion: reduce) { .spin, .prop.busy::after, .card.now .bar i { animation: none; } .prop.busy::after { display: none; } }
   .sug .sub { margin: 14px 4px 2px; font-size: 1.125rem; font-weight: 680; letter-spacing: -0.01em; }
   .sug { max-height: 520px; overflow-y: auto; padding: 4px; margin: -4px; }
-  .acts { display: flex; gap: 14px; justify-content: space-between; align-items: center; flex: none; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .acts { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; flex: none; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   .acts.end { justify-content: flex-end; }
   .acts .lg-pill.sm { padding: 0 20px; font-size: 1.0625rem; }
-  .grp { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .grp { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1; }
+  .acts > .lg-pill { flex: none; }
 </style>

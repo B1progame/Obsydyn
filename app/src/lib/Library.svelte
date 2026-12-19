@@ -6,21 +6,26 @@
   import { statusOf, setStatus, hidden, setHidden, rules, saveRules, inRule, PRESETS, type Rule } from './libmeta.svelte'
   import RuleEditor from './RuleEditor.svelte'
   import AskText from './AskText.svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
   import { api } from './api'
   import { openOv, toast, rescan } from './state.svelte'
   import { gs } from './state.svelte'
   import { app, playSecs, lastPlayedText, pv, setP, srcLabel, openGame, showGame, isFav, toggleFav, favs } from './state.svelte'
-  import { setTab } from './nav'
+  import { setTab, shoulderHook } from './nav'
   import { t } from './i18n'
   import type { Game } from './types'
   import { jobFor } from './dl.svelte'
   const jobOf = (g: Game) => (g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog') ? jobFor(g.source, g.native_id) : undefined)
   const canInstall = (g: Game) => !g.installed && !!g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog')
 
-  const FILTERS: [string, string][] = [['all', 'All'], ['fav', 'Favorites'], ['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators'], ['coop', 'Play together'], ['backlog', 'Backlog'], ['finished', 'Finished'], ['bs', 'Button style']]
   // button style: what covers each game's buttons (from the background check after every scan)
   const BS: [string, string][] = [['bs:ps', 'PlayStation'], ['bs:follow', 'Follows controller'], ['bs:helper', 'Helper only']]
+  // the strip: the everyday filters, the sources grouped behind one chip, then the rest
+  const MAIN: [string, string][] = [['all', 'All'], ['fav', 'Favorites']]
+  const SRC: [string, string][] = [['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators']]
+  const REST: [string, string][] = [['coop', 'Play together'], ['backlog', 'Backlog'], ['finished', 'Finished'], ['bs', 'Button style']]
+  let srcOpen = $state(false)
+  const inSrc = $derived(SRC.some(x => x[0] === filter))
   let bsState = $state<Record<string, string>>({})
   const loadBs = () => api.buttonsOverview(false).then(rows => { bsState = Object.fromEntries(rows.map(r => [r.id, r.state])) }).catch(() => {})
   $effect(() => { if (!filter.startsWith('bs')) return; loadBs(); let off = () => {}; api.onButtonsChecked(loadBs).then(f => { off = f }); return () => off() })
@@ -31,6 +36,20 @@
   const favSet = $derived(new Set(favs()))
   const hid = $derived(hidden())
   const byRule = (r: Rule) => app.games.filter(g => g.installed !== undefined && !hid.has(g.id) && inRule(g, r, favSet))
+  // LB and RB step through the filters while focus is on the filter strip
+  $effect(() => {
+    shoulderHook.fn = d => {
+      const a = document.activeElement as HTMLElement | null
+      if (!a?.closest('.fstrip')) return false
+      const ids = [...MAIN, ...REST, ...Object.keys(cols).map(c => ['c:' + c, c]), ...rl.map(r => ['r:' + r.name, r.name])].map(x => x[0])
+      const at = ids.indexOf(filter)
+      const n = Math.max(0, Math.min(ids.length - 1, (at < 0 ? 0 : at) + d))
+      filter = ids[n]; srcOpen = false
+      setTimeout(() => document.querySelector<HTMLElement>('.fstrip .chip.on')?.focus(), 30)
+      return true
+    }
+    return () => { shoulderHook.fn = undefined }
+  })
   let editing = $state<null | { at: number; rule?: Rule }>(null)
   // selecting many games: hide, mark, add to a collection or remove
   let selecting = $state(false)
@@ -49,7 +68,7 @@
       await setHidden(ids.filter(id => !mine.includes(id)), true)
       if (mine.length) await rescan()
     } else for (const id of ids) await setStatus(id, kind)
-    toast(`${ids.length} ${tr('games changed')}`)
+    toast(tf('{0} games changed', ids.length))
     endSelect()
   }
   async function intoCollection(name: string) { for (const id of picked) if (!(cols[name] ?? []).includes(id)) await toggleIn(name, id); await addCollection(name); toast(tr('Added to') + ' ' + name); endSelect() }
@@ -77,24 +96,34 @@
 </script>
 
 <section class="lib scroll" class:emb={embedded} class:full>
-  <div class="bar">
-    {#each [...FILTERS, ...Object.keys(cols).map(c => ['c:' + c, c])] as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{f[1]}</button>{/each}
-    {#if filter.startsWith('bs')}{#each BS as f}<button class="chip plain" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{tr(f[1])}</button>{/each}{/if}
-    {#each rl as r}<button class="chip plain" class:on={filter === 'r:' + r.name} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'r:' + r.name)}>{r.name}</button>{/each}
-    {#if hid.size}<button class="chip plain" class:on={filter === 'hidden'} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'hidden')}>{tr('Hidden')}</button>{/if}
-    {#if app.games.some(x => x.title === 'Modrinth App')}
-    <button class="chip plain end" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App')!)}>Modrinth</button>
-    {/if}
-    <button class="chip plain" class:on={selecting} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (selecting ? endSelect() : (selecting = true))}>{selecting ? tr('Stop selecting') : tr('Select')}</button>
-    <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openOv('addgame')}>{tr('Add a game')}</button>
-    <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: -1 })}>{tr('New rule collection')}</button>
-    {#if filter.startsWith('r:')}{@const i = rl.findIndex(r => r.name === filter.slice(2))}{#if i >= 0}<button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: i, rule: rl[i] })}>{tr('Edit rule')}</button>{/if}{/if}
-    <button class="chip plain" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}>Sort: {SORTS[sort]}</button>
+  <div class="tbar">
+    <div class="fstrip scroll-x" role="tablist" aria-label={tr('Filters')}>
+      {#each MAIN as f}<button class="chip plain" role="tab" aria-selected={filter === f[0]} class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}
+      <button class="chip plain src" class:on={inSrc} aria-expanded={srcOpen} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (srcOpen = !srcOpen)}>{inSrc ? tr(SRC.find(x => x[0] === filter)![1]) : tr('Source')}<Icon name="down" size={18} /></button>
+      {#each REST as f}<button class="chip plain" role="tab" aria-selected={filter === f[0]} class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}
+      {#each Object.keys(cols) as c}<button class="chip plain" class:on={filter === 'c:' + c} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'c:' + c)}>{c}</button>{/each}
+      {#each rl as r}<button class="chip plain" class:on={filter === 'r:' + r.name} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'r:' + r.name)}>{r.name}</button>{/each}
+      {#if hid.size}<button class="chip plain" class:on={filter === 'hidden'} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'hidden')}>{tr('Hidden')}</button>{/if}
+    </div>
+    <div class="tools">
+      {#if app.games.some(x => x.title === 'Modrinth App')}<button class="tb txt" data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openGame(app.games.find(x => x.title === 'Modrinth App')!)}>Modrinth</button>{/if}
+      {#if filter.startsWith('r:')}{@const i = rl.findIndex(r => r.name === filter.slice(2))}{#if i >= 0}<button class="tb" title={tr('Edit rule')} aria-label={tr('Edit rule')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: i, rule: rl[i] })}><Icon name="wrench" size={24} /></button>{/if}{/if}
+      <button class="tb txt" title={tf('Sort: {0}', tr(SORTS[sort]))} aria-label={tf('Sort: {0}', tr(SORTS[sort]))} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}><Icon name="sliders" size={24} /><span>{tr(SORTS[sort])}</span></button>
+      <button class="tb" class:on={selecting} title={selecting ? tr('Stop selecting') : tr('Select')} aria-label={selecting ? tr('Stop selecting') : tr('Select')} aria-pressed={selecting} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (selecting ? endSelect() : (selecting = true))}><Icon name="check" size={24} /></button>
+      <button class="tb" title={tr('Add a game')} aria-label={tr('Add a game')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openOv('addgame')}><Icon name="plus" size={24} /></button>
+      <button class="tb" title={tr('New rule collection')} aria-label={tr('New rule collection')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: -1 })}><Icon name="library" size={24} /></button>
+    </div>
   </div>
+  {#if srcOpen || filter.startsWith('bs')}
+    <div class="subrow">
+      {#if srcOpen}{#each SRC as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}{/if}
+      {#if filter.startsWith('bs')}{#each BS as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{tr(f[1])}</button>{/each}{/if}
+    </div>
+  {/if}
 
   {#if selecting}
     <div class="bulk lg-inset">
-      <b>{picked.length} {tr('selected')}</b>
+      <b>{tf('{0} selected', picked.length)}</b>
       <button class="chip plain" data-f onclick={() => (picked = list.map(g => g.id))}>{tr('Select all shown')}</button>
       <button class="chip plain" data-f onclick={() => (picked = [])}>{tr('Unselect all')}</button>
       <button class="chip plain" data-f onclick={() => bulk(filter === 'hidden' ? 'show' : 'hide')}>{tr(filter === 'hidden' ? 'Show again' : 'Hide')}</button>
@@ -104,10 +133,6 @@
       <button class="chip plain" data-f onclick={() => bulk('remove')}>{tr('Remove from list')}</button>
     </div>
   {/if}
-  {#if !rl.length && filter === 'all' && !selecting}
-    <div class="presets">{#each PRESETS as p}<button class="chip plain" data-f onclick={() => saveRules([...rl, p])}>{tr('Add')}: {tr(p.name)}</button>{/each}</div>
-  {/if}
-
   {#each shelves as s}
     <div class="shelf">
       <div class="h2">{s.name}</div>
@@ -151,8 +176,21 @@
   .lib.emb { transition: top 0.5s var(--ease); }
   .lib.emb.full { top: 120px; }
   .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; }
-  .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
-  .chip.end { margin-left: auto; }
+  /* one toolbar: the filters scroll on a single line, the actions stay put on the right */
+  .tbar { display: flex; align-items: center; gap: 20px; margin-bottom: 34px; }
+  .fstrip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 10px 14px; margin: -10px -14px; white-space: nowrap;
+    mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 40px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 40px), transparent 100%); }
+  .fstrip::-webkit-scrollbar { display: none; }
+  .fstrip .chip { flex: none; }
+  .chip.on:not(:focus) { background: rgba(255, 255, 255, 0.92); color: #0a0c14; border-color: transparent; font-weight: 650; }
+  .chip.src { gap: 8px; padding-right: 16px; }
+  .tools { flex: none; display: flex; align-items: center; gap: 10px; padding-left: 20px; border-left: 1px solid rgba(255, 255, 255, 0.12); }
+  .tb { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 52px; height: 52px; padding: 0; border-radius: 26px; color: var(--ink); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); font-size: 1.0625rem; font-weight: 600; cursor: pointer; transition: transform 0.25s var(--spring), background 0.2s; }
+  .tb.txt { padding: 0 20px 0 16px; }
+  .tb.on:not(:focus) { background: rgba(255, 255, 255, 0.92); color: #0a0c14; }
+  .tb:focus { background: #fff; color: #0a0c14; transform: scale(1.06); outline: none; }
+  .subrow { display: flex; flex-wrap: wrap; gap: 10px; margin: -2px 0 18px; padding: 10px 14px; border-radius: 30px; background: rgba(255, 255, 255, 0.04); width: fit-content; max-width: 100%; }
+  .chip.soft { height: 42px; padding: 0 20px; font-size: 1.0625rem; }
   .shelf { margin-bottom: 38px; }
   .h2 { margin: 0 0 18px 6px; }
   /* shelves use the same six columns as All games, so every tile has one size and one left edge, and
@@ -166,7 +204,7 @@
   .ct small { font-size: 0.9375rem; font-weight: 550; color: rgba(255, 255, 255, 0.72); }
   .cover:focus::after { z-index: 3; }
   .cover:focus { transform: scale(1.06); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--ac) 35%, transparent); }
-  .badge { position: absolute; z-index: 2; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .badge { position: absolute; z-index: 2; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--lg-chip-bg); }
   .badge.heart { color: #ff8fa8; }
   .dlbar { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(255, 255, 255, 0.15); }
   .dlbar i { display: block; height: 100%; background: linear-gradient(90deg, #8b7bff, #4fb6ff); }
@@ -174,10 +212,9 @@
   .badge.heart :global(svg path) { fill: currentColor; }
   .bulk { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; margin-bottom: 24px; border-radius: 28px; }
   .bulk b { margin-right: 8px; }
-  .presets { display: flex; flex-wrap: wrap; gap: 12px; margin: -10px 0 26px; }
   .cover.picked { box-shadow: 0 0 0 4px var(--ac); }
   .badge.pick { left: 14px; right: auto; border: 2px solid rgba(255, 255, 255, 0.7); }
   .badge.pick.on { background: var(--ac); border-color: #fff; }
-  .mark { position: absolute; z-index: 2; top: 14px; left: 14px; padding: 4px 12px; border-radius: 99px; font-style: normal; font-size: 0.8125rem; font-weight: 700; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .mark { position: absolute; z-index: 2; top: 14px; left: 14px; padding: 4px 12px; border-radius: 99px; font-style: normal; font-size: 0.8125rem; font-weight: 700; background: var(--lg-chip-bg); }
   .empty { padding: 80px 0; text-align: center; font-size: 1.5rem; }
 </style>

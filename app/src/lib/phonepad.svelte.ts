@@ -2,6 +2,7 @@
 // where the profiles live), and turns a phone's input into menu moves when there is no virtual pad.
 import { api, type PhoneSeat } from './api'
 import { app, toast, profile } from './state.svelte'
+import { getPads } from './padsrc.svelte'
 
 export const phone = $state({ seats: [] as PhoneSeat[], started: false })
 /** Which on-screen keyboard (the newest one) the phone's text box is filling. */
@@ -11,7 +12,7 @@ const colorOf = (i: number) => COLORS[i % COLORS.length]
 
 /** What a phone shows on "who is playing". */
 /** Which button symbols a phone draws by default: PlayStation's when a PlayStation controller is the one connected here, otherwise Xbox's. */
-const symbolStyle = () => ([...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && /054c|dualsense|dualshock|playstation/i.test(p.id)) ? 'ps' : 'xbox')
+const symbolStyle = () => (getPads().some(p => /054c|dualsense|dualshock|playstation/i.test(p.id)) ? 'ps' : 'xbox')
 // the list a phone was shown: a join names a place in it, and the person is found by id even if the list changed since
 let sent: (number | null)[] = []
 export const phoneProfiles = () => { sent = app.profiles.map(p => p.id); return app.profiles.map((p, i) => ({ name: p.name, color: colorOf(i), pin: !!p.pin, style: symbolStyle() })) }

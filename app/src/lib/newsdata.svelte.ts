@@ -4,7 +4,7 @@
 import { api, type NewsItem } from './api'
 import type { Game } from './types'
 
-export type Block = { kind: 'h' | 'p' | 'li' | 'img'; text: string }
+export type Block = { kind: 'h' | 'h2' | 'p' | 'li' | 'img'; text: string }
 
 /** What the news page shows: a list of articles and the one open. */
 export const news = $state({ title: '', items: [] as NewsItem[], at: 0 })
@@ -42,6 +42,10 @@ export function blocks(body: string): Block[] {
   s = s.replace(/<img[^>]+src="([^"]+)"[^>]*>/gi, (_, u) => `\n\u0001${u}\n`)
   s = s.replace(/\[(h[1-6])\]/gi, '\n\u0002').replace(/\[\/h[1-6]\]/gi, '\n').replace(/<h[1-6][^>]*>/gi, '\n\u0002').replace(/<\/h[1-6]>/gi, '\n')
   s = s.replace(/\[\*\]|<li[^>]*>/gi, '\n\u0003')
+  // a line that is only bold text is a small heading (patch notes: [b]General[/b])
+  s = s.replace(/^[ \t]*\[b\]\s*([^\n[]{2,80}?)\s*\[\/b\][ \t]*:?[ \t]*$/gim, '\n\u0004$1\n')
+  s = s.replace(/<(?:b|strong)>\s*([^<\n]{2,80}?)\s*<\/(?:b|strong)>/gi, (m, t, off, str) => (str[off - 1] === '\n' || off === 0 ? `\n\u0004${t}\n` : m))
+  s = s.replace(/\[(?:hr|\/?list|\/?olist|\/?table|\/?tr|\/?td|\/?th|\/?quote|\/?code|\/?noparse)(?:=[^\]]*)?\]/gi, '\n')
   s = s.replace(/\[\/?p\]|<\/?p[^>]*>|<br\s*\/?>|\[br\]/gi, '\n')
   // everything else that is markup goes; the words stay
   s = s.replace(/\[\/?[a-z0-9*]+(?:=[^\]]*)?\]/gi, '').replace(/<[^>]+>/g, '')
@@ -50,8 +54,11 @@ export function blocks(body: string): Block[] {
     if (!l) continue
     if (l.startsWith('\u0001')) { const u = l.slice(1).trim(); if (/^https:\/\//.test(u) && !/\.(mp4|webm)$/i.test(u)) out.push({ kind: 'img', text: u }); continue }
     if (l.startsWith('\u0002')) { const t = l.slice(1).trim(); if (t) out.push({ kind: 'h', text: t }); continue }
+    if (l.startsWith('\u0004')) { const t = l.slice(1).trim(); if (t) out.push({ kind: 'h2', text: t }); continue }
     if (l.startsWith('\u0003')) { const t = l.slice(1).trim(); if (t) out.push({ kind: 'li', text: t }); continue }
-    out.push({ kind: 'p', text: l })
+    // "- Fixed ..." and "• Added ..." lines are list items
+    const dash = /^(?:[-–•*·])\s+(.+)$/.exec(l)
+    out.push(dash ? { kind: 'li', text: dash[1] } : { kind: 'p', text: l })
   }
   return out
 }

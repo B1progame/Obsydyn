@@ -6,7 +6,7 @@
   import { app, pv, pbool, setP } from './state.svelte'
   import { pairs } from './Opt'
   import { nameOf, type Ctl } from './remap'
-  import { TRIGGERS, RUMBLES, GYRO_HOLD, GYRO_SENS, trigKey, rumbleKey, kbmKey, gameFx } from './ctlfx'
+  import { TRIGGERS, RUMBLES, GYRO_HOLD, GYRO_SENS, trigKey, rumbleKey, kbmKey, gameFx, btGameKey, BT_GAME } from './ctlfx'
   import { tr, tf } from './lang.svelte'
   let { scope = '', ps = false }: { scope?: string; ps?: boolean } = $props()
 
@@ -20,6 +20,7 @@
 {#if scope}
   <div class="cap pad lg-cap">This game's controller</div>
   <Row label="Keyboard and mouse" desc="This game is played with keyboard and mouse: Obsydyn's controller shortcuts stay off and no virtual controller is made. The touchpad mouse still works." kind="toggle" on={fx.kbm} onchange={v => setP(kbmKey(scope), String(!!v))} />
+  {#if app.platform !== 'linux'}<Row label="Controller over Bluetooth in this game" desc="Automatic uses the virtual controller when Controller over Bluetooth is set to Everything. Choose Original controller if this game does not accept virtual controllers (some anti-cheat) or reads the PlayStation controller itself." kind="cycle" value={pv(btGameKey(scope), '')} options={pairs(BT_GAME)} onchange={v => setP(btGameKey(scope), String(v))} />{/if}
   <Row label="Adaptive triggers (DualSense)" desc="Resistance in the triggers while this game runs. Off leaves them to the game." kind="cycle" value={fx.trig} options={pairs(TRIGGERS)} onchange={v => setP(trigKey(scope), String(v))} />
   <Row label="Rumble strength" desc="Scales the game's rumble on its way to the controller. Needs the remap on Windows to reach games." kind="cycle" value={pv(rumbleKey(scope))} options={pairs(RUMBLES)} onchange={v => setP(rumbleKey(scope), String(v))} />
 {/if}

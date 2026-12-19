@@ -963,7 +963,7 @@ pub fn homekit_pairing(h: AppHandle) -> Result<HkPairing, String> {
     let dir = h.path().app_data_dir().map_err(err)?;
     let s = { let _g = FILES.lock().unwrap_or_else(|e| e.into_inner()); load_or_create(&dir) };
     let uri = hap::setup_uri(&s.setup_code, CATEGORY_BRIDGE, &s.setup_id);
-    Ok(HkPairing { qr: crate::phone::qr_svg(&uri), code: s.setup_code, uri, setup_id: s.setup_id })
+    Ok(HkPairing { qr: crate::phone::qr_svg_h(&uri), code: s.setup_code, uri, setup_id: s.setup_id })
 }
 
 /// Forgets one controller, or all of them (`id` empty). The bridge can be paired again with the same code.

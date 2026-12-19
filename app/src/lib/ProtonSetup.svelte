@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
   import ProgressBar from './ProgressBar.svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf, raw } from './lang.svelte'
   import { api, type ProtonStatus, type ProtonFound, type ProtonCand } from './api'
   import { app, closeOv, rescan, toast, byId, playGame } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -72,7 +72,7 @@
     if (busy) return
     if (offer.without) { const f = offer.without; closeOv('protonsetup'); f(); return }
     busy = true
-    try { await api.addGame(title, installer?.path ?? offer.exe, ''); await rescan(); toast(`${title} ${tr('was added')}`); closeOv('protonsetup'); offer.after?.() } catch (e) { toast(String(e)) }
+    try { await api.addGame(title, installer?.path ?? offer.exe, ''); await rescan(); toast(tf('{0} was added', title)); closeOv('protonsetup'); offer.after?.() } catch (e) { toast(String(e)) }
     busy = false
   }
   function play() { const g = byId(id); closeOv('protonsetup'); offer.after?.(); if (g) playGame(g) }
@@ -96,8 +96,8 @@
         <div class="warn lg-inset"><b>{tr('umu-launcher is not installed.')}</b> {tr(st.install_hint)}
           <div class="acts"><button class="lg-pill sm" data-f onclick={check}>{tr('Check again')}</button></div></div>
       {:else if st}
-        <Row label="Proton" desc={st.protons.length ? tr('Found: ') + st.protons[0].name + tr('. You can change it per game afterwards.') : tr('None found. umu downloads GE-Proton by itself the first time the game starts, so that needs a network once.')} />
-        <Row label="Game fixes" desc={found === undefined ? tr('Looking in the umu database') : found ? tr('Found in the umu database: ') + found.title + ' (' + found.umu_id + '). ' + tr('Protonfixes applies the right dependencies.') : tr('Not in the umu database. The general settings are used.')} />
+        <Row label="Proton" desc={st.protons.length ? tf('Found: {0}. You can change it per game afterwards.', raw(st.protons[0].name)) : tr('None found. umu downloads GE-Proton by itself the first time the game starts, so that needs a network once.')} />
+        <Row label="Game fixes" desc={found === undefined ? tr('Looking in the umu database') : found ? tf('Found in the umu database: {0} ({1}). Protonfixes applies the right dependencies.', raw(found.title), found.umu_id) : tr('Not in the umu database. The general settings are used.')} />
       {/if}
       <div class="acts">
         <button class="lg-pill pri" data-f data-default disabled={busy || !st?.umu} onclick={() => add(!!installer)}><Icon name={installer ? 'download' : 'play'} size={26} />{installer ? tr('Run the installer') : tr('Set up with Proton')}</button>
@@ -131,7 +131,7 @@
 
 <style>
   .ps { z-index: 75; }
-  .panel { width: 1100px; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 960px; }
+  .panel { width: 1100px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 960px; max-height: calc(100vh - 64px); }
   header { display: flex; align-items: center; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; max-height: 380px; overflow-y: auto; padding: 4px; }
   .wait { padding: 50px 20px; }
@@ -142,4 +142,10 @@
   .rw { font-size: 1rem; color: var(--faint); }
   .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .sp { flex: 1; }
+  /* shared panel rhythm: a quiet header rule, one clear primary, calmer secondary */
+  header { padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); margin-bottom: 2px; }
+  header :global(.lg-orb) { --s: 84px; flex: none; }
+  .acts { padding-top: 22px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .acts :global(.lg-pill.pri) { height: 64px; padding: 0 34px; font-size: 1.1875rem; }
+  .acts :global(.lg-pill.sm:not(.pri)) { height: 54px; padding: 0 24px; font-size: 1.0625rem; }
 </style>

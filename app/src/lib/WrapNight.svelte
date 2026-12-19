@@ -13,13 +13,14 @@
     const span = b - a, hours = Math.round(span / HOUR)
     const step = hours <= 10 ? 1 : hours <= 18 ? 2 : 3
     const segs: { x: number; w: number; night: boolean }[] = []
-    const ticks: { x: number; label: string; mid: boolean }[] = []
+    const ticks: { x: number; label: string; mid: boolean; edge: string }[] = []
     let mid = -1
-    for (let t = a; t < b; t += HOUR) {
+    for (let t = a; t <= b; t += HOUR) {
       const h = new Date(t * 1000).getHours()
-      segs.push({ x: ((t - a) / span) * 100, w: (HOUR / span) * 100, night: h >= 22 || h < 5 })
-      if (h === 0) mid = ((t - a) / span) * 100
-      if (h % step === 0 || h === 0) ticks.push({ x: ((t - a) / span) * 100, label: hourLabel(h), mid: h === 0 })
+      const x = ((t - a) / span) * 100
+      if (t < b) segs.push({ x, w: (HOUR / span) * 100, night: h >= 22 || h < 5 })
+      if (h === 0 && t < b) mid = x
+      if (h % step === 0 || h === 0) ticks.push({ x, label: hourLabel(h), mid: h === 0, edge: x < 0.5 ? "l" : x > 99.5 ? "r" : "" })
     }
     return { a, b, span, segs, ticks, mid }
   })
@@ -36,7 +37,7 @@
   </div>
   <i class="dot s" style:left="{x0}%"></i>
   <i class="dot e" style:left="{x1}%"></i>
-  <div class="tix" aria-hidden="true">{#each axis.ticks as t}<span class:zero={t.mid} style:left="{t.x}%">{t.label}</span>{/each}</div>
+  <div class="tix" aria-hidden="true">{#each axis.ticks as t}<span class:zero={t.mid} class:el={t.edge === "l"} class:er={t.edge === "r"} style:left="{t.x}%">{t.label}</span>{/each}</div>
   <span class="when s" style:left="{x0}%">{clock(start)}</span>
   <span class="when e" style:left="{x1}%">{clock(end)}{#if crosses}<em>{nextDay}</em>{/if}</span>
 </div>
@@ -52,11 +53,12 @@
   .dot.s { animation-delay: 0.8s; }
   .dot.e { animation-delay: 2.4s; }
   .tix { position: absolute; left: 0; right: 0; top: 210px; height: 30px; }
-  .tix span { position: absolute; transform: translateX(-50%); font-size: 22px; font-weight: 560; color: rgba(244, 246, 251, 0.95); white-space: nowrap; text-shadow: 0 0 10px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.9); }
+  .tix span { position: absolute; transform: translateX(-50%); font-size: 22px; font-weight: 620; color: #fff; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 14px rgba(0,0,0,0.9), 0 1px 3px #000; }
+  .tix span.el { transform: none; } .tix span.er { transform: translateX(-100%); }
   .tix span.zero { color: #fff; font-weight: 750; }
   .when { position: absolute; top: 0; transform: translateX(-50%); font-size: 40px; font-weight: 780; letter-spacing: -0.02em; white-space: nowrap; display: flex; flex-direction: column; align-items: center; line-height: 1.05; animation: wn-fade 0.8s both; }
   .when.s { animation-delay: 1s; } .when.e { animation-delay: 2.5s; }
-  .when em { font-style: normal; font-size: 22px; font-weight: 560; color: rgba(244, 246, 251, 0.92); margin-top: 4px; }
+  .when em { font-style: normal; font-size: 22px; font-weight: 620; color: #fff; text-shadow: 0 0 6px #000, 0 0 14px rgba(0,0,0,0.9); margin-top: 4px; }
   @keyframes wn-beam { from { transform: scaleX(0); } to { transform: none; } }
   @keyframes wn-dot { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
   @keyframes wn-fade { from { opacity: 0; } to { opacity: 1; } }

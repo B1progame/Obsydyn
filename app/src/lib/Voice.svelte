@@ -9,6 +9,8 @@
   import { api, type Heard, type VoiceInfo } from './api'
   import { backHandlers, focusFirst } from './nav'
   import { tr, tf } from './lang.svelte'
+  import { glyphSvg } from './glyphs'
+  import { firstPad } from './padsrc.svelte'
 
   type Step = 'check' | 'listen' | 'confirm' | 'pick' | 'miss' | 'blocked'
   let step = $state<Step>('check')
@@ -107,6 +109,7 @@
   $effect(() => { backHandlers.voice = close; return () => { delete backHandlers.voice } })
   // saying yes while it listens is also a press of A on the top match
   const pct = (s: number) => Math.round(s * 100)
+  const hint = (k: string) => glyphSvg(/054c|dualsense|dualshock|wireless controller|playstation/i.test(firstPad()?.id ?? '') ? 'ps' : 'xbox', /054c|dualsense|dualshock|wireless controller|playstation/i.test(firstPad()?.id ?? '') ? ({ a: 'cross', b: 'circle' } as Record<string, string>)[k] : k, 44)
 </script>
 
 <div class="vc lg-scrim">
@@ -161,12 +164,18 @@
         <button class="lg-pill" data-f data-default={vi && vi.state !== 'ready' && vi.state !== 'mic_denied' && vi.state !== 'no_mic' ? '' : undefined} onclick={close}>{tr('Close')}</button>
       </div>
     {/if}
+    {#if step === 'listen' || step === 'confirm' || step === 'pick'}
+      <div class="keys">{#if step !== 'listen'}<span><i>{@html hint('a')}</i>{tr('Open')}</span>{/if}<span><i>{@html hint('b')}</i>{tr(step === 'listen' ? 'Cancel' : 'Close')}</span></div>
+    {/if}
   </div>
 </div>
 
 <style>
   .vc { z-index: 68; }
   @keyframes fade { from { opacity: 0; } }
+  .keys { display: flex; gap: 40px; justify-content: center; margin-top: 6px; color: var(--dim); font-size: 1.1875rem; font-weight: 600; }
+  .keys span { display: inline-flex; align-items: center; gap: 14px; }
+  .keys i { display: inline-flex; }
   .card { width: 1000px; display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; padding: 56px 60px 52px; border-radius: 56px; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
   .orb { --s: 132px; }

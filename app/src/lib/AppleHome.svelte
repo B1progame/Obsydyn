@@ -155,7 +155,7 @@
             </ul>
           </div>
         {/if}
-        <Row label="Turn on" desc={!st.consent && armed === 'on' ? 'Press again to agree and turn it on.' : 'Apple Home stays off until you turn it on.'} kind="button" value={armed === 'on' ? 'Confirm' : 'Turn on'} onclick={turnOn} />
+        <div class="go"><button class="lg-pill pri" data-f data-default onclick={turnOn}><Icon name={armed === 'on' ? 'check' : 'power'} size={26} />{tr(armed === 'on' ? 'Confirm' : 'Turn on')}</button><span class="gd">{tr(!st.consent && armed === 'on' ? 'Press again to agree and turn it on.' : 'Apple Home stays off until you turn it on.')}</span></div>
       {:else}
         <Row label="Apple Home" desc="Obsydyn is a bridge in the Home app while this is on." kind="toggle" on={st.enabled} onchange={() => turnOff()} />
 
@@ -201,6 +201,8 @@
 {#if askFind}<AskText title={tr('Search games')} value={q} saveLabel={tr('Search')} onsave={v => (q = v)} onclose={() => (askFind = false)} />{/if}
 
 <style>
+  .go { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; padding: 8px 6px 0; }
+  .gd { flex: 1; min-width: 260px; font-size: 1.125rem; line-height: 1.45; color: var(--dim); }
   .ah { z-index: 64; }
   .panel { width: 1180px; max-width: calc(100vw - 80px); height: 880px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; overflow: hidden; animation: rise 0.5s var(--ease); }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }

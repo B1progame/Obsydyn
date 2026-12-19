@@ -36,7 +36,7 @@
 
   const day = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short' })
   const peak = $derived(Math.max(3600, ...(rep?.days.map(d => d[2]) ?? [0])))
-  const HIT: Record<string, string> = { limit: 'Daily time used up', bedtime: 'Bedtime reached while playing', refused_limit: 'Start refused: no time left', refused_bedtime: 'Start refused: past bedtime', refused_age: 'Start refused: age rating' }
+  const HIT: Record<string, string> = { limit: 'Daily time used up', bedtime: 'Bedtime reached while playing', refused_limit: 'Start refused: no time left', refused_bedtime: 'Start refused: past bedtime', refused_age: 'Start refused: age rating', refused_locked: 'Start refused: console locked' }
 
   async function extra(m: number) {
     if (!kid?.id) return
@@ -61,8 +61,8 @@
     <div class="card lg" data-ov>
       <header><span class="mk lg-orb"><Icon name="shield" size={44} /></span><div><div class="eyebrow">{tr('Family')}</div><h1>{tr('Parent dashboard')}</h1></div></header>
       {#if !kids.length}
-        <p class="empty">{tr('No child profiles yet. Mark a profile as a child in Settings, Profiles, or in the Family setup.')}</p>
-        <div class="acts"><button class="lg-pill" data-f data-default onclick={() => closeOv('parental')}>{tr('Close')}</button></div>
+        <div class="empty"><span class="ei"><Icon name="users" size={40} sw={1.3} /></span><p>{tr('No child profiles yet. Mark a profile as a child in Settings, Profiles, or in the Family setup.')}</p></div>
+        <div class="acts"><button class="lg-pill pri" data-f data-default onclick={() => closeOv('parental')}>{tr('Close')}</button></div>
       {:else}
         <div class="kids" role="tablist" aria-label={tr('Children')}>
           {#each kids as k, i (k.id)}
@@ -110,7 +110,7 @@
 
 <style>
   .pd { z-index: 82; }
-  .card { width: 1100px; max-height: 960px; overflow: auto; padding: 40px 52px; display: flex; flex-direction: column; gap: 22px; }
+  .card { width: 1100px; max-width: calc(100vw - 64px); box-sizing: border-box; max-height: 960px; max-height: calc(100vh - 64px); overflow: auto; padding: 40px 52px; display: flex; flex-direction: column; gap: 22px; }
   header { display: flex; align-items: center; gap: 24px; }
   .mk { --s: 84px; border-radius: 26px; color: #fff; display: grid; place-items: center; }
   .eyebrow { font-size: 0.875rem; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; color: color-mix(in srgb, var(--ac) 70%, #fff); }
@@ -134,4 +134,7 @@
   .acts :global(.lg-pill) { height: 64px; padding: 0 28px; font-size: 1.1875rem; }
   .empty { font-size: 1.25rem; padding: 14px 0; }
   section :global(.srow) { margin-bottom: 8px; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .empty p { margin: 0; max-width: 560px; }
+  .empty .ei { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); color: var(--ink); }
 </style>

@@ -66,7 +66,6 @@
     else if (sortBy === 'pop') l.sort((a, b) => (b.pop ?? 0) - (a.pop ?? 0))
     return l
   })
-  const nextSort = () => { const i = SORTS.findIndex(x => x[0] === sortBy); sortBy = SORTS[(i + 1) % SORTS.length][0] }
   const seen = $derived(recent())
   const idle = $derived(!genre && q.trim().length < 2)
   $effect(() => { backHandlers.storefind = () => closeOv('storefind'); return () => { delete backHandlers.storefind } })
@@ -104,26 +103,28 @@
           <button class="chip lg-pill" class:pri={linuxOnly} data-f onclick={() => (linuxOnly = !linuxOnly)}><Icon name="monitor" size={20} />Runs on Linux</button>
           <button class="chip lg-pill" class:pri={notOwned} data-f onclick={() => (notOwned = !notOwned)}><Icon name="bag" size={20} />Not in my library</button>
         </div>
-        <div class="lg-cap fh">Order</div>
-        <div class="chips"><button class="chip lg-pill" data-f onclick={nextSort}><Icon name="sliders" size={20} />{SORTS.find(x => x[0] === sortBy)?.[1]}</button></div>
       </div>
       <button class="lg-pill quiet sm closer" data-f onclick={() => closeOv('storefind')}>Close</button>
     </div>
-    <div class="right scroll" data-col="r" data-hint="card">
-      {#if idle && seen.length}<div class="lg-cap rc">Recently viewed</div>{/if}
-      {#each rows as r, i (r.id)}
-        <button class="res lg-inset lg-rise" style:--i={Math.min(i, 8)} data-f data-hint="card" data-wished={isWished(r.id)} onclick={() => pick(r)} onoptions={() => toggleWish(r)}>
-          <img src={r.img} alt="" loading="lazy" use:fallback={r.small} />
-          <span class="tt">{r.title}<small>{owned(r.id, r.title) ? 'In your library' : r.store}{[r.pad && 'Controller', r.linux && 'Linux', r.rating ? r.rating + '% positive' : r.score ? 'Metacritic ' + r.score : ''].filter(Boolean).map(x => ' · ' + x).join('')}</small></span>
-          {#if isWished(r.id)}<span class="hi"><Icon name="heart" size={22} /></span>{/if}
-          <span class="pr">{#if r.was}<s>{r.was}</s>{/if}<span class="lg-num">{r.price}</span>{#if r.tag && r.tag !== 'Free'}<b>{r.tag}</b>{/if}</span>
-        </button>
-      {:else}
-        <div class="none lg-inset quiet lg-rise">
-          <span class="lg-orb"><Icon name="search" size={28} sw={1.5} /></span>
-          <span class="nt">{idle ? 'Type a game name or pick a genre.' : busy ? 'Searching...' : failed ? (app.offline ? 'Offline. The stores need the internet.' : 'The stores could not be reached.') : res.length ? 'No results match these filters.' : 'Nothing found for "' + q + '".'}</span>
-        </div>
-      {/each}
+    <div class="right">
+      <div class="sortbar" data-hint="pick" role="group" aria-label={tr('Order')}>
+        {#each SORTS as o}<button class="chip lg-pill" class:pri={sortBy === o[0]} data-f onclick={() => (sortBy = o[0])}>{o[1]}</button>{/each}
+      </div>
+      <div class="rs scroll" data-col="r" data-hint="card">
+        {#if idle && seen.length}<div class="lg-cap rc">Recently viewed</div>{/if}
+        {#each rows as r, i (r.id)}
+          <button class="res lg-inset lg-rise" style:--i={Math.min(i, 8)} data-f data-hint="card" data-wished={isWished(r.id)} onclick={() => pick(r)} onoptions={() => toggleWish(r)}>
+            <span class="im"><img src={r.img} alt="" loading="lazy" use:fallback={r.small} /><span class="sb">{r.store}</span>{#if isWished(r.id)}<span class="hi"><Icon name="heart" size={20} /></span>{/if}</span>
+            <span class="tt">{r.title}<small>{owned(r.id, r.title) ? 'In your library' : [r.pad && 'Controller', r.linux && 'Linux', r.rating ? r.rating + '% positive' : r.score ? 'Metacritic ' + r.score : ''].filter(Boolean).join(' · ')}</small></span>
+            <span class="pr">{#if r.tag && r.tag !== 'Free'}<b>{r.tag}</b>{/if}{#if r.was}<s>{r.was}</s>{/if}<span class="lg-num">{r.price}</span></span>
+          </button>
+        {:else}
+          <div class="none lg-inset quiet lg-rise">
+            <span class="lg-orb"><Icon name="search" size={28} sw={1.5} /></span>
+            <span class="nt">{idle ? 'Type a game name or pick a genre.' : busy ? 'Searching...' : failed ? (app.offline ? 'Offline. The stores need the internet.' : 'The stores could not be reached.') : res.length ? 'No results match these filters.' : 'Nothing found for "' + q + '".'}</span>
+          </div>
+        {/each}
+      </div>
     </div>
   </div>
  </div>
@@ -139,27 +140,33 @@
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
   .cnt { display: flex; align-items: baseline; gap: 12px; }
   .n { font-size: 2.5rem; font-weight: 650; line-height: 1; }
-  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 760px 1fr; gap: 44px; }
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 700px 1fr; gap: 44px; }
   .left { display: flex; flex-direction: column; gap: 18px; align-items: flex-start; padding: 14px; margin: -14px; min-height: 0; }
   .left > :global(*) { flex-shrink: 0; }
   .fld { width: 100%; min-height: 84px; gap: 18px; font-size: 1.75rem; font-weight: 600; }
   .fl { display: flex; flex-direction: column; gap: 10px; width: 100%; }
   .fh { margin-top: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { height: 46px; padding: 0 20px; font-size: 1rem; gap: 8px; }
+  .chip { height: 42px; padding: 0 17px; font-size: 1rem; gap: 8px; }
   .closer { margin-top: 12px; }
-  .right { display: flex; flex-direction: column; gap: 12px; padding: 14px; margin: -14px; min-height: 0; }
-  .right > :global(*) { flex-shrink: 0; }
+  .right { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  .sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; padding: 14px 14px 0; margin: -14px -14px 0; }
+  .rs { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-auto-rows: max-content; gap: 14px; padding: 14px 14px 40px; margin: -14px; align-content: start; }
+  .rs > :global(*) { flex-shrink: 0; }
+  .rc, .none { grid-column: 1 / -1; }
   .rc { padding: 0 6px; }
-  .res { display: flex; align-items: center; gap: 22px; padding: 12px 24px 12px 12px; border-radius: 28px; width: 100%; }
-  .res img { background: rgba(255, 255, 255, 0.06); width: 216px; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 18px; flex: none; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.6); }
-  .tt { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 1.375rem; font-weight: 660; letter-spacing: -0.01em; min-width: 0; }
-  .tt small { font-size: 1rem; color: var(--lg-sub); font-weight: 500; letter-spacing: 0; }
-  .hi { color: #ff8fb1; display: grid; }
+  .res { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 10px 16px; border-radius: 26px; text-align: left; min-width: 0; }
+  .im { position: relative; display: block; }
+  .im img { display: block; background: rgba(255, 255, 255, 0.06); width: 100%; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 18px; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.6); }
+  /* the shop, written out */
+  .sb { position: absolute; left: 10px; top: 10px; padding: 4px 11px; border-radius: 12px; font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: rgba(8, 10, 18, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); }
+  .tt { display: flex; flex-direction: column; gap: 4px; font-size: 1.1875rem; font-weight: 660; letter-spacing: -0.01em; min-width: 0; padding: 0 8px; overflow-wrap: anywhere; }
+  .tt small { font-size: 0.9375rem; color: var(--lg-sub); font-weight: 500; letter-spacing: 0; min-height: 1.2em; }
+  .hi { position: absolute; right: 10px; top: 10px; color: #ff8fb1; display: grid; }
   .hi :global(svg) { fill: currentColor; }
-  .pr { font-size: 1.3125rem; font-weight: 700; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-  .pr s { color: var(--lg-sub); font-weight: 500; font-size: 1rem; }
-  .pr b { font-size: 0.875rem; padding: 3px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.9); color: #0a0c14; }
+  .pr { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; padding: 0 8px; }
+  .pr s { color: var(--lg-sub); font-weight: 500; font-size: 0.9375rem; }
+  .pr b { font-size: 0.8125rem; padding: 3px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.9); color: #0a0c14; margin-right: auto; }
   .res:focus .pr b { background: #0a0c14; color: #fff; }
   .none { display: flex; align-items: center; gap: 20px; padding: 26px 30px; font-size: 1.25rem; color: var(--dim); }
   .nt { min-width: 0; }

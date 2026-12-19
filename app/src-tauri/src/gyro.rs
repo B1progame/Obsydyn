@@ -115,6 +115,7 @@ pub fn publish(s: &Step) { if stick_wanted() { set_stick(s.stick) } }
 
 /// A DualShock 4 input report as an XInput state: sticks, face buttons, shoulders and triggers.
 /// USB reports start with 0x01, Bluetooth ones with 0x11 and carry two more bytes before the data.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn ds4_state(bt: bool, r: &[u8]) -> Option<XState> {
     let (id, base) = if bt { (0x11, 3) } else { (0x01, 1) };
     if r.len() < base + 9 || r[0] != id { return None }

@@ -24,15 +24,28 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-const APP_ID: &str = "dev.obsydyn.app";
+/// The identifier of the real app. Test builds (another identifier) tell the recorder theirs, so they never touch the
+/// real data: the app sets it from Tauri's own identifier at start, the recorder takes `--app-id <id>`, then the
+/// `OBSYDYN_APP_ID` variable.
+const DEFAULT_ID: &str = "dev.obsydyn.app";
+static ID: OnceLock<String> = OnceLock::new();
+
+pub fn set_app_id(id: &str) { if !id.trim().is_empty() { let _ = ID.set(id.trim().to_string()); } }
+pub fn app_id() -> String { ID.get().cloned().or_else(|| std::env::var("OBSYDYN_APP_ID").ok().filter(|v| !v.trim().is_empty())).unwrap_or_else(|| DEFAULT_ID.into()) }
+/// The arguments that carry a non-default identifier to the recorder (none for the real app).
+pub fn id_args() -> Vec<String> { let id = app_id(); if id == DEFAULT_ID { Vec::new() } else { vec!["--app-id".into(), id] } }
+/// Reads `--app-id <id>` from the command line (main, before the recorder starts).
+pub fn adopt_args(args: &[String]) { if let Some(i) = args.iter().position(|a| a == "--app-id") { if let Some(v) = args.get(i + 1) { set_app_id(v) } } }
+fn id_suffix() -> String { id_args().iter().map(|a| format!(" {a}")).collect() }
 /// Looks while nothing runs, while a game runs, and while Obsydyn is open (seconds).
 const IDLE: u64 = 60;
 const BUSY: u64 = 20;
 const RESTING: u64 = 15;
 /// The list of games is refreshed this rarely (seconds).
 const RESCAN: i64 = 6 * 3600;
-#[cfg(windows)]
-const RUN_NAME: &str = "Obsydyn Recorder";
+/// The start entry of this build: a test build has an entry of its own, never the real one.
+fn run_name() -> String { let id = app_id(); if id == DEFAULT_ID { "Obsydyn Recorder".into() } else { format!("Obsydyn Recorder ({id})") } }
+fn unit_name() -> String { let id = app_id(); if id == DEFAULT_ID { "obsydyn-recorder.service".into() } else { format!("obsydyn-recorder-{id}.service") } }
 
 /// The folder of Obsydyn's data, as Tauri names it, found without Tauri.
 pub fn data_dir() -> Option<PathBuf> {
@@ -40,7 +53,7 @@ pub fn data_dir() -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA").map(PathBuf::from)?;
     #[cfg(not(windows))]
     let base = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(base.join(APP_ID))
+    Some(base.join(app_id()))
 }
 
 // ---------------------------------------------------------------- locks
@@ -99,7 +112,7 @@ pub fn stop_running() {
     // Linux: the service is stopped on the host (the process ids of another sandbox are not ours to kill)
     #[cfg(not(windows))]
     {
-        let _ = obsydyn_core::host::command("systemctl").args(["--user", "stop", "obsydyn-recorder.service"]).status();
+        let _ = obsydyn_core::host::command("systemctl").args(["--user", "stop", &unit_name()]).status();
         if obsydyn_core::host::in_flatpak() { return }
     }
     let Some(dir) = data_dir() else { return };
@@ -172,7 +185,7 @@ pub fn plan(store: &Store) -> obsydyn_core::Result<Plan> {
 fn folders_of(store: &Store) -> Vec<(String, PathBuf)> {
     store.list_games().unwrap_or_default().into_iter()
         .filter(|g| g.installed && !g.id.0.starts_with("app:"))
-        .filter_map(|g| crate::game_folder(&g).map(|d| (g.id.0, d)))
+        .flat_map(|g| crate::game_watch_folders(&g).into_iter().map(move |d| (g.id.0.clone(), d)))
         .filter(|(_, d)| d.components().count() >= 4)
         .collect()
 }
@@ -182,6 +195,7 @@ struct Rec {
     scanner: Scanner,
     folders: Vec<(String, PathBuf)>,
     folders_at: i64,
+    merged_at: i64,
     /// the sessions were adopted since the app last closed
     adopted: bool,
     scan: Option<std::process::Child>,
@@ -190,7 +204,7 @@ struct Rec {
 
 impl Rec {
     fn new() -> Rec {
-        Rec { tracker: Tracker::recorder(), scanner: Scanner::default(), folders: Vec::new(), folders_at: 0, adopted: false, scan: None, first: unix_now() }
+        Rec { tracker: Tracker::recorder(), scanner: Scanner::default(), folders: Vec::new(), folders_at: 0, merged_at: 0, adopted: false, scan: None, first: unix_now() }
     }
 
     /// One look with what runs (`found`: game and the start of its oldest program). Pure of processes, so tests can
@@ -218,7 +232,7 @@ fn maybe_scan(rec: &mut Rec, dir: &Path, now: i64) {
     if now - f.scanned_at < RESCAN || now - rec.first < 180 { return }
     let Ok(exe) = std::env::current_exe() else { return };
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--record-scan").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.arg("--record-scan").args(id_args()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
     rec.scan = cmd.spawn().ok();
@@ -264,6 +278,7 @@ pub fn record_main() -> i32 {
                     }
                     // sessions that nobody continues are closed
                     let _ = store.close_stale_plays(now - 3600);
+                    if rec.tracker.active_games().is_empty() && now - rec.merged_at > 3600 { let _ = store.merge_close_plays(120); rec.merged_at = now }
                 }
                 Err(_) => {}
             }
@@ -306,10 +321,10 @@ fn exec_line() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     if obsydyn_core::host::in_flatpak() {
         let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "obsydyn-app".into());
-        return Some(format!("/usr/bin/flatpak run --command={name} {} --record", std::env::var("FLATPAK_ID").unwrap_or_else(|_| APP_ID.into())))
+        return Some(format!("/usr/bin/flatpak run --command={name} {} --record", std::env::var("FLATPAK_ID").unwrap_or_else(|_| app_id())))
     }
     let p = std::env::var("APPIMAGE").ok().map(PathBuf::from).unwrap_or(exe).display().to_string();
-    Some(if p.contains(' ') { format!("\"{p}\" --record") } else { format!("{p} --record") })
+    Some(if p.contains(' ') { format!("\"{p}\" --record{}", id_suffix()) } else { format!("{p} --record{}", id_suffix()) })
 }
 
 /// Adds or removes the entry that starts the recorder with the session. Windows: its own value in the Run key of
@@ -323,8 +338,8 @@ pub fn set_entry(on: bool) -> Result<(), String> {
         const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut cmd = std::process::Command::new("reg");
-        if on { cmd.args(["add", RUN, "/v", RUN_NAME, "/t", "REG_SZ", "/d"]).arg(format!("\"{}\" --record", exe.display())).arg("/f"); }
-        else { cmd.args(["delete", RUN, "/v", RUN_NAME, "/f"]); }
+        if on { cmd.args(["add", RUN, "/v", &run_name(), "/t", "REG_SZ", "/d"]).arg(format!("\"{}\" --record{}", exe.display(), id_suffix())).arg("/f"); }
+        else { cmd.args(["delete", RUN, "/v", &run_name(), "/f"]); }
         let st = cmd.creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map_err(|e| e.to_string())?;
         // removing what is not there is fine
         if on && !st.success() { return Err("The start entry could not be written".into()) }
@@ -334,13 +349,13 @@ pub fn set_entry(on: bool) -> Result<(), String> {
     {
         let home = PathBuf::from(std::env::var("HOME").map_err(|e| e.to_string())?);
         let dir = home.join(".config/systemd/user");
-        let unit = dir.join("obsydyn-recorder.service");
+        let unit = dir.join(unit_name());
         let wants = dir.join("default.target.wants");
-        let link = wants.join("obsydyn-recorder.service");
+        let link = wants.join(unit_name());
         if on {
             let line = exec_line().ok_or("cannot find Obsydyn")?;
             // after a removal or a move the service is skipped quietly, not failed at every sign-in
-            let (unit_cond, svc_cond) = if obsydyn_core::host::in_flatpak() { (String::new(), format!("ExecCondition=/usr/bin/flatpak info {}\n", std::env::var("FLATPAK_ID").unwrap_or_else(|_| APP_ID.into()))) }
+            let (unit_cond, svc_cond) = if obsydyn_core::host::in_flatpak() { (String::new(), format!("ExecCondition=/usr/bin/flatpak info {}\n", std::env::var("FLATPAK_ID").unwrap_or_else(|_| app_id()))) }
                 else { let p = std::env::var("APPIMAGE").ok().map(PathBuf::from).or_else(|| std::env::current_exe().ok()).map(|p| p.display().to_string()).unwrap_or_default(); (format!("ConditionPathExists={p}\n"), String::new()) };
             std::fs::create_dir_all(&wants).map_err(|e| e.to_string())?;
             std::fs::write(&unit, format!("[Unit]\nDescription=Obsydyn game recorder (records which games are played)\n{unit_cond}\n[Service]\n{svc_cond}ExecStart={line}\nRestart=no\nNice=10\n\n[Install]\nWantedBy=default.target\n")).map_err(|e| e.to_string())?;
@@ -360,10 +375,10 @@ pub fn entry_exists() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", RUN_NAME]).creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+        std::process::Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", &run_name()]).creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
     }
     #[cfg(not(windows))]
-    { std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/systemd/user/obsydyn-recorder.service").is_file()).unwrap_or(false) }
+    { std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/systemd/user").join(unit_name()).is_file()).unwrap_or(false) }
 }
 
 /// Starts the recorder now when it is not running (after turning it on, and after an update replaced the program).
@@ -373,10 +388,10 @@ pub fn start_now() {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).arg("--record").creation_flags(0x0800_0000 | 0x0000_0008).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn(); }
+        if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).arg("--record").args(id_args()).creation_flags(0x0800_0000 | 0x0000_0008).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn(); }
     }
     #[cfg(not(windows))]
-    { let _ = obsydyn_core::host::command("systemctl").args(["--user", "start", "obsydyn-recorder.service"]).status(); }
+    { let _ = obsydyn_core::host::command("systemctl").args(["--user", "start", &unit_name()]).status(); }
 }
 
 /// At the start of the app: when the recorder is on, the start entry points to this very file again (the program
@@ -529,6 +544,8 @@ mod tests {
     #[test]
     fn a_light_open_never_creates_or_migrates_a_database() {
         let dir = std::env::temp_dir().join(format!("obsydyn-rec-test-{}", std::process::id()));
+        // a leftover folder from an earlier run with the same process id would already hold old.db
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // no file: nothing is made
         assert!(Store::open_light(&dir.join("none.db")).unwrap().is_none());

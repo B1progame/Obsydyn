@@ -139,6 +139,12 @@ pub fn qr_svg(text: &str) -> String {
     qrcode::QrCode::new(text.as_bytes()).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(320, 320).quiet_zone(true).dark_color(qrcode::render::svg::Color("#0a0c14")).light_color(qrcode::render::svg::Color("#ffffff")).build()).unwrap_or_default()
 }
 
+/// Same drawing, but with error correction level H (about 30 % may be hidden): for codes that carry an icon in the middle.
+/// The icon covers at most a quarter of the width, which is well inside what level H can repair.
+pub fn qr_svg_h(text: &str) -> String {
+    qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::H).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(320, 320).quiet_zone(true).dark_color(qrcode::render::svg::Color("#0a0c14")).light_color(qrcode::render::svg::Color("#ffffff")).build()).unwrap_or_default()
+}
+
 #[cfg(windows)]
 fn driver() -> bool { vigem_client::Client::connect().is_ok() }
 #[cfg(not(windows))]
@@ -220,7 +226,7 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                     let player = { let mut seats = s.seats.lock().unwrap(); seats.insert(id, seat.clone()); player_number(seats.keys().copied(), id) };
                     pad.plug();
                     let _ = app.emit("phone-seats", seats());
-                    let _ = send(&mut ws, json!({ "t": "joined", "name": seat.name, "color": seat.color, "pad": pad.real(), "player": player }));
+                    let _ = send(&mut ws, json!({ "t": "joined", "name": seat.name, "color": seat.color, "pad": pad.real(), "player": player, "kc": crate::kidtime::is_parent(app, account) }));
                 } else {
                     wrong += 1;
                     let _ = send(&mut ws, json!({ "t": "denied", "why": a["why"] }));
@@ -267,6 +273,8 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                             if !pad.update(&st) && !(is_remote() && crate::cursor::route_pad(app, &mut padkeys, &st)) { let _ = app.emit("phone-pad", (id, st)); }
                         }
                     }
+                    // time codes, the lock and waking the PC: only the family manager's phone (joined with the PIN)
+                    "kc_state" | "kc_new" | "kc_revoke" | "kc_unlock" | "kc_lock" | "kc_end" | "kc_wake" if joined => { let r = crate::kidtime::phone(app, account, &m); let _ = send(&mut ws, r); }
                     "remote" if joined => { s.remote.lock().unwrap().ask(id, account); asked = true; }
                     "key" if joined && is_remote() => { let k = m["k"].as_str().unwrap_or(""); if !crate::cursor::route_key(app, k) { let _ = app.emit("phone-key", k); } }
                     "text" if joined && is_remote() => { let v = m["v"].as_str().unwrap_or(""); if !touchpad.route_text(app, v) { let _ = app.emit("phone-text", v); } }
@@ -494,6 +502,32 @@ mod tests {
         assert!(!PAGE.contains("src=\"http") && !PAGE.contains("href=\"http") && !PAGE.contains("fetch("));
         // the pad state is the seven numbers `pad` expects
         assert!(PAGE.contains("s: [st.b, st.lx, st.ly, st.rx, st.ry, st.lt, st.rt]"));
+    }
+    #[test]
+    fn level_h_code_still_scans_with_the_centre_covered() {
+        use qrcode::{Color, EcLevel, QrCode};
+        for text in ["https://b1progame.github.io/Obsydyn/setup/apple-home/#play-for-a-set-time", "X-HM://0023ISPNZ7N6S"] {
+            let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::H).unwrap();
+            let (n, scale, quiet) = (code.width(), 8usize, 4usize);
+            let side = (n + 2 * quiet) * scale;
+            let mut img = vec![255u8; side * side];
+            for (i, c) in code.to_colors().iter().enumerate() {
+                if *c == Color::Dark {
+                    let (mx, my) = ((i % n + quiet) * scale, (i / n + quiet) * scale);
+                    for y in my..my + scale { for x in mx..mx + scale { img[y * side + x] = 10 } }
+                }
+            }
+            // a white square over the middle: 26 % of the code's width, more than the 22 % the app draws
+            let w = n * scale * 26 / 100;
+            let (a, b) = ((side - w) / 2, (side + w) / 2);
+            for y in a..b { for x in a..b { img[y * side + x] = 255 } }
+            let mut p = rqrr::PreparedImage::prepare_from_greyscale(side, side, |x, y| img[y * side + x]);
+            let grids = p.detect_grids();
+            assert_eq!(grids.len(), 1, "no code found for {text}");
+            let (_, got) = grids[0].decode().expect("decode");
+            assert_eq!(got, text);
+        }
+        assert!(qr_svg_h("x").contains("<svg"));
     }
     #[test]
     fn draws_a_qr_code() { assert!(qr_svg("http://192.168.1.2:47800/?k=x").contains("<svg")); }

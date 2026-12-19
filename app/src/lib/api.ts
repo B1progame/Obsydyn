@@ -89,12 +89,31 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 /** Settings, Extras: one tool Obsydyn uses (see toolsetup.rs). The words for people are in toolsui.ts. */
-export type Tool = { id: string; state: 'ready' | 'missing' | 'update'; source: '' | 'system' | 'own' | 'umu' | 'flatpak'; version: string; latest: string; size: number; size_approx: boolean; installable: boolean; removable: boolean; blocker: '' | 'python3' | 'system' | 'flatpak' }
-export type ToolPlanItem = { id: string; version: string; size: number }
+export type Tool = { id: string; state: 'ready' | 'missing' | 'update'; source: '' | 'system' | 'own' | 'umu' | 'flatpak' | 'game'; version: string; latest: string; size: number; size_approx: boolean; installable: boolean; removable: boolean; blocker: '' | 'python3' | 'system' | 'flatpak'; admin: boolean }
+export type ToolPlanItem = { id: string; version: string; size: number; admin: boolean }
 export type ToolJob = { active: boolean; id: string; phase: '' | 'download' | 'verify' | 'unpack' | 'place'; fraction: number; left: string[]; done: string[]; error: string; cancelled: boolean }
 export type SgdbGame = { id: number; name: string; year: number | null; thumb: string | null }
 export type TricksStatus = { kind: 'umu' | 'steam' | 'wine' | 'none'; ready: boolean; why: '' | 'not_linux' | 'no_prefix' | 'no_protontricks' | 'umu_missing' | 'no_tools' | 'no_winetricks' | 'game_running' | 'no_prefix_launcher' | 'launcher'; prefix: string; prefix_exists: boolean; installed: string[]; steam: boolean; steam_open: boolean; game_running: boolean; protontricks: '' | 'native' | 'flatpak'; flatpak: boolean; who: '' | 'obsydyn' | 'steam' | 'steamshortcut' | 'heroic' | 'lutris' | 'bottles'; hidden: boolean; launcher: '' | 'heroic' | 'lutris' | 'bottles'; launcher_why: string; launcher_flatpak: boolean }
 export type TricksJob = { active: boolean; game: string; what: '' | 'components' | 'install'; verbs: string[]; line: string; tail: string[]; ok: boolean; cancelled: boolean; done: string[]; missing: string[]; error: string }
+/** Per-game look (reshade.rs): ReShade on Windows, vkBasalt on Linux. */
+export type LookValues = { preset: string; on: boolean; sharpness: number; saturation: number; contrast: number; vibrance: number; grain: number; vignette: number; bloom: number; mono: number; scan: number }
+export type LookStatus = { platform: 'windows' | 'linux'; folder: string; exe: string; bits: number; apis: string[]; how: string; dll: string; dlls: string[]; blocker: string; anticheat: string; installed: boolean; installed_dll: string; version: string; backup: boolean; other_dll: boolean; shaders: boolean; vkbasalt: boolean; look: LookValues; presets: LookValues[] }
+const LOOK_PRESETS: LookValues[] = [
+  { preset: 'natural', on: true, sharpness: 20, saturation: 5, contrast: 5, vibrance: 20, grain: 0, vignette: 0, bloom: 0, mono: 0, scan: 0 },
+  { preset: 'vivid', on: true, sharpness: 30, saturation: 25, contrast: 10, vibrance: 50, grain: 0, vignette: 10, bloom: 10, mono: 0, scan: 0 },
+  { preset: 'cinematic', on: true, sharpness: 10, saturation: -10, contrast: 20, vibrance: 0, grain: 25, vignette: 40, bloom: 20, mono: 0, scan: 0 },
+  { preset: 'sharp', on: true, sharpness: 70, saturation: 0, contrast: 8, vibrance: 10, grain: 0, vignette: 0, bloom: 0, mono: 0, scan: 0 },
+  { preset: 'retro_crt', on: true, sharpness: 0, saturation: 15, contrast: 15, vibrance: 0, grain: 10, vignette: 45, bloom: 25, mono: 0, scan: 60 },
+  { preset: 'bw', on: true, sharpness: 15, saturation: 0, contrast: 15, vibrance: 0, grain: 10, vignette: 20, bloom: 0, mono: 100, scan: 0 },
+  { preset: 'off', on: false, sharpness: 0, saturation: 0, contrast: 0, vibrance: 0, grain: 0, vignette: 0, bloom: 0, mono: 0, scan: 0 },
+]
+const mockLookState = { look: LOOK_PRESETS[6], installed: false, shaders: false }
+function mockLookStatus(): LookStatus {
+  const linux = typeof location !== 'undefined' && /plat=linux/.test(location.search)
+  const anti = typeof location !== 'undefined' && /anticheat=1/.test(location.search)
+  const s = mockLookState
+  return { platform: linux ? 'linux' : 'windows', folder: 'C:/Games/Sample', exe: 'C:/Games/Sample/Game.exe', bits: 64, apis: ['DirectX 11'], how: 'imports', dll: 'dxgi.dll', dlls: ['dxgi.dll'], blocker: anti ? 'This game has anti-cheat (EasyAntiCheat). Obsydyn leaves it alone, because a changed dll next to it can get an account banned.' : '', anticheat: anti ? 'EasyAntiCheat' : '', installed: !linux && s.installed, installed_dll: 'dxgi.dll', version: '6.9.0', backup: false, other_dll: false, shaders: s.shaders, vkbasalt: linux, look: s.look, presets: LOOK_PRESETS }
+}
 const mockTricksListeners = new Set<(j: TricksJob) => void>()
 const mockToolListeners = new Set<(j: ToolJob) => void>()
 const mockTricksHave: string[] = ['vcrun2015', 'corefonts']
@@ -106,16 +125,23 @@ function mockTricksRun(game: string, verbs: string[]) {
   setTimeout(() => { for (const v of verbs) if (!mockTricksHave.includes(v)) mockTricksHave.push(v); push({ active: false, ok: true, done: verbs, missing: [] }) }, 500 * (verbs.length + 1))
 }
 const mockTools: Tool[] = [
-  { id: 'umu', state: 'missing', source: '', version: '', latest: '1.4.4', size: 430080, size_approx: false, installable: true, removable: false, blocker: '' },
-  { id: 'ge-proton', state: 'missing', source: '', version: '', latest: 'GE-Proton11-19', size: 599002993, size_approx: false, installable: true, removable: false, blocker: '' },
-  { id: 'mangohud', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
-  { id: 'gamescope', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
-  { id: 'gamemode', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
-  { id: 'winetricks', state: 'ready', source: 'umu', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
-  { id: 'protontricks', state: 'missing', source: '', version: '', latest: '', size: 20000000, size_approx: true, installable: false, removable: false, blocker: '' },
-  { id: 'recorder', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system' },
-  { id: 'ytdlp', state: 'ready', source: 'own', version: '2026.12.01', latest: '2026.12.12', size: 36000000, size_approx: false, installable: true, removable: true, blocker: '' },
+  { id: 'umu', state: 'missing', source: '', version: '', latest: '1.4.4', size: 430080, size_approx: false, installable: true, removable: false, blocker: '', admin: false },
+  { id: 'ge-proton', state: 'missing', source: '', version: '', latest: 'GE-Proton11-19', size: 599002993, size_approx: false, installable: true, removable: false, blocker: '', admin: false },
+  { id: 'mangohud', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'gamescope', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'gamemode', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'winetricks', state: 'ready', source: 'umu', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'protontricks', state: 'missing', source: '', version: '', latest: '', size: 20000000, size_approx: true, installable: false, removable: false, blocker: '', admin: false },
+  { id: 'recorder', state: 'missing', source: '', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'ytdlp', state: 'ready', source: 'own', version: '2026.12.01', latest: '2026.12.12', size: 36000000, size_approx: false, installable: true, removable: true, blocker: '', admin: false },
+  { id: 'vkbasalt', state: 'ready', source: 'system', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: 'system', admin: false },
+  { id: 'vigembus', state: 'update', source: 'system', version: '1.21.442.0', latest: 'v1.22.0', size: 6278576, size_approx: false, installable: true, removable: true, blocker: '', admin: true },
+  { id: 'hidhide', state: 'missing', source: '', version: '', latest: 'v1.5.230.0', size: 3000000, size_approx: false, installable: true, removable: false, blocker: '', admin: true },
+  { id: 'reshade', state: 'ready', source: 'game', version: '', latest: '', size: 0, size_approx: false, installable: false, removable: false, blocker: '', admin: false },
 ]
+const mockWin = ['vigembus', 'hidhide', 'reshade', 'ytdlp']
+const mockLin = ['umu', 'ge-proton', 'mangohud', 'gamescope', 'gamemode', 'winetricks', 'protontricks', 'recorder', 'vkbasalt', 'reshade', 'ytdlp']
+const mockToolsHere = () => mockTools.filter(t => ((typeof location !== 'undefined' && /plat=linux/.test(location.search)) ? mockLin : mockWin).includes(t.id)).map(t => ({ ...t }))
 function mockToolsInstall(ids: string[]) {
   const emit = (j: Partial<ToolJob>) => mockToolListeners.forEach(f => f({ active: true, id: '', phase: '', fraction: 0, left: [], done: [], error: '', cancelled: false, ...j }))
   let n = 0
@@ -142,6 +168,7 @@ export type HkState = { enabled: boolean; consent: boolean; status: 'off' | 'sta
 export type HkPairing = { code: string; uri: string; qr: string; setup_id: string }
 // browser preview: a pretend bridge that remembers what is changed
 const HKQR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM4 4h3v3H4zM22 4h3v3h-3zM4 22h3v3H4zM11 2h2v2h-2zM14 4h3v2h-3zM11 7h2v2h-2zM16 8h2v3h-2zM2 11h2v2H2zM6 11h3v2H6zM11 11h4v2h-4zM17 12h3v2h-3zM22 11h5v2h-5zM3 15h4v2H3zM9 14h2v4H9zM13 15h3v3h-3zM18 16h2v2h-2zM22 15h2v4h-2zM25 16h2v2h-2zM11 20h3v2h-3zM16 20h2v5h-2zM20 21h3v2h-3zM24 20h3v3h-3zM12 24h2v3h-2zM20 25h5v2h-5z"/></svg>'
+const PAPI: LocalApi = { mode: 'off', port: 47810, token: 'preview-token', url: '' }
 const HKSTATE: HkState = { enabled: false, consent: false, status: 'off', error: '', detail: '', name: 'Obsydyn', port: 0, paired: false, controllers: [], selected: [], auto_new: false, launcher: true, report_running: true, off_closes: false, exposed: 0, limit: 149, truncated: false }
 const hkView = (): HkState => {
   const on = HKSTATE.enabled
@@ -203,9 +230,18 @@ const MREC = { on: false, asked: false }
 // the preview can pretend other PCs: localStorage obsydyn.mock.sys holds the fields to change, as JSON
 const SYS: SysInfo = (() => { try { return { ...SYS_BASE, ...JSON.parse(localStorage.getItem('obsydyn.mock.sys') || '{}') } } catch { return SYS_BASE } })()
 
+/** Time codes, the lock and waking the PC (kidtime.rs). */
+export type KtView = { locked: boolean; parent: boolean; session: null | { game: string | null; title: string; secs: number; left: number | null; how: string }; codes: { id: string; minutes: number; game: string | null; title: string; expires: number }[]; games: [string, string][]; target: boolean }
+export type KtMade = { ok: boolean; locked: number; left: number; code: string; error: string }
+export type KtRedeemed = { ok: boolean; locked: number; left: number; minutes: number; game: string | null }
+export type WakeNic = { name: string; mac: string; desc: string; wifi: boolean; magic: boolean | null }
+export type WakeInfo = { windows: boolean; nics: WakeNic[]; bt_armed: string[]; bt_programmable: string[]; target: string }
+
 /** Family, browser preview: PINs and extra time are kept in memory only. */
 const MPIN: Record<number, string> = {}
 const MFAM = { bonus: 0 }
+/** Browser preview of time codes: localStorage obsydyn.mock.kt = 'locked' starts locked, 'demo' pretends a parent PIN exists. */
+const MKT = { locked: typeof localStorage !== 'undefined' && localStorage.getItem('obsydyn.mock.kt') === 'locked', demo: typeof localStorage !== 'undefined' && ['locked', 'demo'].includes(localStorage.getItem('obsydyn.mock.kt') ?? ''), last: '', codes: [] as KtView['codes'], session: null as KtView['session'] }
 // browser preview of "Which game is this?", the web picture search and the folder dialog
 const demoPic = (c1: string, c2: string, t: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="200" height="300" fill="url(#g)"/><text x="100" y="160" fill="#fff" fill-opacity=".85" font-family="sans-serif" font-size="22" font-weight="700" text-anchor="middle">${t}</text></svg>`)}`
 // the browser preview's SteamGridDB: it only knows a few names, like the real one does not know "Fabric 1.21.4"
@@ -229,6 +265,7 @@ const FOLDER_DEMO: FolderReport[] = [{ root: 'D:\\Games', left_out: 14, truncate
 function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
+    case 'api_set': PAPI.mode = a.mode; PAPI.url = a.mode === 'lan' ? 'http://192.168.1.20:47810' : ''; return { ...PAPI } as T
     case 'homekit_state': return hkView() as T
     case 'homekit_set_enabled': if (a.on && !a.consent && !HKSTATE.consent) throw 'consent'; if (a.on) HKSTATE.consent = true; HKSTATE.enabled = !!a.on; return hkView() as T
     case 'homekit_set': { const k = String(a.key); if (k === 'name') HKSTATE.name = String(a.value).trim().slice(0, 64) || 'Obsydyn'; else if (k === 'auto_new' || k === 'launcher' || k === 'report_running' || k === 'off_closes') HKSTATE[k] = a.value === 'true'; else throw 'unknown setting'; return hkView() as T }
@@ -269,6 +306,15 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
       return { ok: true, locked: 0, left: 5 } as T
     }
     case 'family_status': return { used: 3000, limit: parseInt(M.settings[sk(a.profile)]?.limit ?? '') * 60 || null, bonus: MFAM.bonus, bed_left: null, bed_ok: false, mode: 'quit', has_parent_pin: Object.keys(MPIN).length > 0 } as T
+    case 'kt_state': return { locked: MKT.locked, parent: Object.keys(MPIN).length > 0 || MKT.demo, session: MKT.session, codes: MKT.codes, games: a.games ? [['steam:620', 'Portal 2'], ['steam:1245620', 'Elden Ring'], ['epic:celeste', 'Celeste']] : [], target: false } as T
+    case 'kt_create': { const code = String(100000 + Math.floor(Math.random() * 899999)); MKT.last = code; MKT.codes.push({ id: code, minutes: a.minutes, game: a.game, title: a.game ? 'Portal 2' : '', expires: Math.floor(Date.now() / 1000) + (a.ttl_min || 1440) * 60 }); return { ok: true, locked: 0, left: 0, code, error: '' } as T }
+    case 'kt_revoke': MKT.codes = MKT.codes.filter(c => c.id !== a.id); return { ok: true, locked: 0, left: 0, code: '', error: '' } as T
+    case 'kt_redeem': { const c = MKT.codes.find(x => x.id === String(a.code).replace(/\D/g, '')); if (!c) return { ok: false, locked: 0, left: 4, minutes: 0, game: null } as T; MKT.codes = MKT.codes.filter(x => x !== c); MKT.locked = false; MKT.session = { game: c.game, title: c.title, secs: c.minutes * 60, left: null, how: 'code' }; return { ok: true, locked: 0, left: 5, minutes: c.minutes, game: c.game } as T }
+    case 'kt_unlock': MKT.locked = false; MKT.session = null; return { ok: true, locked: 0, left: 0, code: '', error: '' } as T
+    case 'kt_lock': MKT.locked = true; return { ok: true, locked: 0, left: 0, code: '', error: '' } as T
+    case 'kt_wake_info': return { windows: true, nics: [{ name: 'Ethernet', mac: '3c:7c:3f:12:ab:90', desc: 'Realtek PCIe 2.5GbE Family Controller', wifi: false, magic: true }, { name: 'Wi-Fi', mac: '8c:b8:7e:44:10:2e', desc: 'Intel Wi-Fi 6E AX211', wifi: true, magic: false }], bt_armed: [], bt_programmable: ['Intel(R) Wireless Bluetooth(R)'], target: '' } as T
+    case 'kt_wake_target': return true as T
+    case 'kt_wake_send': case 'kt_open_devmgr': return undefined as T
     case 'family_extra': MFAM.bonus += a.minutes * 60; return { ok: !Object.values(MPIN)[0] || Object.values(MPIN)[0] === a.pin, locked: 0, left: 4 } as T
     case 'family_report': {
       const d = new Date(); const days: [string, number, number][] = []
@@ -323,10 +369,11 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'steam_trailer': return null as T
     case 'yt_dlp_status': return null as T
     case 'yt_dlp_install': return 'tools/yt-dlp' as T
-    case 'tools_list': case 'tools_check': return mockTools.map(t => ({ ...t })) as T
-    case 'tools_plan': return mockTools.filter(t => (a.ids as string[]).includes(t.id) && t.installable).map(t => ({ id: t.id, version: t.latest, size: t.size })) as T
+    case 'tools_list': case 'tools_check': return mockToolsHere() as T
+    case 'tools_plan': return mockTools.filter(t => (a.ids as string[]).includes(t.id) && t.installable).map(t => ({ id: t.id, version: t.latest, size: t.size, admin: t.admin })) as T
     case 'tools_install': mockToolsInstall(a.ids as string[]); return undefined as T
     case 'tools_cancel': case 'tools_decline': return undefined as T
+    case 'tool_icon': return null as T
     case 'tools_job': return { active: false, id: '', phase: '', fraction: 0, left: [], done: [], error: '', cancelled: false } as T
     case 'tools_remove': { const m = mockTools.find(x => x.id === a.id); if (m) { m.state = 'missing'; m.source = ''; m.version = ''; m.removable = false } return undefined as T }
     case 'youtube_trailer': return null as T
@@ -334,6 +381,11 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'game_configs': return [] as T
     case 'launch_info': return '' as T
     case 'find_game_exe': return [{ exe: String(a.path).replace(/[\\/]$/, '') + '/Game.exe', title: 'Sample Game', score: 88, why: 'its name matches the folder, it is a large program' }, { exe: String(a.path).replace(/[\\/]$/, '') + '/bin/Game-Win64-Shipping.exe', title: 'Sample Game', score: 61, why: 'it is a large program' }] as T
+    case 'reshade_status': return mockLookStatus() as T
+    case 'reshade_save': mockLookState.look = a.look as LookValues; return mockLookStatus() as T
+    case 'reshade_install': mockLookState.installed = true; return mockLookStatus() as T
+    case 'reshade_uninstall': mockLookState.installed = false; mockLookState.shaders = false; return mockLookStatus() as T
+    case 'reshade_shaders': mockLookState.shaders = true; return mockLookStatus() as T
     case 'start_log': return { launcher: 'native', log: { at: Math.floor(Date.now() / 1000) - 600, program: 'C:/Games/Sample/Game.exe', args: ['-windowed'], env: ['DXVK_HUD'], ok: true, message: 'Started', via: 'start command' }, hooks: '', cache: '' } as T
     case 'save_start_report': return 'reports/start-report.txt' as T
     case 'soundtrack_list': return [] as T
@@ -519,11 +571,15 @@ export type Friend = { id: string; name: string; avatar: string; state: string; 
 export type Price = { appid: string; cents: number; was: number; off: number; text: string }
 export type Reading = { cpu: number | null; cpu_temp: number | null; gpu: number | null; gpu_temp: number | null; gpu_name: string; mem_used: number; mem_total: number }
 export type UpscaleCaps = { gpu: string; dlss: boolean; fsr: boolean; lossless: boolean; nvidia_app: boolean }
+/** A PlayStation controller read straight from its HID reports (see padsrc.svelte.ts). Buttons are bits in the standard layout. */
+export type PadNative = { kind: 'ds5' | 'ds4'; name: string; vendor: number; product: number; bt: boolean; connected: boolean; buttons: number; axes: [number, number, number, number]; lt: number; rt: number }
+export type PadBlockers = { steam: boolean; ds4windows: boolean; hidhide: boolean; other: string[] }
 export type PadMotion = { accel: [number, number, number]; gyro: [number, number, number] }
 export type PadBattery = { id: string; name: string; pct: number | null; charging: boolean; wired: boolean }
 export type PadBatteryWarn = { id: string; name: string; pct: number; level: number }
 export type RemapStatus = { vigem: boolean; hidhide: boolean; active: boolean; hidden: boolean; source: string; why: string }
-export type PadConfig = { rumble: boolean; light: [number, number, number] | null; leds: number; mute: boolean; click: boolean; mouse: boolean }
+export type PadConfig = { rumble: boolean; light: [number, number, number] | null; leds: number; mute: boolean; click: boolean; mouse: boolean; fullBt?: boolean }
+export type PadBt = { bt: boolean; enhanced: boolean; full: boolean; known: boolean }
 export type PadTouch = { kind: 'ds5' | 'ds4'; points: ([number, number] | null)[] }
 export type AppStep = { phase: 'start' | 'download' | 'install' | 'check' | 'admin'; got: number; total: number }
 /** One download in the install queue. state: queued, active, paused, done, failed, canceled. store: steam, epic, gog, amazon. */
@@ -560,8 +616,23 @@ export type PerfProfile = { hud: '' | 'on' | 'off'; cap: number; hz: number; pow
 export type LiveFps = { fps: number | null; ms: number | null; game: string; source: string; note: string }
 export type PerfInfo = { fps_tool: 'mangohud' | 'presentmon' | ''; fps_tool_ready: boolean; can_cap: boolean; power_options: string[]; power_now: string | null; hdr: { supported: boolean; enabled: boolean } | null; vrr: string; live: LiveFps; gamescope: boolean }
 export type DriveInfo = { name: string; mount: string; free: number; total: number }
-export type GameSize = { id: string; title: string; source: string; folder: string; bytes: number | null; how: 'move' | 'steam' | 'launcher'; drive: string }
-export type StorageOverview = { drives: DriveInfo[]; games: GameSize[]; scanning: boolean }
+export type StoragePart = { kind: 'program' | 'worlds' | 'mods' | 'instances' | 'saves' | 'workshop' | 'cache' | 'data'; label: string; path: string; bytes: number | null; files: number; partial: boolean; drive: string; shared_with: string[]; counted: boolean }
+export type GameSize = { id: string; title: string; source: string; folder: string; bytes: number | null; how: 'move' | 'steam' | 'launcher'; drive: string; parts: StoragePart[]; partial: boolean; counting: boolean }
+export type StorageOverview = { drives: DriveInfo[]; games: GameSize[]; scanning: boolean; done: number; total: number; at: number }
+const gp = (kind: StoragePart['kind'], label: string, gb: number, path: string, o: Partial<StoragePart> = {}): StoragePart => ({ kind, label, path, bytes: Math.round(gb * 1e9), files: 1200, partial: false, drive: path.slice(0, 3), shared_with: [], counted: true, ...o })
+const MOCK_PARTS_MC = [gp('data', 'Game files and launcher data', 3.4, 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft'), gp('worlds', 'Skyblock', 1.2, 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft\\saves\\Skyblock'), gp('worlds', 'Creative', 0.6, 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft\\saves\\Creative'), gp('mods', 'Mods', 0.4, 'C:\\Users\\Player\\AppData\\Roaming\\.minecraft\\mods'), gp('program', 'Program', 0.004, 'C:\\Program Files (x86)\\Minecraft Launcher')]
+const MOCK_PARTS_MR = [gp('program', 'Program', 0.06, 'C:\\Users\\Player\\AppData\\Local\\Modrinth App'), gp('data', 'Launcher data', 2.1, 'C:\\Users\\Player\\AppData\\Roaming\\ModrinthApp'), gp('instances', 'Fabulously Optimized', 4.2, 'C:\\Users\\Player\\AppData\\Roaming\\ModrinthApp\\profiles\\Fabulously Optimized'), gp('instances', 'Server mods 1.21', 8.9, 'C:\\Users\\Player\\AppData\\Roaming\\ModrinthApp\\profiles\\Server mods', { partial: true })]
+const MOCK_PARTS_KSP = [gp('program', 'Program', 3.1, 'D:\\Steam\\steamapps\\common\\Kerbal Space Program'), gp('workshop', 'Workshop content', 5.2, 'D:\\Steam\\steamapps\\workshop\\content\\220200'), gp('cache', 'Shader cache', 0.3, 'D:\\Steam\\steamapps\\shadercache\\220200')]
+const sumParts = (p: StoragePart[]) => p.reduce((a, x) => a + (x.bytes ?? 0), 0)
+const MOCK_STORAGE: StorageOverview = {
+  drives: [{ name: 'Games', mount: 'D:\\', free: 310e9, total: 1e12 }, { name: 'System', mount: 'C:\\', free: 90e9, total: 500e9 }], scanning: false, done: 0, total: 0, at: Math.floor(Date.now() / 1000) - 600,
+  games: [
+    { id: 'modrinth', title: 'Modrinth App', source: 'app', folder: 'C:/Users/Player/AppData/Local/Modrinth App', bytes: sumParts(MOCK_PARTS_MR), how: 'launcher', drive: 'C:\\', parts: MOCK_PARTS_MR, partial: true, counting: false },
+    { id: 'ksp', title: 'Kerbal Space Program', source: 'steam', folder: 'D:/Steam/steamapps/common/Kerbal Space Program', bytes: sumParts(MOCK_PARTS_KSP), how: 'steam', drive: 'D:\\', parts: MOCK_PARTS_KSP, partial: false, counting: false },
+    { id: 'mc', title: 'Minecraft Launcher', source: 'minecraftjava', folder: 'C:/Program Files (x86)/Minecraft Launcher', bytes: sumParts(MOCK_PARTS_MC), how: 'launcher', drive: 'C:\\', parts: MOCK_PARTS_MC, partial: false, counting: false },
+    { id: 'b', title: 'Added game', source: 'native', folder: 'C:/Games/b', bytes: 12e9, how: 'move', drive: 'C:\\', parts: [gp('program', 'Program', 12, 'C:\\Games\\b')], partial: false, counting: false },
+  ],
+}
 export type SaveBackup = { path: string; at_ms: number }
 export type Rollback = { version: string; source: 'kept' | 'github'; file: string | null; url: string | null }
 export type Preset = { id: string; name: string; icon: string; audio: string; audioName: string; w: number; h: number; hz: number }
@@ -596,6 +667,8 @@ export const api = {
   trophiesXbox: (key: string) => (native ? core<GameTrophies[]>('trophies_xbox', { key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesRetro: (user: string, key: string) => (native ? core<GameTrophies[]>('trophies_retro', { user, key }) : Promise.reject('Only in the Obsydyn app')),
   trophiesLocal: (lang: string, key: string, skip: string[], rpcs3: string[]) => (native ? core<GameTrophies[]>('trophies_local', { lang, key, skip, rpcs3 }) : Promise.resolve([] as GameTrophies[])),
+  trophiesOnline: (lang: string, games: [string, string, string][]) => (native ? core<GameTrophies[]>('trophies_online', { lang, games }) : Promise.resolve([] as GameTrophies[])),
+  trophiesRecomp: (games: [string, string, string][]) => (native ? core<GameTrophies[]>('trophies_recomp', { games }) : Promise.resolve([] as GameTrophies[])),
   gogSignin: () => (native ? core<void>('gog_signin') : Promise.reject('Only in the Obsydyn app')),
   gogAccount: () => (native ? core<string | null>('gog_account') : Promise.resolve<string | null>(null)),
   gogSignout: () => (native ? core<void>('gog_signout') : Promise.resolve()),
@@ -643,10 +716,11 @@ export const api = {
   momentImage: (path: string) => core<string>('moment_image', { path }),
   shareCapture: (path: string) => core<ShareInfo>('share_capture', { path }),
   /** Saves the Obsydyn Wrapped card (PNG data URL) in Pictures/Obsydyn: the file. In the browser preview it is downloaded. */
-  saveWrapped: async (year: number, png: string) => {
-    if (native) return core<string>('save_wrapped', { year, png })
-    const a = document.createElement('a'); a.href = png; a.download = `Obsydyn Wrapped ${year}.png`; a.click()
-    return `Pictures/Obsydyn/Obsydyn Wrapped ${year}.png`
+  saveWrapped: async (year: number, png: string, kind = '') => {
+    if (native) return core<string>('save_wrapped', { year, png, kind })
+    const name = `Obsydyn Wrapped ${year === 0 ? 'All time' : year}${kind ? ' ' + kind : ''}.png`
+    const a = document.createElement('a'); a.href = png; a.download = name; a.click()
+    return `Pictures/Obsydyn/${name}`
   },
   /** A game picture as a data URL a canvas may export ('' when it cannot be had). Native: the Rust side fetches it (https, known art hosts only); the browser preview asks the server directly. */
   artData: async (url: string): Promise<string> => {
@@ -699,7 +773,7 @@ export const api = {
   listScreenshots: () => core<Shot[]>('list_screenshots'),
   screenshotImage: (path: string) => core<string>('screenshot_image', { path }),
   deleteScreenshot: (path: string) => core<void>('delete_screenshot', { path }),
-  openScreenshots: () => core<void>('open_screenshots'),
+  openScreenshots: (path?: string) => core<void>('open_screenshots', { path: path ?? null }),
   gameConfigs: (id: string) => core<ConfigFile[]>('game_configs', { id }),
   readConfig: (path: string) => core<string>('read_config', { path }),
   writeConfig: (path: string, text: string) => core<void>('write_config', { path, text }),
@@ -738,6 +812,17 @@ export const api = {
   pinSet: (profile: number, pin: string, current?: string) => core<PinResult>('pin_set', { profile, pin, current: current ?? null }),
   familySet: (profile: number | null, key: string, value: string, pin?: string) => core<PinResult>('family_set', { profile, key, value, pin: pin ?? null }),
   familyStatus: (profile: number) => core<FamilyStatus>('family_status', { profile }),
+  ktState: (games = false) => core<KtView>('kt_state', { games }),
+  ktCreate: (minutes: number, game: string | null, ttlMin: number, pin?: string) => core<KtMade>('kt_create', { minutes, game, ttlMin, pin }),
+  ktRevoke: (id: string, pin?: string) => core<KtMade>('kt_revoke', { id, pin }),
+  ktRedeem: (code: string) => core<KtRedeemed>('kt_redeem', { code }),
+  ktUnlock: (pin?: string, keepLock = false) => core<KtMade>('kt_unlock', { pin, keepLock }),
+  ktLock: (pin?: string) => core<KtMade>('kt_lock', { pin }),
+  wakeInfo: () => core<WakeInfo>('kt_wake_info'),
+  wakeTarget: (mac: string) => core<boolean>('kt_wake_target', { mac }),
+  wakeSend: (mac?: string) => core<void>('kt_wake_send', { mac }),
+  openDevMgr: () => core<void>('kt_open_devmgr'),
+  onKid: async (cb: (what: 'state' | 'warn', left: number) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); const a = await listen('kt-state', () => cb('state', 0)); const b = await listen<number>('kt-warn', e => cb('warn', e.payload)); return () => { a(); b() } },
   familyExtra: (profile: number, minutes: number, pin: string) => core<PinResult>('family_extra', { profile, minutes, pin }),
   familyReport: (profile: number) => core<FamilyReport>('family_report', { profile }),
   ageRatings: () => core<Record<string, [number | null, string]>>('age_ratings'),
@@ -746,6 +831,11 @@ export const api = {
   launchInfo: (id: string) => core<string>('launch_info', { id }),
   findGameExe: (path: string) => core<Candidate[]>('find_game_exe', { path }),
   startLog: (id: string) => core<StartInfo>('start_log', { id }),
+  lookStatus: (id: string) => core<LookStatus>('reshade_status', { id }),
+  lookSave: (id: string, look: LookValues) => core<LookStatus>('reshade_save', { id, look }),
+  lookInstall: (id: string, dll: string | null, replaceOther: boolean) => core<LookStatus>('reshade_install', { id, dll, replaceOther }),
+  lookUninstall: (id: string) => core<LookStatus>('reshade_uninstall', { id }),
+  lookShaders: (id: string) => core<LookStatus>('reshade_shaders', { id }),
   saveStartReport: (id: string, text: string) => core<string>('save_start_report', { id, text }),
   soundtrackList: (folder: string, title: string) => core<string[]>('soundtrack_list', { folder, title }),
   soundtrackRead: (folder: string, path: string) => core<string>('soundtrack_read', { folder, path }),
@@ -806,6 +896,7 @@ export const api = {
   toolsJob: () => core<ToolJob>('tools_job'),
   toolsDecline: () => core<void>('tools_decline'),
   toolsRemove: (id: string) => core<void>('tools_remove', { id }),
+  toolIcon: (id: string) => core<string | null>('tool_icon', { id }),
   onTools: async (cb: (j: ToolJob) => void) => {
     if (!native) { mockToolListeners.add(cb); return () => { mockToolListeners.delete(cb) } }
     const { listen } = await import('@tauri-apps/api/event')
@@ -837,8 +928,10 @@ export const api = {
   openUrl: (url: string) => core<void>('open_url', { url }),
   phoneStart: () => core<PhoneInfo>('phone_start'),
   /** The local API (obsydynd-lite): off, local or lan. Only in the app. */
-  apiGet: () => (native ? core<LocalApi>('api_get') : Promise.resolve<LocalApi>({ mode: 'off', port: 47810, token: 'preview', url: '' })),
+  apiGet: () => (native ? core<LocalApi>('api_get') : Promise.resolve<LocalApi>({ ...PAPI })),
   apiSet: (mode: string) => core<LocalApi>('api_set', { mode }),
+  /** Home Assistant configuration for this PC; the token stays a placeholder. */
+  apiHaConfig: () => (native ? core<string>('api_ha_config') : Promise.resolve('# Obsydyn for Home Assistant (preview)\nrest_command:\n  obsydyn_stop:\n    url: "http://192.168.1.20:47810/stop"\n    method: POST\n')),
   /** Apple Home (a HomeKit bridge): state, on/off with consent, one choice, the chosen games, the setup code, unpair, new keys. */
   homekitState: () => core<HkState>('homekit_state'),
   homekitSetEnabled: (on: boolean, consent: boolean) => core<HkState>('homekit_set_enabled', { on, consent }),
@@ -855,8 +948,12 @@ export const api = {
   perfOverlay: (on: boolean) => core<void>('perf_overlay', { on }),
   perfOpenVrr: () => core<void>('perf_open_vrr'),
   presetApply: (p: { audio: string | null; w: number; h: number; hz: number }) => core<string>('preset_apply', { p }),
-  storageOverview: () => (native ? core<StorageOverview>('storage_overview') : Promise.resolve<StorageOverview>({ drives: [{ name: 'Games', mount: 'D:\\', free: 310e9, total: 1e12 }, { name: 'System', mount: 'C:\\', free: 90e9, total: 500e9 }], games: [{ id: 'a', title: 'Preview game', source: 'steam', folder: 'D:/Steam/x', bytes: 62e9, how: 'steam', drive: 'D:\\' }, { id: 'b', title: 'Added game', source: 'native', folder: 'C:/Games/b', bytes: 12e9, how: 'move', drive: 'C:\\' }], scanning: false })),
-  storageScan: (force: boolean) => core<void>('storage_scan', { force }),
+  storageOverview: () => (native ? core<StorageOverview>('storage_overview') : Promise.resolve<StorageOverview>(MOCK_STORAGE)),
+  storageScan: (force: boolean) => (native ? core<void>('storage_scan', { force }) : Promise.resolve()),
+  storageCancel: () => (native ? core<void>('storage_cancel') : Promise.resolve()),
+  storageOpen: (id: string, path: string) => core<void>('storage_open', { id, path }),
+  /** One calm sentence about where a capture went, when it is not the normal Pictures folder; null otherwise. */
+  captureSavedNote: (path: string) => (native ? core<{ message: string; folder: string } | null>('capture_saved_note', { path }) : Promise.resolve(null)),
   storageMove: (id: string, destRoot: string) => core<string>('storage_move', { id, destRoot }),
   savesFolder: (game: string) => (native ? core<string | null>('saves_folder', { game }) : Promise.resolve(null)),
   savesList: (game: string, profile: number) => (native ? core<SaveBackup[]>('saves_list', { game, profile }) : Promise.resolve<SaveBackup[]>([])),
@@ -867,7 +964,7 @@ export const api = {
   updateRollbackInfo: () => core<Rollback | null>('update_rollback_info'),
   updateRollback: (r: Rollback) => core<void>('update_rollback', { version: r.version, source: r.source, file: r.file, url: r.url }),
   cloudStatus: (game: string) => (native ? core<string | null>('cloud_status', { game }) : Promise.resolve(null)),
-  qrFor: (text: string) => (native ? core<string>('qr_for', { text }) : Promise.resolve('')),
+  qrFor: (text: string) => (native ? core<string>('qr_for', { text }) : Promise.resolve(HKQR)),
   onApiStart: async (cb: (id: string) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('api-start', e => cb(e.payload)) },
   phoneProfiles: (list: { name: string; color: string; pin: boolean; style?: string }[]) => core<void>('phone_profiles', { list }),
   phoneActive: (id: number | null, name: string) => core<void>('phone_set_active', { id, name }),
@@ -916,9 +1013,14 @@ export const api = {
   padConfig: (c: PadConfig) => (native ? core<void>('pad_config', { ...c }) : Promise.resolve()),
   padBatteries: () => (native ? core<PadBattery[]>('pad_batteries') : Promise.resolve<PadBattery[]>([{ id: 'xi:0', name: 'Xbox controller 1', pct: 15, charging: false, wired: false }, { id: 'hid', name: 'DualSense', pct: 82, charging: true, wired: false }])),
   /** Starts, changes or stops the virtual remapped controller for games (Windows, ViGEmBus). */
-  remapApply: (layout: string | null, hide: boolean) => (native ? core<RemapStatus>('remap_apply', { layout, hide }) : Promise.resolve<RemapStatus>({ vigem: true, hidhide: false, active: false, hidden: false, source: '', why: '' })),
+  remapApply: (layout: string | null, hide: boolean, bridge = false) => (native ? core<RemapStatus>('remap_apply', { layout, hide, bridge }) : Promise.resolve<RemapStatus>({ vigem: true, hidhide: false, active: false, hidden: false, source: '', why: '' })),
   remapStatus: () => (native ? core<RemapStatus>('remap_status') : Promise.resolve<RemapStatus>({ vigem: true, hidhide: false, active: false, hidden: false, source: '', why: '' })),
   onPadEvent: async <T>(event: 'pad-battery' | 'pad-battery-warn' | 'pad-mute', cb: (p: T) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<T>(event, e => cb(e.payload)) },
+  onPadState: async (cb: (m: PadNative) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadNative>('pad-state', e => cb(e.payload)) },
+  padGameState: (running: boolean) => (native ? core<void>('pad_game_state', { running }) : Promise.resolve()),
+  padBtStatus: () => (native ? core<PadBt>('pad_bt_status') : Promise.resolve({ bt: false, enhanced: false, full: false, known: false } as PadBt)),
+  padBtReset: () => (native ? core<string>('pad_bt_reset') : Promise.reject('Only in the app')),
+  padBlockers: () => (native ? core<PadBlockers>('pad_blockers') : Promise.resolve({ steam: false, ds4windows: false, hidhide: false, other: [] } as PadBlockers)),
   onPadMotion: async (cb: (m: PadMotion) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadMotion>('pad-motion', e => cb(e.payload)) },
   onPadTouch: async (cb: (t: PadTouch) => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<PadTouch>('pad-touch', e => cb(e.payload)) },
   onButtonsChecked: async (cb: () => void) => { if (!(window as any).__TAURI_INTERNALS__) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen('buttons-checked', cb) },

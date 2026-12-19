@@ -127,7 +127,7 @@
 
 <style>
   .wc { z-index: 76; }
-  .panel { width: 1100px; padding: 36px 44px; display: flex; flex-direction: column; gap: 16px; max-height: 960px; }
+  .panel { width: 1100px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 36px 44px; display: flex; flex-direction: column; gap: 16px; max-height: 960px; max-height: calc(100vh - 64px); }
   header { display: flex; align-items: center; gap: 22px; }
   .cg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 820px; }
   .list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 4px; max-height: 560px; }
@@ -141,4 +141,10 @@
   .log { margin: 8px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(0, 0, 0, 0.32); color: var(--dim); font-size: 0.85rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
   .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .sp { flex: 1; }
+  /* shared panel rhythm: a quiet header rule, one clear primary, calmer secondary */
+  header { padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); margin-bottom: 2px; }
+  header :global(.lg-orb) { --s: 84px; flex: none; }
+  .acts { padding-top: 22px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .acts :global(.lg-pill.pri) { height: 64px; padding: 0 34px; font-size: 1.1875rem; }
+  .acts :global(.lg-pill.sm:not(.pri)) { height: 54px; padding: 0 24px; font-size: 1.0625rem; }
 </style>

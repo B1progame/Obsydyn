@@ -51,7 +51,7 @@
       </div>
     {/if}
   {/snippet}
-  {#snippet actions()}<button class="lg-pill" data-f onclick={cancelJoin}>Not now</button>{/snippet}
+  {#snippet actions()}<button class="lg-pill quiet" data-f onclick={cancelJoin}>Not now</button>{/snippet}
 </Sheet>
 
 <style>

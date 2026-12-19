@@ -25,13 +25,13 @@ export const tro = $state({
 
 let loadedFor = -1
 // what each source found, put together into tro.list
-let steamList: GameTrophies[] = [], localList: GameTrophies[] = []
+let steamList: GameTrophies[] = [], localList: GameTrophies[] = [], recompList: GameTrophies[] = [], onlineList: GameTrophies[] = []
 function assemble() {
   // a service can list a game with no achievements at all: nothing to show for it
-  const real = [...steamList, ...localList, ...other()].filter(g => g.list.length)
+  const real = [...steamList, ...localList, ...recompList, ...other(), ...onlineList].filter(g => g.list.length)
   // one list per game: the first source wins (Steam's own over an emulator save of the same game)
   const seen = new Set<string>(), list = real.filter(g => !seen.has(g.game) && !!seen.add(g.game))
-  tro.list = [...list, ...own(seen)]
+  tro.list = [...list, ...own(new Set(list.filter(g => g.source !== 'online').map(g => g.game)))]
 }
 /** Reads achievements once, and again when the library changes. */
 export async function loadTrophies(force = false) {
@@ -58,6 +58,23 @@ async function loadLocal() {
     localList = match(await api.trophiesLocal(app.lang, gs('steam_key'), steamList.map(g => g.appid), rpcs3))
     assemble()
   } catch {}
+  loadRecomp()
+}
+
+// recompiled PlayStation games write their earned trophies to a _trophy folder next to the game
+async function loadRecomp() {
+  const dirs = app.games.filter(g => g.exe && g.source !== 'app' && g.source !== 'steam').map(g => [g.id, g.title, (g.exe ?? '').replace(/[\\/][^\\/]*$/, '')] as [string, string, string])
+  try { recompList = match(await api.trophiesRecomp(dirs)); assemble() } catch {}
+  loadOnline()
+}
+
+// the real list of a game nothing on this PC lists (names, pictures, rarity from Steam's public data): shown as "not tracked"
+async function loadOnline() {
+  if (app.offline) return
+  const have = new Set([...steamList, ...localList, ...recompList, ...other()].filter(g => g.list.length).map(g => g.game))
+  const games = app.games.filter(g => g.source !== 'app' && !have.has(g.id)).map(g => [g.id, g.title, g.source === 'steam' ? (g.native_id ?? '') : ''] as [string, string, string])
+  if (!games.length) return
+  try { onlineList = match(await api.trophiesOnline(app.lang, games)); assemble() } catch {}
 }
 
 // rarity from Steam, a few games at a time, kept for a week
@@ -133,6 +150,7 @@ const OWN: [id: string, name: string, desc: string, rarity: number][] = [
   ['days', 'Regular', 'Play on 7 different days.', 30],
   ['back', 'Welcome back', 'Come back to it after a month away.', 20],
 ]
+export const OWN_SUFFIX = '#own'
 const OWN_RARITY = Object.fromEntries(OWN.map(o => [o[0], o[3]]))
 /** The drawn picture of each own trophy: a glyph and a short label (see TrophyArt). */
 export const OWN_ART: Record<string, [glyph: string, label: string]> = {
@@ -174,8 +192,10 @@ function own(taken: Set<string>): GameTrophies[] {
   return app.games.filter(g => !taken.has(g.id) && g.source !== 'app').flatMap(g => {
     const list = ownFor(g)
     if (!list.some(t => t.earned !== null)) return []
-    tro.rarity[g.id] = OWN_RARITY
-    return [{ game: g.id, appid: g.id, list, source: 'obsydyn' }]
+    // next to a real (untracked) list the play-time trophies are their own group
+    const key = onlineList.some(o => o.game === g.id && o.list.length) ? g.id + OWN_SUFFIX : g.id
+    tro.rarity[key] = OWN_RARITY
+    return [{ game: key, appid: g.id, list, source: 'obsydyn' }]
   })
 }
 
@@ -185,13 +205,14 @@ export async function watchTrophies(g: Game) {
   if (!gbool('trophy_pop', true) || watching === g.id) return
   // Steam games: Steam's achievements, read from its files. Any game without achievements of its own
   // (a Steam game without any too): Obsydyn's own. Other sources are not read while playing.
-  const src = tro.list?.find(x => x.game === g.id)?.source ?? 'obsydyn'
+  const src0 = tro.list?.find(x => x.game === g.id)?.source ?? 'obsydyn'
+  const src = src0 === 'online' ? 'obsydyn' : src0
   const steamGame = g.source === 'steam' && !!g.native_id
   if (!steamGame && src !== 'obsydyn') return
   watching = g.id
   const appid = g.native_id ?? ''
   const elapsed = () => app.running.find(r => r.game === g.id)?.elapsed_secs ?? 0
-  const ownNow = (live: number) => { if (!gbool('own_trophies', true)) return []; tro.rarity[g.id] = OWN_RARITY; return ownFor(g, live) }
+  const ownNow = (live: number) => { if (!gbool('own_trophies', true)) return []; if (!tro.rarity[g.id]) tro.rarity[g.id] = OWN_RARITY; return ownFor(g, live) }
   let steam = steamGame
   const read = async (live: number) => {
     if (steam) { const l = await api.trophiesSteamGame(appid, app.lang).catch(() => [] as Trophy[]); if (l.length) return l; if (src !== 'obsydyn') return l; steam = false }
@@ -245,7 +266,7 @@ export function imagesOf(g: GameTrophies, tall = false): string[] {
   const st = /^\d+$/.test(g.appid) && (g.source ?? 'steam') === 'steam' ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/` : ''
   return [...(tall && st ? [st + 'library_600x900_2x.jpg'] : []), g.image ?? '', ...(st ? [st + 'header.jpg'] : [])].filter(Boolean)
 }
-export const titleOf = (g: GameTrophies) => byId(g.game)?.title ?? (g.title || 'Steam game ' + g.appid)
+export const titleOf = (g: GameTrophies) => g.game.endsWith(OWN_SUFFIX) ? (byId(g.appid)?.title ?? g.appid) + ' · ' + tr('Obsydyn trophies') : byId(g.game)?.title ?? (g.title || 'Steam game ' + g.appid)
 
 /** Earned trophies per tier, platinum being a game with every achievement. */
 export function counts(list: GameTrophies[] | null): Record<Tier, number> {
@@ -302,6 +323,7 @@ export function nextEasiest(n: number, game?: string): { g: GameTrophies; t: Tro
   const out: { g: GameTrophies; t: Trophy; pct: number }[] = []
   for (const g of tro.list ?? []) {
     if (game && g.game !== game) continue
+    if (g.source === 'online') continue
     for (const t of g.list) { const p = rarityOf(g.game, t); if (t.earned === null && !t.hidden && p !== null) out.push({ g, t, pct: p }) }
   }
   return out.sort((a, b) => b.pct - a.pct).slice(0, n)

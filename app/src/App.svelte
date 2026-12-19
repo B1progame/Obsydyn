@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getPads } from './lib/padsrc.svelte'
   import { onMount } from 'svelte'
   import { setMusic, resolvePack } from './lib/music'
   import { gm } from './lib/libmeta.svelte'
@@ -22,6 +23,7 @@
   import System from './lib/System.svelte'
   import Storage from './lib/Storage.svelte'
   import AppleHome from './lib/AppleHome.svelte'
+  import HomeSetup from './lib/HomeSetup.svelte'
   import Bluetooth from './lib/Bluetooth.svelte'
   import Voice from './lib/Voice.svelte'
   import Remap from './lib/Remap.svelte'
@@ -56,6 +58,11 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import ParentPin from './lib/ParentPin.svelte'
   import ExtraTime from './lib/ExtraTime.svelte'
   import Parental from './lib/Parental.svelte'
+  import KidTime from './lib/KidTime.svelte'
+  import KidCode from './lib/KidCode.svelte'
+  import KidLock from './lib/KidLock.svelte'
+  import WakeUp from './lib/WakeUp.svelte'
+  import { ktInit } from './lib/kidstate.svelte'
   import { initAccess } from './lib/access.svelte'
   import ControlCenter from './lib/ControlCenter.svelte'
   import Settings from './lib/Settings.svelte'
@@ -71,6 +78,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import Downloads from './lib/Downloads.svelte'
   import { initDownloads } from './lib/dl.svelte'
   import UpdateNote from './lib/UpdateNote.svelte'
+  import RecorderAsk from './lib/RecorderAsk.svelte'
+  import LightField from './lib/LightField.svelte'
   import { autoAppUpdates } from './lib/appupdates.svelte'
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
@@ -99,6 +108,15 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   const wall = $derived(pv('wall', 'theme'))
   const wallScene = $derived((wall === 'theme' ? th.scene : wall) as import('./lib/types').Scene)
   const ac = $derived(accentColor())
+  // soft light fields: only where the wallpaper is the default (an own wallpaper choice stays as it is); the colours follow the
+  // accent, on Home the game in focus
+  const lightOn = $derived(wall === 'theme' && pv('lightfield', 'on') !== 'off' && ['home', 'media', 'store'].includes(app.tab))
+  const focusGame = $derived(app.tab === 'home' ? app.games.find(g => g.id === app.sel) : undefined)
+  const lf = $derived.by(() => {
+    const p = focusGame?.palette
+    const base = ac || th.pal[2]
+    return p ? [p[2], base, p[1]] : [base, th.pal[3], th.pal[1]]
+  })
 
   // the anonymous-reports question: once, after the first start is done, when nothing else is open
   let askReports = $state(false)
@@ -138,7 +156,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   let ovN = 0
   // calm background music: starts after the first key, click or button press, pauses while a game runs
   let gesture = $state(false)
-  $effect(() => { const on = () => (gesture = true); for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, on, { once: true, capture: true }); const t = setInterval(() => { if ([...(navigator.getGamepads?.() ?? [])].some(p => p?.buttons.some(b => b.pressed))) { gesture = true; clearInterval(t) } }, 300); return () => clearInterval(t) })
+  $effect(() => { const on = () => (gesture = true); for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, on, { once: true, capture: true }); const t = setInterval(() => { if (getPads().some(p => p.buttons.some(b => b.pressed))) { gesture = true; clearInterval(t) } }, 300); return () => clearInterval(t) })
   // music only while Obsydyn is in front and no game runs (a game started through its own
   // launcher is not always seen as running, but it always takes the front)
   let front = $state(typeof document === 'undefined' || document.hasFocus())
@@ -178,6 +196,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     })
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
+    ktInit()
     // the local API asked to start a game
     let unApi = () => {}
     api.onApiStart(id => { const g = app.games.find(x => x.id === id); if (g) playGame(g) }).then(u => (unApi = u))
@@ -195,6 +214,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall" aria-hidden="true">
       {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
+      {#if lightOn}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
       <div class="wallshade"></div>
     </div>
     <div class="blobs"><i></i><i></i><i></i></div>
@@ -237,11 +257,16 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('tools')}<ToolsSheet />{/if}
       {#if hasOv('extra')}<ExtraTime />{/if}
       {#if hasOv('parental')}<Parental />{/if}
+      {#if hasOv('kidtime')}<KidTime />{/if}
+      {#if hasOv('wakeup')}<WakeUp />{/if}
+      {#if hasOv('kidlock')}<KidLock />{/if}
+      {#if hasOv('kidcode')}<KidCode />{/if}
       {#if hasOv('parentpin')}<ParentPin />{/if}
       {#if hasOv('who')}<Who />{/if}
       {#if hasOv('launch')}<Launch />{/if}
       {#if hasOv('guide')}<Guide />{/if}
       {#if hasOv('padoff')}<Notices kind="padoff" />{/if}
+      {#if hasOv('btmode')}<Notices kind="btmode" />{/if}
       {#if hasOv('crash')}<Notices kind="crash" />{/if}
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
@@ -250,6 +275,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('system')}<System />{/if}
       {#if hasOv('storage')}<Storage />{/if}
       {#if hasOv('applehome')}<AppleHome />{/if}
+      {#if hasOv('applesetup')}<HomeSetup kind="apple" />{/if}
+      {#if hasOv('googlesetup')}<HomeSetup kind="google" />{/if}
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}
@@ -260,6 +287,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('stats')}<StatsPage />{/if}
       {#if hasOv('wrapped')}<Wrapped />{/if}
       {#if hasOv('updnote')}<UpdateNote />{/if}
+      {#if hasOv('recask')}<RecorderAsk />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}
       {#if hasOv('downloads')}<Downloads />{/if}
       <Hud />

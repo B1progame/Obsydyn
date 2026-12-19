@@ -8,7 +8,7 @@
   import TrophyArt from './TrophyArt.svelte'
   import { app, byId, closeOv, toast, profile } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf, OWN_ART, mcFrame, momentOf, isPinned, togglePin, nextEasiest, SHOWCASE_MAX } from './trophies.svelte'
+  import { tro, loadTrophies, counts, level, TIERS, TIER_NAME, tierOf, rarityOf, done, full, lastEarned, titleOf, imagesOf, OWN_ART, OWN_SUFFIX, mcFrame, momentOf, isPinned, togglePin, nextEasiest, SHOWCASE_MAX } from './trophies.svelte'
   import { api, type ShareInfo } from './api'
   import type { Trophy } from './api'
   // pictures that failed to load (offline, a moved file): the drawn trophy stands in
@@ -37,7 +37,7 @@
   const games = $derived([...(tro.list ?? [])].sort((a, b) => lastEarned(b) - lastEarned(a) || done(b) / b.list.length - done(a) / a.list.length))
   const c = $derived(counts(tro.list))
   const lv = $derived(level(c))
-  const total = $derived((tro.list ?? []).reduce((n, g) => n + g.list.length, 0))
+  const total = $derived((tro.list ?? []).filter(g => g.source !== 'online').reduce((n, g) => n + g.list.length, 0))
   const earned = $derived((tro.list ?? []).reduce((n, g) => n + done(g), 0))
   const cur = $derived(tro.open ? (tro.list ?? []).find(g => g.game === tro.open) ?? null : null)
   const shown = $derived(cur ? [...cur.list].sort((a, b) => (b.earned ?? -1) - (a.earned ?? -1)).filter(t => filter === 'all' || (filter === 'got') === (t.earned !== null)) : [])
@@ -97,13 +97,13 @@
     <div class="games scroll">
       {#each games as g (g.game)}
         {@const gc = gameCounts(g)}
-        {@const x = byId(g.game)}
+        {@const x = byId(g.game.replace(OWN_SUFFIX, ''))}
         <button class="row lg-inset" data-f data-game={g.game} onclick={() => openGame(g)}>
           <span class="cov">{#if x}<Art g={x} />{:else if gimg(g)}{@const u = gimg(g) ?? ''}<img class="gi" src={u} alt="" loading="lazy" onerror={() => (bad[u] = true)} />{:else}<Cup tier="bronze" size={40} />{/if}</span>
           <span class="mid">
             <span class="nm">{titleOf(g)}</span>
             <span class="bar"><i style:width="{pct(g)}%"></i></span>
-            <span class="sub"><b>{pct(g)}%</b> · {done(g)} of {g.list.length}{g.source === 'xbox' ? ' · Xbox' : g.source === 'retro' ? ' · RetroAchievements' : g.source === 'epic' ? ' · Epic Games' : g.source === 'gog' ? ' · GOG' : g.source === 'rpcs3' ? ' · PlayStation 3' : g.source === 'minecraft' ? ' · Minecraft' : g.source === 'obsydyn' ? ' · Obsydyn' : ''}</span>
+            <span class="sub">{#if g.source === 'online'}<b>{g.list.length}</b> · Not tracked{:else}<b>{pct(g)}%</b> · {done(g)} of {g.list.length}{/if}{g.source === 'xbox' ? ' · Xbox' : g.source === 'retro' ? ' · RetroAchievements' : g.source === 'epic' ? ' · Epic Games' : g.source === 'gog' ? ' · GOG' : g.source === 'rpcs3' ? ' · PlayStation 3' : g.source === 'minecraft' ? ' · Minecraft' : g.source === 'obsydyn' ? ' · Obsydyn' : ''}</span>
           </span>
           <span class="mini">
             {#each TIERS as t}{#if t !== 'platinum' || full(g)}<span class="tc"><Cup tier={t} size={22} dim={!gc[t]} /><b>{gc[t]}</b></span>{/if}{/each}
@@ -112,12 +112,12 @@
       {/each}
     </div>
   {:else}
-    {@const x = byId(cur.game)}
+    {@const x = byId(cur.game.replace(OWN_SUFFIX, ''))}
     {@const gc = gameCounts(cur)}
     <div class="detail">
       <aside class="side">
         <div class="big">{#if x}<Art g={x} />{:else if gimg(cur, true)}{@const u = gimg(cur, true) ?? ''}<img class="gi" src={u} alt="" onerror={() => (bad[u] = true)} />{:else}<span class="cup"><Cup tier="gold" size={120} dim /></span>{/if}{#if full(cur)}<span class="plat"><Cup tier="platinum" size={46} /></span>{/if}</div>
-        <div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>
+        {#if cur.source === 'online'}<div class="hint">The real trophy list of this game. Obsydyn cannot see which ones you have, so none are marked.</div>{:else}<div class="prog"><b>{pct(cur)}%</b><span>{done(cur)} of {cur.list.length} earned</span></div>{/if}
         <span class="bar lg"><i style:width="{pct(cur)}%"></i></span>
         <div class="mini col">{#each TIERS.slice(1) as t}<span class="tc"><Cup tier={t} size={26} /><span>{TIER_NAME[t]}</span><b>{gc[t]}</b></span>{/each}</div>
         <div class="filters">
@@ -191,7 +191,7 @@
 </div>
 
 <style>
-  .tr { position: absolute; inset: 0; z-index: 64; background: radial-gradient(80% 70% at 75% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(6, 7, 14, 0.9), rgba(4, 5, 10, 0.97)); backdrop-filter: blur(30px); display: flex; flex-direction: column; padding: 64px 96px 48px; gap: 28px; animation: in 0.4s var(--ease); }
+  .tr { position: absolute; inset: 0; z-index: 64; background: radial-gradient(80% 70% at 75% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(6, 7, 14, 0.9), rgba(4, 5, 10, 0.97)); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; padding: 64px 96px 48px; gap: 28px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; transform: translateY(14px); } }
   header { display: flex; align-items: center; gap: 24px; }
   .ttl { flex: 1; min-width: 0; }
@@ -226,7 +226,7 @@
   .detail { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px 1fr; gap: 40px; }
   .side { display: flex; flex-direction: column; gap: 16px; }
   .big { position: relative; width: 100%; aspect-ratio: 2 / 3; max-height: 420px; border-radius: 30px; overflow: hidden; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); }
-  .plat { position: absolute; right: 14px; top: 14px; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: rgba(8, 10, 20, 0.7); backdrop-filter: blur(10px); }
+  .plat { position: absolute; right: 14px; top: 14px; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: var(--lg-chip-bg); }
   .prog { display: flex; align-items: baseline; gap: 12px; } .prog b { font-size: 2.2rem; font-weight: 800; } .prog span { color: var(--dim); }
   .mini.col { flex-direction: column; gap: 8px; }
   .mini.col .tc span { flex: 1; color: var(--dim); }
@@ -271,7 +271,7 @@
   .ni:focus small, .ni:focus-visible small { color: var(--lg-sub, #3b4256); }
   .nh { display: flex; gap: 10px; align-items: baseline; font-size: 0.95rem; } .nh b { font-variant-numeric: tabular-nums; flex: none; } .nh span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
-  .mc-wrap { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(4, 5, 10, 0.72); backdrop-filter: blur(14px); animation: in 0.25s var(--ease); }
+  .mc-wrap { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--lg-dim-bg); backdrop-filter: var(--lg-sheet-blur); animation: in 0.25s var(--ease); }
   .mc { width: 1180px; border-radius: 40px; overflow: hidden; display: grid; grid-template-columns: 640px 1fr; }
   .shot { position: relative; background: #05060a; min-height: 400px; } .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .noshot { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 70%); }

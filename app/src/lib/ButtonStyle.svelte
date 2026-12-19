@@ -7,7 +7,7 @@
   import { glyphSvg } from './glyphs'
   import { gs, gbool, setG, toast, showHelper } from './state.svelte'
   import { api, type ButtonInfo, type HelperCard } from './api'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
   import { backHandlers } from './nav'
   let { id }: { id: string } = $props()
 
@@ -75,7 +75,7 @@
     </span>
     <div class="tx"><div class="s">{xboxOnly ? tr('This game only draws Xbox buttons.') : tr(info.sentence)}</div>
       {#if info.detail && !xboxOnly}<div class="d">{tr(info.detail)}</div>{/if}
-      <div class="d">{info.chosen === 'auto' ? tr('Automatic: ') + tr(NAMES[info.pad] ?? 'Xbox') + tr(' buttons, from the controller Obsydyn sees.') : tr('Using ') + tr(NAMES[info.style] ?? 'Xbox') + tr(' buttons.')}</div>
+      <div class="d">{info.chosen === 'auto' ? tf('Automatic: {0} buttons, from the controller Obsydyn sees.', NAMES[info.pad] ?? 'Xbox') : tf('Using {0} buttons.', NAMES[info.style] ?? 'Xbox')}</div>
       {#if info.state_text}<div class="d">{tr(info.state_text)}{#if info.detected?.length} · {info.detected.join(', ')}{/if}</div>{/if}
     </div>
   </div>
@@ -166,7 +166,7 @@
   .sy :global(svg) { display: block; }
   .eq { color: var(--dim); font-size: 1.125rem; }
   .pn { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
-  .ov { position: absolute; inset: 0; z-index: 70; background: rgba(4, 5, 9, 0.78); backdrop-filter: blur(24px); display: grid; place-items: center; }
+  .ov { position: absolute; inset: 0; z-index: 70; background: var(--lg-dim-bg); backdrop-filter: var(--lg-sheet-blur); display: grid; place-items: center; }
   .panel { width: 1100px; border-radius: 44px; padding: 40px 44px; display: flex; flex-direction: column; gap: 16px; }
   .warn { font-size: 1.125rem; font-weight: 650; color: #ff8d8d; }
   .acts { display: flex; gap: 16px; margin-top: 8px; }

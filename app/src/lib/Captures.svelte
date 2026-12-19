@@ -24,11 +24,14 @@
 
 <section class="pg scroll">
   <div class="bar">
-    <button class="btn" data-f data-default onclick={() => capture()}><Icon name="camera" size={24} />Take screenshot</button>
+    <button class="btn primary" data-f data-default onclick={() => capture()}><Icon name="camera" size={24} />Take screenshot</button>
     <button class="btn" data-f onclick={() => api.openScreenshots().catch(() => toast('Needs the Obsydyn app'))}><Icon name="folder" size={24} />Open the folder</button>
   </div>
-  <div class="lead">Screenshots are saved as PNG files in Pictures/Obsydyn. During a game, press the Home button and choose Screenshot.</div>
-  {#if !shots.list.length}<div class="lead">Nothing here yet.</div>{/if}
+  {#if !shots.list.length}
+    <div class="empty glass"><span class="ei"><Icon name="camera" size={52} sw={1.3} /></span><b>Nothing here yet.</b><span>Screenshots are saved as PNG files in Pictures/Obsydyn. During a game, press the Home button and choose Screenshot.</span></div>
+  {:else}
+    <div class="lead">Screenshots are saved as PNG files in Pictures/Obsydyn. During a game, press the Home button and choose Screenshot.</div>
+  {/if}
   {#if clips.length}
     <div class="lead">Clips</div>
     <div class="clips">
@@ -70,6 +73,11 @@
 {/if}
 
 <style>
+  .empty { margin: 90px auto 0; max-width: 640px; padding: 48px 56px; border-radius: 44px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+  .empty b { font-size: 1.75rem; font-weight: 700; }
+  .empty > span:last-child { font-size: 1.1875rem; line-height: 1.5; color: var(--dim); }
+  .ei { width: 108px; height: 108px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(120% 120% at 30% 15%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); margin-bottom: 6px; }
+  .cap:focus-visible { outline: none; }
   .shr { z-index: 70; background: rgba(5, 6, 10, 0.86); display: grid; place-items: center; }
   .shr .info { position: static; transform: none; }
   .info.col { flex-direction: column; padding: 28px 36px; text-align: center; max-width: 520px; }

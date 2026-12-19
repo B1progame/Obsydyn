@@ -209,10 +209,11 @@
   @media (orientation: landscape) { #p-keyboard { flex-direction: row; flex-wrap: wrap; align-content: flex-start; } #typeForm { flex: 1 1 100%; } .krow { flex: 1 1 100%; } .khint { display: none; } #typeIn, #typeForm .rb { height: 46px; } #typeForm .rb { width: 46px; } .krow .rb { height: 40px; } }
 
   /* ---- settings sheet ---- */
-  #sheet { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(2, 3, 8, .55); }
-  #sheet.on { display: flex; }
+  #sheet, #kcSheet { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(2, 3, 8, .55); }
+  #sheet.on, #kcSheet.on { display: flex; }
+  .round[hidden] { display: none; }
   .sheet { width: min(100%, 460px); border-radius: 30px 30px 0 0; padding: 20px 20px max(20px, var(--sab)); display: flex; flex-direction: column; gap: 16px; background: rgba(18, 21, 34, .92); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--rim); border-bottom: 0; box-shadow: inset 0 1px 0 var(--rim-hi); max-height: 92%; overflow: auto; }
-  @media (orientation: landscape) { #sheet { align-items: center; } .sheet { border-radius: 28px; border-bottom: 1px solid var(--rim); } }
+  @media (orientation: landscape) { #sheet, #kcSheet { align-items: center; } .sheet { border-radius: 28px; border-bottom: 1px solid var(--rim); } }
   .sheet h2 { font-size: 1.15rem; font-weight: 740; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .opt small { display: block; color: var(--dim); font-weight: 500; font-size: .8rem; margin-top: 2px; }
@@ -225,6 +226,21 @@
   .sw:disabled { opacity: .4; }
   .sbtn { height: 50px; border-radius: 18px; font-weight: 680; }
   .sbtn.pri { background: var(--fill-down); color: #0a0c14; border-color: transparent; }
+
+
+  /* ---- time codes sheet ---- */
+  .kcs { max-height: 92vh; overflow: auto; touch-action: pan-y; }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .chips button { height: 44px; border-radius: 15px; font-weight: 680; font-size: .9rem; color: var(--dim); }
+  .chips button[aria-pressed=true] { background: var(--fill-down); color: #0a0c14; border-color: transparent; }
+  .kcs select { width: 100%; height: 48px; border-radius: 16px; border: 1px solid var(--rim); background: rgba(8, 10, 20, .55); color: var(--ink); padding: 0 14px; font: inherit; }
+  .kcode { text-align: center; padding: 6px 0 0; }
+  .kcode b { display: block; font-size: 2.4rem; letter-spacing: .12em; font-variant-numeric: tabular-nums; font-weight: 780; }
+  .kcode small { color: var(--dim); font-size: .8rem; }
+  .kline { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--rim); font-size: .9rem; }
+  .kline small { display: block; color: var(--dim); font-size: .75rem; }
+  .kline button { width: 38px; height: 38px; border-radius: 50%; flex: none; }
+  .krow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
   .note { position: fixed; left: 50%; bottom: calc(86px + var(--sab)); translate: -50% 0; max-width: 88vw; padding: 10px 16px; border-radius: 16px; background: rgba(20, 23, 36, .94); border: 1px solid var(--rim); font-size: .9rem; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 30; text-align: center; }
   .note.on { opacity: 1; }
@@ -250,6 +266,7 @@
     <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.500a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M5.6 18.400l1.8-1.800M16.6 7.400l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-cross" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.2" fill="none" stroke-width="2.2"/></symbol>
     <symbol id="i-square" viewBox="0 0 24 24"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.2" fill="none" stroke-width="2.2" stroke-linejoin="round"/></symbol>
@@ -286,6 +303,7 @@
   </nav>
   <div class="tools">
     <div class="conn glass" id="conn" data-s="on" role="status"><i></i><b id="connText">Connected</b></div>
+    <button class="round glass" id="kcBtn" aria-label="Time codes" hidden><svg class="i"><use href="#i-clock"/></svg></button>
     <button class="round glass" id="gear" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
   </div>
 
@@ -341,6 +359,19 @@
     <button class="sbtn glass pri" id="sheetDone">Done</button>
   </div>
 </div>
+<div id="kcSheet" role="dialog" aria-label="Time codes">
+  <div class="sheet kcs">
+    <h2>Time codes</h2>
+    <div class="opt"><div>Play time<small>Starts when the game starts</small></div></div>
+    <div class="chips" id="kcMin"><button class="glass" data-m="15" aria-pressed="false">15 min</button><button class="glass" data-m="30" aria-pressed="true">30 min</button><button class="glass" data-m="60" aria-pressed="false">1 hour</button><button class="glass" data-m="120" aria-pressed="false">2 hours</button></div>
+    <select id="kcGame" aria-label="Game"><option value="">Any game</option></select>
+    <button class="sbtn glass pri" id="kcMake">Make a code</button>
+    <div class="kcode" id="kcCode" hidden><b id="kcDigits"></b><small>Shown once. It works one time and expires after a day.</small></div>
+    <div id="kcList"></div>
+    <div class="krow2"><button class="sbtn glass" id="kcLock">Lock the console</button><button class="sbtn glass" id="kcWake" hidden>Wake the PC</button></div>
+    <button class="sbtn glass" id="kcDone">Done</button>
+  </div>
+</div>
 <div class="note" id="note" role="status"></div>
 
 <script>
@@ -394,9 +425,11 @@
       me = m; joined = true; rs = 'idle'
       if (!store.style && profiles[chosen] && profiles[chosen].style) style = profiles[chosen].style
       document.documentElement.style.setProperty('--ac', m.color)
+      $('kcBtn').hidden = !m.kc
       chip(); applyStyle(); conn('on', 'Connected'); buzz([10, 40, 10])
       show('app'); enterMode(!entered); entered = true; wake()
-    } else if (m.t === 'remote') setRemote(m.state, m.name)
+    } else if (m.t === 'kc') kcView(m)
+    else if (m.t === 'remote') setRemote(m.state, m.name)
     else if (m.t === 'field') tvField(m)
     else if (m.t === 'denied') { pin = ''; dots(); $('dots').classList.add('shake'); setTimeout(() => $('dots').classList.remove('shake'), 400); buzz(120); if (m.why) note(m.why) }
     else if (m.t === 'bye') { kicked = true; joined = false; chosen = null; me = null; $('app').classList.remove('on'); $('waitText').textContent = 'Disconnected on the TV. Scan the QR code to join again.'; show('wait'); try { ws.onclose = null; ws.close() } catch {} }
@@ -771,6 +804,41 @@
   sw('vibSw', 'vib'); sw('wakeSw', 'wake', () => { if (store.wake === false) { try { lock && lock.release() } catch {} } else wake() })
   if (!canVibrate) { $('vibSw').disabled = true; $('vibSw').setAttribute('aria-pressed', 'false'); $('vibSmall').textContent = 'This browser does not allow vibration' }
   $('switchBtn').onclick = () => { openSheet(false); releaseAll(); chosen = null; pin = ''; me = null; joined = false; $('app').classList.remove('on'); try { ws.onclose = null; ws.close() } catch {} ; connect() }
+
+
+  // ---------------- time codes (the family manager's phone only; the TV checks it again) ----------------
+  const kcs = $('kcSheet')
+  let kcMinutes = 30, kcOpen = false
+  const kcOpenSheet = o => { kcOpen = o; kcs.classList.toggle('on', o); if (o) send({ t: 'kc_state' }) }
+  const clean = t => String(t == null ? '' : t)
+  $('kcBtn').addEventListener('pointerdown', e => { e.preventDefault(); buzz(8); kcOpenSheet(true) })
+  $('kcDone').onclick = () => kcOpenSheet(false)
+  kcs.addEventListener('pointerdown', e => { if (e.target === kcs) kcOpenSheet(false) })
+  kcs.addEventListener('touchstart', e => e.stopPropagation())
+  for (const b of $('kcMin').children) b.onclick = () => { kcMinutes = +b.dataset.m; for (const c of $('kcMin').children) c.setAttribute('aria-pressed', c === b); buzz(8) }
+  $('kcMake').onclick = () => { buzz(10); send({ t: 'kc_new', minutes: kcMinutes, game: $('kcGame').value, ttl: 1440 }) }
+  $('kcWake').onclick = () => { buzz(10); send({ t: 'kc_wake' }); note('Wake-up packet sent.') }
+  let kcLocked = false, kcSession = false
+  $('kcLock').onclick = () => { buzz(10); send({ t: kcLocked ? 'kc_unlock' : kcSession ? 'kc_end' : 'kc_lock' }) }
+  function kcView(m) {
+    if (m.error) note(m.error)
+    const v = m.view; if (!v) return
+    const sel = $('kcGame')
+    if (v.games && v.games.length) { const keep = sel.value; sel.length = 1; for (const g of v.games) { const o = document.createElement('option'); o.value = g[0]; o.textContent = g[1]; sel.append(o) } sel.value = keep }
+    if (m.code) { $('kcDigits').textContent = m.code.replace(/^(\d{3})(\d+)$/, '$1 $2'); $('kcCode').hidden = false; buzz([10, 40, 10]) }
+    kcLocked = v.locked; kcSession = !!v.session
+    $('kcLock').textContent = v.locked ? 'Unlock the console' : v.session ? 'End the running time' : 'Lock the console'
+    $('kcWake').hidden = !v.target
+    const list = $('kcList'); list.textContent = ''
+    for (const c of v.codes) {
+      const row = document.createElement('div'); row.className = 'kline'
+      const t = document.createElement('span'); t.textContent = c.minutes + ' min, ' + (c.game ? clean(c.title) : 'any game')
+      const sm = document.createElement('small'); sm.textContent = 'valid until ' + new Date(c.expires * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }); t.append(sm)
+      const x = document.createElement('button'); x.className = 'glass round'; x.setAttribute('aria-label', 'Remove this code'); x.innerHTML = '<svg class="i"><use href="#i-cross" stroke="currentColor"/></svg>'
+      x.onclick = () => send({ t: 'kc_revoke', id: c.id })
+      row.append(t, x); list.append(row)
+    }
+  }
 
   // keep the layout inside what is visible when the on-screen keyboard is up
   const vv = window.visualViewport

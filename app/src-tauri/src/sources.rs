@@ -232,6 +232,8 @@ pub fn all(extra: &str) -> Vec<Src> {
         })) },
         Src { id: "apps", name: "Launcher apps", present: true, install: None, how: "Opens the app", adapter: Box::new(AppsAdapter::new(apps.clone(), search_dirs())) },
     ];
+    // programs the PC lists (Start menu, installed apps) that carry game files: community clients and the like
+    if win { v.push(Src { id: "pcapps", name: "Games the PC lists", present: true, install: None, how: "Starts its own launcher", adapter: Box::new(obsydyn_adapters::PcAppsAdapter) }) }
     if !win {
         let lutris = vec![h.join(".local/share/lutris/pga.db"), h.join(".var/app/net.lutris.Lutris/data/lutris/pga.db")];
         v.push(Src { id: "lutris", name: "Lutris", present: lutris.iter().any(|d| d.is_file()), install: Some("https://flathub.org/apps/net.lutris.Lutris"), how: "Starts through Lutris, with its runner", adapter: Box::new(LutrisAdapter::new(lutris)) });
@@ -348,9 +350,23 @@ pub fn scan_all(extra: &str) -> Vec<Game> {
 pub fn scan_all_with(extra: &str, progress: &dyn Fn(usize, usize, &str)) -> Vec<Game> {
     let srcs = all(extra);
     let n = srcs.len();
-    let found: Vec<Game> = srcs.iter().enumerate().flat_map(|(i, s)| { progress(i, n, s.name); scan(s) }).collect();
+    let mut found: Vec<Game> = srcs.iter().enumerate().flat_map(|(i, s)| { progress(i, n, s.name); scan(s) }).collect();
     progress(n, n, "");
+    drop_known_pcapps(&mut found);
     merge(found)
+}
+
+/// A game from the PC's program list that another source has already (its program or one of its folders lies inside
+/// that game's folder) is that source's: not a second tile.
+fn drop_known_pcapps(found: &mut Vec<Game>) {
+    let slash = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
+    let folders: Vec<String> = found.iter().filter(|g| !g.id.0.starts_with("native:pcapp:")).filter_map(crate::game_folder).filter(|d| d.components().count() >= 4).map(|d| format!("{}/", slash(&d).trim_end_matches('/'))).collect();
+    found.retain(|g| {
+        if !g.id.0.starts_with("native:pcapp:") { return true }
+        let mut dirs = obsydyn_adapters::pcapp_parts(g.native_id.as_deref()).1;
+        if dirs.is_empty() { dirs.extend(g.exe.as_ref().and_then(|e| e.parent()).map(|p| p.to_path_buf())) }
+        !dirs.iter().any(|d| { let d = format!("{}/", slash(d).trim_end_matches('/')); folders.iter().any(|f| d.starts_with(f.as_str())) })
+    });
 }
 
 /// One tile per game across sources (see `scan_all`).

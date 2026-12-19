@@ -394,11 +394,18 @@ pub fn save_support_log(h: AppHandle, notes: String) -> Result<String, String> {
             }
         }
     }
-    let out_dir: PathBuf = h.path().document_dir().or_else(|_| h.path().app_data_dir()).map_err(err)?.join("Obsydyn Support");
-    std::fs::create_dir_all(&out_dir).map_err(err)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let name = format!("obsydyn-support-{stamp}.zip");
-    std::fs::write(out_dir.join(&name), zip_stored(&files)).map_err(err)?;
+    let zip = zip_stored(&files);
+    // Documents first; when Windows' protection refuses, a folder of Obsydyn's own in the profile
+    let mut dirs: Vec<PathBuf> = vec![];
+    if let Ok(d) = h.path().document_dir() { dirs.push(d.join("Obsydyn Support")) }
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) { dirs.push(PathBuf::from(home).join("Obsydyn").join("Support")) }
+    if let Ok(d) = h.path().app_data_dir() { dirs.push(d.join("Support")) }
+    let mut last = String::from("no folder to save in");
+    let mut saved: Option<PathBuf> = None;
+    for d in dirs { match std::fs::create_dir_all(&d).and_then(|_| std::fs::write(d.join(&name), &zip)) { Ok(()) => { saved = Some(d); break } Err(e) => last = e.to_string() } }
+    let out_dir = saved.ok_or(last)?;
     #[cfg(windows)]
     { let _ = std::process::Command::new("explorer").arg(format!("/select,{}", out_dir.join(&name).display())).spawn(); }
     #[cfg(not(windows))]

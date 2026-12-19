@@ -1,7 +1,7 @@
 <script lang="ts">
   // Weekday by time of day, one cell per two hours. One hue, light to strong: the more play, the stronger.
   // Each cell can be focused and reads out its value in words.
-  import { locale } from './lang.svelte'
+  import { locale, tf } from './lang.svelte'
   import { hrs } from './stats.svelte'
   import { tr } from './lang.svelte'
   let { grid, label }: { grid: number[][]; label: string } = $props()
@@ -18,7 +18,7 @@
   const hh = (b: number) => String(b * 2).padStart(2, '0') + ':00'
   // five steps of one hue; nothing is the faint base
   const step = (v: number) => (v < 30 || !max ? 0 : Math.min(5, 1 + Math.floor((v / max) * 4.999)))
-  const tip = (r: number, c: number) => { const v = grid[r][c]; return `${longDay(r)} ${hh(c)} to ${String((c * 2 + 2) % 24).padStart(2, '0')}:00: ${v >= 30 ? hrs(v) : tr('no play')}` }
+  const tip = (r: number, c: number) => { const v = grid[r][c]; return tf('{0} {1} to {2}: {3}', longDay(r), hh(c), String((c * 2 + 2) % 24).padStart(2, '0') + ':00', v >= 30 ? hrs(v) : tr('no play')) }
 </script>
 
 <div class="hm">

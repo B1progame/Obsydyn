@@ -46,7 +46,7 @@
 
 <style>
   .pt { z-index: 82; }
-  .panel { width: 1000px; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
+  .panel { width: 1000px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
   header { display: flex; align-items: center; gap: 22px; }
   .wait { padding: 36px 8px 18px; }
   .res { padding: 24px 28px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px; }
@@ -54,4 +54,10 @@
   .bad { color: var(--ink); }
   .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .sp { flex: 1; }
+  /* shared panel rhythm: a quiet header rule, one clear primary, calmer secondary */
+  header { padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); margin-bottom: 2px; }
+  header :global(.lg-orb) { --s: 84px; flex: none; }
+  .acts { padding-top: 22px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .acts :global(.lg-pill.pri) { height: 64px; padding: 0 34px; font-size: 1.1875rem; }
+  .acts :global(.lg-pill.sm:not(.pri)) { height: 54px; padding: 0 24px; font-size: 1.0625rem; }
 </style>

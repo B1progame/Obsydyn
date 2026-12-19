@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getPads } from './padsrc.svelte'
   // Check this PC: every game source and launcher app, whether it is installed, and whether its games can start.
   import Icon from './Icon.svelte'
   import ProgressBar from './ProgressBar.svelte'
@@ -15,7 +16,7 @@
 
   // what only the interface knows: controllers and the artwork key
   function local(): Check[] {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []
+    const pads = getPads()
     const key = gs('sgdb_key', '')
     return [
       { id: 'pad', group: 'Obsydyn', name: 'Controller', status: pads.length ? 'ok' : 'info', detail: pads.length ? pads.map(p => p!.id.replace(/\s*\(.*\)$/, '')).join(', ') : 'None seen yet. Press a button on it, then check again. Mouse and keyboard work too.', how: '', games: 0, install: null },

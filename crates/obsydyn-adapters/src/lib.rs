@@ -9,6 +9,7 @@ mod legendary;
 mod more;
 mod others;
 mod pc;
+pub mod pcapps;
 mod prism;
 mod recomp;
 mod recomplauncher;
@@ -22,6 +23,7 @@ pub use heroic::HeroicAdapter;
 pub use legendary::LegendaryAdapter;
 pub use more::{parse_shortcuts, read_goggame, GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter};
 pub use others::{exec_parts, split_args, title_for, windows_suggestions, DesktopAdapter, GogGalaxyAdapter, Suggestion, UbisoftAdapter};
+pub use pcapps::PcAppsAdapter;
 pub use pc::{AppEntry, AppsAdapter, EpicLauncherAdapter, XboxAdapter};
 pub use prism::PrismAdapter;
 pub use recomp::{RecompAdapter, PORTS};
@@ -99,6 +101,16 @@ fn beside_launcher(dir: &std::path::Path, only: Option<&std::path::Path>) -> Opt
     None
 }
 
+/// A game found among the programs of this PC (Start menu, installed apps) carries in its `native_id`:
+/// `pcapp:<key>|<name for pictures>|<folder the game really runs from>|...`. Returns the picture name (may be
+/// empty) and the folders the game's own programs run from (empty: the program's folder itself).
+pub fn pcapp_parts(native_id: Option<&str>) -> (String, Vec<std::path::PathBuf>) {
+    let Some(id) = native_id.filter(|i| i.starts_with("pcapp:")) else { return (String::new(), Vec::new()) };
+    let mut it = id.split('|').skip(1);
+    let art = it.next().unwrap_or_default().to_string();
+    (art, it.filter(|d| !d.is_empty()).map(std::path::PathBuf::from).collect())
+}
+
 /// The real game program behind a game's own launcher, when it can be told: a port's
 /// recomplauncher.json, a Paradox launcher-settings.json, or a `…Launcher.exe` beside the game.
 /// Steam games (Windows only: on Linux they run through Proton) start directly with Steam running
@@ -110,7 +122,7 @@ fn direct(game: &Game) -> Option<LaunchSpec> {
     let steam = game.source == Source::Steam;
     if steam && !cfg!(windows) { return None }
     // started through Steam or Lutris on purpose
-    if game.native_id.as_deref().is_some_and(|i| ["steamsc:", "lutris:", "battlenet:", "ea:", "amazon:", "itch:", "link:", "riot:", "bottles:", "multimc:"].iter().any(|p| i.starts_with(p))) { return None }
+    if game.native_id.as_deref().is_some_and(|i| ["steamsc:", "lutris:", "battlenet:", "ea:", "amazon:", "itch:", "link:", "riot:", "bottles:", "multimc:", "pcapp:"].iter().any(|p| i.starts_with(p))) { return None }
     if !steam && !matches!(game.source, Source::Recomp | Source::Native | Source::Gog) { return None }
     let mut s = port_start(&dir).or_else(|| paradox_start(&dir)).or_else(|| beside_launcher(&dir, if steam { None } else { found }))?;
     if steam {
@@ -170,6 +182,8 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
             program: exe.clone(),
             args: game.args.clone(),
             cwd: exe.parent().map(|p| p.to_path_buf()),
+            // a program found on this PC that starts its game from another folder: that folder is followed
+            watch: pcapp_parts(game.native_id.as_deref()).1.into_iter().next(),
             ..Default::default()
         }),
     }

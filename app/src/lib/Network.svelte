@@ -106,12 +106,12 @@
               {#if n.connected}<Icon name="check" size={28} />{/if}
             </button>
           {:else}
-            <div class="empty">{scanning ? tr('Looking for networks...') : tr('No networks found. Try Look again.')}</div>
+            <div class="empty"><span class="ei"><Icon name="wifi" size={40} sw={1.3} /></span><span>{scanning ? tr('Looking for networks...') : tr('No networks found. Try Look again.')}</span></div>
           {/each}
         {:else if info && !info.wifi_present}
-          <div class="empty">{tr('This PC has no Wi-Fi adapter. Use a cable, or plug in a Wi-Fi stick.')}</div>
+          <div class="empty"><span class="ei"><Icon name="wifi" size={40} sw={1.3} /></span><span>{tr('This PC has no Wi-Fi adapter. Use a cable, or plug in a Wi-Fi stick.')}</span></div>
         {:else if info}
-          <div class="empty">{tr('Turn Wi-Fi on to see the networks in range.')}</div>
+          <div class="empty"><span class="ei"><Icon name="wifi" size={40} sw={1.3} /></span><span>{tr('Turn Wi-Fi on to see the networks in range.')}</span></div>
         {/if}
       </div>
     </div>
@@ -142,7 +142,7 @@
 <style>
   .nw { z-index: 66; }
   @keyframes fade { from { opacity: 0; } }
-  .panel { width: 1500px; height: 860px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel { width: 1500px; max-width: calc(100vw - 64px); box-sizing: border-box; height: 860px; max-height: calc(100vh - 64px); display: flex; flex-direction: column; overflow: hidden; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
   header { position: relative; display: flex; align-items: center; gap: 30px; padding: 40px 52px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
   .mark { --s: 96px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -6px rgba(0, 0, 0, 0.5), 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
@@ -175,4 +175,7 @@
   .sc { width: 760px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
   .sacts { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
   .sacts .lg-pill { justify-content: center; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; padding: 60px 40px; font-size: 1.25rem; line-height: 1.5; color: var(--dim); max-width: 560px; margin: 0 auto; }
+  .empty .ei { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); color: var(--ink); }
+  .sc .lg-pill:not(.pri):not(.danger) { background: transparent; box-shadow: none; color: var(--dim); }
 </style>

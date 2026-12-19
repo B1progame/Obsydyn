@@ -80,5 +80,6 @@
   /* a site's own icon sits on a white app tile, so dark icons stay visible on any brand colour */
   .logo img { width: 64px; height: 64px; object-fit: contain; padding: 9px; border-radius: 18px; background: #fff; }
   .fav img { width: 48px; height: 48px; object-fit: contain; border-radius: 10px; }
-  .note { font-size: 1rem; margin: 0 6px; }
+  .note { font-size: 1.125rem; line-height: 1.5; margin: 8px 6px 0; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; gap: 6px; max-width: 980px; }
+  .card:focus-visible { outline: none; }
 </style>

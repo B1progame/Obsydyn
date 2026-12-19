@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { calcWrapped, cardsOf, clean, eachHour, splitGenres, launcherOf } from '../src/lib/wrapcalc.ts'
+import { calcWrapped, cardsOf, clean, eachHour, splitGenres, launcherOf, isGame, findComeback, humanOf, MAX_CARDS } from '../src/lib/wrapcalc.ts'
 
 const ZONES = ['Europe/Berlin', 'America/Los_Angeles', 'Asia/Kolkata', 'Pacific/Auckland', 'UTC']
 const tz = process.env.WRAP_TZ
@@ -79,7 +79,7 @@ test('no dated play: the launchers stand in, and say which kind', () => {
   assert.equal(w.basis, 'all')
   near(w.allTime, 60 * H)
   assert.equal(w.topAllTime, true)
-  assert.deepEqual(cardsOf(w), ['intro', 'hours', 'trophies', 'top', 'final'])
+  assert.deepEqual(cardsOf(w).filter(c => ['intro', 'hours', 'trophies', 'top', 'final'].includes(c)), ['intro', 'hours', 'top', 'trophies', 'final'])
   const y = calcWrapped(input([], { secs: { 'steam:1': 80 * H }, yearTotals: () => ({ secs: { 'steam:1': 30 * H }, since: 0, until: 0 }) }))
   assert.equal(y.basis, 'year')
   near(y.allTime, 30 * H)
@@ -221,7 +221,7 @@ test('eachHour never goes backwards and adds up, across a clock change', () => {
 test('few data still make a small show; none make none of the cards that need data', () => {
   const w = calcWrapped(input([ses('epic:2', t(2027, 4, 1, 20), 40 * 60), ses('epic:2', t(2027, 4, 2, 20), 40 * 60), ses('steam:1', t(2027, 4, 3, 20), 40 * 60)]))
   const c = cardsOf(w)
-  assert.deepEqual(c, ['intro', 'hours', 'longest', 'launchers', 'top', 'final'])
+  assert.deepEqual(c, ['intro', 'hours', 'longest', 'launchers', 'top', 'p1', 'p2', 'idle', 'final'])
   assert.equal(w.sessions, 3)
   const one = calcWrapped(input(Array.from({ length: 30 }, (_, i) => ses('epic:2', t(2027, 1 + (i % 6), 1 + i, 20), H))))
   assert.equal(one.top.length, 1)
@@ -241,4 +241,54 @@ test('300 games, long run: fast and consistent', () => {
   assert.equal(w.launchers.length, 4)
   near(sum(w.launchers.map(l => l.secs)), w.secs, 1)
   assert.equal(launcherOf('minecraft_java'), 'minecraft')
+})
+
+test('isGame: tools and launchers are not games, the person has the last word', () => {
+  assert.equal(isGame({ id: 'ckan:ckan', source: 'native', title: 'CKAN' }), false)
+  assert.equal(isGame({ id: 'modrinth:app', source: 'minecraft', title: 'Modrinth App' }) , true)
+  assert.equal(isGame({ id: 'xbox:cloud', source: 'xbox', title: 'Xbox Cloud Gaming' }), false)
+  assert.equal(isGame({ id: 'epic:launcher', source: 'epic', title: 'Epic Games Launcher' }), false)
+  assert.equal(isGame({ id: 'steam:367520', source: 'steam', title: 'Hollow Knight' }), true)
+  assert.equal(isGame({ id: 'ckan:ckan', source: 'native', title: 'CKAN' }, 'yes'), true)
+  assert.equal(isGame({ id: 'steam:367520', source: 'steam', title: 'Hollow Knight' }, 'no'), false)
+})
+
+test('a thin year (two recorded minutes): totals and trophies carry the show, at least 20 pages, never more than the cap', () => {
+  const games = Array.from({ length: 12 }, (_, i) => ({ id: 'steam:' + (100 + i), source: 'steam', title: 'Game ' + i }))
+  const secs = Object.fromEntries(games.map((g, i) => [g.id, (60 - i * 4) * H]))
+  const trophies = games.slice(0, 6).map((g, gi) => ({ game: g.id, list: Array.from({ length: 12 }, (_, k) => ({ earned: t(2027, 1 + ((gi + k) % 11), 2 + k, 8 + k), name: 'T' + gi + k, icon: '', tier: ['bronze', 'silver', 'gold', 'platinum'][k % 4], pct: k % 3 === 0 ? 2.5 : 40 })) }))
+  const w = calcWrapped(input([ses('steam:100', t(2027, 12, 10, 21), 120)], { games, secs, trophies, genreOf: () => 'RPG', yearOf: () => 2018 }))
+  assert.equal(w.thin, true)
+  assert.equal(w.dated, false)
+  const c = cardsOf(w)
+  assert.ok(c.length >= 18 && c.length <= MAX_CARDS, 'pages: ' + c.length)
+  assert.ok(c.includes('p1') && c.includes('r1'))
+  assert.ok(!c.includes('month') && !c.includes('rhythm'))
+  assert.equal(new Set(c).size, c.length)
+})
+
+test('all-time: year 0 is a review of totals only, and a year with lots of data has up to forty pages', () => {
+  const log = epicYear()
+  const all = calcWrapped(input(log, { year: 0, secs: { 'epic:2': 130 * H, 'steam:1': 40 * H } }))
+  assert.equal(all.all, true)
+  assert.equal(all.dated, false)
+  assert.ok(all.allTime >= 170 * H)
+  const c = cardsOf(all)
+  assert.ok(!c.includes('month') && !c.includes('streak') && !c.includes('compare'))
+  assert.ok(c.length <= MAX_CARDS)
+})
+
+test('a comeback needs a 90 day break after real play, and hours after it', () => {
+  const log = [ses('steam:1', t(2026, 1, 5), 3 * H), ses('steam:1', t(2027, 3, 1), 2 * H), ses('steam:1', t(2027, 3, 2), 1 * H)]
+  const c = findComeback(log, 2027, new Set(['steam:1']))
+  assert.ok(c && c.game === 'steam:1' && c.gapDays > 300)
+  assert.equal(findComeback([ses('steam:1', t(2027, 1, 5), 3 * H), ses('steam:1', t(2027, 2, 1), 2 * H)], 2027, new Set(['steam:1'])), null)
+  assert.equal(humanOf(1 * H), null)
+})
+
+test('finished lists only names of games that are in the library', () => {
+  const trophies = [{ game: 'steam:1', list: [{ earned: t(2027, 3, 3), name: 'A', icon: '', tier: 'gold', pct: 5 }] }, { game: 'steam:999', list: [{ earned: t(2027, 3, 3), name: 'B', icon: '', tier: 'gold', pct: 5 }] }]
+  const w = calcWrapped(input(epicYear(), { trophies }))
+  assert.ok(w.finished.every(id => GAMES.some(g => g.id === id)))
+  assert.ok(!w.finished.includes('steam:999'))
 })

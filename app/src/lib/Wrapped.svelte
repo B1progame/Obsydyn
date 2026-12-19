@@ -1,27 +1,36 @@
 <script lang="ts">
-  // Obsydyn Wrapped: your year in games as a full-screen show. Right or A for the next card, Left or B for the one
+  // Obsydyn Wrapped: your year in games as a full-screen show. Right or A for the next scene, Left or B for the one
   // before, and the show moves on by itself with a progress bar on top, like stories do. Hold to pause. The top
-  // bars jump to a card. The covers of your games are one set of objects that move from card to card (the lead cover
-  // of the opening shrinks to a tile, then steps onto the podium); each card takes its light from the picture of the
-  // game it is about. The last card is a picture to keep: saved in Pictures/Obsydyn, or sent to a phone with a QR code.
+  // bars jump to a scene. Every scene is full-bleed art of one of your games under a calm headline, with one glass
+  // panel of covers, medals or bars where there is a list. The covers of your games are a set of objects that move
+  // from scene to scene. Everything that is only known as a total (a launcher keeps no dates) says so on its scene.
+  // The last scene offers two pictures to keep: a poster and a year card. Year 0 is "all the time so far".
   // Everything is laid out in a 1920 wide design space that is scaled to the screen, and only transform and opacity move.
   import { onMount, tick } from 'svelte'
   import { fade } from 'svelte/transition'
   import Icon from './Icon.svelte'
   import Art from './Art.svelte'
-  import TrophyArt from './TrophyArt.svelte'
   import WrapOdo from './WrapOdo.svelte'
   import WrapLights from './WrapLights.svelte'
   import WrapRing from './WrapRing.svelte'
   import WrapNight from './WrapNight.svelte'
   import WrapWave from './WrapWave.svelte'
+  import WrapCover from './WrapCover.svelte'
+  import WrapMedal from './WrapMedal.svelte'
+  import WrapRows, { type Row } from './WrapRows.svelte'
+  import WrapBars from './WrapBars.svelte'
+  import WrapGlitch from './WrapGlitch.svelte'
+  import WrapInfoPage from './WrapInfo.svelte'
   import { app, byId, closeOv, pv, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { tr, tf, locale } from './lang.svelte'
+  import { tr, tf as tf0, raw, locale } from './lang.svelte'
+  /** A whole text from the language file (exact lookup, never word by word). It is marked as already translated, so the build's
+   *  second tr() round over the page text cannot match the half-known patterns ("Your {0}" would give "Dein Jahr ..."). */
+  const tf = (key: string, ...parts: unknown[]): string => raw(tf0(key, ...parts))
   import { fxLow } from './fxlevel.svelte'
-  import { wrapped, buildWrapped, accentOf, hm, loadWrappedData, PARTS, type CardId } from './wrapdata.svelte'
-  import { hrs, fmt, count, unit, tn, bigTime, clock } from './wrapfmt'
-  import { renderCard } from './wrappedcard'
+  import { wrapped, buildWrapped, wrapInfo, openWrapped, accentOf, hm, loadWrappedData, otherMonths, PARTS, type CardId } from './wrapdata.svelte'
+  import { hrs, fmt, count, unit, tn, bigTime, clock, listOf, cutName, hourLabel } from './wrapfmt'
+  import { renderAll, PIC_KIND, type Pics, type PicKey } from './wrappedcard'
   import { api, type ShareInfo } from './api'
   import { sfx } from './sfx'
   import type { Game } from './types'
@@ -31,6 +40,9 @@
   onMount(() => { loadWrappedData().finally(() => (ready = true)) })
   const year = $derived(wrapped.year)
   const w = $derived(ready ? buildWrapped(year) : null)
+  const info = $derived(ready && !w ? wrapInfo(year) : null)
+  /** "2026", or "All time" for the review of everything so far */
+  const yl = $derived(year === 0 ? tf('All time') : String(year))
 
   // ---- motion preferences: the app's Reduce motion, the system's, and Reduce effects (blur and glass) ----
   const reduced = typeof document !== 'undefined' && (pv('reduce_motion', 'false') === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -46,11 +58,16 @@
   const cards = $derived(w?.cards ?? [])
   const card = $derived<CardId>(cards[Math.min(idx, Math.max(0, cards.length - 1))] ?? 'intro')
   const last = $derived(!!w && idx >= cards.length - 1)
-  const LEN: Record<CardId, number> = { intro: 5600, hours: 8200, firsts: 6200, month: 8000, rhythm: 8200, week: 6800, longest: 8200, streak: 8200, library: 7000, trophies: 8200, launchers: 7500, genres: 6800, top: 10500, style: 7500, final: 0 }
-  let held = $state(false), paused = $state(false), hint = $state(true)
+  /** A page stays about 4 to 5 seconds; the ones with a chart or the podium a little longer. */
+  const lenOf = (c: string) => (c === 'final' ? 0 : c === 'intro' ? 4800 : c === 'top' ? 6000 : ['hours', 'month', 'rhythm', 'longest', 'streak', 'tmonth', 'trhythm', 'style'].includes(c) ? 5200 : 4400)
+  const CHAPTER: Record<string, number> = { comeback: 1, library: 1, stores: 1, taste: 1, launchers: 1, genres: 1, age: 1, forgotten: 1, favs: 1, idle: 1, top: 1, trophies: 2, tmonth: 2, trhythm: 2, tfirst: 2, shelf: 2, tgames: 2, close: 2, done: 2, style: 3, final: 3 }
+  const chapterOf = (c: string) => (/^p\d$/.test(c) ? 1 : /^r\d$/.test(c) ? 2 : CHAPTER[c] ?? 0)
+  const CHN = $derived([tf('Time'), tf('Games'), tf('Trophies'), tf('You')])
+  const chapters = $derived.by(() => { const o: { ch: number; idx: number[] }[] = []; cards.forEach((c, i) => { const ch = chapterOf(c); const l = o[o.length - 1]; if (l && l.ch === ch) l.idx.push(i); else o.push({ ch, idx: [i] }) }); return o })
+  let held = $state(false), fast = $state(false), holdAt = 0, paused = $state(false), hint = $state(true)
   const hiddenTab = $state({ v: false })
   const auto = $derived(!reduced && !paused && !held && !last && !share && !hiddenTab.v)
-  const dur = $derived(LEN[card])
+  const dur = $derived(lenOf(card))
 
   function go(to: number) {
     if (!w) return
@@ -68,6 +85,8 @@
     if (idx > 0) { prev(); return }
     leave()
   }
+  /** Another review from the info page: a different year, or all the time. */
+  function openOther(y: number) { sfx('open'); idx = 0; dir = 1; share = null; openWrapped(y) }
   onMount(() => {
     const vis = () => (hiddenTab.v = document.hidden)
     document.addEventListener('visibilitychange', vis)
@@ -80,44 +99,73 @@
   // the stage is the one thing the pad steps with: A is a click, Left and Right arrive as "adjust"
   let stage = $state<HTMLButtonElement | undefined>()
   $effect(() => { const s = stage; if (!s) return; const f = (e: Event) => ((e as CustomEvent).detail > 0 ? next() : prev()); s.addEventListener('adjust', f); return () => s.removeEventListener('adjust', f) })
+  function holdStart(e: PointerEvent) { holdAt = performance.now(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); if (e.clientX > r.left + r.width * 0.74) fast = true; else held = true }
+  function holdEnd() { held = false; fast = false }
+  $effect(() => { const f = fast; idx; setTimeout(() => document.querySelectorAll('.wr .seg b.run').forEach(b => (b as HTMLElement).getAnimations().forEach(a => (a.playbackRate = f ? 6 : 1))), 30) })
   function stageClick(e: MouseEvent) {
+    if (performance.now() - holdAt > 380 && e.detail > 0) return
     // a real click on the left edge goes back, like stories; Enter, Space and the pad's A (no position) go on
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     if (e.detail > 0 && e.clientX < r.left + r.width * 0.26) prev(); else next()
   }
-  // focus: the stage, or the buttons of the last card
-  $effect(() => { ready; w; last; tick().then(() => setTimeout(() => focusFirst(last ? '[data-default]' : '.wr .stage'), 60)) })
+  // focus: the stage, or the buttons of the last scene
+  $effect(() => { ready; w; last; tick().then(() => setTimeout(() => focusFirst(last || info ? '[data-default]' : '.wr .stage'), 60)) })
 
-  // ---- the games behind each card ----
+  // ---- the games behind each scene ----
   const topG = $derived((w?.top ?? []).map(t => ({ ...t, g: byId(t.id)! })).filter(t => t.g))
   const lead = $derived(topG[0]?.g)
   const turn = (n: number) => topG[n % Math.max(1, topG.length)]?.g ?? lead
-  /** The game a card is about: its light and its picture. */
+  const launcherKey = (s: string) => (s.startsWith('minecraft') ? 'minecraft' : s || 'app')
+  const topInStore = (src?: string) => (src ? (w?.top ?? []).find(t => byId(t.id) && launcherKey(byId(t.id)!.source) === src)?.id : undefined)
+  /** The game a scene is about: its light and its picture. */
   function gameFor(c: CardId): Game | undefined {
     if (!w) return lead
     const by = (id?: string) => (id ? byId(id) : undefined)
     switch (c) {
+      case 'human': return by(w.humanTop[0]?.game) ?? lead
       case 'firsts': return by(w.first?.game) ?? lead
       case 'month': return by(w.monthLead[w.bestMonth]) ?? turn(1)
       case 'rhythm': return by(w.partLead) ?? turn(2)
       case 'week': return turn(1)
       case 'longest': return by(w.longest?.game) ?? lead
       case 'streak': return by(w.streak.lead) ?? turn(3)
+      case 'comeback': return by(w.comeback?.game) ?? lead
       case 'library': return by(w.started[0] ?? w.newGames[0]) ?? lead
+      case 'stores': return by(topInStore(w.stores[0]?.src)) ?? turn(1)
+      case 'taste': return by(w.taste[0]?.lead) ?? turn(2)
+      case 'age': return by(w.age?.oldest.game) ?? turn(1)
+      case 'forgotten': return by(w.forgotten?.game) ?? turn(2)
+      case 'favs': return by(w.favs[0]) ?? turn(1)
+      case 'idle': return by(w.idle.ids[0]) ?? turn(3)
       case 'trophies': return by(w.tro.rarest?.game ?? w.tro.lead) ?? lead
+      case 'tmonth': return by(w.troGames[0]?.game) ?? turn(1)
+      case 'trhythm': return by(w.troGames[1]?.game ?? w.tro.lead) ?? turn(2)
+      case 'tfirst': return by(w.troFirst?.game) ?? turn(1)
+      case 'shelf': return by(w.tro.rare[0]?.game) ?? turn(2)
+      case 'tgames': return by(w.troGames[0]?.game) ?? turn(3)
+      case 'close': return by(w.close[0]?.game) ?? turn(1)
+      case 'done': return by(w.finished[0]) ?? lead
       case 'launchers': return by(w.launchers[0]?.lead) ?? lead
       case 'genres': return by(w.genres[0]?.lead) ?? lead
+      case 'compare': return turn(1)
+      case 'p1': case 'p2': case 'p3': case 'p4': case 'p5': return topG[+c.slice(1) - 1]?.g ?? lead
+      case 'm1': case 'm2': return by(w.monthLead[monthsX[+c.slice(1) - 1]] ?? '') ?? turn(2)
+      case 'r1': case 'r2': case 'r3': return by(w.tro.rare[+c.slice(1) - 1]?.game) ?? turn(1)
       case 'style': return turn(2)
       default: return lead
     }
   }
-  /** Cards with a game as the idea show its picture openly; the ones with numbers to read keep it quieter. */
-  const OPEN: CardId[] = ['intro', 'firsts', 'longest', 'library', 'top', 'final', 'launchers']
-  /** The game behind each card: its own, but never the same one two cards in a row when the year has others. */
+  const pn = $derived(/^p\d$/.test(card) ? +card.slice(1) - 1 : -1)
+  const mi = $derived(/^m\d$/.test(card) ? +card.slice(1) - 1 : -1)
+  const rn = $derived(/^r\d$/.test(card) ? +card.slice(1) - 1 : -1)
+  const monthsX = $derived(w ? otherMonths(w) : [])
+  /** Scenes whose game is the idea show its picture openly; the ones with numbers to read keep it quieter. */
+  const OPEN: CardId[] = ['intro', 'firsts', 'longest', 'library', 'top', 'launchers', 'comeback', 'forgotten', 'favs', 'done', 'human']
+  /** The game behind each scene: its own, but never the same one twice in a row when the year has others. */
   const bgOf = $derived.by(() => {
     const out: Record<string, Game | undefined> = {}
     let prevId = ''
-    const subject: CardId[] = ['firsts', 'longest', 'library', 'trophies', 'top', 'intro']
+    const subject: CardId[] = ['firsts', 'longest', 'library', 'trophies', 'top', 'intro', 'comeback', 'forgotten', 'done']
     cards.forEach((c, i) => {
       let g = gameFor(c)
       if (g && g.id === prevId && !subject.includes(c)) {
@@ -128,20 +176,27 @@
     })
     return out
   })
-  const bgGames = $derived.by(() => { const m = new Map<string, Game>(); for (const c of cards) { const g = bgOf[c]; if (g) m.set(g.id, g) } return [...m.values()] })
+  const bgGames = $derived.by(() => { const m = new Map<string, Game>(); for (const c of [cards[idx - 1], cards[idx], cards[idx + 1]]) { if (!c) continue; const g = bgOf[c]; if (g) m.set(g.id, g) } return [...m.values()] })
   const cur = $derived(bgOf[card])
   const acc = $derived(accentOf(cur))
-  const open = $derived(OPEN.includes(card))
+  const open = $derived(true)
   let mx = $state(0), my = $state(0)
   function moved(e: PointerEvent) { if (reduced || e.pointerType === 'touch') return; mx = (e.clientX / window.innerWidth - 0.5) * 2; my = (e.clientY / window.innerHeight - 0.5) * 2 }
 
-  // ---- the covers: one set of objects that move from card to card (x, y: centre in the design space; w: width; r: turn) ----
+  // ---- the covers: one set of objects that move from scene to scene (x, y: centre in the design space; w: width; r: turn) ----
   type Pc = { x: number; y: number; w: number; r: number; z: number }
+  const fan = (ids: string[], cx: number, cy: number, wd: number): Record<string, Pc> => {
+    const o: Record<string, Pc> = {}
+    const n = ids.length
+    ids.forEach((id, i) => { const k = i - (n - 1) / 2; o[id] = { x: cx + k * (wd * 0.7), y: cy + Math.abs(k) * 22, w: wd, r: k * 7, z: 9 - Math.round(Math.abs(k) * 2) } })
+    return o
+  }
   function layout(c: CardId): Record<string, Pc> {
     const o: Record<string, Pc> = {}
     if (!w) return o
     const cy = Hd / 2
     const g = (n: number) => topG[n]?.g
+    const one = (id: string | undefined, x: number, y: number, wd: number, r = 0) => { const f = byId(id ?? ''); if (f) o[f.id] = { x, y, w: wd, r, z: 3 } }
     switch (c) {
       case 'intro':
         if (g(0)) o[g(0)!.id] = { x: 1400, y: cy + 10, w: 420, r: -3, z: 3 }
@@ -149,28 +204,29 @@
         if (g(2)) o[g(2)!.id] = { x: 1730, y: cy + 100, w: 300, r: 8, z: 2 }
         break
       case 'hours': if (g(0)) o[g(0)!.id] = { x: 1700, y: 320, w: 190, r: 0, z: 3 }; break
-      case 'firsts': { const f = byId(w.first?.game ?? ''); if (f) o[f.id] = { x: 520, y: cy, w: 400, r: -3, z: 3 } } break
-      case 'longest': { const f = byId(w.longest?.game ?? ''); if (f) o[f.id] = { x: 1700, y: 290, w: 200, r: 0, z: 3 } } break
-      case 'library': {
-        const ids = (w.started.length ? w.started : w.newGames).filter(i => byId(i)).slice(0, 5)
-        const n = ids.length
-        ids.forEach((id, i) => { const k = i - (n - 1) / 2; o[id] = { x: 1330 + k * 190, y: cy + 20 + Math.abs(k) * 22, w: 270, r: k * 7, z: 9 - Math.round(Math.abs(k) * 2) } })
-        break
-      }
-      case 'top':
-        if (g(0)) o[g(0)!.id] = { x: 1330, y: cy - 20, w: 370, r: 0, z: 3 }
-        if (g(1)) o[g(1)!.id] = { x: 990, y: cy + 50, w: 270, r: -6, z: 2 }
-        if (g(2)) o[g(2)!.id] = { x: 1700, y: cy + 55, w: 270, r: 6, z: 2 }
-        break
+      case 'human': if (w.humanTop.length < 2) one(w.humanTop[0]?.game, 1500, cy + 10, 380, -2); break
+      case 'firsts': one(w.first?.game, 1420, cy, 400, 3); break
+      case 'longest': one(w.longest?.game, 1700, 345, 200); break
+      case 'comeback': one(w.comeback?.game, 1420, cy, 400, 3); break
+      case 'forgotten': one(w.forgotten?.game, 1420, cy, 400, -3); break
+      case 'library': Object.assign(o, fan((w.started.length ? w.started : w.newGames).filter(i => byId(i)).slice(0, 5), 1330, cy + 20, 270)); break
+      case 'favs': Object.assign(o, fan(w.favs.filter(i => byId(i)).slice(0, 5), 1330, cy + 20, 270)); break
+      case 'p1': case 'p2': case 'p3': case 'p4': case 'p5': one(topG[+c.slice(1) - 1]?.id, 1500, cy + 10, 400, +c.slice(1) % 2 ? -2 : 2); break
+      case 'm1': case 'm2': one(w.monthLead[monthsX[+c.slice(1) - 1]], 1500, cy, 340, 3); break
+      case 'r1': case 'r2': case 'r3': break
+      case 'idle': Object.assign(o, fan(w.idle.ids.filter(i => byId(i)).slice(0, 4), 1360, cy + 20, 250)); break
+      case 'done': Object.assign(o, fan(w.finished.filter(i => byId(i)).slice(0, 4), 1360, cy + 20, 280)); break
     }
     return o
   }
   const cardPcs = $derived(layout(card))
   // every game that ever stands on a cover, with the place it first appears (so it does not fly in from nowhere)
   const lastPc = new Map<string, Pc & { o: number }>()
+  // only the covers of the scene before, this one and the next are in the page: with 40 scenes the rest would be
+  // dozens of blurred, invisible layers that make every scene change stutter
   const pcGames = $derived.by(() => {
     const m = new Map<string, Game>()
-    for (const c of cards) for (const id of Object.keys(layout(c))) { const g = byId(id); if (g) m.set(id, g) }
+    for (const c of [cards[idx - 1], cards[idx], cards[idx + 1]]) if (c) for (const id of Object.keys(layout(c))) { const g = byId(id); if (g) m.set(id, g) }
     return [...m.values()]
   })
   const pcStyle = (id: string) => {
@@ -183,7 +239,7 @@
     return { ...l, o: 0 }
   }
 
-  // the next two cards' pictures are loaded and decoded while the current card shows, so a card change never waits for a decode
+  // the next two scenes' pictures are loaded and decoded while the current one shows, so a change never waits for a decode
   const warm = new Set<HTMLImageElement>()
   $effect(() => {
     if (!w) return
@@ -200,19 +256,20 @@
   })
 
   // ---- words and numbers ----
-  const mName = (m: number, f: 'long' | 'short' = 'long') => new Date(year, m, 1).toLocaleDateString(locale(), { month: f })
+  const mName = (m: number, f: 'long' | 'short' = 'long') => new Date(2024, m, 1).toLocaleDateString(locale(), { month: f })
   const dName = (d: number, f: 'long' | 'short' | 'narrow' = 'long') => new Date(2024, 0, 1 + d).toLocaleDateString(locale(), { weekday: f })
   const day = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+  const dayYear = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
+  const monthYear = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
   const dayLong = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
   const pct = (x: number) => fmt(Math.min(100, Math.round(x * 100)))
   const pad2 = (n: number) => String(n).padStart(2, '0')
   const bigSecs = $derived(w ? (w.dated ? w.secs : w.allTime) : 0)
   const big = $derived(bigTime(bigSecs))
   const days1 = $derived(Math.round((bigSecs / 86400) * 10) / 10)
-  const maxMonth = $derived(Math.max(1, ...(w?.months ?? [1])))
-  const maxDay = $derived(Math.max(1, ...(w?.weekdays ?? [1])))
-  const MORE: Record<string, string> = { platinum: 'Platinum', gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
   const LAUNCHER: Record<string, string> = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox', lutris: 'Lutris', minecraft: 'Minecraft', emulator: 'Emulators', recomp: 'Recompiled games', app: 'Apps', native: 'Other games' }
+  /** a genre as a whole name: looked up as a whole, never word by word ("Open world" must not become "World öffnen") */
+  const gname = (n: string): string => { const t = tf0(n); if (t !== n) return raw(t); const c = n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); const t2 = c === n ? n : tf0(c); return raw(t2 === c ? n : t2) }
   const launcherName = (s: string) => (LAUNCHER[s] ? tr(LAUNCHER[s]) : s)
   const avgSes = $derived(w ? w.secs / Math.max(1, w.sessions) : 0)
   const vsPrev = $derived.by(() => {
@@ -220,19 +277,52 @@
     const d = Math.round(((w.secs - w.prev.secs) / w.prev.secs) * 100)
     return Math.abs(d) < 3 ? tf('About the same as in {0}.', w.prev.year) : tf('{0} compared with {1}.', (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + ' %', w.prev.year)
   })
+  /** How long a stretch of hours is, in something a person can picture. */
+  function humanLine(h: { id: string; n: number }): string {
+    const n = fmt(h.n, h.n < 10 ? 1 : 0)
+    switch (h.id) {
+      case 'film': return tf('about {0} films, back to back', n)
+      case 'flight': return tf('about {0} flights from Berlin to New York', n)
+      case 'workweek': return tf('about {0} full working weeks', n)
+      case 'workmonth': return tf('about {0} months of full-time work', n)
+      default: return tf('about {0} years of full-time work', n)
+    }
+  }
   const rarePct = (p: number) => fmt(p < 10 ? Math.round(p * 10) / 10 : Math.round(p), p < 10 ? 1 : 0)
   const monthG = $derived(w ? byId(w.monthLead[w.bestMonth] ?? '') : undefined)
-  const dayMax = $derived(w ? Math.max(1, ...w.weekdays) : 1)
   const startedN = $derived(w?.started.length ?? 0)
   const joinedN = $derived(w?.newGames.length ?? 0)
   const libN = $derived(startedN || joinedN)
-  /** The games of the library card: the number, the sentence, the covers and the names are always these same ones. */
+  /** The games of the library scene: the number, the sentence, the covers and the names are always these same ones. */
   const libIds = $derived((w ? (startedN ? w.started : w.newGames) : []).filter(i => byId(i)))
-  /** A long title cut at a word for the places that only list it. */
-  const cut = (s: string, n = 26) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…')
-  const names = (ids: string[], n = 3) => ids.map(i => byId(i)?.title).filter(Boolean).slice(0, n).join(', ')
+  const names = (ids: string[], n = 3) => ids.map(i => byId(i)?.title).filter((t): t is string => !!t).slice(0, n)
+  const titleOf = (id: string) => byId(id)?.title ?? ''
+  const cut = cutName
 
-  /** A word or title that is set on one line shrinks until it fits its box, so a long German word never runs out of the card. */
+  // ---- the rows of the glass panels (a row is only made when its game is known) ----
+  const rowsTop = $derived<Row[]>(topG.slice(1, 5).map((t, i) => ({ num: i + 2, game: t.g, title: t.g.title, value: hrs(t.secs), frac: t.secs / Math.max(1, topG[0].secs) })))
+  const rowsHuman = $derived<Row[]>((w?.humanTop ?? []).slice(1).map(x => ({ game: byId(x.game), title: titleOf(x.game), sub: humanLine(x.h), value: hrs(x.secs) })).filter(r => r.game))
+  const rowsStores = $derived<Row[]>((w?.stores ?? []).filter(s => s.secs >= 600 || s.games >= 2).slice(0, 5).map(s => ({ game: byId(topInStore(s.src) ?? ''), title: launcherName(s.src), sub: count(s.games, 'game'), value: hrs(s.secs), frac: s.games / Math.max(1, w!.stores[0].games) })))
+  const rowsAge = $derived<Row[]>(w?.age ? [{ game: byId(w.age.oldest.game), title: titleOf(w.age.oldest.game), sub: tf('Your oldest game'), value: String(w.age.oldest.year) }, { game: byId(w.age.newest.game), title: titleOf(w.age.newest.game), sub: tf('Your newest game'), value: String(w.age.newest.year) }].filter(r => r.game) : [])
+  const rowsClose = $derived<Row[]>((w?.close ?? []).map(r => ({ game: byId(r.game), title: titleOf(r.game), sub: tf('{0} of {1} trophies', r.a, r.b), value: pct(r.a / r.b) + '%', frac: r.a / r.b })).filter(r => r.game))
+  const rowsGames = $derived<Row[]>((w?.troGames ?? []).slice(0, 5).map((r, i) => ({ game: byId(r.game), title: titleOf(r.game), sub: tf('{0} of {1} trophies', r.a, r.b), value: count(r.a, 'trophy'), frac: r.a / Math.max(1, w!.troGames[0].a), num: i + 1 })).filter(r => r.game))
+  const rowsShelf = $derived<Row[]>((w?.tro.rare ?? []).map(r => ({ tier: r.tier, icon: r.icon, title: r.name, sub: titleOf(r.game), value: tf('Only {0}% of players have it.', rarePct(r.pct ?? 100)) })))
+  const rowsFirst = $derived<Row[]>([w?.troFirst, w?.troLast].map((r, i): Row | null => (r ? { tier: r.tier, icon: r.icon, title: r.name, sub: titleOf(r.game), value: (i ? tf('Latest') : tf('First')) + ' · ' + day(r.at) } : null)).filter((r): r is Row => !!r))
+  const rowsCompare = $derived<Row[]>(w?.prev ? [
+    { title: tf('Hours'), sub: tf('{0}: {1}', w.prev.year, hrs(w.prev.secs)), value: hrs(w.secs), frac: w.secs / Math.max(w.secs, w.prev.secs) },
+    { title: tf('Sessions'), sub: tf('{0}: {1}', w.prev.year, fmt(w.prev.sessions)), value: fmt(w.sessions), frac: w.sessions / Math.max(w.sessions, w.prev.sessions) },
+    { title: tf('Days with play'), sub: tf('{0}: {1}', w.prev.year, fmt(w.prev.days)), value: fmt(w.days), frac: w.days / Math.max(w.days, w.prev.days) },
+  ] : [])
+  const troTop = (a: number[]) => (a.some(v => v > 0) ? a.reduce((b, v, i) => (v > a[b] ? i : b), 0) : -1)
+  const bestTroMonth = $derived(w ? troTop(w.troMonths) : -1)
+  const bestTroDay = $derived(w ? troTop(w.troWeekdays) : -1)
+  const bestTroHour = $derived(w ? troTop(w.troHours) : -1)
+  const gens = $derived(card === 'taste' ? (w?.taste ?? []) : (w?.genres ?? []))
+  const maxMonth = $derived(Math.max(1, ...(w?.months ?? [1])))
+  const dPrev = $derived(w?.prev ? Math.round(((w.secs - w.prev.secs) / Math.max(1, w.prev.secs)) * 100) : 0)
+  const dayMax = $derived(w ? Math.max(1, ...w.weekdays) : 1)
+
+  /** A word or title that is set on one line shrinks until it fits its box, so a long German word never runs out of the scene. */
   function fitText(node: HTMLElement, _dep?: unknown) {
     let alive = true
     const run = () => {
@@ -247,73 +337,100 @@
     return { update: run, destroy() { alive = false } }
   }
 
-  /** The card change: the old card fades, the new one is there a moment later; only opacity moves. */
+  /** The scene change: the old one fades, the new one is there a moment later; only opacity moves. */
   function swap(_: Element, o: { out?: boolean }) {
     if (reduced) return { duration: o.out ? 80 : 140, css: (t: number) => `opacity:${t}` }
     return { duration: o.out ? 420 : 700, delay: o.out ? 0 : 300, css: (t: number) => `opacity:${o.out ? t * t : t}` }
   }
 
-  /** What each card counted: said plainly so no number looks more certain than it is. */
+  /** What each scene counted: said plainly so no number looks more certain than it is. */
   function note(c: CardId): string {
     if (!w) return ''
     const dated = tf('Counted from the {0} plays Obsydyn saw in {1}.', w.sessions, year)
-    const launcher = w.basis === 'dated' ? dated
-      : w.basis === 'all' ? tr('Your launchers keep a total, not dates, so this is all-time.')
+    const total = tf('Hours so far, over all the years, as your launchers count them.')
+    const launcher = w.all ? total : w.basis === 'dated' ? dated
+      : w.basis === 'all' ? tf('Your launchers keep a total, not dates, so this is all-time.')
       : w.since && w.until ? tf('Your launchers keep totals, not dates. Counted from {0} to {1}, the days Obsydyn saved their totals.', day(w.since), day(w.until))
       : w.since ? tf('Your launchers keep totals, not dates. Obsydyn saved their totals on {0}, and this is counted since then.', day(w.since))
       : w.until ? tf('Your launchers keep totals, not dates. Counted until {0}, when Obsydyn saved their totals.', day(w.until))
-      : tr('Your launchers keep totals, not dates. Obsydyn saved their totals when the year began, and this is the difference.')
+      : tf('Your launchers keep totals, not dates. Obsydyn saved their totals when the year began, and this is the difference.')
+    if (/^p\d$/.test(c)) return launcher
+    if (/^m\d$/.test(c)) return w.all ? total : dated
+    if (/^r\d$/.test(c)) return tf('Trophy dates come from Steam, your other stores and Obsydyn.')
     switch (c) {
-      case 'hours': case 'top': return launcher
-      case 'firsts': case 'month': case 'rhythm': case 'week': case 'longest': case 'launchers': case 'genres': return dated
-      case 'library': return tf('New: first seen by Obsydyn in {0}. Played first: no hours from an earlier year.', year)
-      case 'trophies': return tr('Trophy dates come from Steam, your other stores and Obsydyn.')
-      case 'streak': return tr('A day counts when you played at least a minute.')
-      case 'style': return tr('Simple rules on your own numbers. Nothing is guessed.')
+      case 'hours': case 'top': case 'rank': return launcher
+      case 'human': case 'stores': case 'taste': case 'forgotten': return total
+      case 'firsts': case 'month': case 'rhythm': case 'week': case 'longest': case 'launchers': case 'genres': case 'comeback': return w.all ? total : dated
+      case 'library': return tf('New: first seen by Obsydyn in {0}. Played first: no hours from an earlier year.', yl)
+      case 'trophies': case 'shelf': return w.all ? tf('Every trophy Obsydyn knows, over all the years.') : tf('Trophy dates come from Steam, your other stores and Obsydyn.')
+      case 'tmonth': case 'trhythm': case 'tfirst': case 'tgames': return tf('Trophy dates come from Steam, your other stores and Obsydyn.')
+      case 'close': case 'done': return tf('Trophies over all the years, as the stores list them.')
+      case 'idle': return tf('No time recorded: a launcher may simply not keep one.')
+      case 'age': return tf('Release years as the game databases list them.')
+      case 'favs': return tf('The games you marked as favourites.')
+      case 'streak': return tf('A day counts when you played at least a minute.')
+      case 'style': return tf('Simple rules on your own numbers. Nothing is guessed.')
+      case 'compare': return tf('Both years counted from the plays Obsydyn saw.')
       default: return ''
     }
   }
   const sr = $derived(
-    !w ? '' : card === 'intro' ? tf('Your {0} in games', year)
+    !w ? '' : card === 'intro' ? (w.all ? tf('Your time in games') : tf('Your {0} in games', year))
     : card === 'hours' ? tf('{0} played', hrs(bigSecs))
-    : card === 'firsts' ? tf('Your year began with {0}', byId(w.first?.game ?? '')?.title ?? '')
-    : card === 'top' ? tr('Your top games') + ': ' + topG.map(t => t.g.title).join(', ')
+    : card === 'firsts' ? tf('Your year began with {0}', titleOf(w.first?.game ?? ''))
+    : card === 'top' ? tf('Your top games: {0}', topG.map(t => t.g.title).join(', '))
     : card === 'month' ? tf('Most played month: {0}', mName(w.bestMonth))
-    : card === 'rhythm' ? tr('You play most in the') + ' ' + tr(PARTS[w.bestPart]?.label ?? '')
+    : card === 'rhythm' ? tf('You play most in the {0}', PARTS[w.bestPart]?.label ?? '')
     : card === 'week' ? tf('Your favourite day: {0}', dName(w.bestDay))
     : card === 'longest' ? tf('Longest session: {0}', hrs(w.longest?.secs ?? 0))
     : card === 'library' ? tf('{0} new games, {1} played first', joinedN, startedN)
     : card === 'trophies' ? tf('{0} trophies', w.tro.n)
     : card === 'streak' ? tf('Longest streak: {0} days', w.streak.best)
     : card === 'launchers' ? w.launchers.map(l => launcherName(l.src) + ' ' + pct(l.share) + '%').join(', ')
-    : card === 'genres' ? w.genres.map(g => g.name).join(', ')
+    : card === 'genres' ? w.genres.map(g => gname(g.name)).join(', ')
     : card === 'style' ? (w.style?.title ?? '')
-    : tr('Your Wrapped card'))
+    : card === 'final' ? tf('Your Wrapped pictures')
+    : '')
 
-  // ---- the last card ----
-  let cardUrl = $state(''), saved = $state(''), saving = $state(false)
-  // drawn once the numbers are there, so it is ready when the show gets to it
+  // ---- the last scene: up to four pictures to choose from, saved where the system allows ----
+  const PNAME = $derived<Record<PicKey, string>>({ poster: tf('Poster'), wide: tf('Year card'), square: tf('Top five'), shelf: tf('Trophy shelf') })
+  const PSZ: Record<PicKey, [number, number]> = { poster: [1080, 1920], wide: [1920, 1080], square: [1080, 1080], shelf: [1080, 1440] }
+  let pics = $state<Pics | null>(null), pick = $state<PicKey>('poster')
+  const pkeys = $derived((['poster', 'wide', 'square', 'shelf'] as PicKey[]).filter(k => !pics || pics[k]))
+  let saved = $state(''), savedNote = $state(''), saving = $state(false), saveErr = $state('')
+  // drawn once the numbers are there, so they are ready when the show gets to them
   let drawn = ''
   $effect(() => {
     if (!w) return
     const key = w.year + ':' + w.secs + ':' + w.basis + ':' + w.allTime + ':' + w.since + ':' + w.tro.n + ':' + acc + ':' + locale() + ':' + w.top.map(t => t.id).join(',')
     if (drawn === key) return
     drawn = key
-    renderCard(w, accentOf(lead)).then(u => { if (drawn === key) cardUrl = u }).catch(() => { drawn = ''; cardUrl = '' })
+    saved = ''; savedNote = ''; saveErr = ''
+    renderAll(w, accentOf(lead)).then(p => { if (drawn === key) pics = p }).catch(() => { drawn = ''; pics = null })
   })
-  async function save(): Promise<string> {
-    if (saved) { toast(tr('Already saved in Pictures/Obsydyn')); return saved }
-    if (!cardUrl || saving) return ''
-    saving = true
-    try { saved = await api.saveWrapped(year, cardUrl); toast(tr('Saved in Pictures/Obsydyn')) } catch (e) { toast(String(e)) }
+  async function save(all: boolean): Promise<string> {
+    if (!pics || saving) return ''
+    saving = true; saveErr = ''
+    try {
+      const todo = all ? pkeys : [pick]
+      let path = ''
+      for (const k of todo) if (pics[k]) path = await api.saveWrapped(year, pics[k]!, PIC_KIND[k])
+      saved = path
+      savedNote = (await api.captureSavedNote(path).catch(() => null))?.message ?? ''
+      sfx('open')
+    } catch {
+      // never a raw system error: a human sentence, and the phone is the way around a blocked folder
+      saveErr = tf('Obsydyn could not save the picture on this PC. Windows may be protecting the Pictures folder. You can send it to your phone instead.')
+    }
     saving = false
     return saved
   }
   async function qr() {
-    const p = saved || (await save())
+    const p = (pics?.[pick] && (await api.saveWrapped(year, pics[pick]!, PIC_KIND[pick]).catch(() => ''))) || ''
     if (!p) return
-    try { share = await api.shareCapture(p); sfx('open') } catch (e) { toast(String(e)) }
+    try { share = await api.shareCapture(p); sfx('open') } catch { saveErr = tf('The picture could not be sent to your phone right now. Check that this PC and the phone are on the same Wi-Fi.') }
   }
+  const folder = () => api.openScreenshots(saved).catch(() => toast(tf('The folder could not be opened.')))
   $effect(() => {
     if (!share) return
     const end = Date.now() + share.secs * 1000
@@ -323,13 +440,15 @@
   })
   function replay() { sfx('open'); share = null; go(0) }
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-  const hintText = $derived(app.input === 'pad' ? tr('A next. B back. Hold the screen to pause.') : app.input === 'mouse' ? tr('Click for next, click the left edge for back. Hold to pause.') : tr('Right arrow next. Left arrow back.'))
-  const barName = (c: CardId, i: number) => tf('Card {0} of {1}', i + 1, cards.length)
+  const hintText = $derived(app.input === 'pad' ? tf('A next. B back. Hold the screen to pause.') : app.input === 'mouse' ? tf('Click for next, click the left edge for back. Hold to pause.') : tf('Right arrow next. Left arrow back.'))
+  const barName = (_c: CardId, i: number) => tf('Scene {0} of {1}', i + 1, cards.length)
+  /** Recording began late: said once, at the start, so the hours that follow are read right. */
+  const recNote = $derived(!w || w.all ? '' : w.thin ? (w.recordedSince ? tf('Obsydyn has been noting your plays since {0}. Time before that is only known as a total.', dayYear(w.recordedSince)) : tf('Obsydyn has not recorded any plays yet, so your hours are totals from your launchers.')) : '')
 </script>
 
 <svelte:window onpointermove={moved} />
 
-<div class="wr" class:low={lowFx} class:calm={reduced} class:open data-ov bind:clientWidth={vw} bind:clientHeight={vh} style:--wa={acc} style:--ac={acc} style:--ac2="color-mix(in srgb, {acc} 55%, #fff)" role="dialog" aria-label={tf('Your {0} in games', year)}>
+<div class="wr" class:low={lowFx} class:calm={reduced} class:open class:cfinal={card === 'final'} data-ov bind:clientWidth={vw} bind:clientHeight={vh} style:--wa={acc} style:--ac={acc} style:--ac2="color-mix(in srgb, {acc} 55%, #fff)" role="dialog" aria-label={year === 0 ? tf('Your time in games') : tf('Your {0} in games', year)}>
   <!-- the art of the games: a soft wash of its colour (a tiny picture, blown up), and the picture itself, full-bleed, drifting slowly -->
   <div class="bgs" aria-hidden="true">
     {#each bgGames as g (g.id)}
@@ -344,42 +463,50 @@
   </div>
 
   {#if !ready}
-    <div class="wait" role="status"><span class="spin"></span>{tr('Looking back at your year')}</div>
+    <div class="wait" role="status"><span class="spin"></span>{tf('Looking back at your year')}</div>
+  {:else if info}
+    <WrapInfoPage {info} onall={() => openOther(0)} onyear={openOther} onclose={leave} />
   {:else if !w}
     <div class="empty">
-      <div class="big word">{tf('Nothing to show for {0} yet', year)}</div>
-      <p>{tr('Obsydyn has no plays or trophies with dates in this year. Play through Obsydyn and your year fills in.')}</p>
-      <button class="lg-pill pri" data-f data-default onclick={leave}>{tr('Done')}</button>
+      <div class="big word">{tf('Nothing to show yet')}</div>
+      <button class="lg-pill pri" data-f data-default onclick={leave}>{tf('Done')}</button>
     </div>
   {:else}
     <div class="world" style:width="1920px" style:height="{Hd}px" style:--cy="{Hd / 2}px" style:transform="translate3d(-50%, -50%, 0) scale({sc})">
-      <!-- the top: progress (each bar jumps to its card), and the controls -->
+      <!-- the top: progress (each bar jumps to its scene), and the controls -->
       <header class="top">
         <div class="bars">
-          {#each cards as c, i}
-            <button class="seg" data-f tabindex="-1" aria-label={barName(c, i)} onclick={() => jump(i)}>
-              <i class="trk"><b class:run={i === idx && !last && !reduced && !!dur} class:full={i < idx || (i === idx && (last || reduced || !dur))} style:animation-duration="{dur}ms" style:animation-play-state={auto ? 'running' : 'paused'} onanimationend={() => { if (i === idx && auto) go(idx + 1) }}></b></i>
-            </button>
+          {#each chapters as g}
+            <div class="chg" style:flex="{g.idx.length} 1 0">
+              <span class="chl" class:on={chapterOf(card) === g.ch && g.idx.includes(idx)}>{CHN[g.ch]}</span>
+              <div class="chb">
+                {#each g.idx as i}
+                  <button class="seg" data-f tabindex="-1" aria-label={barName(cards[i], i)} onclick={() => jump(i)}>
+                    <i class="trk"><b class:run={i === idx && !last && !reduced && !!dur} class:full={i < idx || (i === idx && (last || reduced || !dur))} style:animation-duration="{dur}ms" style:animation-play-state={auto ? 'running' : 'paused'} onanimationend={() => { if (i === idx && auto) go(idx + 1) }}></b></i>
+                  </button>
+                {/each}
+              </div>
+            </div>
           {/each}
         </div>
         <div class="bar2">
-          <span class="mark"><i class="dot"></i>{tr('Obsydyn Wrapped')} {year}</span>
+          <span class="mark"><i class="dot"></i>{tf('Obsydyn Wrapped')} {yl}</span>
           <span class="count lg-num" aria-hidden="true">{pad2(idx + 1)}<em>/{pad2(cards.length)}</em></span>
-          {#if (held || paused) && !last}<span class="ps" transition:fade={{ duration: 200 }}>{tr('Paused')}</span>{/if}
+          {#if (held || paused) && !last}<span class="ps" transition:fade={{ duration: 200 }}>{tf('Paused')}</span>{/if}
           <span class="sp"></span>
-          {#if !reduced && !last}<button class="lg-pill lg-float round" data-f onclick={() => (paused = !paused)} aria-label={paused ? tr('Play') : tr('Pause')}><Icon name={paused ? 'play' : 'pause'} size={26} /></button>{/if}
-          <button class="lg-pill lg-float round" data-f onclick={leave} aria-label={tr('Close')}><Icon name="x" size={26} /></button>
+          {#if !reduced && !last}<button class="lg-pill lg-float round" data-f onclick={() => (paused = !paused)} aria-label={paused ? tf('Play') : tf('Pause')}><Icon name={paused ? 'play' : 'pause'} size={26} /></button>{/if}
+          <button class="lg-pill lg-float round" data-f onclick={leave} aria-label={tf('Close')}><Icon name="x" size={26} /></button>
         </div>
       </header>
 
       <div class="sr" role="status" aria-live="polite">{sr}</div>
 
-      <!-- the objects of the show: the year as an outlined number behind, and the covers that move from card to card -->
+      <!-- the objects of the show: the year as an outlined number behind, and the covers that move from scene to scene -->
       <div class="pcs" aria-hidden="true" style:transform="translate3d({reduced ? 0 : mx * 12}px, {reduced ? 0 : my * 8}px, 0)">
-        {#if card === 'intro'}<div class="yr" transition:fade={{ duration: reduced ? 80 : 700 }}>{year}</div>{/if}
+        {#if card === 'intro' && !w.all}<div class="yr" transition:fade={{ duration: reduced ? 80 : 700 }}>{year}</div>{/if}
         {#each pcGames as g (g.id)}
           {@const p = pcStyle(g.id)}
-          <div class="pc" style:z-index={p.z} style:opacity={p.o} style:transform="translate3d({p.x - 210}px, {p.y - 315}px, 0) rotate({p.r}deg) scale({p.w / 420})"><Art {g} /><i class="gl"></i></div>
+          <div class="pc" style:z-index={p.z} style:opacity={p.o} style:transform="translate3d({p.x - 210}px, {p.y - 315}px, 0) rotate({p.r}deg) scale({p.w / 420})"><WrapCover {g} /><i class="gl"></i></div>
         {/each}
       </div>
 
@@ -388,58 +515,59 @@
           <section class="card c-{card}" in:swap={{}} out:swap={{ out: true }}>
             {#if card === 'intro'}
               <div class="introtxt">
-                {#if w.name}<p class="lead rise" style:--i="0">{tf('A look back, {0}.', w.name)}</p>{/if}
-                <h1 class="giant rise" style:--i="1">{tf('Your {0}', year)}<br />{tr('in games.')}</h1>
-                <p class="facts rise" style:--i="3">{[w.dated && w.sessions ? count(w.sessions, 'session') : '', w.played ? count(w.played, 'game') : '', w.tro.n ? count(w.tro.n, 'trophy') : ''].filter(Boolean).join(' · ') || tr('Your launchers and your trophies.')}</p>
+                {#if w.name}<p class="lead rise" style:--i="0">{w.all ? tf('Everything so far, {0}.', w.name) : tf('A look back, {0}.', w.name)}</p>{/if}
+                <h1 class="giant rise" style:--i="1">{#if w.all}{tf('Your time')}{:else}{tf('Your {0}', year)}{/if}<br />{tf('in games.')}</h1>
+                <p class="facts rise" style:--i="3">{[w.dated && w.sessions ? count(w.sessions, 'session') : '', w.played ? count(w.played, 'game') : '', w.tro.n ? count(w.tro.n, 'trophy') : ''].filter(Boolean).join(' · ') || tf('Your launchers and your trophies.')}</p>
+                {#if recNote}<p class="small rise" style:--i="5">{recNote}</p>{/if}
               </div>
 
             {:else if card === 'hours'}
-              <p class="lead rise" style:--i="0">{w.basis === 'all' ? tr('In total you have played') : w.since ? tf('Since {0} you played', day(w.since)) : tf('In {0} you played', year)}</p>
+              <p class="lead rise" style:--i="0">{w.all || w.basis === 'all' ? tf('In total you have played') : w.since ? tf('Since {0} you played', day(w.since)) : tf('In {0} you played', year)}</p>
               <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={big.n} still={reduced} /></span><span class="u">{unit(big.kind, big.n)}</span></div>
               <div class="sub">
-                {#if bigSecs >= 86400}<p class="line rise" style:--i="3">{tf('That is {0} without a break.', fmt(days1, 1) + ' ' + tr('days'))}</p>{/if}
+                {#if bigSecs >= 86400}<p class="line rise" style:--i="3">{tf('That is {0} without a break.', fmt(days1, 1) + ' ' + tf('days'))}</p>{/if}
                 {#if w.dated}
                   <p class="line dim rise" style:--i="4">{tf('{0}, spread across {1}, {2} on average.', count(w.sessions, 'session'), count(w.days, 'day'), hrs(avgSes))}</p>
                   {#if vsPrev}<p class="chip lg-inset rise" style:--i="5">{vsPrev}</p>{/if}
-                {:else if w.basis === 'all'}
-                  <p class="line dim rise" style:--i="4">{tf('This is not only {0}: launchers do not say when you played.', year)}</p>
+                {:else}
+                  <p class="line dim rise" style:--i="4">{tf('Launchers keep a total, not the days you played.')}</p>
                 {/if}
+                {#if w.human}<p class="chip lg-inset rise" style:--i="6">{tf('That is {0}.', humanLine(w.human))}</p>{/if}
               </div>
-              {#if w.dated}<div class="lw rise" style:--i="6"><WrapLights {w} {acc} still={reduced} /></div>{/if}
+              {#if w.dated}<div class="lw rise" style:--i="7"><WrapLights {w} {acc} still={reduced} /></div>{/if}
               {#if w.dated && w.lifetime - w.secs > 5 * 3600 && w.lifetime > w.secs * 1.2}<p class="small rise" style:--i="8">{tf('In total, over all the years, your launchers count {0}.', hrs(w.lifetime))}</p>{/if}
+
+            {:else if card === 'human' && w.humanTop[0]}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Your most played game, so far')}</p>
+                  <h2 class="title rise" style:--i="1" use:fitText={titleOf(w.humanTop[0].game)}>{titleOf(w.humanTop[0].game)}</h2>
+                  <p class="hrs rise lg-num" style:--i="2">{hrs(w.humanTop[0].secs)}</p>
+                  <p class="line rise" style:--i="3">{tf('That is {0}.', humanLine(w.humanTop[0].h))}</p>
+                </div>
+                {#if rowsHuman.length}<div class="pn"><WrapRows rows={rowsHuman} low={lowFx} /></div>{/if}
+              </div>
 
             {:else if card === 'firsts'}
               {@const g = byId(w.first?.game ?? '')}
               <div class="side">
-                <p class="lead rise" style:--i="0">{tr('Your year began with')}</p>
+                <p class="lead rise" style:--i="0">{tf('Your year began with')}</p>
                 <h2 class="title rise" style:--i="1" use:fitText={g?.title}>{g?.title ?? ''}</h2>
                 {#if w.first}<p class="line rise" style:--i="2">{tf('On {0}, at {1}.', dayLong(w.first.at), clock(w.first.at))}</p>{/if}
                 <p class="line dim rise" style:--i="3">{tf('{0} followed.', count(Math.max(0, w.sessions - 1), 'session'))}</p>
               </div>
 
             {:else if card === 'month'}
-              <p class="lead rise" style:--i="0">{tr('Your biggest month was')}</p>
+              <p class="lead rise" style:--i="0">{tf('Your biggest month was')}</p>
               <h2 class="giant word rise" style:--i="1" use:fitText={mName(w.bestMonth)}>{mName(w.bestMonth)}</h2>
               <p class="line rise" style:--i="2">{tf('{0}, {1}% of your year.', hrs(w.months[w.bestMonth]), pct(w.months[w.bestMonth] / Math.max(1, w.secs)))}{#if monthG}<span class="led">{tf('Led by {0}.', monthG.title)}</span>{/if}</p>
-              <div class="pils" role="img" aria-label={tr('Play time in each month of the year')}>
-                {#each w.months as v, m}
-                  {@const g = byId(w.monthLead[m] ?? '')}
-                  {@const h = v >= 60 && g ? Math.max(70, (v / maxMonth) * 330) : 0}
-                  <div class="pil" class:hit={m === w.bestMonth} style:--i={m}>
-                    <div class="stack">
-                      {#if m === w.bestMonth}<span class="pv lg-num">{hrs(v)}</span>{/if}
-                      {#if h}<div class="bar" style:height="{h}px"><div class="barin"><Art {g} /></div></div>{:else}<i class="nub"></i>{/if}
-                    </div>
-                    <span class="pm">{mName(m, 'short')}</span>
-                  </div>
-                {/each}
-              </div>
+              <div class="chart rise" style:--i="3"><WrapBars values={w.months} labels={w.months.map((_, m) => mName(m, 'short'))} best={w.bestMonth} shown={hrs(w.months[w.bestMonth])} height={300} /></div>
 
             {:else if card === 'rhythm'}
               <div class="two">
                 <div class="ringbox rise" style:--i="0"><WrapRing hours={w.hourOfDay} best={w.bestPart} share={w.parts[w.bestPart].secs / Math.max(1, w.secs)} label={tr(PARTS[w.bestPart].hours)} {acc} still={reduced} /></div>
                 <div class="half">
-                  <p class="lead rise" style:--i="0">{tr('You play most in the')}</p>
+                  <p class="lead rise" style:--i="0">{tf('You play most in the')}</p>
                   <h2 class="giant word rise" style:--i="1" use:fitText={tr(PARTS[w.bestPart].label)}>{tr(PARTS[w.bestPart].label)}</h2>
                   <p class="line rise" style:--i="2">{tf('{0}% of your hours, {1}.', pct(w.parts[w.bestPart].secs / Math.max(1, w.secs)), tr(PARTS[w.bestPart].hours))}</p>
                   <ul class="chips">
@@ -447,14 +575,15 @@
                       <li class="lg-inset rise" class:hit={i === w.bestPart} style:--i={3 + i}><span>{tr(PARTS[i].label)}</span><b class="lg-num">{pct(p.secs / Math.max(1, w.secs))}%</b></li>
                     {/each}
                   </ul>
+                  {#if w.peakHour >= 0}<p class="line dim rise" style:--i="8">{tf('Your busiest hour: {0}.', hourLabel(w.peakHour))}</p>{/if}
                 </div>
               </div>
 
             {:else if card === 'week'}
-              <p class="lead rise" style:--i="0">{tr('Your favourite day is')}</p>
+              <p class="lead rise" style:--i="0">{tf('Your favourite day is')}</p>
               <h2 class="giant word rise" style:--i="1" use:fitText={dName(w.bestDay)}>{dName(w.bestDay)}</h2>
               <p class="line rise" style:--i="2">{tf('{0}% of your hours.', pct(w.weekdays[w.bestDay] / Math.max(1, w.secs)))}{#if w.weekendShare >= 0.4}<span class="led">{tf('{0}% of your hours were on a Saturday or Sunday.', pct(w.weekendShare))}</span>{/if}</p>
-              <div class="bubs" role="img" aria-label={tr('Play time on each day of the week')}>
+              <div class="bubs" role="img" aria-label={tf('Play time on each day of the week')}>
                 {#each w.weekdays as v, d}
                   <div class="bub" class:hit={d === w.bestDay} style:--i={d}>
                     <div class="slot"><i class="orb2" style:--s={Math.max(0.16, Math.sqrt(v / dayMax))}></i></div>
@@ -467,57 +596,172 @@
             {:else if card === 'longest' && w.longest}
               {@const t = hm(w.longest.secs)}
               {@const g = byId(w.longest.game)}
-              <p class="lead rise" style:--i="0">{tr('Your longest session lasted')}</p>
+              <p class="lead rise" style:--i="0">{tf('Your longest session lasted')}</p>
               <div class="num mid rise" style:--i="1">
-                {#if t.h}<span class="n"><WrapOdo value={t.h} still={reduced} /></span><span class="u">{tr('h')}</span>{/if}
-                <span class="n"><WrapOdo value={t.m} still={reduced} /></span><span class="u">{tr('min')}</span>
+                {#if t.h}<span class="n"><WrapOdo value={t.h} still={reduced} /></span><span class="u">{tf('h')}</span>{/if}
+                <span class="n"><WrapOdo value={t.m} still={reduced} /></span><span class="u">{tf('min')}</span>
               </div>
               {#if g}<p class="line rise" style:--i="3"><b>{g.title}</b> · {dayLong(w.longest.at)}</p>{/if}
               <div class="rise nw" style:--i="4"><WrapNight start={w.longest.at} end={w.longest.end} still={reduced} /></div>
               {#if w.bestDayOfYear && w.bestDayOfYear.secs >= 3 * 3600}<p class="small rise" style:--i="6">{tf('Your biggest day was {0}, with {1} of play.', day(w.bestDayOfYear.at), hrs(w.bestDayOfYear.secs))}</p>{/if}
 
             {:else if card === 'streak'}
-              <p class="lead rise" style:--i="0">{tr('Your longest streak')}</p>
+              <p class="lead rise" style:--i="0">{tf('Your longest streak')}</p>
               <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.streak.best} still={reduced} /></span><span class="u">{unit('day', w.streak.best)}</span></div>
               <p class="line rise" style:--i="3">{tf('in a row, from {0} to {1}.', day(w.streak.from), day(w.streak.to))}</p>
               <div class="rise wv" style:--i="4"><WrapWave {w} still={reduced} /></div>
               <p class="line dim rise" style:--i="6">{tf('{0} with play in {1}.', count(w.days, 'day'), year)}</p>
+
+            {:else if card === 'comeback' && w.comeback}
+              <div class="side">
+                <p class="lead rise" style:--i="0">{tf('You came back to')}</p>
+                <h2 class="title rise" style:--i="1" use:fitText={titleOf(w.comeback.game)}>{titleOf(w.comeback.game)}</h2>
+                <p class="hrs rise lg-num" style:--i="2">{tf('after {0} away', count(w.comeback.gapDays, 'day'))}</p>
+                <p class="line rise" style:--i="3">{tf('Last played on {0}, back on {1}.', dayYear(w.comeback.lastAt), dayYear(w.comeback.backAt))}</p>
+                <p class="line dim rise" style:--i="4">{tf('Since then: {0}.', hrs(w.comeback.secs))}</p>
+              </div>
 
             {:else if card === 'library'}
               <div class="side left">
                 <div class="num rise" style:--i="0"><span class="n"><WrapOdo value={libN} still={reduced} /></span></div>
                 {#if startedN}
                   <p class="lead rise" style:--i="1">{tn(startedN, 'game you played for the first time', 'games you played for the first time', 'games you played for the first time (few)')}</p>
-                  
                 {:else}
-                  <p class="lead rise" style:--i="1">{joinedN === 1 ? tr('new game joined your library') : tr('new games joined your library')}</p>
+                  <p class="lead rise" style:--i="1">{joinedN === 1 ? tf('new game joined your library') : tf('new games joined your library')}</p>
                 {/if}
-                <p class="line dim rise" style:--i="3">{names(libIds, 5)}</p>
+                {#if !(libIds.length === 1 && w.discovery?.game === libIds[0])}<p class="line dim rise" style:--i="3">{listOf(names(libIds, 4))}</p>{/if}
+                {#if w.discovery}<p class="line rise" style:--i="4">{tf('Your newest find: {0}, first played on {1}, {2} since.', titleOf(w.discovery.game), day(w.discovery.at), hrs(w.discovery.secs))}</p>{/if}
+              </div>
+
+            {:else if card === 'stores'}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Your library lives in')}</p>
+                  <h2 class="giant word rise" style:--i="1" use:fitText={launcherName(w.stores[0].src)}>{launcherName(w.stores[0].src)}</h2>
+                  <p class="line rise" style:--i="2">{tf('{0}, and {1} so far.', count(w.stores[0].games, 'game'), hrs(w.stores[0].secs))}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsStores} low={lowFx} /></div>
+              </div>
+
+            {:else if (card === 'genres' || card === 'taste') && gens.length}
+              <p class="lead rise" style:--i="0">{card === 'taste' ? tf('Over all the years you live for') : tf('You live for')}</p>
+              <h2 class="giant word rise" style:--i="1" use:fitText={gname(gens[0].name)}>{gname(gens[0].name)}</h2>
+              <p class="line rise" style:--i="2">{tf('{0}% of your hours.', pct(gens[0].share))}</p>
+              <ul class="gen">
+                {#each gens.slice(1) as g, i}
+                  <li class="rise" style:--i={3 + i}><b>{gname(g.name)}</b><span class="lg-num">{pct(g.share)}%</span></li>
+                {/each}
+              </ul>
+
+            {:else if card === 'age' && w.age}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Your library spans')}</p>
+                  <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.age.newest.year - w.age.oldest.year} still={reduced} /></span><span class="u">{tf('years')}</span></div>
+                  <p class="line rise" style:--i="3">{tf('of games.')}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsAge} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'forgotten' && w.forgotten}
+              <div class="side">
+                <p class="lead rise" style:--i="0">{tf('Not touched since')}</p>
+                <h2 class="giant word rise" style:--i="1" use:fitText={monthYear(w.forgotten.a)}>{monthYear(w.forgotten.a)}</h2>
+                <p class="line rise" style:--i="2">{tf('{0}: you put {1} into it.', titleOf(w.forgotten.game), hrs(w.forgotten.b))}</p>
+                <p class="line dim rise" style:--i="3">{tf('Maybe it is time to go back.')}</p>
+              </div>
+
+            {:else if card === 'favs'}
+              <div class="side left">
+                <p class="lead rise" style:--i="0">{tf('You starred')}</p>
+                <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.favs.length} still={reduced} /></span><span class="u">{unit('game', w.favs.length)}</span></div>
+                <p class="line dim rise" style:--i="3">{listOf(names(w.favs, 4))}</p>
+              </div>
+
+            {:else if card === 'idle'}
+              <div class="side left">
+                <p class="lead rise" style:--i="0">{tf('No time recorded for')}</p>
+                <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.idle.n} still={reduced} /></span><span class="u">{unit('game', w.idle.n)}</span></div>
+                <p class="line dim rise" style:--i="3">{tf('Among them: {0}.', listOf(names(w.idle.ids, 3)))}</p>
               </div>
 
             {:else if card === 'trophies'}
-              <div class="two tro">
+              <div class="split tro">
                 <div class="half">
-                  <p class="lead rise" style:--i="0">{tr('You earned')}</p>
+                  <p class="lead rise" style:--i="0">{w.all ? tf('In total you earned') : tf('You earned')}</p>
                   <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.tro.n} still={reduced} /></span><span class="u">{unit('trophy', w.tro.n)}</span></div>
                   <ul class="tiers rise" style:--i="3">
                     {#each ['platinum', 'gold', 'silver', 'bronze'] as k}
-                      {#if w.tro.tiers[k as 'gold']}<li><span class="medal"><TrophyArt tier={k as 'gold'} glyph="star" /></span><b class="lg-num">{w.tro.tiers[k as 'gold']}</b><span>{tr(MORE[k])}</span></li>{/if}
+                      {#if w.tro.tiers[k as 'gold']}<li><WrapMedal tier={k as 'gold'} size={72} /><b class="lg-num">{w.tro.tiers[k as 'gold']}</b><span>{tr(k === 'platinum' ? 'Platinum' : k === 'gold' ? 'Gold' : k === 'silver' ? 'Silver' : 'Bronze')}</span></li>{/if}
                     {/each}
                   </ul>
                   {#if w.tro.bestDay}<p class="line dim rise" style:--i="5">{tf('Your best day: {0}, with {1}.', day(w.tro.bestDay.at), count(w.tro.bestDay.n, 'trophy'))}</p>{/if}
-                  {#if w.finished.length}<p class="line dim rise" style:--i="6">{tf('Every trophy earned in {0}.', names(w.finished, 3))}</p>{/if}
                 </div>
-                {#if w.tro.rarest && w.tro.rarest.pct !== null}
-                  {@const r = w.tro.rarest}
-                  <div class="half rare">
-                    <p class="lead rise" style:--i="2">{tr('Your rarest one')}</p>
-                    <div class="trophy rise" style:--i="3"><span class="ico">{#if r.icon}<img src={r.icon} alt="" />{:else}<TrophyArt tier={r.tier} glyph="star" />{/if}</span></div>
-                    <p class="rn rise" style:--i="4">{r.name}</p>
-                    <p class="line dim rise" style:--i="5">{byId(r.game)?.title ?? ''}</p>
-                    <p class="rp rise lg-num" style:--i="6">{tf('Only {0}% of players have it.', rarePct(r.pct ?? 100))}</p>
+                {#if w.tro.rarest && w.tro.rarest.pct !== null && !cards.includes('shelf') && !cards.includes('r1')}
+                  <div class="rarecol">
+                    <p class="lead rise" style:--i="2">{tf('Your rarest one')}</p>
+                    <WrapRows rows={[{ tier: w.tro.rarest.tier, icon: w.tro.rarest.icon, title: w.tro.rarest.name, sub: titleOf(w.tro.rarest.game), value: tf('Only {0}% of players have it.', rarePct(w.tro.rarest.pct)) }]} delay={3} low={lowFx} />
                   </div>
                 {/if}
+              </div>
+
+            {:else if card === 'tmonth'}
+              <p class="lead rise" style:--i="0">{tf('You collected the most trophies in')}</p>
+              <h2 class="giant word rise" style:--i="1" use:fitText={mName(bestTroMonth)}>{mName(bestTroMonth)}</h2>
+              <p class="line rise" style:--i="2">{tf('{0}, {1}% of your trophies this year.', count(w.troMonths[bestTroMonth], 'trophy'), pct(w.troMonths[bestTroMonth] / Math.max(1, w.tro.n)))}</p>
+              <div class="chart rise" style:--i="3"><WrapBars values={w.troMonths} labels={w.troMonths.map((_, m) => mName(m, 'short'))} best={bestTroMonth} shown={fmt(w.troMonths[bestTroMonth])} height={300} /></div>
+
+            {:else if card === 'trhythm'}
+              <p class="lead rise" style:--i="0">{tf('You collect trophies most on')}</p>
+              <h2 class="giant word rise" style:--i="1" use:fitText={dName(bestTroDay)}>{dName(bestTroDay)}</h2>
+              <p class="line rise" style:--i="2">{tf('{0} of your trophies came on that day.', pct(w.troWeekdays[bestTroDay] / Math.max(1, w.tro.n)) + '%')}{#if bestTroHour >= 0}<span class="led">{tf('Most of them around {0}.', hourLabel(bestTroHour))}</span>{/if}</p>
+              <div class="chart rise" style:--i="3"><WrapBars values={w.troWeekdays} labels={w.troWeekdays.map((_, d) => dName(d, 'short'))} best={bestTroDay} shown={fmt(w.troWeekdays[bestTroDay])} height={260} /></div>
+
+            {:else if card === 'tfirst' && w.troFirst && w.troLast}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Your trophy year began on')}</p>
+                  <h2 class="giant word rise" style:--i="1" use:fitText={day(w.troFirst.at)}>{day(w.troFirst.at)}</h2>
+                  <p class="line rise" style:--i="2">{tf('The latest one came on {0}.', day(w.troLast.at))}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsFirst} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'shelf'}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Your rarest trophies')}</p>
+                  {#if w.tro.rarest?.pct != null}<h2 class="giant rise" style:--i="1">{rarePct(w.tro.rarest.pct)}%</h2>
+                  <p class="line rise" style:--i="2">{tf('of players have the rarest of them.')}</p>{/if}
+                </div>
+                <div class="pn"><WrapRows rows={rowsShelf} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'tgames'}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('You collected trophies in')}</p>
+                  <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.troGames.length} still={reduced} /></span><span class="u">{unit('game', w.troGames.length)}</span></div>
+                  <p class="line rise" style:--i="3">{tf('So these were the games you played in {0}.', yl)}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsGames} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'close' && w.close[0]}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Almost there')}</p>
+                  <h2 class="giant rise" style:--i="1">{pct(w.close[0].a / w.close[0].b)}%</h2>
+                  <p class="line rise" style:--i="2">{tf('{0} is {1} from 100%.', titleOf(w.close[0].game), count(w.close[0].b - w.close[0].a, 'trophy'))}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsClose} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'done'}
+              <div class="side left">
+                <p class="lead rise" style:--i="0">{w.all ? tf('You finished') : tf('In {0} you finished', year)}</p>
+                <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={w.finished.length} still={reduced} /></span><span class="u">{unit('game', w.finished.length)}</span></div>
+                <p class="line dim rise" style:--i="3">{tf('Every trophy earned in {0}.', listOf(names(w.finished, 3)))}</p>
               </div>
 
             {:else if card === 'launchers'}
@@ -526,7 +770,7 @@
                 {#each w.launchers as l, i (l.src)}
                   {@const g = byId(l.lead)}
                   <div class="slice rise" style:--i={1 + i} style:flex="{Math.max(0.22, l.share)} 1 0">
-                    {#if g}<div class="sl-pic"><Art {g} full /></div>{/if}
+                    {#if g}<div class="sl-pic"><WrapCover {g} ratio={0.55} /></div>{/if}
                     <div class="sl-txt">
                       <span class="sl-pct lg-num">{pct(l.share)}<em>%</em></span>
                       <b>{launcherName(l.src)}</b>
@@ -536,67 +780,126 @@
                 {/each}
               </div>
 
-            {:else if card === 'genres'}
-              <p class="lead rise" style:--i="0">{tr('You live for')}</p>
-              <h2 class="giant word rise" style:--i="1" use:fitText={w.genres[0].name}>{w.genres[0].name}</h2>
-              <p class="line rise" style:--i="2">{tf('{0}% of your hours.', pct(w.genres[0].share))}</p>
-              <ul class="gen">
-                {#each w.genres.slice(1) as g, i}
-                  <li class="rise" style:--i={3 + i}><b>{g.name}</b><span class="lg-num">{pct(g.share)}%</span></li>
-                {/each}
-              </ul>
-
             {:else if card === 'top'}
               <div class="podtxt">
-                <p class="lead rise" style:--i="0">{topG.length < 2 ? (w.basis === 'all' ? tr('The game with the most hours overall.') : tf('Your game of {0}', year)) : w.basis === 'all' ? tf('These {0} have the most hours overall.', topG.length) : w.since ? tf('These {0} took most of your time since {1}.', topG.length, day(w.since)) : tf('These {0} took most of your {1}.', topG.length, year)}</p>
+                <p class="lead rise" style:--i="0">{topG.length < 2 ? (w.basis === 'all' ? tf('The game with the most hours overall.') : tf('Your game of {0}', yl)) : w.basis === 'all' ? tf('These {0} have the most hours overall.', topG.length) : w.since ? tf('These {0} took most of your time since {1}.', topG.length, day(w.since)) : tf('These {0} took most of your {1}.', topG.length, yl)}</p>
               </div>
               {#if topG[0]}
-                <div class="pt first"><span class="rk one">1</span><h2 class="title rise" style:--i="2" use:fitText={topG[0].g.title}>{topG[0].g.title}</h2><p class="hrs rise lg-num" style:--i="3">{hrs(topG[0].secs)}</p>{#if topG.length > 3}<p class="also rise" style:--i="6">{tf('Then: {0}.', topG.slice(3).map(t => cut(t.g.title) + ' (' + hrs(t.secs) + ')').join(', '))}</p>{/if}</div>
-                {#if topG[1]}<div class="pt second rise" style:--i="4"><span class="rk">2</span><b>{topG[1].g.title}</b><span class="lg-num">{hrs(topG[1].secs)}</span></div>{/if}
-                {#if topG[2]}<div class="pt third rise" style:--i="5"><span class="rk">3</span><b>{topG[2].g.title}</b><span class="lg-num">{hrs(topG[2].secs)}</span></div>{/if}
+                <div class="pt first"><span class="rk one">1</span><h2 class="title rise" style:--i="2" use:fitText={topG[0].g.title}>{topG[0].g.title}</h2><p class="hrs rise lg-num" style:--i="3">{hrs(topG[0].secs)}</p></div>
+                {#if rowsTop.length}<div class="pn abs"><WrapRows rows={rowsTop} low={lowFx} delay={4} /></div>{/if}
               {/if}
+
+            {:else if pn >= 0 && topG[pn]}
+              {@const t = topG[pn]}
+              {@const tg = w.troGames.find(x => x.game === t.id)}
+              <div class="side">
+                <p class="lead rise" style:--i="0">{tf('Number {0}', pn + 1)}</p>
+                <h2 class="title rise" style:--i="1" use:fitText={t.g.title}>{t.g.title}</h2>
+                <p class="hrs rise lg-num" style:--i="2">{hrs(t.secs)}</p>
+                <p class="line rise" style:--i="3">{tf('{0}% of your hours.', pct(t.secs / Math.max(1, bigSecs)))}</p>
+                <div class="chips2 rise" style:--i="4">
+                  {#if t.sessions > 0}<span class="chip lg-inset">{count(t.sessions, 'session')}</span>{/if}
+                  {#if tg}<span class="chip lg-inset">{tf('{0} of {1} trophies', tg.a, tg.b)}</span>{/if}
+                  {#if t.sessions > 0}<span class="chip lg-inset">{tf('{0} per session on average', hrs(t.secs / t.sessions))}</span>{/if}
+                </div>
+              </div>
+
+            {:else if mi >= 0 && monthsX[mi] !== undefined}
+              {@const mm = monthsX[mi]}
+              {@const lg = byId(w.monthLead[mm] ?? '')}
+              <div class="side">
+                <p class="lead rise" style:--i="0">{mi === 0 ? tf('Next came') : tf('Then came')}</p>
+                <h2 class="giant word rise" style:--i="1" use:fitText={mName(mm)}>{mName(mm)}</h2>
+                <p class="line rise" style:--i="2">{tf('{0}, {1}% of your year.', hrs(w.months[mm]), pct(w.months[mm] / Math.max(1, w.secs)))}</p>
+                {#if lg}<p class="line dim rise" style:--i="3">{tf('Led by {0}.', lg.title)}</p>{/if}
+              </div>
+
+            {:else if rn >= 0 && w.tro.rare[rn]}
+              {@const rt = w.tro.rare[rn]}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('Rare find {0}', rn + 1)}</p>
+                  <h2 class="giant rise" style:--i="1">{rarePct(rt.pct ?? 100)}%</h2>
+                  <p class="line rise" style:--i="2">{tf('of players have it.')}</p>
+                </div>
+                <div class="pn"><WrapRows rows={[{ tier: rt.tier, icon: rt.icon, title: rt.name, sub: titleOf(rt.game), value: tf('Earned on {0}.', day(rt.at)) }]} low={lowFx} /></div>
+              </div>
+
+            {:else if card === 'compare' && w.prev}
+              <div class="split">
+                <div class="half">
+                  <p class="lead rise" style:--i="0">{tf('{0} compared with {1}', year, w.prev.year)}</p>
+                  <h2 class="giant rise" style:--i="1">{dPrev >= 0 ? '+' : '−'}{fmt(Math.abs(dPrev))}%</h2>
+                  <p class="line rise" style:--i="2">{tf('more or less play, hour for hour.')}</p>
+                </div>
+                <div class="pn"><WrapRows rows={rowsCompare} low={lowFx} /></div>
+              </div>
 
             {:else if card === 'style' && w.style}
               <div class="styw">
                 <div class="styl">
-                  <p class="lead rise" style:--i="0">{tr('Your play style')}</p>
+                  <p class="lead rise" style:--i="0">{tf('Your play style')}</p>
                   <h2 class="giant word rise" style:--i="2" use:fitText={w.style.title}>{w.style.title}</h2>
                   <p class="line rise" style:--i="3">{w.style.why}</p>
                 </div>
                 <div class="proof">
                   <div class="orbit rise" style:--i="1" aria-hidden="true"><i class="rg r1"></i><i class="rg r2"></i><span class="orb"><Icon name={w.style.icon} size={84} sw={1.2} /></span></div>
                   <ul class="rise" style:--i="4">
-                    {#if w.days}<li><b class="lg-num">{fmt(w.days)}</b><span>{unit('day', w.days)} {tr('with play')}</span></li>{/if}
-                    {#if w.sessions}<li><b class="lg-num">{fmt(w.sessions)}</b><span>{unit('session', w.sessions)}</span></li>{/if}
-                    {#if w.sessions}<li><b class="lg-num" style="white-space: nowrap">{hrs(avgSes)}</b><span>{tr('per session on average')}</span></li>{/if}
+                    {#if w.dated && w.days}<li><b class="lg-num">{fmt(w.days)}</b><span>{unit('day', w.days)} {tf('with play')}</span></li>{/if}
+                    {#if w.dated && w.sessions}<li><b class="lg-num">{fmt(w.sessions)}</b><span>{unit('session', w.sessions)}</span></li>{/if}
+                    {#if w.dated && w.sessions}<li><b class="lg-num" style="white-space: nowrap">{hrs(avgSes)}</b><span>{tf('per session on average')}</span></li>{/if}
+                    {#if !w.dated && w.tro.n}<li><b class="lg-num">{fmt(w.tro.n)}</b><span>{unit('trophy', w.tro.n)}</span></li>{/if}
+                    {#if !w.dated && w.played}<li><b class="lg-num">{fmt(w.played)}</b><span>{unit('game', w.played)} {tf('played so far')}</span></li>{/if}
                   </ul>
                 </div>
               </div>
 
             {:else if card === 'final'}
               <div class="fin">
-                <div class="pic rise" style:--i="0">{#if cardUrl}<img src={cardUrl} alt={tf('Your {0} Wrapped card', year)} /><i class="sheen"></i>{:else}<div class="ghost"><span class="spin"></span></div>{/if}</div>
-                <div class="side2">
-                  {#if share}
-                    <h2 class="head rise" style:--i="0">{tr('Scan with your phone')}</h2>
-                    <div class="qrbox rise" style:--i="1">{@html share.qr}</div>
+                {#if share}
+                  <div class="fh">
+                    <WrapGlitch text={w.all ? tf('That was your time so far.') : tf('That was your {0}.', year)} still={reduced} />
                     <p class="line dim rise" style:--i="2">{tf('Same Wi-Fi as this PC. One download, {0} left.', mmss(left))}</p>
-                    <div class="acts rise" style:--i="3"><button class="lg-pill" data-f data-default onclick={() => (share = null)}>{tr('Back')}</button></div>
-                  {:else}
-                    <h2 class="head rise" style:--i="0">{tf('That was your {0}.', year)}</h2>
-                    <p class="line dim rise" style:--i="1">{saved ? tr('Saved in Pictures/Obsydyn.') : tr('Keep the card, or send it to your phone.')}</p>
-                    <div class="acts rise" style:--i="2">
-                      <button class="lg-pill pri" data-f data-default disabled={!cardUrl} onclick={save}><Icon name={saved ? 'check' : 'image'} size={26} />{saved ? tr('Saved') : tr('Save picture')}</button>
-                      <button class="lg-pill" data-f disabled={!cardUrl} onclick={qr}><Icon name="phone" size={26} />{tr('Show QR')}</button>
-                      <button class="lg-pill quiet" data-f onclick={replay}><Icon name="restart" size={26} />{tr('Watch again')}</button>
-                      <button class="lg-pill quiet" data-f onclick={leave}>{tr('Done')}</button>
+                  </div>
+                  <div class="qrrow rise" style:--i="3"><div class="qrbox">{@html share.qr}</div></div>
+                  <div class="acts rise" style:--i="4"><button class="lg-pill sm" data-f data-default onclick={() => (share = null)}>{tf('Back')}</button></div>
+                {:else}
+                  <div class="fcols">
+                    <div class="prev rise" style:--i="1">
+                      {#key pick}<span class="pframe" style:aspect-ratio="{PSZ[pick][0]} / {PSZ[pick][1]}">{#if pics?.[pick]}<img src={pics[pick]} alt={PNAME[pick]} draggable="false" />{:else}<span class="spin"></span>{/if}</span>{/key}
                     </div>
-                  {/if}
-                </div>
+                    <div class="fright">
+                      <div class="fh">
+                        <WrapGlitch text={w.all ? tf('That was your time so far.') : tf('That was your {0}.', year)} still={reduced} />
+                        <p class="line dim rise" style:--i="2">{tf('Choose the picture you like, then keep it.')}</p>
+                      </div>
+                      <div class="fan rise" style:--i="3" role="radiogroup" aria-label={tf('Your Wrapped pictures')}>
+                        {#each pkeys as k, n}
+                          <button class="pk" class:sel={pick === k} role="radio" aria-checked={pick === k} data-f data-default={n === 0 ? true : undefined} onclick={() => (pick = k)}>
+                            <span class="thumb" style:aspect-ratio="{PSZ[k][0]} / {PSZ[k][1]}">{#if pics?.[k]}<img src={pics[k]} alt={PNAME[k]} draggable="false" />{/if}</span>
+                            <span class="cap">{PNAME[k]}</span>
+                          </button>
+                        {/each}
+                      </div>
+                      {#if saveErr}<p class="msg err rise" style:--i="4">{saveErr}</p>
+                      {:else if saved}<p class="msg rise" style:--i="4">{savedNote || tf('Saved in {0}.', saved.replace(/[\\/][^\\/]*$/, '').split(/[\\/]/).slice(-2).join(' / '))}</p>{/if}
+                      <div class="acts rise" style:--i="5">
+                        <button class="lg-pill sm pri" data-f disabled={!pics?.[pick] || saving} onclick={() => save(false)}><Icon name="image" size={24} />{tf('Save this')}</button>
+                        {#if pkeys.length > 1}<button class="lg-pill sm" data-f disabled={!pics || saving} onclick={() => save(true)}><Icon name="image" size={24} />{tf('Save all')}</button>{/if}
+                        <button class="lg-pill sm" data-f disabled={!pics?.[pick] || saving} onclick={qr}><Icon name="phone" size={24} />{tf('Show QR')}</button>
+                      </div>
+                      <div class="acts rise" style:--i="6">
+                        {#if saved}<button class="lg-pill sm quiet" data-f onclick={folder}><Icon name="folder" size={24} />{tf('Open folder')}</button>{/if}
+                        <button class="lg-pill sm quiet" data-f onclick={replay}><Icon name="refresh" size={24} />{tf('Watch again')}</button>
+                        <button class="lg-pill sm quiet" data-f onclick={leave}>{tf('Done')}</button>
+                      </div>
+                    </div>
+                  </div>
+                {/if}
               </div>
             {/if}
 
-            {#if note(card)}<p class="note rise" style:--i="9">{note(card)}</p>{/if}
+            {#if card !== 'final' && note(card)}<p class="note rise" style:--i="9">{note(card)}</p>{/if}
           </section>
         {/key}
       </div>
@@ -604,8 +907,8 @@
     </div>
 
     {#if !last}
-      <button class="stage" bind:this={stage} data-f data-adj data-default aria-label={tr('Next card')} onclick={stageClick}
-        onpointerdown={() => (held = true)} onpointerup={() => (held = false)} onpointerleave={() => (held = false)} onpointercancel={() => (held = false)}></button>
+      <button class="stage" bind:this={stage} data-f data-adj data-default aria-label={tf('Next scene')} onclick={stageClick}
+        onpointerdown={holdStart} onpointerup={holdEnd} onpointerleave={holdEnd} onpointercancel={holdEnd}></button>
     {/if}
   {/if}
 </div>
@@ -620,19 +923,15 @@
   .bgl.on { opacity: 1; }
   .amb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: transform 1.8s var(--ease); will-change: transform; }
   .ambin { position: absolute; left: 0; top: 0; width: 240px; height: 135px; transform-origin: 0 0; transform: scale(8); filter: blur(5px) saturate(1.6) brightness(0.62); }
-  .pic0 { position: absolute; inset: 0; transition: transform 2.2s var(--ease), opacity 1.4s var(--ease); will-change: transform; opacity: 0.6; }
+  .pic0 { position: absolute; inset: 0; transition: transform 2.2s var(--ease), opacity 1.4s var(--ease); will-change: transform; opacity: 1; }
   .open .pic0 { opacity: 1; }
   .kb { position: absolute; inset: 0; animation: wr-kb 36s ease-in-out infinite alternate; }
   @keyframes wr-kb { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.1) translate3d(-1.5%, -1%, 0); } }
   .ambin :global(.art), .pic0 :global(.art), .kb :global(.art) { position: absolute; inset: 0; }
   .tint { position: absolute; inset: 0; background: radial-gradient(90% 80% at 85% 10%, color-mix(in srgb, var(--wa) 30%, transparent), transparent 62%); transition: background 1.4s; mix-blend-mode: screen; opacity: 0.8; }
   .shade { position: absolute; inset: 0; background:
-    linear-gradient(90deg, rgba(5, 6, 11, 0.93) 0%, rgba(5, 6, 11, 0.8) 42%, rgba(5, 6, 11, 0.4) 74%, rgba(5, 6, 11, 0.5) 100%),
+    linear-gradient(90deg, rgba(5, 6, 11, 0.9) 0%, rgba(5, 6, 11, 0.72) 42%, rgba(5, 6, 11, 0.3) 74%, rgba(5, 6, 11, 0.36) 100%),
     linear-gradient(0deg, rgba(5, 6, 11, 0.95) 0%, rgba(5, 6, 11, 0.62) 30%, rgba(5, 6, 11, 0.2) 56%, transparent 70%),
-    linear-gradient(180deg, rgba(5, 6, 11, 0.7), transparent 24%); }
-  .wr:not(.open) .shade { background:
-    linear-gradient(90deg, rgba(5, 6, 11, 0.9) 0%, rgba(5, 6, 11, 0.72) 50%, rgba(5, 6, 11, 0.58) 100%),
-    linear-gradient(0deg, rgba(5, 6, 11, 0.94) 0%, rgba(5, 6, 11, 0.3) 40%, transparent 60%),
     linear-gradient(180deg, rgba(5, 6, 11, 0.7), transparent 24%); }
   .grain { position: absolute; inset: 0; opacity: 0.05; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>"); }
   /* Reduce effects: no blur at all, a plain darkened picture */
@@ -650,7 +949,7 @@
   .seg b.full { transform: none; }
   .seg b.run { animation: wr-fill linear both; }
   @keyframes wr-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  .bar2 { display: flex; align-items: center; gap: 18px; }
+  .bar2 { display: flex; align-items: center; gap: 18px; margin-top: 2px; }
   .mark { display: inline-flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 650; color: rgba(244, 246, 251, 0.9); letter-spacing: 0.01em; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--wa); box-shadow: 0 0 16px var(--wa); }
   .count { font-size: 24px; font-weight: 700; color: rgba(244, 246, 251, 0.9); letter-spacing: 0.04em; }
@@ -669,10 +968,11 @@
 
   .fg { position: absolute; inset: 0; z-index: 3; transition: transform 1.2s var(--ease); }
   .card { position: absolute; left: 140px; right: 140px; top: 150px; bottom: 175px; display: flex; flex-direction: column; justify-content: center; gap: 14px; text-shadow: 0 2px 30px rgba(0, 0, 0, 0.5); }
-  .rise { animation: wr-rise 1s calc(var(--i, 0) * 110ms + 460ms) var(--ease) both; }
-  @keyframes wr-rise { from { opacity: 0; transform: translate3d(0, 34px, 0); } to { opacity: 1; transform: none; } }
+  :global(.wr .rise) { animation: wr-rise 1s calc(var(--i, 0) * 110ms + 460ms) var(--ease) both; }
+  @keyframes -global-wr-rise { from { opacity: 0; transform: translate3d(0, 34px, 0); } to { opacity: 1; transform: none; } }
 
   .lead { font-size: 40px; font-weight: 520; color: rgba(244, 246, 251, 0.92); letter-spacing: -0.015em; line-height: 1.16; max-width: 1300px; text-wrap: balance; }
+  .giant.word { word-spacing: 0.08em; }
   .giant { font-size: 150px; font-weight: 800; letter-spacing: -0.045em; line-height: 0.98; text-wrap: balance; }
   .giant.word { font-size: 176px; display: block; max-width: 100%; white-space: nowrap; line-height: 1.04; text-wrap: nowrap; }
   .num { display: flex; align-items: flex-end; gap: 26px; height: 300px; }
@@ -696,18 +996,23 @@
   .title { font-size: 112px; font-weight: 800; letter-spacing: -0.045em; line-height: 1.02; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding-bottom: 0.06em; }
 
   /* intro */
-  .introtxt { max-width: 900px; display: flex; flex-direction: column; gap: 10px; }
+  .introtxt { max-width: 780px; display: flex; flex-direction: column; gap: 10px; }
   .c-intro .giant { margin-top: 4px; }
 
   /* hours */
   .c-hours { gap: 8px; }
-  .sub { display: flex; flex-direction: column; gap: 6px; }
+  .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .sub .line { flex: 0 0 100%; }
+  .c-hours .num { height: 250px; }
+  .c-hours .num .n { font-size: 280px; margin-bottom: -28px; }
   .lw { margin-top: 16px; }
   .c-hours .small { margin-top: 4px; }
 
   /* firsts / library: the cover stands left or right of the words */
-  .side { margin-left: 700px; display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+  .side { margin-left: 0; display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
   .side.left { margin-left: 0; max-width: 780px; }
+  /* the covers fan out on the right: the lines beside them stay narrow, so no text runs under a cover */
+  .c-favs .line, .c-library .line, .c-idle .line, .c-done .line { max-width: 640px; }
   .c-library .num .n { font-size: 300px; }
 
   /* months: pillars of the cover of the game that led each month */
@@ -716,14 +1021,11 @@
   .stack { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; gap: 10px; }
   .bar { position: relative; width: 100%; border-radius: 22px 22px 8px 8px; overflow: hidden; animation: wr-pil 1.1s calc(var(--i) * 70ms + 800ms) var(--ease) both; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18), 0 20px 40px rgba(0, 0, 0, 0.45); }
   .bar::after { content: ''; position: absolute; inset: 0; background: rgba(5, 6, 11, 0.52); }
-  .pil.hit .bar { box-shadow: inset 0 0 0 2.5px #fff, 0 0 50px color-mix(in srgb, var(--wa) 55%, transparent), 0 20px 40px rgba(0, 0, 0, 0.45); }
-  .pil.hit .bar::after { background: transparent; }
   .barin { position: absolute; left: 0; right: 0; top: 0; height: 330px; }
   .barin :global(.art) { position: absolute; inset: 0; }
   .nub { display: block; width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
   .pv { font-size: 34px; font-weight: 780; color: #fff; white-space: nowrap; }
   .pm { font-size: 24px; font-weight: 560; color: #fff; text-shadow: 0 0 10px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.9); }
-  .pil.hit .pm { color: #fff; font-weight: 760; }
   @keyframes wr-pil { from { opacity: 0; transform: translate3d(0, 60px, 0); } to { opacity: 1; transform: none; } }
 
   /* rhythm */
@@ -752,11 +1054,10 @@
 
   /* trophies */
   .two.tro { grid-template-columns: 1.05fr 1fr; align-items: center; }
-  .tiers { list-style: none; display: flex; gap: 14px; margin-top: 22px; flex-wrap: wrap; }
+  .tiers { list-style: none; display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 34px; margin-top: 22px; padding: 0; }
   .tiers li { display: flex; align-items: center; gap: 12px; font-size: 24px; color: #fff; text-shadow: 0 0 10px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.9); }
   .tiers b { font-size: 48px; font-weight: 800; color: #fff; }
   .medal { width: 84px; height: 84px; display: block; filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.25)); animation: wr-float 5s ease-in-out infinite alternate; }
-  .tiers li:nth-child(2n) .medal { animation-delay: -2.4s; }
   @keyframes wr-float { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -8px, 0); } }
   .rare { align-items: center; text-align: center; }
   .trophy { width: 280px; height: 280px; display: grid; place-items: center; margin: 6px 0; }
@@ -775,7 +1076,7 @@
   .sl-txt { position: absolute; left: 34px; right: 30px; bottom: 30px; z-index: 2; display: flex; flex-direction: column; gap: 4px; }
   .sl-pct { font-size: 120px; font-weight: 800; letter-spacing: -0.05em; line-height: 0.95; color: #fff; }
   .sl-pct em { font-style: normal; font-size: 0.4em; color: var(--wt); margin-left: 4px; }
-  .sl-txt b { font-size: 40px; font-weight: 750; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sl-txt b { font-size: 32px; font-weight: 750; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sl-txt span:last-child { font-size: 26px; color: rgba(244, 246, 251, 0.84); font-weight: 520; }
 
   /* genres: words, set by size */
@@ -814,19 +1115,68 @@
   .r1 { inset: -26px; } .r2 { inset: -62px; border-color: rgba(255, 255, 255, 0.11); }
   .orb { width: 190px; height: 190px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(120% 120% at 30% 15%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 130px color-mix(in srgb, var(--wa) 55%, transparent), 0 24px 60px rgba(0, 0, 0, 0.45); }
 
-  /* the end card */
-  .c-final { top: 130px; bottom: 90px; }
-  .fin { display: grid; grid-template-columns: auto 1fr; gap: 110px; align-items: center; height: 100%; }
-  .pic { position: relative; height: calc(var(--cy) * 2 - 250px); max-height: 940px; aspect-ratio: 4 / 5; border-radius: 52px; overflow: hidden; box-shadow: 0 50px 120px -20px rgba(0, 0, 0, 0.8), 0 0 150px color-mix(in srgb, var(--wa) 34%, transparent), inset 0 0 0 1.5px rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); }
-  .pic img { width: 100%; height: 100%; display: block; }
-  .sheen { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.16) 50%, transparent 62%); transform: translate3d(-120%, 0, 0); animation: wr-sheen 2.2s 1.4s var(--ease) both; pointer-events: none; }
-  @keyframes wr-sheen { to { transform: translate3d(120%, 0, 0); } }
-  .ghost { width: 100%; height: 100%; display: grid; place-items: center; }
-  .side2 { display: flex; flex-direction: column; gap: 22px; max-width: 720px; }
-  .acts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
-  .qrbox { width: 360px; height: 360px; border-radius: 34px; background: #fff; padding: 20px; box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.07), 0 0 90px color-mix(in srgb, var(--wa) 35%, transparent); }
+  /* the end scene: the headline glitches in, two pictures side by side, one row of buttons, all centred */
+  .c-final { top: 110px; bottom: 60px; align-items: center; text-align: center; }
+  .fin { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; width: 100%; height: 100%; }
+  .fh { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 1500px; }
+  .picks { display: flex; gap: 70px; align-items: flex-end; justify-content: center; }
+  .pk { display: flex; flex-direction: column; align-items: center; gap: 14px; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font: inherit; border-radius: 40px; }
+  .frame { position: relative; display: grid; place-items: center; height: var(--ph); border-radius: 36px; overflow: hidden; background: rgba(0, 0, 0, 0.45); box-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.8), inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); transition: transform 0.5s var(--ease), box-shadow 0.5s var(--ease); }
+  .frame img { height: 100%; width: 100%; display: block; object-fit: contain; }
+  .cap { display: inline-flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 650; color: rgba(244, 246, 251, 0.9); min-height: 34px; }
+  .acts { display: flex; flex-wrap: nowrap; gap: 14px; justify-content: center; align-items: center; }
+  .msg { font-size: 26px; line-height: 1.35; max-width: 1100px; color: rgba(244, 246, 251, 0.92); margin: 0; }
+  .msg.err { color: #ffd9a8; }
+  .qrrow { display: flex; justify-content: center; }
+  .qrbox { width: 400px; height: 400px; border-radius: 34px; background: #fff; padding: 20px; box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.07), 0 0 90px color-mix(in srgb, var(--wa) 35%, transparent); }
   .qrbox :global(svg) { width: 100%; height: 100%; display: block; }
   .lg-pill[disabled] { opacity: 0.5; pointer-events: none; }
+  /* the last scene shows the art only blurred, so no logo of it ever lies behind a button or a line of text */
+  .cfinal .pic0 { opacity: 0; }
+
+  /* split scenes: the words on the left, one glass panel on the right */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 760px; gap: 80px; align-items: center; }
+  .split.tro { grid-template-columns: minmax(0, 1.1fr) 640px; }
+  .pn { display: flex; justify-content: flex-end; }
+  .pn.abs { position: absolute; left: 1020px; top: calc(var(--cy) - 300px); width: 760px; z-index: 2; }
+  .rarecol { display: flex; flex-direction: column; gap: 18px; }
+  .chart { margin-top: 20px; }
+  .c-top .pt.first .title { font-size: 104px; }
+
+
+  /* chapters: a name over each group of thin progress lines */
+  .bars { display: flex; gap: 22px; align-items: flex-end; }
+  .chg { min-width: 0; display: flex; flex-direction: column; gap: 0; }
+  .chl { font-size: 18px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(244, 246, 251, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.4s; padding-left: 2px; }
+  .chl.on { color: #fff; }
+  .chb { display: flex; gap: 4px; }
+  .chb .seg { padding: 8px 0; }
+  .chips2 { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+  .chips2 .chip { align-self: auto; }
+  /* the end: the preview of the chosen picture, and the pictures as a small fan */
+  .fcols { display: grid; grid-template-columns: 700px minmax(0, 1fr); gap: 80px; align-items: center; width: 100%; max-width: 1700px; }
+  .prev { display: grid; place-items: center; height: 760px; }
+  .pframe { display: block; max-width: 700px; max-height: 760px; height: 100%; border-radius: 34px; overflow: hidden; background: rgba(0, 0, 0, 0.5); box-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.85), inset 0 0 0 1.5px rgba(255, 255, 255, 0.22), 0 0 100px color-mix(in srgb, var(--wa) 28%, transparent); animation: wr-pf 0.6s var(--ease) both; }
+  .pframe[style*='1920 / 1080'] { height: auto; width: 700px; }
+  .pframe img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  @keyframes wr-pf { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+  .fright { display: flex; flex-direction: column; gap: 26px; align-items: flex-start; text-align: left; min-width: 0; }
+  .fright .fh { align-items: flex-start; text-align: left; }
+  .fright .fh :global(.gl) { text-align: left; font-size: 84px; }
+  .fan { flex-wrap: nowrap; }
+  .fan { display: flex; align-items: flex-start; gap: 28px; padding: 10px 8px 4px; }
+  .fan .pk { flex: none; gap: 18px; z-index: 1; }
+  .fan .pk.sel { z-index: 3; }
+  .thumb { display: block; height: 170px; transition: transform 0.5s var(--ease), box-shadow 0.5s var(--ease); border-radius: 20px; overflow: hidden; background: rgba(0, 0, 0, 0.5); box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.8), inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pk.sel .thumb { transform: scale(1.04); box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.8), 0 0 0 4px var(--wa); }
+  .fan .cap { color: rgba(244, 246, 251, 0.72); white-space: nowrap; transition: color 0.4s; }
+  .fan .pk.sel .cap { color: #fff; }
+  .fan .pk:focus { box-shadow: none; }
+  .fan .pk:focus .thumb { box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.8), 0 0 0 4px var(--wa), 0 0 0 7px #fff; }
+  .fan .cap { font-size: 22px; line-height: 28px; min-height: 28px; }
+  .fright .acts { justify-content: flex-start; flex-wrap: nowrap; }
+  .c-final { top: 130px; bottom: 50px; }
 
   .stage { position: absolute; inset: 0; z-index: 2; background: transparent; cursor: pointer; }
   .stage:focus { box-shadow: none; }
@@ -840,7 +1190,7 @@
   @keyframes wr-spin { to { transform: rotate(360deg); } }
 
   /* calm motion: everything stands still, cards just change */
-  .calm .rise, .calm .bar, .calm .orb2, .calm .yr, .calm .sheen, .calm .kb, .calm .medal { animation: none; }
+:global(.wr.calm .rise), .calm .bar, .calm .orb2, .calm .yr, .calm .sheen, .calm .kb, .calm .medal { animation: none; }
   .calm .sheen { display: none; }
   .calm .bgl, .calm .fg, .calm .pic0, .calm .amb, .calm .pcs { transition: opacity 0.2s; }
   .calm .pc { transition: opacity 0.2s; }
@@ -848,5 +1198,5 @@
   :global([data-motion='reduced']) .wr .rise, :global([data-motion='reduced']) .wr .bar, :global([data-motion='reduced']) .wr .orb2, :global([data-motion='reduced']) .wr .yr, :global([data-motion='reduced']) .wr .kb, :global([data-motion='reduced']) .wr .medal { animation: none; }
   :global([data-motion='reduced']) .wr .sheen { display: none; }
   :global([data-motion='reduced']) .wr .bgl, :global([data-motion='reduced']) .wr .fg, :global([data-motion='reduced']) .wr .pic0, :global([data-motion='reduced']) .wr .amb, :global([data-motion='reduced']) .wr .pcs, :global([data-motion='reduced']) .wr .pc { transition: opacity 0.2s; }
-  @media (prefers-reduced-motion: reduce) { .rise, .bar, .orb2, .yr, .kb, .medal { animation: none; } .sheen { display: none; } .bgl, .fg, .pic0, .amb, .pcs, .pc { transition: opacity 0.2s; } }
+  @media (prefers-reduced-motion: reduce) { :global(.wr .rise), .bar, .orb2, .yr, .kb, .medal { animation: none; } .sheen { display: none; } .bgl, .fg, .pic0, .amb, .pcs, .pc { transition: opacity 0.2s; } }
 </style>

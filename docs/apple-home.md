@@ -52,3 +52,30 @@ Each of these needs a second press: the button changes to "Confirm".
 - The PC must be on, and Obsydyn must be running. Otherwise the switches show "No Response" in the Home app.
 - A HomeKit bridge can hold at most 149 switches. With the Obsydyn switch on, 148 games fit. The window shows a note when the limit is reached.
 - The bridge is not certified by Apple and has no Apple hardware authentication, so some Home app versions show the notice mentioned above.
+
+## Play for a set time, by voice (Siri, Google Home)
+"Hey Siri, play Portal for 20 minutes." Apple Home switches have no time, so this uses a Shortcut that calls Obsydyn's local API. After the time the game closes and the console locks until a parent code.
+
+Before you start: in Settings, Local API, switch the API on for the home network and copy the token. Make a parent PIN in Settings, Family: without one nothing can lock. The API listens on port 47810 of the PC. Every request needs the token (`Authorization: Bearer <token>` or `?token=`), and a web page can never call it.
+
+Siri Shortcut, once:
+1. Open the Shortcuts app, tap +, name the shortcut "Play game".
+2. Add "Ask for Input" (Text), question "Which game?". Add a second one (Number), question "How many minutes?".
+3. Add "Get Contents of URL". URL: `http://<PC address>:47810/play?game=` then the first answer, then `&minutes=` then the second answer. Method POST. Add the header `Authorization` with the value `Bearer ` and your token.
+4. Say "Hey Siri, Play game" and answer the two questions. For one fixed game, make a shortcut named "Play Portal for 20 minutes" with the game and minutes typed into the URL and no questions.
+5. Add a second shortcut "Stop the game" with the URL `http://<PC address>:47810/stop`, method POST.
+
+What the PC does: the game name may be a part of the title if only one game fits (otherwise the answer is "more than one game fits"). The clock starts when the game has really started. The child gets a warning 5 minutes and 1 minute before the end, then the game is asked to close, and ended 30 seconds later if it does not. Then Obsydyn locks: games are refused until the parent PIN, or a time code from a parent, is entered. While the console is locked `/play` answers "locked", so nobody can start again by voice. `GET /kid` shows the lock, the running time and the open codes.
+
+Use your own voice only: in the Home app, Siri, "Recognise My Voice" for the HomePod, so a child cannot run the shortcut with a spoken sentence.
+
+Google Home: Google Assistant routines cannot call a private address on their own. Use Home Assistant (it can call the same `/play` address from a script and Google Home can run that script), or Tasker on an Android phone. Obsydyn does not need anything else.
+
+Wake the PC: see "Wake-up" below.
+
+## Wake-up
+By controller: Obsydyn cannot switch this on for you, and never does. Open Settings, Time codes, Voice and wake-up and press "Open Device Manager". Open Bluetooth, double-click your adapter, Power Management, tick "Allow this device to wake the computer". The PS button then wakes the PC from sleep. From a full shutdown Bluetooth cannot wake a PC. Some PCs also need a BIOS option such as "Wake on USB". The screen shows whether Windows lists a Bluetooth device as able to wake.
+
+By voice or phone: Wake-on-LAN. In the BIOS switch on "Wake on LAN" (or "Power on by PCI-E"). In Device Manager, open the network adapter, Advanced, "Wake on Magic Packet" Enabled, and under Power Management tick "Allow this device to wake the computer" and "Only allow a magic packet". Switch off "Fast startup" in the power options. Use a cable: over Wi-Fi it works on very few PCs. The screen lists your adapters, their addresses and whether Wake on Magic Packet is on.
+
+A sleeping PC cannot serve its own phone page, so the magic packet must come from a device that stays on: the router, Home Assistant, or a second PC or Steam Deck with Obsydyn on. On that one, save this PC's address ("PC to wake"). Its phone page then shows a "Wake the PC" button for the family manager, and `POST /wake` with the token sends the packet, so a Siri Shortcut can use it. Apple Shortcuts cannot send a magic packet itself.

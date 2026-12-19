@@ -2,11 +2,13 @@
   // Live controller test: every button, both sticks, both triggers, rumble.
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
-  import { app, closeOv, toast, pbool } from './state.svelte'
+  import { app, closeOv, toast, pbool, setP } from './state.svelte'
   import { backHandlers } from './nav'
   import { api } from './api'
   import { tp } from './touchpad.svelte'
   import PadArt from './PadArt.svelte'
+  import { firstPad, padsrc, sourceLabel, padBlockers } from './padsrc.svelte'
+  import { tr, tf } from './lang.svelte'
 
   let name = $state('')
   let on = $state(false)
@@ -21,24 +23,41 @@
   const NAMES = $derived(ps ? PS : XBOX)
   let prev: number[] = Array(18).fill(0)
   const lit = (i: number) => b[i] > 0.5
+  // which way the input arrives (the web view's Gamepad API or the native reader) and, when nothing arrives, why that may be
+  let via = $state<'hid' | 'web' | 'both' | 'none'>('none')
+  let silent = $state(false)
+  let culprits = $state<string[]>([])
+  // Bluetooth pads: motion and touchpad need the enhanced report, which some games cannot read (only on the person's say-so)
+  let btst = $state({ bt: false, enhanced: false, full: false, known: false })
+  const needsFull = $derived(btst.bt && !btst.enhanced && !btst.full)
+  const btReset = () => api.padBtReset().then(m => toast(tr(m)), m => toast(tr(String(m)), 7000))
 
   onMount(() => {
     app.padTest = true
     let raf = 0, t0 = performance.now()
+    const opened = t0
+    let seen = false
+    const askBt = () => api.padBtStatus().then(s => (btst = s)).catch(() => {})
+    askBt(); const btTimer = setInterval(askBt, 2000)
+    padBlockers().then(bl => { culprits = [bl.steam && 'Steam', bl.ds4windows && 'DS4Windows', bl.hidhide && 'HidHide', ...bl.other].filter(Boolean) as string[] })
     const loop = (t: number) => {
-      const p = [...(navigator.getGamepads?.() ?? [])].find(x => x && x.connected)
+      const p = firstPad()
+      via = sourceLabel(t)
       if (p) {
         on = true; name = p.id.replace(/\(.*\)/, '').trim().slice(0, 48) || 'Controller'
         ps = /054c|dualsense|dualshock|playstation|wireless controller/i.test(p.id) || !!tp.kind
         const nb = XBOX.map((_, i) => (p.buttons[i]?.value ?? 0))
         nb.forEach((v, i) => { if (v > 0.5 && prev[i] <= 0.5) log = [NAMES[i], ...log].slice(0, 10) })
+        if (nb.some(v => v > 0.3) || [0, 1, 2, 3].some(i => Math.abs(p.axes[i] ?? 0) > 0.3)) seen = true
         prev = nb; b = nb; ax = [p.axes[0] ?? 0, p.axes[1] ?? 0, p.axes[2] ?? 0, p.axes[3] ?? 0]
         if (nb[8] > 0.5 && nb[9] > 0.5) { hold += t - t0; if (hold > 1000) { closeOv('padtest'); return } } else hold = 0
       } else on = false
+      // a few seconds with the test open and nothing came in: say so, and name what may be holding the controller
+      silent = !seen && t - opened > 6000
       t0 = t; raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); app.padTest = false }
+    return () => { cancelAnimationFrame(raf); clearInterval(btTimer); app.padTest = false }
   })
   $effect(() => { backHandlers.padtest = () => closeOv('padtest'); return () => { delete backHandlers.padtest } })
   // the motion sensors of a PlayStation controller: how it is tilted (from gravity) and how fast it turns.
@@ -75,7 +94,7 @@
     if (!pbool('haptics', true)) { toast('Vibration is off. Turn it on in Settings, Controllers.'); return }
     // straight to the controller first: the web view's own rumble often never arrives
     if (await api.padRumble(strong, weak, 600).catch(() => false)) return
-    const p = [...(navigator.getGamepads?.() ?? [])].find(x => x && x.connected) as any
+    const p = firstPad() as any
     const a = p?.vibrationActuator
     if (!a) { toast(on ? 'This controller does not report rumble to the app.' : 'Connect a controller first.'); return }
     a.playEffect('dual-rumble', { duration: 600, strongMagnitude: strong, weakMagnitude: weak })
@@ -90,7 +109,18 @@
       <div class="h1">Controller test</div>
       <div class="sub">Press buttons, move the sticks and pull the triggers. Everything lights up as it reacts.</div>
     </div>
-    <div class="who lg-inset quiet" class:ok={on}><i></i>{on ? name : 'Waiting for a controller'}</div>
+    <div class="side">
+      <div class="who lg-inset quiet" class:ok={on}><i></i>{on ? name : 'Waiting for a controller'}</div>
+      <div class="via" class:warn={silent}>
+        {#if silent}
+          {culprits.length ? tf('Nothing arrives from the controller. Possibly held by {0}.', culprits.join(', ')) : tr('Nothing arrives from the controller yet. Press a button, or switch it off and on.')}
+        {:else if via !== 'none'}
+          {tf('Input via: {0}', via === 'hid' ? tr('Direct (HID)') : via === 'web' ? tr('System') : tr('Direct (HID) and System'))}
+        {:else if padsrc.native}
+          {tf('Input via: {0}', tr('Direct (HID)'))}
+        {/if}
+      </div>
+    </div>
   </header>
 
   <div class="stage">
@@ -127,28 +157,41 @@
         <div class="card lg-inset">
           <div class="cap lg-cap">Touchpad</div>
           <div class="tpv">{#each tp.points as f, i (i)}<span>{i === 0 ? 'Finger 1' : 'Finger 2'}<b>{f ? `${Math.round(f[0] * 100)} , ${Math.round(f[1] * 100)}` : '-'}</b></span>{/each}</div>
-          {#if !tp.kind}<div class="muted">{inApp ? 'Rest a finger on the touchpad to see where it is.' : 'Touch positions need the Obsydyn app; pressing the pad works everywhere.'}</div>{/if}
+          {#if needsFull}
+            <div class="muted">{tr('After this, some games do not see the controller until it is switched off and on.')}</div>
+            <button class="lg-pill sm" data-f onclick={() => setP('bt_mode', 'everything')}>{tr('Turn on motion and touchpad')}</button>
+          {:else if !tp.kind}<div class="muted">{inApp ? 'Rest a finger on the touchpad to see where it is.' : 'Touch positions need the Obsydyn app; pressing the pad works everywhere.'}</div>{/if}
         </div>
         <div class="card lg-inset">
           <div class="cap lg-cap">Motion</div>
           {#if mo}
             <div class="tpv"><span>Tilt forward<b>{Math.round(mo.pitch)}°</b></span><span>Tilt sideways<b>{Math.round(mo.roll)}°</b></span><span>Turning<b>{Math.round(mo.turn)}°/s</b></span></div>
             <div class="lvl"><button class="lg-pill sm" data-f onclick={setLevel}>Set as level</button><span class="muted">{leveled ? 'Level taken from how it rested at the start.' : 'Hold it still, it levels itself.'}</span></div>
+          {:else if needsFull}<div class="muted">{tr('Motion needs the full controller features over Bluetooth.')}</div>
           {:else}<div class="muted">{inApp || tp.kind ? 'Move the controller; the drawing follows it.' : 'Motion needs the Obsydyn app.'}</div>{/if}
+        </div>
+      {/if}
+      {#if btst.bt && btst.enhanced}
+        <div class="card lg-inset">
+          <div class="cap lg-cap">{tr('Reset controller for games')}</div>
+          <div class="muted">{tr('Disconnects the controller (it stays paired). Press the PS button afterwards to connect it again.')}</div>
+          <button class="lg-pill sm" data-f onclick={btReset}>{tr('Reset controller for games')}</button>
         </div>
       {/if}
       <div class="card lg-inset">
         <div class="cap lg-cap">Last presses</div>
         <div class="log">{#each log as l, i (l + i)}<span class="pill lg-inset" class:new={i === 0}>{l}</span>{:else}<span class="muted">Nothing yet</span>{/each}</div>
       </div>
-      <div class="acts">
+    </aside>
+  </div>
+  <footer>
+    <div class="hint">Hold View and Menu for one second to leave with the controller.</div>
+    <div class="acts">
         <button class="lg-pill sm" data-f data-default onclick={() => rumble(0.9, 0.2)}><Icon name="bolt" size={22} />Strong rumble</button>
         <button class="lg-pill sm" data-f onclick={() => rumble(0.2, 0.9)}>Light rumble</button>
         <button class="lg-pill sm pri" data-f onclick={() => closeOv('padtest')}><Icon name="check" size={22} />Done</button>
-      </div>
-      <div class="hint">Hold View and Menu for one second to leave with the controller.</div>
-    </aside>
-  </div>
+    </div>
+  </footer>
 </div>
 
 <style>
@@ -162,8 +205,14 @@
   .who i { width: 11px; height: 11px; border-radius: 50%; background: #8a8fa8; animation: blink 1.4s ease-in-out infinite; }
   .who.ok { color: var(--ink); } .who.ok i { background: var(--lg-ok, #4ade80); box-shadow: 0 0 14px #4ade80; animation: none; }
   @keyframes blink { 50% { opacity: 0.3; } }
-  .stage { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 600px); gap: clamp(24px, 3vw, 56px); align-items: center; }
-  .art { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; height: 100%; }
+  /* the cards scroll inside the stage; the drawing stays in view beside them, and the buttons below never leave the screen */
+  .stage { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 600px); gap: clamp(24px, 3vw, 56px); align-items: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scroll-padding: 12px; padding: 4px 6px 4px 0; }
+  .art { position: sticky; top: 0; align-self: start; display: grid; place-items: center; min-width: 0; min-height: 0; height: min(100%, 72vh); }
+  .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 6px; }
+  .side .who { margin-top: 0; }
+  .via { color: var(--dim); font-size: 0.95rem; text-align: right; max-width: 460px; min-height: 1.3em; }
+  .via.warn { color: #ffcf8a; }
+  footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 600px); gap: clamp(24px, 3vw, 56px); align-items: center; }
   .art :global(svg.pad) { width: 100%; height: 100%; max-height: 100%; }
   .tpv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
   .tpv span { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 0.95rem; }
@@ -172,7 +221,7 @@
   .ring { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 123, 255, 0.18); box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.5); animation: ping 2s ease-out infinite; margin-bottom: 6px; }
   @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.45); } 100% { box-shadow: 0 0 0 26px rgba(139, 123, 255, 0); } }
   .h3 { font-size: 1.5rem; font-weight: 700; }
-  aside { display: flex; flex-direction: column; gap: clamp(8px, 1.5vh, 16px); min-width: 0; max-height: 100%; }
+  aside { display: flex; flex-direction: column; gap: clamp(8px, 1.5vh, 16px); min-width: 0; }
   .card { border-radius: 32px; padding: clamp(12px, 2vh, 22px) clamp(18px, 1.6vw, 26px); display: flex; flex-direction: column; gap: clamp(8px, 1.3vh, 14px); }
   .lvl { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .lvl .muted { font-size: 0.9rem; }

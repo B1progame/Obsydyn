@@ -4,6 +4,7 @@
 import { api, type DlJob, type DlTools, type DlDrive, type DlOwned, type DlConfig } from './api'
 import { app, gs, gbool, setG, toast, rescan } from './state.svelte'
 import { appUpd, updBar, updStep } from './appupdates.svelte'
+import { tr, tf } from './lang.svelte'
 
 export const dl = $state({
   jobs: [] as DlJob[],
@@ -33,18 +34,18 @@ export function etaText(s: number | null) {
 
 /** The line under a game's name: size, speed and time left while it runs, or why it waits. */
 export function detail(r: Row): string {
-  if (r.state === 'done') return 'Installed'
-  if (r.state === 'canceled') return 'Cancelled'
-  if (r.state === 'failed') return r.note || 'Did not finish'
-  if (r.state === 'paused') return r.note || (r.total ? `Paused at ${Math.round((r.pct ?? 0) * 100)}%` : 'Paused')
-  if (r.state === 'queued') return r.note || 'Waiting'
+  if (r.state === 'done') return tr('Installed')
+  if (r.state === 'canceled') return tr('Cancelled')
+  if (r.state === 'failed') return tr(r.note || 'Did not finish')
+  if (r.state === 'paused') return tr(r.note || (r.total ? tf('Paused at {0}%', Math.round((r.pct ?? 0) * 100)) : 'Paused'))
+  if (r.state === 'queued') return tr(r.note || 'Waiting')
   const parts: string[] = []
-  if (r.total > 0) parts.push(`${size(r.got)} of ${size(r.total)}`)
+  if (r.total > 0) parts.push(tf('{0} of {1}', size(r.got), size(r.total)))
   else if (r.pct !== null) parts.push(Math.round(r.pct * 100) + '%')
   if (r.speed > 0) parts.push(speedText(r.speed))
   const left = r.eta ? etaText(r.eta) : ''
-  if (left) parts.push(left + ' left')
-  return parts.join('  ·  ') || 'Starting…'
+  if (left) parts.push(tf('{0} left', left))
+  return parts.join('  ·  ') || tr('Starting…')
 }
 
 const fromJob = (j: DlJob): Row => ({ id: j.id, title: j.title, store: j.store, kind: 'game', state: j.state, pct: j.total > 0 ? Math.min(1, j.got / j.total) : j.pct > 0 ? j.pct : j.state === 'active' ? null : 0, got: j.got, total: j.total, speed: j.speed, eta: j.eta, note: j.note, dir: j.dir, external: j.external, job: j })

@@ -8,7 +8,7 @@
   import WrappedYears from './WrappedYears.svelte'
   import { app, byId, closeOv, profile, srcLabel } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
-  import { locale, tr } from './lang.svelte'
+  import { locale, tr, tf } from './lang.svelte'
   import { duration } from './i18n'
   import { tro, loadTrophies } from './trophies.svelte'
   import { stats, loadLog, perDay, perWeek, heat, allStats, gameStat, cumulative, hrs, dayStart, addDays, type Item } from './stats.svelte'
@@ -29,12 +29,14 @@
   const sessWord = (n: number) => `${n} ${n === 1 ? tr('session') : tr('sessions')}`
   const val = (s: number) => (s >= 30 ? hrs(s) : tr('no play'))
 
+  const rows = $derived(allStats(log))
   // numbers for the tiles
   const scope = $derived(game ? log.filter(s => s.g === game.id) : log)
   const days30 = $derived(perDay(log, 30, game?.id ?? ''))
   const last30 = $derived(days30.reduce((n, d) => n + d.secs, 0))
   const tracked = $derived(scope.reduce((n, s) => n + s.secs, 0))
-  const total = $derived(game ? one!.total : Object.values(app.secs).reduce((n, s) => n + s, 0))
+  // the tile must agree with the games listed below it: the larger of the saved totals and the sum of the rows
+  const total = $derived(game ? one!.total : Math.max(Object.values(app.secs).reduce((n, s) => n + s, 0), rows.reduce((n, r) => n + r.total, 0)))
   const longest = $derived(Math.max(0, ...scope.map(s => s.secs)))
   const avg = $derived(scope.length ? tracked / scope.length : 0)
 
@@ -44,7 +46,6 @@
   const grid = $derived(heat(log, game?.id ?? ''))
 
   // games
-  const rows = $derived(allStats(log))
   const topRows = $derived(rows.slice(0, 8))
   const topMax = $derived(Math.max(1, ...topRows.map(r => r.total)))
   let all = $state(false)
@@ -88,7 +89,7 @@
     if (!game) return []
     const byDay = new Map<number, number>()
     for (const c of cumulative(log, game.id)) byDay.set(dayStart(c.at), c.total)
-    return [...byDay].map(([at, v]) => ({ v, at: at + 43200, tip: `${fmtDay(at)}: ${hrs(v)} ${tr('in total')}` }))
+    return [...byDay].map(([at, v]) => ({ v, at: at + 43200, tip: tf('{0}: {1} in total', fmtDay(at), hrs(v)) }))
   })
   const gTrophies = $derived(gt ? gt.list : [])
   const gDone = $derived(gTrophies.filter(t => t.earned !== null).length)
@@ -115,7 +116,7 @@
     </div>
     <p class="note muted">
       {#if !log.length}{tr('Sessions are counted from when you play through Obsydyn. Charts fill in after your next play.')}
-      {:else if tracked < total - 600}{tr('Obsydyn saw')} {duration(tracked)} {tr('of this time, since')} {fmtShort(Math.min(...log.map(s => s.start)))}. {tr('The rest comes from your launchers, which do not say when you played.')}
+      {:else if tracked < total - 600}{tf('Obsydyn saw {0} of this time, since {1}.', duration(tracked), fmtShort(Math.min(...log.map(s => s.start))))} {tr('The rest comes from your launchers, which do not say when you played.')}
       {:else}{tr('Sessions are counted from when you play through Obsydyn.')}{/if}
     </p>
 
@@ -214,19 +215,19 @@
       </div>
 
       <div class="panel glass wide">
-        <div class="ph"><span class="h3">{tr('Trophies over time')}</span><span class="muted">{dated.length ? `${dated.length} ${tr('with a date')}` : ''}</span></div>
+        <div class="ph"><span class="h3">{tr('Trophies over time')}</span><span class="muted">{dated.length ? tf('{0} with a date', dated.length) : ''}</span></div>
         {#if !tro.list}<div class="muted none">{tr('Reading your achievements…')}</div>
         {:else if dated.length > 1}
           <Chart kind="line" unit="count" items={trophyItems} domain={trophyDomain} ticks={ticksFor(trophyDomain)} height={220} label={tr('Trophies unlocked over time')} idle={tr('Step through the points to read the running total')} />
         {:else}<div class="muted none">{tr('Trophies with a date show up here as you earn them.')}</div>{/if}
-        {#if undated}<div class="muted small">{undated} {tr('earlier trophies have no date and are not drawn.')}</div>{/if}
+        {#if undated}<div class="muted small">{tf('{0} earlier trophies have no date and are not drawn.', undated)}</div>{/if}
       </div>
     {/if}
   </div>
 </div>
 
 <style>
-  .sp { position: absolute; inset: 0; z-index: 64; background: radial-gradient(80% 70% at 75% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(6, 7, 14, 0.9), rgba(4, 5, 10, 0.97)); backdrop-filter: blur(30px); display: flex; flex-direction: column; padding: 64px 96px 0; gap: 20px; animation: in 0.4s var(--ease); }
+  .sp { position: absolute; inset: 0; z-index: 64; background: radial-gradient(80% 70% at 75% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(6, 7, 14, 0.9), rgba(4, 5, 10, 0.97)); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; padding: 64px 96px 0; gap: 20px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; transform: translateY(14px); } }
   header { display: flex; align-items: center; gap: 24px; }
   .ttl { flex: 1; min-width: 0; }

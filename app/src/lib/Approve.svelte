@@ -30,7 +30,8 @@
 </div>
 
 <style>
-  .ap { position: absolute; inset: 0; z-index: 75; background: rgba(4, 5, 9, 0.86); backdrop-filter: blur(40px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
-  .h1 { font-size: 2.6rem; text-align: center; max-width: 1100px; }
-  .acts { display: flex; gap: 16px; }
+  .ap { position: absolute; inset: 0; z-index: 75; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding: 0 48px; box-sizing: border-box; animation: in 0.35s var(--ease); }
+  @keyframes in { from { opacity: 0; } }
+  .h1 { font-size: 2.6rem; line-height: 1.15; text-align: center; max-width: 1100px; text-wrap: balance; overflow-wrap: anywhere; }
+  .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
 </style>

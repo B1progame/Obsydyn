@@ -6,7 +6,8 @@
   import { tr, tf } from './lang.svelte'
   import { api } from './api'
   import { openPtSetup } from './tricksui.svelte'
-  import { tl, TEXT, ORDER, loadTools, askTools, startTools, bytes, sizeOf, fetchable, jobLine } from './toolsui.svelte'
+  import { logos, loadLogos, FALLBACK_ICON } from './extralogos.svelte'
+  import { tl, TEXT, ORDER, loadTools, askTools, startTools, bytes, sizeOf, fetchable, jobLine, isDriver } from './toolsui.svelte'
 
   const rows = $derived(ORDER.map(id => tl.tools.find(t => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t))
   const todo = $derived(fetchable())
@@ -14,20 +15,21 @@
   const busy = $derived(tl.job.active)
   let armed = $state('')
   $effect(() => { loadTools() })
+  $effect(() => { loadLogos(rows) })
 
   function stateText(t: (typeof rows)[number]): string {
-    if (t.state === 'ready') return t.source === 'own' ? tr('Ready, fetched by Obsydyn') : t.source === 'umu' ? tr('Included with umu-launcher') : t.source === 'flatpak' ? tr('Ready, as a Flatpak') : tr('Ready')
+    if (t.state === 'ready') return t.source === 'own' ? tr('Ready, fetched by Obsydyn') : t.source === 'umu' ? tr('Included with umu-launcher') : t.source === 'flatpak' ? tr('Ready, as a Flatpak') : t.source === 'game' ? tr('Fetched for each game that uses it') : tr('Ready')
     if (t.state === 'update') return tf('Update available: {0}', t.latest)
     return tr('Not installed')
   }
-  const ver = (t: (typeof rows)[number]) => (t.version && t.state !== 'missing' && (t.source === 'own' || t.id === 'ge-proton') ? ' · ' + t.version : '')
+  const ver = (t: (typeof rows)[number]) => (t.version && t.state !== 'missing' && (t.source === 'own' || t.id === 'ge-proton' || t.admin) ? ' · ' + t.version : '')
   const detail = (t: (typeof rows)[number]) => tr(TEXT[t.id]?.what ?? '') + ' ' + stateText(t) + ver(t) + '.'
   const steps = (t: (typeof rows)[number]) => (t.state === 'missing' && t.blocker ? tr(TEXT[t.id]?.steps ?? '') : '')
 
   async function remove(id: string) {
     if (armed !== id) { armed = id; toast(tr('Press again to remove it'), 3500); setTimeout(() => { if (armed === id) armed = '' }, 3500); return }
     armed = ''
-    try { await api.toolsRemove(id); toast(tr('Removed')); loadTools(false) } catch (e) { toast(tr(String(e)), 5000) }
+    try { await api.toolsRemove(id); toast(isDriver(id) ? tr('The uninstaller is open. Finish it there, then come back here.') : tr('Removed'), isDriver(id) ? 7000 : undefined); loadTools(false) } catch (e) { toast(tr(String(e)), 5000) }
   }
 </script>
 
@@ -38,20 +40,20 @@
   {@const mine = busy && (tl.job.id === t.id)}
   {@const queued = busy && tl.job.left.includes(t.id)}
   {#if mine}
-    <Row label={TEXT[t.id].name} desc={jobLine(tl.job)} kind="button" value="Cancel" bar={tl.job.phase === 'verify' || tl.job.phase === 'place' ? null : tl.job.fraction} onclick={() => api.toolsCancel()} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={jobLine(tl.job)} kind="button" value="Cancel" bar={tl.job.phase === 'verify' || tl.job.phase === 'place' ? null : tl.job.fraction} onclick={() => api.toolsCancel()} />
   {:else if queued}
-    <Row label={TEXT[t.id].name} desc={tr('Waiting for the others')} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={tr('Waiting for the others')} />
   {:else if t.id === 'protontricks' && t.state === 'missing' && !t.blocker}
-    <Row label={TEXT[t.id].name} desc={detail(t)} kind="button" value={tr('Set up') + ' · ' + sizeOf(t)} disabled={busy} onclick={openPtSetup} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={detail(t)} kind="button" value={tr('Set up') + ' · ' + sizeOf(t)} disabled={busy} onclick={openPtSetup} />
   {:else if t.state === 'missing' && t.installable}
-    <Row label={TEXT[t.id].name} desc={detail(t)} kind="button" value={tr('Download') + (sizeOf(t) ? ' · ' + sizeOf(t) : '')} disabled={busy} onclick={() => askTools([t.id], 'plan')} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={detail(t)} kind="button" value={(t.admin ? tr('Install') : tr('Download')) + (sizeOf(t) ? ' · ' + sizeOf(t) : '')} disabled={busy} onclick={() => askTools([t.id], 'plan')} />
   {:else if t.state === 'update'}
-    <Row label={TEXT[t.id].name} desc={detail(t)} kind="button" value={tr('Update') + (sizeOf(t) ? ' · ' + sizeOf(t) : '')} disabled={busy} onclick={() => askTools([t.id], 'plan')} />
-    {#if t.removable}<Row label={tf('Remove {0}', TEXT[t.id].name)} desc={tr('Only what Obsydyn fetched is removed.')} kind="button" value={armed === t.id ? 'Press again' : 'Remove'} disabled={busy} onclick={() => remove(t.id)} />{/if}
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={detail(t)} kind="button" value={tr('Update') + (sizeOf(t) ? ' · ' + sizeOf(t) : '')} disabled={busy} onclick={() => askTools([t.id], 'plan')} />
+    {#if t.removable}<Row label={tf('Remove {0}', TEXT[t.id].name)} desc={t.admin ? tr('Windows opens the uninstaller of the program and asks for your permission.') : tr('Only what Obsydyn fetched is removed.')} kind="button" value={armed === t.id ? 'Press again' : 'Remove'} disabled={busy} onclick={() => remove(t.id)} />{/if}
   {:else if t.state === 'ready' && t.removable}
-    <Row label={TEXT[t.id].name} desc={detail(t)} kind="button" value={armed === t.id ? 'Press again' : 'Remove'} disabled={busy} onclick={() => remove(t.id)} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={detail(t)} kind="button" value={armed === t.id ? 'Press again' : 'Remove'} disabled={busy} onclick={() => remove(t.id)} />
   {:else}
-    <Row label={TEXT[t.id].name} desc={[detail(t), steps(t)].filter(Boolean).join(' ')} value={t.state === 'ready' ? 'Ready' : 'Missing'} />
+    <Row label={TEXT[t.id].name} logo={logos[t.id]} icon={FALLBACK_ICON[t.id]} desc={[detail(t), steps(t)].filter(Boolean).join(' ')} value={t.state === 'ready' ? 'Ready' : 'Missing'} />
   {/if}
 {/each}
 {#if tl.job.error && !busy}<Row label="The last download failed" desc={tr(tl.job.error)} />{/if}

@@ -10,6 +10,15 @@ export const trigKey = (id: string) => 'trig:' + id
 export const rumbleKey = (id: string) => 'rumble:' + id
 export const kbmKey = (id: string) => 'kbm:' + id
 
+/** Per game over Bluetooth on Windows: '' automatic, 'bridge' always through the virtual controller, 'original' the real pad, no bridge. */
+export const btGameKey = (id: string) => 'btgame:' + id
+export const BT_GAME: [string, string][] = [['', 'Automatic'], ['bridge', 'Virtual controller'], ['original', 'Original controller']]
+/** "Controller over Bluetooth": 'everything' or 'buttons'. Unanswered ('') is "only buttons" on Windows (some games cannot read the full report) and "everything" on Linux (the kernel driver always uses it). */
+export function btModeOf(linux: boolean): 'everything' | 'buttons' {
+  const v = pv('bt_mode', '')
+  return v === 'everything' || v === 'buttons' ? v : linux ? 'everything' : 'buttons'
+}
+
 export type GameFx = { trig: string; rumble: number; kbm: boolean }
 export const NO_FX: GameFx = { trig: 'off', rumble: 100, kbm: false }
 export function gameFx(id: string | null | undefined): GameFx {

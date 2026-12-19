@@ -6,7 +6,7 @@
   import { app, byId, gs, profile } from './state.svelte'
   import { api, type Friend } from './api'
   import { players } from './players.svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
   let { localOnly = false }: { localOnly?: boolean } = $props()
 
   let friends = $state<Friend[]>([])
@@ -31,7 +31,7 @@
     {#each local as p (p.name)}
       <span class="chip lg-inset quiet"><span class="av"><Avatar id={p.id} name={p.name} /></span><span class="tx"><b>{p.name}</b><small>{tr('Here, playing')} {title}</small></span></span>
     {/each}
-    {#if guests}<span class="chip lg-inset quiet"><span class="tx"><b>{guests === 1 ? tr('A guest') : guests + ' ' + tr('guests')}</b><small>{tr('Here, playing')} {title}</small></span></span>{/if}
+    {#if guests}<span class="chip lg-inset quiet"><span class="tx"><b>{guests === 1 ? tr('A guest') : tf('{0} guests', guests)}</b><small>{tr('Here, playing')} {title}</small></span></span>{/if}
     {#if !localOnly}
       {#each online.slice(0, 8) as f (f.id)}
         <span class="chip lg-inset quiet"><span class="av">{#if f.avatar}<img src={f.avatar} alt="" />{:else}{f.name[0]}{/if}<i class="dot"></i></span><span class="tx"><b>{f.name}</b><small>{f.game}</small></span></span>

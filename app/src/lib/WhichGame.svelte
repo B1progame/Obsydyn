@@ -81,7 +81,7 @@
 <style>
   .wg { z-index: 70; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1500px; height: 900px; padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 20px; }
+  .panel { width: 1500px; max-width: calc(100vw - 64px); box-sizing: border-box; height: 900px; max-height: calc(100vh - 64px); padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 20px; }
   .top { display: flex; align-items: center; gap: 22px; padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   .top .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 520px; }

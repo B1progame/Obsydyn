@@ -6,7 +6,7 @@
   import Row from './Row.svelte'
   import ProgressBar from './ProgressBar.svelte'
   import AskText from './AskText.svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
   import { api, type Candidate, type Suggestion } from './api'
   import { app, byId, closeOv, rescan, toast, playGame } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -47,7 +47,7 @@
     try {
       const id = await api.addGame(title.trim() || best.title, best.exe, '')
       await rescan()
-      toast(`${title || best.title} ${tr('was added')}`)
+      toast(tf('{0} was added', title || best.title))
       closeOv('addgame')
       const g = byId(id)
       if (play && g) playGame(g)
@@ -106,7 +106,7 @@
 
 <style>
   .ag { z-index: 70; }
-  .panel { width: 1180px; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 980px; }
+  .panel { width: 1180px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 980px; max-height: calc(100vh - 64px); }
   header { display: flex; align-items: center; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto; padding: 4px; }
   .wait { padding: 60px 20px; }
@@ -116,4 +116,10 @@
   .rw { font-size: 1rem; color: var(--faint); }
   .acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .sp { flex: 1; }
+  /* shared panel rhythm: a quiet header rule, one clear primary, calmer secondary */
+  header { padding-bottom: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); margin-bottom: 2px; }
+  header :global(.lg-orb) { --s: 84px; flex: none; }
+  .acts { padding-top: 22px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .acts :global(.lg-pill.pri) { height: 64px; padding: 0 34px; font-size: 1.1875rem; }
+  .acts :global(.lg-pill.sm:not(.pri)) { height: 54px; padding: 0 24px; font-size: 1.0625rem; }
 </style>

@@ -3,19 +3,22 @@
 // and from trophy dates. A launcher's own hour total has no dates, so it is only used (and says so) when the log has
 // nothing for the year. Nothing here is guessed: a card with no data behind it is left out. The sums themselves are in
 // wrapcalc.ts (pure, tested); this file hands them what the app knows and adds the words.
-import { app, byId, openOv, pid, profile, pv, setP } from './state.svelte'
+import { app, byId, favs, openOv, pid, profile, pv, setP } from './state.svelte'
 import { baseKey, baseReady, makeBase, needsBase, parseBase, yearlyTotals } from './wrapbase'
 import { tro, loadTrophies, loadSessions, tierOf, rarityOf } from './trophies.svelte'
 import { stats, loadLog } from './stats.svelte'
 import { seenAt, metaOf } from './libmeta.svelte'
-import { tr, tf } from './lang.svelte'
+import { tr, tf as tf0, raw } from './lang.svelte'
+/** exact lookup, marked as translated so the page's second tr() round cannot pattern-match it half-translated */
+const tf = (key: string, ...parts: unknown[]): string => raw(tf0(key, ...parts))
 import { hrs, fmt, count } from './wrapfmt'
 import { native, api } from './api'
-import { calcWrapped, cardsOf, PARTS, type CalcIn, type Wrap } from './wrapcalc'
+import { calcWrapped, cardsOf, readiness, PARTS, NEED_SECS, type CalcIn, type Wrap, type Readiness } from './wrapcalc'
 import type { Game } from './types'
 
-export { PARTS }
-export type { Part, CardId, WTop, WTrophy, WLauncher, WGenre, Wrap } from './wrapcalc'
+export { PARTS, NEED_SECS }
+export type { Part, CardId, WTop, WTrophy, WLauncher, WGenre, Wrap, Human } from './wrapcalc'
+export { otherMonths } from './wrapcalc'
 
 export const wrapped = $state({ year: 0 })
 
@@ -78,23 +81,45 @@ function gather(year: number): CalcIn {
   return {
     year, now,
     log: stats.log,
-    games: app.games.map(g => ({ id: g.id, source: g.source })),
+    games: app.games.map(g => ({ id: g.id, source: g.source, title: g.title })),
+    // the person's own say: setting `wrapgame:<id>` to yes or no overrides the rule on what is a game
+    gameFlag: id => { const v = pv('wrapgame:' + id, ''); return v === 'yes' || v === 'no' ? v : '' },
     secs: app.secs,
     yearTotals: () => yearlyTotals(year, now, app.secs, y => parseBase(pv(baseKey(y)), y)),
     trophies: (tro.list ?? []).map(g => ({ game: g.game, list: g.list.map(t => ({ earned: t.earned, name: t.name, icon: t.icon, tier: tierOf(g.game, t), pct: rarityOf(g.game, t) })) })),
     seen,
     genreOf: id => metaOf(id).genre,
+    yearOf: id => parseInt(metaOf(id).year, 10) || 0,
+    lastPlayedOf: id => { const g = byId(id); if (!g || !/^\d{4}-\d\d-\d\d/.test(g.lastPlayed)) return 0; const t = new Date(g.lastPlayed).getTime(); return Number.isFinite(t) ? t / 1000 : 0 },
+    favs: favs(),
     name: profile()?.name ?? '',
   }
 }
 
-/** All the numbers for one year of the active profile, or null when there is nothing at all to say. */
-export function buildWrapped(year: number): Wrap | null {
+function calc(year: number): Wrap | null {
   let inp = gather(year)
   // the browser preview's test sets (the build used for screenshots) can swap what the sums are given
   if (qa.patch) inp = qa.patch(inp)
-  const w = calcWrapped(inp)
+  return calcWrapped(inp)
+}
+
+/** Whether this year's review can be told now, and if not, why: what the info page says. year 0 is all the time so far. */
+export type WrapInfo = Readiness & { year: number; lifetime: number; years: number[]; opens: Date | null }
+export function wrapInfo(year: number): WrapInfo {
+  const now = new Date()
+  const w = calc(year)
+  const anyData = !!w && (w.secs > 0 || w.allTime > 0 || w.tro.n > 0)
+  const r = readiness(w, year, now, anyData, devFlag())
+  const all = year === 0 ? w : calc(0)
+  const ys = wrappedYears().filter(y => y !== year && buildWrapped(y))
+  return { ...r, year, lifetime: all?.allTime ?? 0, years: ys, opens: null }
+}
+
+/** All the numbers for one year of the active profile (year 0: all the time so far), or null when it cannot be told yet. */
+export function buildWrapped(year: number): Wrap | null {
+  const w = calc(year)
   if (!w) return null
+  if (readiness(w, year, new Date(), true, devFlag()).state !== 'ready') return null
   w.style = personality(w)
   w.cards = cardsOf(w)
   // nothing but the introduction and the end: nothing to review
@@ -103,26 +128,34 @@ export function buildWrapped(year: number): Wrap | null {
 
 /** A play style from simple rules on the person's own numbers; the first rule that fits wins, and it says why. */
 function personality(w: Wrap): Wrap['style'] {
-  if (!w.dated || w.sessions < 8 || w.secs < 3 * 3600) return null
-  const share = (i: number) => (w.secs ? w.parts[i].secs / w.secs : 0)
+  if (w.all) return null
   const pct = (x: number) => fmt(Math.round(x * 100))
+  const topShare = w.top[0] ? w.top[0].secs / Math.max(1, w.dated ? w.secs : w.allTime) : 0
+  if (w.finished.length >= 2) return { id: 'completionist', title: tf('Completionist'), icon: 'trophy', why: tf('You finished {0} this year.', count(w.finished.length, 'game')) }
+  if (!w.dated) {
+    // no dated hours: only what the launchers, the library and the trophies say
+    if (w.tro.n >= 60) return { id: 'hunter', title: tf('Trophy Hunter'), icon: 'trophy', why: tf('You earned {0} this year.', count(w.tro.n, 'trophy')) }
+    if (topShare >= 0.4 && w.top[0].secs >= 20 * 3600) return { id: 'loyal', title: tf('Loyalist'), icon: 'heart', why: tf('{0}% of all your hours went into one game.', pct(topShare)) }
+    if (w.played >= 12) return { id: 'explorer', title: tf('Explorer'), icon: 'globe', why: tf('You have played {0}, over all the years.', count(w.played, 'game')) }
+    return null
+  }
+  if (w.sessions < 8 || w.secs < 3 * 3600) return null
+  const share = (i: number) => (w.secs ? w.parts[i].secs / w.secs : 0)
   const avg = w.secs / Math.max(1, w.sessions)
-  const topShare = w.top[0] && w.secs ? w.top[0].secs / w.secs : 0
-  if (w.finished.length >= 2) return { id: 'completionist', title: tr('Completionist'), icon: 'trophy', why: tf('You finished {0} this year.', count(w.finished.length, 'game')) }
-  if (share(3) >= 0.35) return { id: 'owl', title: tr('Night Owl'), icon: 'moon', why: tf('{0}% of your hours came between 10 pm and 5 am.', pct(share(3))) }
-  if (share(0) >= 0.4) return { id: 'bird', title: tr('Early Bird'), icon: 'sun', why: tf('{0}% of your hours came between 5 am and noon.', pct(share(0))) }
-  if (avg >= 2 * 3600) return { id: 'marathon', title: tr('Marathoner'), icon: 'clock', why: tf('Your average session lasted {0}.', hrs(avg)) }
-  if (w.streak.best >= 14) return { id: 'streaker', title: tr('Streaker'), icon: 'bolt', why: tf('You played {0} in a row.', count(w.streak.best, 'day')) }
-  if (topShare >= 0.5 && w.top[0].secs >= 20 * 3600) return { id: 'loyal', title: tr('Loyalist'), icon: 'heart', why: tf('{0}% of your year went into one game.', pct(topShare)) }
-  if (w.weekendShare >= 0.55) return { id: 'weekend', title: tr('Weekend Warrior'), icon: 'calendar', why: tf('{0}% of your hours were on a Saturday or Sunday.', pct(w.weekendShare)) }
-  if (w.played >= 10 || (w.played >= 6 && topShare < 0.3)) return { id: 'explorer', title: tr('Explorer'), icon: 'globe', why: tf('You played {0} this year.', count(w.played, 'game')) }
-  return { id: 'steady', title: tr('Steady Player'), icon: 'chart', why: tf('You played on {0} of the year.', count(w.days, 'day')) }
+  if (share(3) >= 0.35) return { id: 'owl', title: tf('Night Owl'), icon: 'moon', why: tf('{0}% of your hours came between 10 pm and 5 am.', pct(share(3))) }
+  if (share(0) >= 0.4) return { id: 'bird', title: tf('Early Bird'), icon: 'sun', why: tf('{0}% of your hours came between 5 am and noon.', pct(share(0))) }
+  if (avg >= 2 * 3600) return { id: 'marathon', title: tf('Marathoner'), icon: 'clock', why: tf('Your average session lasted {0}.', hrs(avg)) }
+  if (w.streak.best >= 14) return { id: 'streaker', title: tf('Streaker'), icon: 'bolt', why: tf('You played {0} in a row.', count(w.streak.best, 'day')) }
+  if (topShare >= 0.5 && w.top[0].secs >= 20 * 3600) return { id: 'loyal', title: tf('Loyalist'), icon: 'heart', why: tf('{0}% of your year went into one game.', pct(topShare)) }
+  if (w.weekendShare >= 0.55) return { id: 'weekend', title: tf('Weekend Warrior'), icon: 'calendar', why: tf('{0}% of your hours were on a Saturday or Sunday.', pct(w.weekendShare)) }
+  if (w.played >= 10 || (w.played >= 6 && topShare < 0.3)) return { id: 'explorer', title: tf('Explorer'), icon: 'globe', why: tf('You played {0} this year.', count(w.played, 'game')) }
+  return { id: 'steady', title: tf('Steady Player'), icon: 'chart', why: tf('You played on {0} of the year.', count(w.days, 'day')) }
 }
 
 /** Test hook of the preview builds (never in a release): lets a script swap the sums' input, or reach the app's state. */
 export const qa: { patch: ((i: CalcIn) => CalcIn) | null } = { patch: null }
 if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.MODE === 'qa')) {
-  ;(window as unknown as Record<string, unknown>).__wrapQA = { qa, app, stats, tro, wrapped, openWrapped, buildWrapped, loadWrappedData }
+  ;(window as unknown as Record<string, unknown>).__wrapQA = { qa, app, stats, tro, wrapped, openWrapped, buildWrapped, wrapInfo, loadWrappedData }
 }
 
 // ---- the accent colour of a game's art ----

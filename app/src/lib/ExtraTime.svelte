@@ -36,7 +36,7 @@
       <button class="lg-pill" data-f data-default onclick={() => add(15)}>15 minutes</button>
       <button class="lg-pill" data-f onclick={() => add(30)}>30 minutes</button>
       <button class="lg-pill" data-f onclick={() => add(60)}>60 minutes</button>
-      <button class="lg-pill" data-f onclick={close}>Cancel</button>
+      <button class="lg-pill quiet" data-f onclick={close}>Cancel</button>
     {/snippet}
   </Sheet>
 {/if}

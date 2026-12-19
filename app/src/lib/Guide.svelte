@@ -282,9 +282,9 @@
   .cnt { display: flex; align-items: center; gap: 12px; font-size: 1.375rem; font-weight: 600; color: #7ee2a8; }
 
   /* the tour card */
-  .dock { position: absolute; left: 200px; right: 200px; bottom: 56px; padding: 36px 48px 40px; display: flex; align-items: center; justify-content: space-between; gap: 60px; overflow: hidden; }
-  .dl { max-width: 960px; display: flex; flex-direction: column; gap: 10px; }
-  .dt { font-size: 2.25rem; font-weight: 720; letter-spacing: -0.02em; }
+  .dock { position: absolute; left: max(48px, calc((100% - 1520px) / 2)); right: max(48px, calc((100% - 1520px) / 2)); bottom: 56px; padding: 36px 48px 40px; display: flex; align-items: center; justify-content: space-between; gap: 60px; overflow: hidden; }
+  .dl { max-width: 960px; min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+  .dt { font-size: 2.25rem; font-weight: 720; letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
   .dp { margin: 0; font-size: 1.25rem; line-height: 1.5; color: var(--dim); }
   .da { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
   .da .sub { margin-left: 0; }

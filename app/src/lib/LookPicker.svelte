@@ -6,7 +6,7 @@
   import { app, gs, closeOv, openOv, setLook, lookOf, toast } from './state.svelte'
   import { openSite } from './web.svelte'
   import { api, type ArtChoices, type WebPic, type SgdbGame } from './api'
-  import { searchName, imageQuery } from './artname'
+  import { searchName, searchNames, imageQuery, exactHit } from './artname'
   import { setG } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { onMount } from 'svelte'
@@ -15,6 +15,8 @@
 
   // what pictures are searched under: a Minecraft profile or a version number is not a game name
   const name0 = searchName(app.pic!.g.title, app.pic!.g.source)
+  // a program from the PC's apps starts a game under another name: that name is searched when the title's own finds nothing
+  const alt = searchNames(app.pic!.g.title, app.pic!.g.source, app.pic!.g.native_id).at(-1) ?? name0
   const KINDS = [['tile', 'Cover'], ['hero', 'Background'], ['logo', 'Logo']] as const
   type Kind = (typeof KINDS)[number][0]
   const g = $derived(app.pic!.g)
@@ -63,16 +65,20 @@
     } catch (e) {
       err = String(e)
       status = /not found/i.test(err) ? 'nogame' : 'error'
-      if (status === 'nogame') showGames(sgName)
+      if (status === 'nogame' && !id && alt !== sgName) { sgName = alt; await loadSg(); return }
+      if (status === 'nogame') showGames(sgName, true)
     }
   }
   /** The games SteamGridDB knows under a name, to choose from when the first search found none (or the wrong one). */
-  async function showGames(term: string) {
+  async function showGames(term: string, auto = false) {
     const key = gs('sgdb_key', '')
     if (!key || term.trim().length < 2) return
     sgName = term.trim(); sgBusy = true
     sgGames = await api.sgdbGames(key, sgName).catch(() => [])
     sgBusy = false
+    // a hit with the very same name (case, marks and edition words aside) is taken by itself; the others stay in the list
+    const hit = exactHit(sgName, sgGames)
+    if (hit && auto) { await takeGame(hit); return }
     await tick(); setTimeout(() => focusFirst('.lp .grid [data-f]'), 60)
   }
   function showGamesAgain() { status = 'nogame'; showGames(sgName) }
@@ -213,7 +219,7 @@
           <button class="lg-pill sm" data-f onclick={() => { closeOv('look'); app.settingsCat = 'library'; openOv('settings') }}><Icon name="key" size={22} />Add a key</button></div>
       {:else if status === 'nogame'}
         <div class="note lg-inset"><span class="lg-orb"><Icon name="search" size={28} sw={1.5} /></span>
-          <div class="nt"><div class="h3">{tf('SteamGridDB has no game called {0}', sgName)}</div><div class="lg-sub">{tr('Pick the game it is, or type another name.')}</div></div>
+          <div class="nt"><div class="h3">{tf('SteamGridDB has no game called {0}', sgName.replace(/(^|\s)(\p{L})/gu, (_m, a, b) => a + b.toUpperCase()))}</div><div class="lg-sub">{tr('Pick the game it is, or type another name.')}</div></div>
           <button class="lg-pill sm" data-f onclick={() => (sgAsk = true)}><Icon name="search" size={22} />{tr('Type a name')}</button></div>
         {#if sgBusy}<div class="msg lg-inset quiet">{tr('Looking for games…')}</div>{/if}
         {#each sgGames ?? [] as x (x.id)}
@@ -230,13 +236,13 @@
   </div>
 </div>
 <svelte:window onpaste={onPaste} />
-{#if sgAsk}<AskText title="Name of the game" desc="What SteamGridDB should look for, for example Minecraft" value={sgName} saveLabel="Search" onsave={v => showGames(v)} onclose={() => (sgAsk = false)} />{/if}
+{#if sgAsk}<AskText title="Name of the game" desc="What SteamGridDB should look for, for example Minecraft" value={sgName} saveLabel="Search" onsave={v => showGames(v, true)} onclose={() => (sgAsk = false)} />{/if}
 {#if ask}<AskText title="Search pictures" desc="Words to look for, for example the name of the game" value={query || name0} saveLabel="Search" onsave={find} onclose={() => (ask = false)} />{/if}
 
 <style>
   .lp { z-index: 70; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1640px; height: 920px; padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 24px; }
+  .panel { width: 1640px; max-width: calc(100vw - 64px); box-sizing: border-box; height: 920px; max-height: calc(100vh - 64px); padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 24px; }
   .top { display: flex; align-items: center; gap: 22px; padding-bottom: 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   .top .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 380px; }
@@ -247,15 +253,15 @@
   .acts { display: flex; gap: 12px; margin-left: auto; }
   .tools { display: flex; align-items: center; gap: 12px; margin-top: -6px; }
   .hint { margin-left: 10px; font-size: 0.95rem; color: var(--dim); min-width: 0; }
-  .grid { flex: 1; overflow-y: auto; display: grid; gap: 18px; align-content: start; padding: 14px; margin: -14px; }
+  .grid { flex: 1; overflow-y: auto; display: grid; gap: 18px; align-content: start; padding: 40px 18px 24px; margin: -14px -18px 0; }
   .grid.tile { grid-template-columns: repeat(7, 1fr); }
   .grid.hero { grid-template-columns: repeat(3, 1fr); }
   .grid.logo { grid-template-columns: repeat(4, 1fr); }
   .grid.hero .tilepic, .grid.logo .tilepic { aspect-ratio: 2 / 3; }
-  .pic { position: relative; padding: 8px; display: block; overflow: hidden; transition: transform 0.25s var(--ease), box-shadow 0.25s, background 0.25s; }
-  .tile .pic { aspect-ratio: 2 / 3; }
-  .hero .pic { aspect-ratio: 31 / 10; }
-  .logo .pic { aspect-ratio: 2 / 1; }
+  .pic { position: relative; padding: 8px; display: block; overflow: clip; transition: transform 0.25s var(--ease), box-shadow 0.25s, background 0.25s; }
+  .tile .pic { aspect-ratio: 2 / 3; align-self: start; }
+  .hero .pic { aspect-ratio: 31 / 10; align-self: start; }
+  .logo .pic { aspect-ratio: 2 / 1; align-self: start; }
   .im { display: block; width: 100%; height: 100%; border-radius: 22px; overflow: hidden; background: rgba(0, 0, 0, 0.25); }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .logo .im { padding: 14px; background: rgba(0, 0, 0, 0.4); }
@@ -271,7 +277,7 @@
   .rm { position: absolute; right: 18px; top: 18px; display: none; align-items: center; gap: 4px; padding: 6px 14px; border-radius: 999px; background: rgba(10, 12, 24, 0.78); color: #fff; font-size: 0.85rem; font-weight: 700; }
   .cur:focus .rm, .cur:hover .rm { display: flex; }
   .msg { grid-column: 1 / -1; padding: 30px 34px; font-size: 1.1875rem; color: var(--dim); }
-  .note { grid-column: 1 / -1; margin-top: 30px; padding: 26px 30px; display: flex; align-items: center; gap: 24px; }
+  .note { grid-column: 1 / -1; margin-top: 14px; padding: 26px 30px; display: flex; align-items: center; gap: 24px; }
   .note .lg-orb { --s: 64px; }
   .nt { flex: 1; display: flex; flex-direction: column; gap: 6px; }
   .h3 { font-size: 1.5rem; font-weight: 680; letter-spacing: -0.015em; }

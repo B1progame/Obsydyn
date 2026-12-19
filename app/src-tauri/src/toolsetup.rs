@@ -38,10 +38,12 @@ pub struct Tool {
     pub removable: bool,
     /// why it can not be fetched here: "python3", "system", ""
     pub blocker: &'static str,
+    /// the installer asks Windows for administrator rights (the drivers)
+    pub admin: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
-pub struct PlanItem { pub id: String, pub version: String, pub size: u64 }
+pub struct PlanItem { pub id: String, pub version: String, pub size: u64, pub admin: bool }
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Job {
@@ -138,7 +140,7 @@ fn mangohud_present() -> bool {
 
 fn rec_of(id: &str) -> Option<Rec> { load_record().items.into_iter().find(|i| i.id == id) }
 
-fn base(id: &'static str, size: u64) -> Tool { Tool { id, state: "missing", size, size_approx: true, ..Default::default() } }
+pub(crate) fn base(id: &'static str, size: u64) -> Tool { Tool { id, state: "missing", size, size_approx: true, ..Default::default() } }
 
 /// The tools of this system and their state, from what is on disk. No network.
 pub fn local(app_dir: &Path) -> Vec<Tool> {
@@ -210,6 +212,8 @@ pub fn local(app_dir: &Path) -> Vec<Tool> {
         if mine { t.version = rec_of("ytdlp").map(|r| r.version).unwrap_or_default(); t.removable = true }
     }
     v.push(t);
+    if let Some(r) = v.iter_mut().find(|t| t.id == "recorder") { crate::extrasx::refine_recorder(r) }
+    crate::extrasx::add_local(&mut v);
     v
 }
 
@@ -237,7 +241,7 @@ pub fn safe_name(s: &str) -> bool {
 
 /// The one address a file of a release is fetched from. Only the three fixed repositories.
 pub fn asset_url(repo: &str, tag: &str, name: &str) -> Result<String, String> {
-    if ![UMU_REPO, GE_REPO, YT_REPO].contains(&repo) || !safe_name(tag) || !safe_name(name) { return fail("Not an address Obsydyn downloads from") }
+    if ![UMU_REPO, GE_REPO, YT_REPO, crate::extrasx::VIGEM_REPO, crate::extrasx::HID_REPO].contains(&repo) || !safe_name(tag) || !safe_name(name) { return fail("Not an address Obsydyn downloads from") }
     Ok(format!("https://github.com/{repo}/releases/download/{tag}/{name}"))
 }
 
@@ -289,18 +293,28 @@ fn latest(repo: &str) -> Result<Release, String> {
 fn arch() -> &'static str { if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" } }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind { Umu, Ge, Yt }
+enum Kind { Umu, Ge, Yt, Vigem, Hid }
 
-fn kind_of(id: &str) -> Option<Kind> { match id { "umu" => Some(Kind::Umu), "ge-proton" => Some(Kind::Ge), "ytdlp" => Some(Kind::Yt), _ => None } }
-fn repo_of(k: Kind) -> &'static str { match k { Kind::Umu => UMU_REPO, Kind::Ge => GE_REPO, Kind::Yt => YT_REPO } }
+fn kind_of(id: &str) -> Option<Kind> { match id { "umu" => Some(Kind::Umu), "ge-proton" => Some(Kind::Ge), "ytdlp" => Some(Kind::Yt), "vigembus" => Some(Kind::Vigem), "hidhide" => Some(Kind::Hid), _ => None } }
+fn repo_of(k: Kind) -> &'static str { match k { Kind::Umu => UMU_REPO, Kind::Ge => GE_REPO, Kind::Yt => YT_REPO, Kind::Vigem => crate::extrasx::VIGEM_REPO, Kind::Hid => crate::extrasx::HID_REPO } }
 
 /// The release file for a tool on this system, and the file with its published checksum (when there is one).
 fn wanted(k: Kind, tag: &str) -> (String, Option<String>) {
     match k {
         Kind::Umu => (format!("umu-launcher-{tag}-zipapp.tar"), None),
         Kind::Ge => (format!("{tag}-{}.tar.gz", arch()), Some(format!("{tag}-{}.sha512sum", arch()))),
+        Kind::Vigem | Kind::Hid => (String::new(), None),
         Kind::Yt => (if cfg!(windows) { "yt-dlp.exe".into() } else if cfg!(target_arch = "aarch64") { "yt-dlp_linux_aarch64".into() } else { "yt-dlp_linux".into() }, None),
     }
+}
+
+/// The file of a release for a tool: the fixed names, or the installer picked from the release's own files.
+fn file_for(k: Kind, id: &str, rel: &Release) -> (String, Option<String>) {
+    if matches!(k, Kind::Vigem | Kind::Hid) {
+        let names: Vec<&str> = rel.assets.iter().map(|a| a.name.as_str()).collect();
+        return (crate::extrasx::pick_installer(&names, id, cfg!(target_arch = "aarch64")).unwrap_or_default(), None);
+    }
+    wanted(k, &rel.tag)
 }
 
 /// The same list with the newest releases (network): states become "update", sizes exact.
@@ -309,11 +323,11 @@ pub fn check(app_dir: &Path) -> Vec<Tool> {
     for t in v.iter_mut() {
         let Some(k) = kind_of(t.id) else { continue };
         let Ok(rel) = latest(repo_of(k)) else { continue };
-        let (name, _) = wanted(k, &rel.tag);
+        let (name, _) = file_for(k, t.id, &rel);
         if let Some(a) = rel.assets.iter().find(|a| a.name == name) { t.size = a.size; t.size_approx = false }
         t.latest = rel.tag.clone();
         // only a tool Obsydyn fetched itself, or a GE-Proton, is offered an update: the system's own stay the system's
-        if t.state == "ready" && !t.version.is_empty() && (t.source == "own" || t.id == "ge-proton") && newer(&rel.tag, &t.version) { t.state = "update" }
+        if t.state == "ready" && !t.version.is_empty() && (t.source == "own" || t.id == "ge-proton" || t.admin) && newer(&rel.tag, &t.version) { t.state = "update" }
     }
     v
 }
@@ -322,8 +336,9 @@ pub fn plan(app_dir: &Path, ids: &[String]) -> Result<Vec<PlanItem>, String> {
     let mut out = Vec::new();
     for t in check(app_dir) {
         if !ids.iter().any(|i| i == t.id) || !t.installable { continue }
-        if t.latest.is_empty() { return fail("GitHub could not be reached, so the size is not known yet.") }
-        out.push(PlanItem { id: t.id.into(), version: t.latest, size: t.size });
+        let github = kind_of(t.id).is_some();
+        if github && t.latest.is_empty() { return fail("GitHub could not be reached, so the size is not known yet.") }
+        out.push(PlanItem { id: t.id.into(), version: if github { t.latest } else { "Flathub".into() }, size: if github { t.size } else { 0 }, admin: t.admin });
     }
     Ok(out)
 }
@@ -518,9 +533,11 @@ fn put_in_place(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 fn install_one(id: &str, app_dir: &Path, p: &Progress) -> Result<(), String> {
+    if id == "recorder" { (p.report)("place", 1.0); return crate::extrasx::flatpak_install(crate::extrasx::RECORDER_FLATPAK) }
     let k = kind_of(id).ok_or("Unknown tool")?;
     let rel = latest(repo_of(k))?;
-    let (name, sum) = wanted(k, &rel.tag);
+    let (name, sum) = file_for(k, id, &rel);
+    if name.is_empty() { return fail("This release has no file for this system") }
     let asset = rel.assets.iter().find(|a| a.name == name).ok_or("This release has no file for this system")?;
     let url = asset_url(repo_of(k), &rel.tag, &name)?;
     let sha512 = match &sum {
@@ -532,7 +549,7 @@ fn install_one(id: &str, app_dir: &Path, p: &Progress) -> Result<(), String> {
         _ => None,
     };
     // the question promises a checked download, so one without any published checksum is refused
-    if asset.digest.is_none() && sha512.is_none() { return fail("The download does not match the published checksum, so it was not installed") }
+    if asset.digest.is_none() && sha512.is_none() && !matches!(k, Kind::Vigem | Kind::Hid) { return fail("The download does not match the published checksum, so it was not installed") }
     let max = (asset.size.max(1) + asset.size / 8 + 1_000_000).min(3_000_000_000);
     match k {
         Kind::Yt => {
@@ -547,6 +564,26 @@ fn install_one(id: &str, app_dir: &Path, p: &Progress) -> Result<(), String> {
                 (p.report)("place", 1.0);
                 std::fs::rename(&part, &to).map_err(e2s)?;
                 remember("ytdlp", &rel.tag, &to)
+            })();
+            let _ = std::fs::remove_dir_all(&st);
+            r
+        }
+        Kind::Vigem | Kind::Hid => {
+            // only the official installer is fetched and started; Windows asks for the administrator by itself
+            let dir = tools_root().ok_or("No folder for the tools")?.join("installers");
+            let st = stage(&dir, id)?;
+            let r = (|| {
+                let part = st.join(&name);
+                download(&url, &part, max, asset.digest.as_deref(), sha512.as_deref(), p)?;
+                if std::fs::read(&part).map_err(e2s)?.get(..2) != Some(b"MZ") { return fail("The download is not the file it should be") }
+                // these two repositories publish no checksum: the signature of the installer is checked instead
+                (p.report)("verify", 0.0);
+                crate::extrasx::verify_signature(&part)?;
+                (p.report)("place", 1.0);
+                let to = dir.join(&name);
+                let _ = std::fs::remove_file(&to);
+                std::fs::rename(&part, &to).map_err(e2s)?;
+                crate::extrasx::run_installer(&to)
             })();
             let _ = std::fs::remove_dir_all(&st);
             r
@@ -590,7 +627,7 @@ pub fn job() -> Job { JOB.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 
 /// Fetches the tools one after the other, in the background. Progress and the end come as `obs-tools` events.
 pub fn start(h: tauri::AppHandle, app_dir: PathBuf, ids: Vec<String>) -> Result<(), String> {
-    let known = ["umu", "ge-proton", "ytdlp"];
+    let known = ["umu", "ge-proton", "ytdlp", "vigembus", "hidhide", "recorder"];
     let ids: Vec<String> = ids.into_iter().filter(|i| known.contains(&i.as_str())).collect();
     if ids.is_empty() { return fail("Nothing to download") }
     {
@@ -630,6 +667,8 @@ pub fn decline() { DECLINED.store(true, Ordering::Relaxed) }
 /// Removes a tool Obsydyn fetched itself (only what it wrote down, only inside its own folders).
 pub fn remove(id: &str, app_dir: &Path) -> Result<(), String> {
     if job().active { return fail("A download is running") }
+    if crate::extrasx::is_driver(id) { return crate::extrasx::uninstall(id) }
+    if id == "recorder" { return crate::extrasx::flatpak_remove(crate::extrasx::RECORDER_FLATPAK) }
     let mut r = load_record();
     let rec = r.items.iter().find(|i| i.id == id).cloned().ok_or("Obsydyn did not install this one")?;
     let path = PathBuf::from(&rec.path);

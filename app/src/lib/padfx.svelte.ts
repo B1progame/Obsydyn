@@ -2,18 +2,22 @@
 // bar, player lights, mute button, trigger click and touchpad mouse, the battery list and its low
 // warnings, and the remapped virtual controller for games.
 import { api, type PadBattery, type PadBatteryWarn, type PadConfig } from './api'
-import { app, pbool, toast } from './state.svelte'
+import { app, pbool, pv, toast, openOv, setP } from './state.svelte'
 import { dndHolds } from './dnd.svelte'
 import { THEMES, activeTheme, accentColor } from './theme'
 import { layoutFor, layoutText } from './remap'
-import { gameFx, gyroCfg } from './ctlfx'
+import { gameFx, gyroCfg, btModeOf, btGameKey } from './ctlfx'
 import { playerNumber, players } from './players.svelte'
 import { tr, tf } from './lang.svelte'
+import { getPads } from './padsrc.svelte'
 
 export const fx = $state({ batteries: [] as PadBattery[] })
 /** `feeding`: games get a remapped virtual controller right now */
 export const remapState = $state({ feeding: false, status: null as import('./api').RemapStatus | null })
 const pads = $state({ n: 0 })
+/** a PlayStation pad over Bluetooth is connected, and whether it is in the enhanced report (games that read plain HID cannot see it) */
+export const btNow = $state({ bt: false, enhanced: false })
+const askBt = () => api.padBtStatus().then(s => { btNow.bt = s.bt; btNow.enhanced = s.enhanced }).catch(() => {})
 
 const rgb = (hex: string): [number, number, number] => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
@@ -46,13 +50,18 @@ export function initPadFx() {
   const on = () => (front = true), off = () => (front = false)
   window.addEventListener('focus', on); window.addEventListener('blur', off)
   const seen = () => { pads.n++ }
-  window.addEventListener('gamepadconnected', seen); window.addEventListener('gamepaddisconnected', seen)
+  window.addEventListener('gamepadconnected', seen); window.addEventListener('gamepaddisconnected', seen); window.addEventListener('obs-pads', seen)
 
   $effect.root(() => {
     // what the settings ask of the controller
+    askBt(); setInterval(askBt, 4000)
+    // the first time a Bluetooth PlayStation pad is seen on Windows: one calm question; until it is answered the safe mode stays
+    $effect(() => {
+      if (app.platform === 'windows' && btNow.bt && pv('bt_mode', '') === '' && !pbool('bt_asked', false) && !app.running.length) { setP('bt_asked', 'true'); openOv('btmode') }
+    })
     $effect(() => {
       void pads.n; void players.owner; void players.seats.length
-      const list = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
+      const list = getPads()
       const ps = list.find(p => isPs(p.id))
       const c: PadConfig = {
         rumble: pbool('haptics', true),
@@ -61,6 +70,7 @@ export function initPadFx() {
         mute: pbool('ds_mute', false),
         click: pbool('ds_click', false) && front && !app.running.length,
         mouse: pbool('ds_mouse', false) && !app.running.length,
+        fullBt: btModeOf(app.platform === 'linux') === 'everything',
       }
       api.padConfig(c).catch(() => {})
     })
@@ -68,19 +78,44 @@ export function initPadFx() {
     let sent = '\u0000'
     $effect(() => {
       const game = app.launching?.id ?? app.running[0]?.game ?? null
+      // from here on (and until the game is gone, however it started) Obsydyn writes nothing to a Bluetooth pad
+      api.padGameState(!!game).catch(() => {})
       // a game played with keyboard and mouse gets no virtual controller; the gyro as a stick needs one even with no layout
       const fx = gameFx(game)
       const gy = gyroCfg()
       const l = game && !fx.kbm ? layoutFor(game) : {}
       const layout = Object.keys(l).length ? layoutText(l) : game && !fx.kbm && gy.mode === 'stick' ? '{}' : null
       const hide = pbool('remap_hide', false)
-      const key = (layout ?? '') + '|' + hide + '|' + JSON.stringify(fx) + JSON.stringify(gy)
+      // Windows, a PlayStation pad over Bluetooth in "Everything": games that cannot read its full report get a virtual controller instead,
+      // started before the game and ended with it. The real pad is hidden so nothing is doubled; without that the bridge is not made.
+      const choice = game ? pv(btGameKey(game), '') : ''
+      const wantBridge = app.platform === 'windows' && !!game && !fx.kbm && btModeOf(false) === 'everything' && btNow.bt && choice !== 'original'
+      const key = (layout ?? '') + '|' + hide + '|' + JSON.stringify(fx) + JSON.stringify(gy) + '|' + wantBridge + btNow.enhanced
       if (key === sent) return
       sent = key
+      const bridgeLayout = layout ?? (wantBridge ? '{}' : null)
       // the game's trigger and rumble profile and the gyro settings go first, so the virtual controller starts with them
       api.padGameFx(fx.trig, fx.rumble, fx.kbm)
         .then(() => api.padGyro(gy.mode, gy.hold, gy.sens, gy.invX, gy.invY))
-        .then(() => api.remapApply(layout, hide))
+        .then(async () => {
+          let bridge = wantBridge
+          if (bridge) {
+            const st = await api.remapStatus()
+            if (!st.vigem || !st.hidhide) {
+              bridge = false
+              toast(!st.vigem ? tr('Everything over Bluetooth needs ViGEmBus. Install it, or choose Only buttons in Settings.') : tr('Everything over Bluetooth needs HidHide to hide the real controller. Install it, or choose Only buttons in Settings.'), 8000)
+            }
+          }
+          let s = await api.remapApply(bridge ? bridgeLayout : layout, bridge ? true : hide, bridge)
+          if (bridge && !(s.active && s.hidden)) {
+            // never two controllers: when the real one could not be hidden the bridge is taken down again
+            s = await api.remapApply(layout, hide, false)
+            toast(tr('The real controller could not be hidden, so no virtual controller was made.'), 8000)
+            bridge = false
+          }
+          if (game && !bridge && btNow.bt && btNow.enhanced && choice !== 'original') toast(tr('The controller is in full mode. If the game does not see it, use Reset controller for games in Settings.'), 8000)
+          return s
+        })
         .then(s => { remapState.status = s; remapState.feeding = s.active }).catch(() => {})
     })
   })

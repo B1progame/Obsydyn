@@ -320,8 +320,8 @@ export async function boot() {
 /** After the start video: find new and removed games in the background, then fetch artwork. Not
  * during the video, which would stutter while the disk and the database are busy. */
 export function startBackground() {
-  // people who already use Obsydyn hear about the recorder once, quietly; it stays off until they turn it on
-  if (gbool('guide_done') && !gs('recorder_asked')) setTimeout(() => { toast(tr('New: Obsydyn can note which games you play from any launcher, also when it is closed. Turn it on in Settings, Startup.'), 10000); setG('recorder_asked', '1') }, 7000)
+  // people who already use Obsydyn and never answered are asked once, in a small calm card (Yes preselected); nothing is switched on without it
+  if (gbool('guide_done') && !gs('recorder_asked') && (window as any).__TAURI_INTERNALS__) setTimeout(() => { if (!gs('recorder_asked') && !hasOv('updnote') && !hasOv('settings')) openOv('recask') }, 9000)
   if ((window as any).__TAURI_INTERNALS__ && gbool('scan_start', true)) setTimeout(() => rescan().then(() => import('./identify.svelte').then(m => m.identAuto())).catch(() => {}).then(() => enrichArt()).catch(() => {}), 1500)
   else setTimeout(() => enrichArt(), 1500)
 }
@@ -353,7 +353,7 @@ export async function enrichArt(force = false) {
     if (!force && had && (had !== '{}' || gs('artweb:' + g.id, ''))) continue
     let keep: NonNullable<Game['img']> = {}
     // a Minecraft profile or a version number is searched as the game it belongs to; other titles as they are, then cleaned up
-    const names = searchNames(g.title, g.source)
+    const names = searchNames(g.title, g.source, g.native_id)
     const clean = names[names.length - 1]
     if (key) {
       for (const name of names) {
@@ -470,6 +470,8 @@ export async function playGame(g: Game, approved = false, pin?: string) {
       toast(r.message, 5000, 'family'); app.detailFor = g; app.approveFor = 'bedtime'; openOv('approve')
     } else if (r.status === 'limit') {
       toast(r.message, 5000, 'family'); app.detailFor = g; import('./parent.svelte').then(m => { m.extra.retry = g; openOv('extra') })
+    } else if (r.status.startsWith('kid_')) {
+      toast(r.message, 5000, 'family'); import('./kidstate.svelte').then(m => m.ktRefresh())
     } else toast(r.message, 5000, r.status.startsWith('age') ? 'family' : '')
   }, wait)
 }
@@ -553,7 +555,22 @@ export const updChannel = () => (gbool('upd_dev', false) && gs('upd_channel', ''
 export const betaOn = () => gbool('upd_beta', app.version.includes('-'))
 /** Looks for a newer release (pre-releases too with Beta updates on). quiet: no message when current. */
 /** The headings of release notes ("**Favorites**"), for the update notice and screen. */
-export const notesHeads = (n: string, max = 5) => [...new Set([...n.matchAll(/^\*\*(.+?)\*\*\s*$/gm)].map(m => m[1].trim()).filter(h => !/^(if|note|known)\b/i.test(h)))].slice(0, max)
+/** The bold headings of release notes as short chips. Only headings that say something and have text under them:
+ *  a lone word such as "Safer" or "Also" tells nobody anything. */
+export const notesHeads = (n: string, max = 5) => {
+  const out: string[] = []
+  const lines = n.split(/\r?\n/)
+  lines.forEach((l, i) => {
+    const m = /^\*\*(.+?)\*\*\s*$/.exec(l)
+    if (!m) return
+    const h = m[1].trim()
+    if (/^(if|note|known)\b/i.test(h) || h.split(/\s+/).length < 2 || /^(also|other|misc\w*|more|fixes|fixed|safer|small(er)? things|and more)\b/i.test(h)) return
+    const rest = lines.slice(i + 1).findIndex(x => /^\*\*.+\*\*\s*$/.test(x))
+    const body = lines.slice(i + 1, rest < 0 ? undefined : i + 1 + rest).join('').trim()
+    if (body && !out.includes(h)) out.push(h)
+  })
+  return out.slice(0, max)
+}
 /** '0.2.0-beta.15' as people say it: '0.2 beta 15' */
 export const niceVer = (v = '') => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0(?=-|$)/, '$1').replace(/-beta\.?/, ' beta ')
 

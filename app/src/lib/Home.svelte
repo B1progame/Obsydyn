@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getPads } from './padsrc.svelte'
   import Art from './Art.svelte'
   import Backdrop from './Backdrop.svelte'
   import Library from './Library.svelte'
@@ -95,7 +96,7 @@
     ev.forEach(e => window.addEventListener(e, seen, { passive: true }))
     let last = ''
     const pad = setInterval(() => {
-      const p = [...(navigator.getGamepads?.() ?? [])].find(x => x?.connected)
+      const p = getPads()[0]
       const sig = p ? p.buttons.map(b => (b.pressed ? 1 : 0)).join('') + p.axes.map(a => (Math.abs(a) > 0.4 ? Math.sign(a) : 0)).join(',') : ''
       if (sig !== last && sig !== '') { if (last !== '') seen() }
       last = sig
@@ -111,7 +112,7 @@
   const recent = $derived(byId(app.recent[0] ?? '') ?? row[0])
   // no made-up numbers: achievements show only once a store reports them
   $effect(() => { app.games.length; loadTrophies() })
-  const ach = $derived.by<{ u: number; n: number } | null>(() => { const t = sel && tro.list?.find(x => x.game === sel.id); return t ? { u: trDone(t), n: t.list.length } : null })
+  const ach = $derived.by<{ u: number; n: number } | null>(() => { const t = sel && tro.list?.find(x => x.game === sel.id); return t && t.source !== 'online' ? { u: trDone(t), n: t.list.length } : null })
   let busy = $state(false)
 
   // real news of the selected game (or the last played one), opened in the news page
@@ -131,7 +132,7 @@
   let pad = $state('')
   $effect(() => {
     api.diskSpace().then(d => (disk = d)).catch(() => {})
-    const look = () => { const p = [...(navigator.getGamepads?.() ?? [])].find(x => x?.connected); pad = p ? p.id.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) : '' }
+    const look = () => { const p = getPads()[0]; pad = p ? p.id.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) : '' }
     look()
     const t = setInterval(look, 3000)
     return () => clearInterval(t)
@@ -301,7 +302,7 @@
   .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 44px 16px 16px; text-align: center; font-size: 1.0625rem; font-weight: 650; background: linear-gradient(0deg, rgba(4, 5, 9, 0.86), rgba(4, 5, 9, 0.5) 55%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6); }
   /* real cover art already carries the game's name (and the hero below repeats it): no label on top */
   .tile:has(:global(.art img.on)) .name { display: none; }
-  .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); }
+  .badge { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--lg-chip-bg); }
 
   .hero { position: absolute; left: 96px; top: 352px; width: 1200px; z-index: 5; }
   .title { font-size: 6.2rem; font-weight: 800; letter-spacing: -0.045em; line-height: 0.95; max-width: 1200px; text-wrap: balance; text-shadow: 0 6px 50px rgba(0, 0, 0, 0.55); }

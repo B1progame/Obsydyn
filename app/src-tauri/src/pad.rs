@@ -2,6 +2,7 @@
 //! are) and rumble that really arrives. PlayStation controllers (DualSense, DualSense Edge,
 //! DualShock 4) are read and written directly over USB or Bluetooth; Xbox controllers rumble through
 //! Windows' XInput. Reading is shared, so Steam and games keep working with the controller.
+use crate::padmode::{allowed, Ctx, Op, FRONT, FULL_BT, GAME_UP};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -212,7 +213,7 @@ type Dev = hidapi::HidDevice;
 #[cfg(not(windows))]
 type Dev = std::fs::File;
 
-struct Conn { dev: Dev, kind: Kind, bt: bool, seq: u8, look: Look, fx: TrigFx }
+struct Conn { dev: Dev, kind: Kind, pid: u16, bt: bool, seq: u8, look: Look, fx: TrigFx, enhanced: bool, featured: bool, addr: String }
 static PAD: Mutex<Option<Conn>> = Mutex::new(None);
 
 #[cfg(windows)]
@@ -222,9 +223,10 @@ fn open() -> Option<Conn> {
     let kind = if DS5.contains(&d.product_id()) { Kind::Ds5 } else { Kind::Ds4 };
     let bt = matches!(d.bus_type(), hidapi::BusType::Bluetooth);
     let dev = d.open_device(&api).ok()?;
-    // over Bluetooth the controller sends short reports until this is read once; then full ones with the touchpad
-    if bt { let mut f = [0u8; 64]; f[0] = if kind == Kind::Ds5 { 0x05 } else { 0x02 }; let _ = dev.get_feature_report(&mut f); }
-    Some(Conn { dev, kind, bt, seq: 0, look: Look::default(), fx: TrigFx::Off })
+    // Nothing is read or written here: over Bluetooth a feature report (0x05, DualShock 4: 0x02) or an output report
+    // switches the pad from the short report to the enhanced one for good (see padmode.rs).
+    let addr = d.serial_number().and_then(crate::padmode::addr_digits).unwrap_or_default();
+    Some(Conn { dev, kind, pid: d.product_id(), bt, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr })
 }
 
 #[cfg(not(windows))]
@@ -239,7 +241,8 @@ fn open() -> Option<Conn> {
         let kind = if DS5.contains(&(p[2] as u16)) { Kind::Ds5 } else if DS4.contains(&(p[2] as u16)) { Kind::Ds4 } else { continue };
         let path = std::path::Path::new("/dev").join(e.file_name());
         // not waiting on reads: the loop checks again a few milliseconds later
-        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) { return Some(Conn { dev, kind, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off }) }
+        let addr = ev.lines().find_map(|l| l.strip_prefix("HID_UNIQ=")).and_then(crate::padmode::addr_digits).unwrap_or_default();
+        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) { return Some(Conn { dev, kind, pid: p[2] as u16, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr }) }
     }
     None
 }
@@ -309,8 +312,67 @@ pub fn pad_game_fx(trig: String, rumble: u16, kbm: bool) {
 /// Whether Obsydyn may rumble the controller (the Vibration setting).
 pub fn rumble_allowed() -> bool { RUMBLE_OK.load(Ordering::Relaxed) }
 
-/// Brings the controller to what `LOOK` says, sending only what changed.
+fn ctx_of(c: &Conn) -> Ctx {
+    Ctx { bt: c.bt, enhanced: c.enhanced, full: FULL_BT.load(Ordering::Relaxed), game: GAME_UP.load(Ordering::Relaxed), front: FRONT.load(Ordering::Relaxed) }
+}
+
+/// The single feature read that switches a Bluetooth pad to the enhanced report: only when the person asked for full features.
+fn switch_to_enhanced(c: &mut Conn) {
+    c.featured = true;
+    #[cfg(windows)]
+    { let mut f = [0u8; 64]; f[0] = if c.kind == Kind::Ds5 { 0x05 } else { 0x02 }; let _ = c.dev.get_feature_report(&mut f); }
+}
+
+/// Neutral state for rumble and trigger effects, for a pad that is in the enhanced report already (or on USB).
+/// Used when a game starts, when the window goes to the background and when Obsydyn ends. A pad in the short
+/// report has been sent nothing, so nothing is sent.
+fn stop_effects(c: &mut Conn) {
+    if c.bt && !c.enhanced { return }
+    c.seq = c.seq.wrapping_add(1);
+    let r = rumble_report(c.kind, c.bt, c.seq, 0, 0);
+    write(c, &r);
+    if c.kind == Kind::Ds5 && (c.fx != TrigFx::Off || c.look.click) {
+        c.seq = c.seq.wrapping_add(1);
+        let r = output_report(c.kind, c.bt, c.seq, &Out { trig: Some(false), trigfx: Some(TrigFx::Off), ..Out::default() });
+        write(c, &r);
+    }
+    c.fx = TrigFx::Off;
+    c.look.click = false;
+}
+
+/// A game starts or ends. At the start everything Obsydyn did to the pad's motors and triggers is undone (Bluetooth
+/// pads in the enhanced report only; a pad in the short report was never written to) and nothing more is
+/// written while the game runs; at the end the settings come back.
+pub fn game_state(running: bool) {
+    let was = GAME_UP.swap(running, Ordering::Relaxed);
+    if was == running { return }
+    if let Ok(mut g) = PAD.lock() {
+        if let Some(c) = g.as_mut() { if running { if c.bt { stop_effects(c) } } else { c.look = Look::default(); c.fx = TrigFx::Off; sync_look(c) } }
+    }
+}
+
+/// The reader lets go of the pad (before it is disconnected for the repair).
+pub fn release_for_reset() {
+    if let Ok(mut g) = PAD.lock() { *g = None }
+    crate::padmode::set_seen(None);
+}
+
+/// Obsydyn ends: rumble and trigger effects off, the pad released, the virtual controller gone and hidden pads visible again.
+pub fn shutdown() {
+    FRONT.store(false, Ordering::Relaxed);
+    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { stop_effects(c) } *g = None }
+    crate::padmode::set_seen(None);
+    crate::remap::apply_layout(None, false, false);
+}
+
+fn needs_handle() -> bool { crate::remap::feeding() || crate::gyro::cfg().mode != crate::gyro::Mode::Off }
+
+/// Brings the controller to what `LOOK` says, sending only what changed. Over Bluetooth nothing is
+/// sent unless `padmode::allowed` says so.
 fn sync_look(c: &mut Conn) {
+    let ctx = ctx_of(c);
+    if c.bt && !c.featured && !c.enhanced && allowed(Op::Feature, &ctx) { switch_to_enhanced(c) }
+    if !allowed(Op::Look, &ctx) { return }
     let now = LOOK.lock().map(|l| *l).unwrap_or_default();
     let muted = crate::mic::muted().unwrap_or(false);
     for o in reports_for(&c.look, &now, muted) {
@@ -331,7 +393,8 @@ fn sync_look(c: &mut Conn) {
 /// The person's settings for the controller: vibration, light bar colour, player lights, the mute
 /// button, the trigger click and the touchpad as a mouse.
 #[tauri::command]
-pub fn pad_config(rumble: bool, light: Option<[u8; 3]>, leds: u8, mute: bool, click: bool, mouse: bool) {
+pub fn pad_config(rumble: bool, light: Option<[u8; 3]>, leds: u8, mute: bool, click: bool, mouse: bool, full_bt: Option<bool>) {
+    FULL_BT.store(full_bt.unwrap_or(false), Ordering::Relaxed);
     RUMBLE_OK.store(rumble, Ordering::Relaxed);
     MOUSE_ON.store(mouse, Ordering::Relaxed);
     MUTE_ON.store(mute, Ordering::Relaxed);
@@ -344,6 +407,9 @@ pub fn pad_config(rumble: bool, light: Option<[u8; 3]>, leds: u8, mute: bool, cl
 /// the mute button and the touchpad mouse when the settings ask for them.
 pub fn start(app: AppHandle) {
     crate::remap::recover();
+    // a crash of the main thread must not leave the real pad hidden from games
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |i| { if std::thread::current().name() == Some("main") { crate::remap::recover() } prev(i) }));
     crate::battery::start(app.clone());
     std::thread::spawn(move || {
         let mut buf = [0u8; 128];
@@ -353,15 +419,27 @@ pub fn start(app: AppHandle) {
         let mut batt = Instant::now() - Duration::from_secs(10);
         let t0 = Instant::now();
         let mut prev_btns = Btns::default();
+        let mut ps_was = false;
         let mut mouse = crate::cursor::PadMouse::default();
         let mut session = crate::cursor::Session::default();
         let mut aim = crate::gyro::Aim::default();
         let mut gyro_at = Instant::now();
+        // buttons, sticks and triggers for the interface (see padin.rs): sent whichever way the pad's reports come
+        let mut publisher = crate::padin::Publisher::new(Instant::now());
+        let mut front = (false, Instant::now() - Duration::from_secs(1));
+        // a Bluetooth pad in the short report sends nothing while nothing changes
+        let mut idle_is_normal = false;
         loop {
+            // while a game runs the pad is let go, unless the gyro or the remapper needs its reports
+            if GAME_UP.load(Ordering::Relaxed) && !needs_handle() {
+                if let Ok(mut g) = PAD.lock() { if g.take().is_some() { if let Some(s) = publisher.lost() { let _ = app.emit("pad-state", s); } } }
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
             if PAD.lock().map(|p| p.is_none()).unwrap_or(true) {
                 match open() {
-                    Some(mut c) => { sync_look(&mut c); *PAD.lock().unwrap() = Some(c) }
-                    None => { crate::battery::set_hid("", None); std::thread::sleep(Duration::from_secs(3)); continue }
+                    Some(c) => install(c),
+                    None => { crate::padmode::set_seen(None); crate::battery::set_hid("", None); if let Some(g) = publisher.lost() { let _ = app.emit("pad-state", g); } std::thread::sleep(Duration::from_secs(3)); continue }
                 }
             }
             let got = {
@@ -371,6 +449,10 @@ pub fn start(app: AppHandle) {
                     Ok(0) => None,
                     Ok(n) => {
                         let r = &buf[..n];
+                        // the report shape tells whether the pad is in the enhanced mode (it was before, or the person turned it on)
+                        let enh = crate::padmode::is_enhanced_report(r);
+                        idle_is_normal = c.bt && !enh;
+                        if enh != c.enhanced { c.enhanced = enh; crate::padmode::set_seen(Some((c.bt, enh, c.addr.clone()))); if enh { sync_look(c) } }
                         // the motion only 30 times a second: enough to draw, and no flood of events
                         if moved.elapsed() >= Duration::from_millis(33) {
                             if let Some(m) = motion_of(c.kind, c.bt, r) { let _ = app.emit("pad-motion", m); moved = Instant::now(); }
@@ -378,8 +460,26 @@ pub fn start(app: AppHandle) {
                         if batt.elapsed() >= Duration::from_secs(2) {
                             if let Some(l) = level_of(c.kind, c.bt, r) { crate::battery::set_hid(if c.kind == Kind::Ds5 { "DualSense" } else { "DualShock 4" }, Some(l)); batt = Instant::now(); }
                         }
-                        let xs = if c.kind == Kind::Ds5 { crate::remap::ds5_state(c.bt, r) } else { crate::gyro::ds4_state(c.bt, r) };
-                        if c.kind == Kind::Ds5 { if let Some(s) = xs { crate::remap::set_hid(s) } }
+                        let inp = crate::padin::parse(c.kind == Kind::Ds5, r);
+                        // the report's shape is read from its id and length, so the short Bluetooth report counts too
+                        let xs = inp.map(|i| i.xstate());
+                        if let Some(s) = xs { crate::remap::set_hid(s) }
+                        if let Some(i) = &inp {
+                            if front.1.elapsed() >= Duration::from_millis(100) {
+                                let f = crate::padin::window_in_front(&app);
+                                if f != front.0 {
+                                    FRONT.store(f, Ordering::Relaxed);
+                                    // behind another window Obsydyn writes nothing and leaves no rumble or trigger effect running
+                                    if c.bt { if f { sync_look(c) } else { stop_effects(c) } }
+                                }
+                                front = (f, Instant::now());
+                            }
+                            if let Some(s) = publisher.report(Instant::now(), front.0, crate::padin::PadState::of(c.kind == Kind::Ds5, c.pid, c.bt, i)) { let _ = app.emit("pad-state", s); }
+                            // the PS button brings Obsydyn back from the desktop (XInput only sees Xbox pads' Guide)
+                            let ps = i.b2 & 0x01 != 0;
+                            if ps && !ps_was && crate::homekey::on_desktop() && !kbm_active() { crate::homekey::fire() }
+                            ps_was = ps;
+                        }
                         // gyro aiming: the turn since the last report, as mouse movement or a stick push
                         let dt = gyro_at.elapsed().as_secs_f32();
                         gyro_at = Instant::now();
@@ -390,7 +490,7 @@ pub fn start(app: AppHandle) {
                         let (w, h) = if c.kind == Kind::Ds5 { (1920.0, 1080.0) } else { (1920.0, 943.0) };
                         Some((touch_of(c.kind, c.bt, r).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p }), buttons_of(c.kind, c.bt, r), h / w, gy))
                     }
-                    Err(_) => { *g = None; None }
+                    Err(_) => { *g = None; if let Some(s) = publisher.lost() { let _ = app.emit("pad-state", s); } None }
                 }
             };
             match got {
@@ -402,7 +502,7 @@ pub fn start(app: AppHandle) {
                         if b.mute && !prev_btns.mute && MUTE_ON.load(Ordering::Relaxed) {
                             if let Some(m) = crate::mic::toggle() {
                                 let _ = app.emit("pad-mute", m);
-                                if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { c.seq = c.seq.wrapping_add(1); let r = output_report(c.kind, c.bt, c.seq, &Out { mute_led: Some(m), ..Out::default() }); write(c, &r); } }
+                                if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { if allowed(Op::Look, &ctx_of(c)) { c.seq = c.seq.wrapping_add(1); let r = output_report(c.kind, c.bt, c.seq, &Out { mute_led: Some(m), ..Out::default() }); write(c, &r); } } }
                             }
                         }
                         prev_btns = b;
@@ -422,13 +522,19 @@ pub fn start(app: AppHandle) {
                         last = Some(t);
                     }
                 }
-                None => std::thread::sleep(Duration::from_millis(4)),
+                None => { if let Some(s) = publisher.quiet(Instant::now(), idle_is_normal) { let _ = app.emit("pad-state", s); } std::thread::sleep(Duration::from_millis(4)) }
             }
         }
     });
 }
 
 // ------------------------------------------------------------------ rumble
+
+fn install(mut c: Conn) {
+    crate::padmode::set_seen(Some((c.bt, c.enhanced, c.addr.clone())));
+    sync_look(&mut c);
+    if let Ok(mut g) = PAD.lock() { *g = Some(c) }
+}
 
 #[cfg(windows)]
 fn xinput(strong: u16, weak: u16) -> bool {
@@ -450,9 +556,12 @@ fn motors(strong: f32, weak: f32) -> bool {
     let (s, w) = (scale_rumble((strong.clamp(0.0, 1.0) * 255.0) as u8), scale_rumble((weak.clamp(0.0, 1.0) * 255.0) as u8));
     if let Ok(mut g) = PAD.lock() {
         if let Some(c) = g.as_mut() {
-            c.seq = c.seq.wrapping_add(1);
-            let r = rumble_report(c.kind, c.bt, c.seq, s, w);
-            if write(c, &r) { return true }
+            // a Bluetooth pad in the short report is never written to (it would switch to the enhanced one)
+            if allowed(Op::Rumble, &ctx_of(c)) || (s == 0 && w == 0 && c.bt && c.enhanced) {
+                c.seq = c.seq.wrapping_add(1);
+                let r = rumble_report(c.kind, c.bt, c.seq, s, w);
+                if write(c, &r) { return true }
+            }
         }
     }
     #[cfg(windows)]
@@ -464,7 +573,7 @@ fn motors(strong: f32, weak: f32) -> bool {
 /// Rumbles the controller for a moment. Returns false when no controller could be reached this way.
 pub fn rumble(strong: f32, weak: f32, ms: u64) -> bool {
     if !rumble_allowed() { return false }
-    if PAD.lock().map(|p| p.is_none()).unwrap_or(false) { if let Some(c) = open() { if let Ok(mut g) = PAD.lock() { *g = Some(c) } } }
+    if !GAME_UP.load(Ordering::Relaxed) && PAD.lock().map(|p| p.is_none()).unwrap_or(false) { if let Some(c) = open() { install(c) } }
     let ok = motors(strong, weak);
     if ok { std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(ms.min(3000))); motors(0.0, 0.0); }); }
     ok
@@ -563,6 +672,37 @@ mod tests {
         // a rumble report still has no light flags, and the same bytes as before
         let r = rumble_report(Kind::Ds5, false, 0, 7, 9);
         assert_eq!((r[1], r[2], r[39]), (0x03, 0x00, 0x04));
+    }
+
+    /// An independent CRC32 (table free, reflected 0xEDB88320) over 0xA2 and the data, to check the report builder against.
+    fn reference_crc(data: &[u8]) -> u32 {
+        let mut v = vec![0xA2u8]; v.extend_from_slice(data);
+        let mut c = 0xFFFF_FFFFu32;
+        for b in v { c ^= b as u32; for _ in 0..8 { c = (c >> 1) ^ (0xEDB8_8320 & (!(c & 1)).wrapping_add(1)) } }
+        !c
+    }
+
+    #[test]
+    fn bluetooth_reports_have_the_shape_the_linux_driver_sends() {
+        // DualSense 0x31: id, sequence in the high nibble, tag 0x10, 74 bytes of data, CRC32 (little endian) of 0xA2 + the first 74
+        let o = Out { rumble: Some((200, 100)), light: Some([1, 2, 3]), ..Out::default() };
+        for seq in [0u8, 1, 15, 16, 255] {
+            let b = output_report(Kind::Ds5, true, seq, &o);
+            assert_eq!((b.len(), b[0], b[1] >> 4, b[1] & 0x0F, b[2]), (78, 0x31, seq & 0x0F, 0, 0x10));
+            assert_eq!(u32::from_le_bytes(b[74..78].try_into().unwrap()), reference_crc(&b[..74]));
+        }
+        let b = output_report(Kind::Ds5, true, 2, &o);
+        // common part from byte 3: valid flags 0 and 1, right (weak) and left (strong) motor, valid flag 2 at +38, light bar setup at +41, colour at +44
+        assert_eq!((b[3], b[4]), (0x03, 0x04));
+        assert_eq!((b[3 + 2], b[3 + 3]), (100, 200));
+        assert_eq!((b[3 + 38], b[3 + 41], &b[3 + 44..3 + 47]), (0x04 | 0x02, 0x02, &[1u8, 2, 3][..]));
+        // DualShock 4 0x11: 0xC0 (HID and CRC flags), flags at 3, weak motor at 6, strong at 7, colour at 8
+        let d = output_report(Kind::Ds4, true, 9, &o);
+        assert_eq!((d.len(), d[0], d[1], d[3], d[6], d[7], &d[8..11]), (78, 0x11, 0xC0, 0x03, 100, 200, &[1u8, 2, 3][..]));
+        assert_eq!(u32::from_le_bytes(d[74..78].try_into().unwrap()), reference_crc(&d[..74]));
+        // a colour change alone sets no rumble flags
+        let l = output_report(Kind::Ds5, true, 0, &Out { light: Some([9, 9, 9]), ..Out::default() });
+        assert_eq!((l[3], l[3 + 2], l[3 + 3]), (0, 0, 0));
     }
 
     #[test]

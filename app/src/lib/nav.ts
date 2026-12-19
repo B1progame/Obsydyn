@@ -7,6 +7,7 @@ import { remapState } from './padfx.svelte'
 import { TABS } from './tabs'
 import { sfx } from './sfx'
 import { api } from './api'
+import { getPads, padWake, startPadSource } from './padsrc.svelte'
 
 type Dir = 'left' | 'right' | 'up' | 'down'
 export const backHandlers: Record<string, () => void> = {}
@@ -34,6 +35,10 @@ function reveal(el: HTMLElement) {
   // a list that runs under the floating top bar (the game page) keeps its items clear of the bar and its fade
   const bar = document.querySelector<HTMLElement>('[data-top]')?.getBoundingClientRect().bottom ?? 0
   const mt = Math.max(m, bar > sr.top ? bar - sr.top + 70 * k : 0)
+  // the first rows go all the way up (their heading shows) and the last rows all the way down (room below them)
+  const y = sc.scrollTop + (er.top - sr.top) / k, from_end = sc.scrollHeight - (y + er.height / k)
+  if (y < 260 && sc.scrollTop > 0) { sc.scrollTo({ top: 0, behavior: 'smooth' }); return }
+  if (from_end < 260 && sc.scrollTop < sc.scrollHeight - sc.clientHeight - 2 && er.bottom > sr.bottom - m * 1.6) { sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); return }
   if (er.top < sr.top + mt) sc.scrollTo({ top: sc.scrollTop + (er.top - sr.top - mt) / k, behavior: 'smooth' })
   else if (er.bottom > sr.bottom - m) sc.scrollTo({ top: sc.scrollTop + (er.bottom - sr.bottom + m) / k, behavior: 'smooth' })
 }
@@ -162,8 +167,11 @@ export function setTab(id: (typeof TABS)[number]['id']) {
   app.tab = id
   setTimeout(() => focusFirst(), 60)
 }
+/** a screen can claim the shoulder buttons while focus is inside it (the Library uses them to switch filters) */
+export const shoulderHook: { fn?: (d: number) => boolean } = {}
 export function stepTab(d: number) {
   if (app.ov.length) return
+  if (shoulderHook.fn?.(d)) return
   const i = TABS.findIndex(t => t.id === app.tab)
   const n = Math.max(0, Math.min(TABS.length - 1, i + d))
   if (n !== i) setTab(TABS[n].id)
@@ -200,10 +208,11 @@ export function toggleControl() { hasOv('control') ? closeOv('control') : openOv
  */
 let padUntil = 0
 // Steam's key can arrive before the next frame has read the pad, so a button held right now counts too
-const padBusy = () => performance.now() < padUntil || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected && p.buttons.some((x, i) => i < 18 && x.pressed))
+const padBusy = () => performance.now() < padUntil || getPads().some(p => p.buttons.some((x, i) => i < 18 && x.pressed))
 const fromPad = (e: Event) => { if (!e.isTrusted || !padBusy()) return false; e.preventDefault(); e.stopImmediatePropagation(); return true }
 
 export function initNav() {
+  startPadSource()
   import('./touchpad.svelte').then(m => m.initTouchpad(move))
   for (const t of ['pointerdown', 'pointerup', 'click', 'contextmenu', 'auxclick'] as const)
     window.addEventListener(t, e => { if ((e as PointerEvent).pointerType !== 'touch') fromPad(e) }, { capture: true })
@@ -304,7 +313,8 @@ export function initNav() {
   let joinOpened = false
   const pick = () => {
     const now = performance.now()
-    const l = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected)
+    // every controller from every source (the web view's and the native reader's), one entry per physical pad
+    const l: Gamepad[] = getPads()
     for (const p of l) {
       watchAxes(p, now)
       // the pad in use: the last one with a button pressed or a working stick pushed
@@ -381,8 +391,11 @@ export function initNav() {
     } else for (const k of Object.keys(held)) delete held[k]
     // with no controller seen, look five times a second instead of every frame (a first press is still noticed within 200 ms)
     if (pad || padSeen()) requestAnimationFrame(loop)
-    else setTimeout(() => requestAnimationFrame(loop), 200)
+    else sleeping = setTimeout(() => { sleeping = 0; requestAnimationFrame(loop) }, 200)
   }
+  // a press from the native reader wakes a loop that is waiting for a first press at once
+  let sleeping = 0
+  padWake.fn = () => { if (sleeping) { clearTimeout(sleeping); sleeping = 0; requestAnimationFrame(loop) } }
   requestAnimationFrame(loop)
 }
 

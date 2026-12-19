@@ -50,6 +50,7 @@ struct Bootstrap {
 }
 
 mod familyx;
+mod kidtime;
 mod sources;
 mod localapi;
 mod hapnum;
@@ -66,8 +67,11 @@ mod wiki;
 mod trophies;
 mod achx;
 mod achlocal;
+mod onlineach;
 mod epic;
 mod pad;
+mod padin;
+mod padmode;
 mod gyro;
 mod layoutfile;
 mod remap;
@@ -82,6 +86,7 @@ mod promptov;
 mod libx;
 mod filepatch;
 mod upscale;
+mod reshade;
 mod steamx;
 mod steamws;
 mod sensors;
@@ -106,6 +111,7 @@ mod gog;
 mod pop;
 mod ytdlp;
 mod toolsetup;
+mod extrasx;
 mod appupd;
 mod storex;
 mod dl;
@@ -204,6 +210,10 @@ fn api_set(app: Shared, h: tauri::AppHandle, mode: String) -> Result<ApiState, S
     api_get(app)
 }
 
+/// Home Assistant configuration for this PC (the token stays a placeholder).
+#[tauri::command]
+fn api_ha_config() -> String { localapi::ha_config(&localapi::lan_ip().unwrap_or_else(|| "YOUR_PC_ADDRESS".into()), localapi::PORT) }
+
 #[tauri::command]
 fn api_new_token(app: Shared, h: tauri::AppHandle) -> Result<ApiState, String> {
     let t = localapi::new_token();
@@ -219,7 +229,7 @@ fn api_new_token(app: Shared, h: tauri::AppHandle) -> Result<ApiState, String> {
 /// The interface says which game is being played, for `GET /current`.
 /// A QR code (SVG) for an official address, so a phone can open it.
 #[tauri::command]
-fn qr_for(text: String) -> String { phone::qr_svg(&text) }
+fn qr_for(text: String) -> String { phone::qr_svg_h(&text) }
 
 #[tauri::command]
 fn api_current(id: Option<String>, title: Option<String>) { localapi::set_current(id.zip(title)) }
@@ -468,6 +478,18 @@ async fn trophies_epic(h: tauri::AppHandle, games: Vec<(String, String)>, locale
     tauri::async_runtime::spawn_blocking(move || epic::trophies(&f, &games, &locale)).await.map_err(err)?
 }
 
+/// Real achievement lists found online for games with no list on this PC (nothing earned), and trophies of recompiled games.
+#[tauri::command]
+async fn trophies_online(h: tauri::AppHandle, lang: String, games: Vec<(String, String, String)>) -> Result<Vec<trophies::GameTrophies>, String> {
+    let cache = h.path().app_local_data_dir().map(|d| d.join("cache")).unwrap_or_else(|_| std::env::temp_dir().join("obsydyn_cache"));
+    let lang = if lang == "de" { "german".to_string() } else { "english".to_string() };
+    tauri::async_runtime::spawn_blocking(move || onlineach::online(&games, &lang, &cache)).await.map_err(err)
+}
+#[tauri::command]
+async fn trophies_recomp(games: Vec<(String, String, String)>) -> Result<Vec<trophies::GameTrophies>, String> {
+    tauri::async_runtime::spawn_blocking(move || onlineach::recomp(&games)).await.map_err(err)
+}
+
 #[tauri::command]
 async fn trophies_steam_game(appid: String, lang: String) -> Result<Vec<trophies::Trophy>, String> {
     tauri::async_runtime::spawn_blocking(move || trophies::steam_one(&sources::steam_roots(), &appid, &lang)).await.map_err(err)
@@ -513,8 +535,8 @@ async fn moment_image(path: String) -> Result<String, String> {
 }
 /// Saves the Obsydyn Wrapped card picture in Pictures/Obsydyn; the file.
 #[tauri::command]
-async fn save_wrapped(year: u32, png: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || shots::save_card(year, &png).map(|p| p.to_string_lossy().into())).await.map_err(err)?
+async fn save_wrapped(year: u32, png: String, kind: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || shots::save_card(year, kind.as_deref().unwrap_or(""), &png).map(|p| p.to_string_lossy().into())).await.map_err(err)?
 }
 /// One game picture (https, from the hosts the app takes art from) as a data URL, so the Wrapped card can draw it and still be saved.
 #[tauri::command]
@@ -620,10 +642,15 @@ fn delete_screenshot(path: String) -> Result<(), String> {
     shots::delete(&path)
 }
 
-/// Opens Pictures/Obsydyn in the file manager.
+/// Where a capture was saved, when that is not the normal Pictures folder: one calm sentence and the folder.
+/// Used for the Wrapped card, screenshots and trophy moments (their commands return the file path as before).
 #[tauri::command(async)]
-fn open_screenshots() -> Result<(), String> {
-    let dir = shots::folder();
+fn capture_saved_note(path: String) -> Option<shots::SavedNote> { shots::saved_note(&path) }
+
+/// Opens the folder captures are in: the fallback one when a file was saved there, else Pictures/Obsydyn.
+#[tauri::command(async)]
+fn open_screenshots(path: Option<String>) -> Result<(), String> {
+    let dir = match path.as_deref().and_then(shots::saved_note) { Some(n) => std::path::PathBuf::from(n.folder), None => shots::folders().into_iter().find(|d| d.is_dir()).unwrap_or_else(shots::folder) };
     let _ = std::fs::create_dir_all(&dir);
     let prog = if cfg!(windows) { "explorer" } else { "xdg-open" };
     std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(err)
@@ -882,6 +909,14 @@ pub(crate) fn game_folder(g: &Game) -> Option<std::path::PathBuf> {
     let e = g.exe.as_ref()?;
     let f = if e.is_dir() { Some(e.clone()) } else { e.parent().map(|p| p.to_path_buf()).filter(|p| p.is_dir()) }?;
     (!sharedfolder::shared(&f)).then_some(f)
+}
+
+/// The folders whose running programs count as playing a game: its own folder, or, for a program found among the
+/// PC's apps that starts its game from elsewhere (Project KNOCKOUT), the folders the game runs from.
+pub(crate) fn game_watch_folders(g: &Game) -> Vec<std::path::PathBuf> {
+    let runtime = obsydyn_adapters::pcapp_parts(g.native_id.as_deref()).1;
+    if runtime.is_empty() { return game_folder(g).into_iter().collect() }
+    runtime.into_iter().filter(|d| d.is_dir() && !sharedfolder::shared(d)).collect()
 }
 
 /// A game's real settings files.
@@ -1330,6 +1365,8 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     // only programs Obsydyn starts itself take it; a store link starts the game elsewhere
     let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
     if !link { spec.env.extend(upscale::env_for(&up)) }
+    // the game's own look through vkBasalt (Linux); Windows uses the ReShade dll in the game folder
+    if !link { spec.env.extend(reshade::launch_env(&a, &h, &game)) }
     // performance profile: frame overlay and limit (Linux, MangoHud), screen refresh rate and power profile (undone when the game ends)
     perf_prepare(&a, &h, &game, &mut spec, link, win_prog);
     // button style: for every game with a safe, reversible method (when "automatic" is on, or this game has its own choice);
@@ -1618,7 +1655,7 @@ fn track_external(app: Shared, profile: i64) -> Result<(), String> {
     if now - a.folders_at >= 60 {
         a.folders = a.store.list_games().map_err(err)?.into_iter()
             .filter(|g| g.installed && !g.id.0.starts_with("app:"))
-            .filter_map(|g| game_folder(&g).map(|d| (g.id.0, d)))
+            .flat_map(|g| game_watch_folders(&g).into_iter().map(move |d| (g.id.0.clone(), d)))
             // a drive root or a top-level folder would match every program in it
             .filter(|(_, d)| d.components().count() >= 4)
             .collect();
@@ -2021,9 +2058,13 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             let _ = std::fs::create_dir_all(dir.join("sources"));
             let _ = sources::ADDON_DIR.set(dir.join("sources"));
+            // the background recorder follows this build's own identifier, so a test build never opens the real data
+            recorder::set_app_id(&app.config().identifier);
             // the background recorder waits while this lock is held
             recorder::hold_app_lock();
             let store = Store::open(&dir.join("obsydyn.db"))?;
+            // sittings of one game less than two minutes apart are one play (idempotent, a few rows at most)
+            let _ = store.merge_close_plays(120);
             app.manage(Mutex::new(App { store, runs: HashMap::new(), track: Default::default(), scanner: Default::default(), folders: Vec::new(), folders_at: 0 }));
             {
                 // the local API comes back as the person left it (off unless they turned it on)
@@ -2049,6 +2090,7 @@ pub fn run() {
             homekit::autostart(app.handle().clone());
             { let st = app.state::<Mutex<App>>(); if let Ok(a) = st.lock() { familyx::migrate(&a) }; }
             familyx::start(app.handle().clone());
+            kidtime::start(app.handle().clone());
             homekey::install(app.handle().clone());
             startx::install(app.handle().clone());
             esckey::install();
@@ -2058,13 +2100,30 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::pin_forgot, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, phone::phone_field, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, art_data, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
+            familyx::pin_check, familyx::parent_check, familyx::pin_set, familyx::pin_forgot, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, kidtime::kt_state, kidtime::kt_create, kidtime::kt_revoke, kidtime::kt_redeem, kidtime::kt_unlock, kidtime::kt_lock, kidtime::kt_wake_info, kidtime::kt_wake_target, kidtime::kt_wake_send, kidtime::kt_open_devmgr, phone::phone_field, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_cancel, storm::storage_open, storm::storage_move, storm::saves_folder, storm::saves_list, storm::saves_backup, storm::saves_restore, voice::voice_match, capture_moment, moment_image, save_wrapped, capture_saved_note, art_data, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             identx::ident_guess, identx::ident_info, identx::ident_apply, identx::ident_reset, identx::ident_search, identx::sgdb_art_id, identx::web_images, identx::art_fetch_any, identx::folder_report, identx::folder_decide,
-            api_get, api_set, api_new_token, api_current, qr_for, homekit::homekit_state, homekit::homekit_set_enabled, homekit::homekit_set, homekit::homekit_set_games, homekit::homekit_pairing, homekit::homekit_unpair, homekit::homekit_regenerate, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
-            tricks::tricks_status, tricks::tricks_start, tricks::tricks_job, tricks::tricks_cancel, tricks::tricks_tool, tricks::tricks_run_exe, tricks::tricks_open_log, tricks::tricks_pt_status, tricks::tricks_pt_install, tricks::tricks_open_launcher, umu::proton_status, umu::proton_probe, umu::proton_lookup, umu::proton_add, umu::proton_run_installer, umu::proton_candidates, umu::proton_finish, umu::proton_prefix, umu::proton_open_prefix, umu::proton_reset_prefix, umu::proton_winetricks, gamelang::lang_info, gamelang::lang_steam, gamelang::lang_open_steam, gamelang::lang_restore, playername::playername_info, playername::playername_open_steam, playername::playername_restore, steamlang::steam_lang_info, steamlang::steam_lang_set, steamlang::steam_lang_reset,
+            api_get, api_set, api_new_token, api_ha_config, api_current, qr_for, homekit::homekit_state, homekit::homekit_set_enabled, homekit::homekit_set, homekit::homekit_set_games, homekit::homekit_pairing, homekit::homekit_unpair, homekit::homekit_regenerate, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, settings_get, settings_set, launch,
+            tricks::tricks_status, tricks::tricks_start, tricks::tricks_job, tricks::tricks_cancel, reshade::reshade_status, reshade::reshade_save, reshade::reshade_install, reshade::reshade_uninstall, reshade::reshade_shaders, tricks::tricks_tool, tricks::tricks_run_exe, tricks::tricks_open_log, tricks::tricks_pt_status, tricks::tricks_pt_install, tricks::tricks_open_launcher, umu::proton_status, umu::proton_probe, umu::proton_lookup, umu::proton_add, umu::proton_run_installer, umu::proton_candidates, umu::proton_finish, umu::proton_prefix, umu::proton_open_prefix, umu::proton_reset_prefix, umu::proton_winetricks, gamelang::lang_info, gamelang::lang_steam, gamelang::lang_open_steam, gamelang::lang_restore, playername::playername_info, playername::playername_open_steam, playername::playername_restore, steamlang::steam_lang_info, steamlang::steam_lang_set, steamlang::steam_lang_reset,
             startx::start_flags, startx::bring_to_front, startx::focus_game, startx::handheld_info, startx::sys_battery, startx::wol_send, startx::save_support_log,
-            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_choices_id, sgdb_games, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_helper, button_helper_pop, button_patch_apply, button_patch_restore, buttons_overview, buttons_restore_all, read_config, write_config, restore_config, open_game_folder, launch_info, libx::find_game_exe, libx::start_log, libx::save_start_report, libx::soundtrack_list, libx::soundtrack_read, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, play_log, track_external, yt_dlp_status, yt_dlp_install, toolsetup::tools_list, toolsetup::tools_check, toolsetup::tools_plan, toolsetup::tools_install, toolsetup::tools_cancel, toolsetup::tools_job, toolsetup::tools_decline, toolsetup::tools_remove, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, pad::pad_game_fx, gyro::pad_gyro, layoutfile::layout_export, layoutfile::layout_import, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall, promptov::prompt_overlay_config, promptov::prompt_overlay_status, promptov::prompt_overlay_test, steamws::steam_workshop, steamws::steam_workshop_open, steamws::steam_start_options, recorder::recorder_info, recorder::recorder_set
+            poll_runs, quit_game, force_quit, play_times, top_row, set_fullscreen, set_autostart, set_home_key, set_esc_hold, free_games, open_url, power, system_info, create_os_user, setup_pc, open_os, net_info, net_connect, net_forget, net_disconnect, net_wifi_power, bt_info, bt_power, bt_pair, bt_connect, bt_disconnect, bt_forget, voice_info, voice_listen, voice_cancel, voice_level, display_info, set_display_mode, audio_info, set_volume, set_audio_output, sgdb_choices_id, sgdb_games, sgdb_art, analyze, steam_find, local_art, store_feed, suggestions, add_game, remove_game, game_icon, steam_play, take_screenshot, list_screenshots, screenshot_image, delete_screenshot, open_screenshots, steam_trailer, game_configs, button_info, button_helper, button_helper_pop, button_patch_apply, button_patch_restore, buttons_overview, buttons_restore_all, read_config, write_config, restore_config, open_game_folder, launch_info, libx::find_game_exe, libx::start_log, libx::save_start_report, libx::soundtrack_list, libx::soundtrack_read, telemetry_preview, telemetry_tick, telemetry_ready, steam_news, minecraft_latest, disk_space, app_version, check_update, install_update, to_desktop, wiki_find, wiki_page, wiki_search, store_search, store_details, store_deals, store_free_more, store_compare, store_reviews, store_genre, store_wish_check, store_ig, store_gamepass, sgdb_choices, trophies, trophy_rarity, trophies_xbox, trophies_xbox_live, xbox_ready, xbox_signin_start, xbox_signin_poll, xbox_account, xbox_signout, trophies_retro, trophies_local, trophies_online, trophies_recomp, epic_signin, epic_account, epic_signout, trophies_epic, trophies_steam_game, trophy_pop, steam_couch, steam_me, steam_accounts, steam_open, gog_signin, gog_account, gog_signout, gog_galaxy, trophies_gog, steam_friends, steam_prices, sensors, record_that, relocate_check, relocate_game, rename_profile, play_sessions, play_log, track_external, yt_dlp_status, yt_dlp_install, toolsetup::tools_list, toolsetup::tools_check, toolsetup::tools_plan, toolsetup::tools_install, toolsetup::tools_cancel, toolsetup::tools_job, toolsetup::tools_decline, toolsetup::tools_remove, extrasx::tool_icon, youtube_trailer, web_art, update_download, update_apply, update_legacy, update_remove_legacy, pick_path, app_updates, app_update, app_reinstall, pad_rumble, pad::pad_config, pad::pad_game_fx, padmode::pad_game_state, padmode::pad_bt_status, padmode::pad_bt_reset, padin::pad_blockers, gyro::pad_gyro, layoutfile::layout_export, layoutfile::layout_import, battery::pad_batteries, remap::remap_status, remap::remap_apply, upscale_caps, open_nvidia_app, web_open, web_close, ads::ads_lists, ads::ads_update, dl::dl_list, dl::dl_tools, dl::dl_drives, dl::dl_owned, dl::dl_install, dl::dl_pause, dl::dl_resume, dl::dl_cancel, dl::dl_top, dl::dl_clear, dl::dl_config, dl::dl_playing, dl::dl_steam_page, dl::dl_uninstall, promptov::prompt_overlay_config, promptov::prompt_overlay_status, promptov::prompt_overlay_test, steamws::steam_workshop, steamws::steam_workshop_open, steamws::steam_start_options, recorder::recorder_info, recorder::recorder_set
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Obsydyn");
+        .build(tauri::generate_context!())
+        .expect("error while building Obsydyn")
+        .run(|app, event| match event {
+            // quitting while a virtual controller feeds a running game would kill the controller mid-game: stay in the background until the game ends
+            tauri::RunEvent::ExitRequested { api, code, .. } if code.is_none() && remap::feeding() => {
+                api.prevent_exit();
+                let h = app.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                        let any = h.state::<Mutex<App>>().lock().map(|mut a| a.runs.values_mut().any(|r| r.handle.try_wait().is_none())).unwrap_or(false);
+                        if !any || !remap::feeding() { break }
+                    }
+                    h.exit(0);
+                });
+            }
+            tauri::RunEvent::Exit => pad::shutdown(),
+            _ => {}
+        });
 }

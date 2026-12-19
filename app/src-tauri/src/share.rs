@@ -25,7 +25,8 @@ pub struct Info {
 
 /// The folders captures live in: only files inside them can be shared.
 pub fn folders() -> Vec<PathBuf> {
-    let mut v = vec![crate::shots::folder(), crate::clip::folder()];
+    let mut v = crate::shots::folders();
+    v.push(crate::clip::folder());
     #[cfg(windows)]
     if let Some(h) = std::env::var_os("USERPROFILE") { v.push(PathBuf::from(h).join("Videos").join("Captures")) }
     v

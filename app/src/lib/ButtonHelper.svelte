@@ -24,7 +24,7 @@
   <div class="panel lg lg-rise" data-ov>
     <div class="lg-title">{tr('Buttons in this game')}</div>
     {#if game}<div class="lg-sub">{game.title}</div>{/if}
-    {#if card}<ButtonCard {card} />{:else}<div class="lg-sub">{tr('Checking')}</div>{/if}
+    {#if card}<ButtonCard {card} size={56} />{:else}<div class="lg-sub">{tr('Checking')}</div>{/if}
     <div class="acts">
       {#if live && card && card.rows.length}<button class="lg-pill" data-f onclick={over}><Icon name="eye" size={22} />{tr('Show over the game')}</button>{/if}
       <button class="lg-pill pri" data-f data-default onclick={() => closeOv('bhelper')}><Icon name="check" size={22} />{tr('Done')}</button>
