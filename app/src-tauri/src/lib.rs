@@ -1515,6 +1515,8 @@ struct LearnedStart {
 /// Games whose real start can be learned: programs started from their folder, and Steam games on
 /// Windows that turn out to have a launcher (Linux runs them through Proton).
 fn learnable(g: &Game) -> bool {
+    // a game with anti-cheat only starts through its store, never by its own program
+    if g.exe.as_ref().is_some_and(|e| obsydyn_adapters::has_anticheat(&if e.is_dir() { e.clone() } else { e.parent().map(|p| p.to_path_buf()).unwrap_or_default() })) { return false }
     matches!(g.source, obsydyn_core::Source::Recomp | obsydyn_core::Source::Native | obsydyn_core::Source::Gog) || (g.source == obsydyn_core::Source::Steam && cfg!(windows))
 }
 
@@ -1590,9 +1592,16 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
             }
         }
     }
+    // a store-started game whose own program never showed up did not start: no play, no "Playing" (the id gets a "!")
+    let mut not_started: Vec<String> = Vec::new();
     for k in &ended {
         if let Some(r) = a.runs.remove(k) {
             perf::restore(k);
+            if r.handle.never_started() {
+                if r.row > 0 { let _ = a.store.drop_play(r.row); }
+                not_started.push(k.clone());
+                continue;
+            }
             // a learned start that ended at once did not work: back to the usual start next time
             if r.from_learned && r.handle.elapsed().as_secs() < 20 {
                 if let Err(e) = a.store.set_setting(None, &format!("learned:{k}"), "") { eprintln!("learned start of {k} not reset: {e}") }
@@ -1617,6 +1626,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
         .collect::<Vec<RunInfo>>();
     esckey::set_game_running(!info.is_empty());
     homekit::note_runs(info.iter().map(|r| r.game.as_str()));
+    let ended = ended.into_iter().map(|k| if not_started.contains(&k) { format!("!{k}") } else { k }).collect();
     Ok((info, ended))
 }
 

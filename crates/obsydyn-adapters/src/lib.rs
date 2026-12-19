@@ -119,6 +119,8 @@ pub fn pcapp_parts(native_id: Option<&str>) -> (String, Vec<std::path::PathBuf>)
 fn direct(game: &Game) -> Option<LaunchSpec> {
     let exe = game.exe.as_ref()?;
     let (dir, found) = if exe.is_dir() { (exe.clone(), None) } else { (exe.parent()?.to_path_buf(), Some(exe.as_path())) };
+    // a game with anti-cheat only starts through its store: the store hands over the sign-in token
+    if has_anticheat(&dir) { return None }
     let steam = game.source == Source::Steam;
     if steam && !cfg!(windows) { return None }
     // started through Steam or Lutris on purpose
@@ -133,6 +135,21 @@ fn direct(game: &Game) -> Option<LaunchSpec> {
         s.watch = Some(dir);
     }
     Some(s)
+}
+
+/// Whether a game's folder ships Easy Anti-Cheat or BattlEye (file names only, nothing is read). Such a game's
+/// program never starts on its own: it needs what its store (Epic, Steam) hands it.
+pub fn has_anticheat(dir: &std::path::Path) -> bool {
+    let hit = |d: &std::path::Path| std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        n == "easyanticheat" || n == "battleye" || n.starts_with("easyanticheat") || n.starts_with("beservice") || n.ends_with("_eac.exe") || n.ends_with("_be.exe") || n == "eac_launcher.exe"
+    });
+    hit(dir) || ["Binaries/Win64", "Binaries/Win32", "bin", "Win64"].iter().any(|s| hit(&dir.join(s)))
+}
+
+/// The link that makes the Epic Games Launcher start an installed game (silent: no store window).
+pub fn epic_launch_url(namespace: &str, item: &str, app: &str) -> String {
+    format!("com.epicgames.launcher://apps/{namespace}%3A{item}%3A{app}?action=launch&silent=true")
 }
 
 /// How to start a game, skipping the game's own launcher where the real program can be told.
@@ -170,7 +187,7 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
         _ if id.starts_with("ubisoft:") => Some(open_link(format!("uplay://launch/{}/0", &id[8..]), game)),
         // installed by the Epic Games Launcher: start through it; otherwise through legendary
         Source::Epic => match id.strip_prefix("egl:").map(|r| r.splitn(3, ':').collect::<Vec<_>>()) {
-            Some(p) if p.len() == 3 => Some(open_link(format!("com.epicgames.launcher://apps/{}%3A{}%3A{}?action=launch&silent=true", p[0], p[1], p[2]), game)),
+            Some(p) if p.len() == 3 => Some(open_link(epic_launch_url(p[0], p[1], p[2]), game)),
             _ => Some(LaunchSpec { program: "legendary".into(), args: vec!["launch".into(), id], watch: folder(game), ..Default::default() }),
         },
         _ if id.starts_with("xbox:") => Some(LaunchSpec { program: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{}", &id[5..])], watch: folder(game), ..Default::default() }),
@@ -256,6 +273,38 @@ mod tests {
         let mut g = Game::new(Source::Epic, "a1", "Fortnite");
         g.native_id = Some("egl:fn:i1:a1".into());
         assert_eq!(launch_spec(&g).unwrap().args, vec!["com.epicgames.launcher://apps/fn%3Ai1%3Aa1?action=launch&silent=true"]);
+    }
+
+    #[test]
+    fn an_epic_anticheat_game_always_starts_through_the_epic_link_never_its_program() {
+        // Rocket League as the Epic Games Launcher lists it (LauncherInstalled.dat): the program is there, but
+        // started on its own it fails without Epic's sign-in
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("rocketleague");
+        std::fs::create_dir_all(d.join("Binaries/Win64/EasyAntiCheat")).unwrap();
+        for f in ["Binaries/Win64/RocketLeague.exe", "Binaries/Win64/RocketLeague_EAC.exe", "Binaries/Win64/Launcher.exe"] { std::fs::write(d.join(f), "").unwrap() }
+        let mut g = Game::new(Source::Epic, "Sugar", "Rocket League");
+        g.native_id = Some("egl:9773aa1aa54f4f7b80e44bef04986cea:530145df28a24424923f5828cc9031a1:Sugar".into());
+        g.exe = Some(d.clone());
+        assert!(has_anticheat(&d));
+        let url = "com.epicgames.launcher://apps/9773aa1aa54f4f7b80e44bef04986cea%3A530145df28a24424923f5828cc9031a1%3ASugar?action=launch&silent=true";
+        assert_eq!(epic_launch_url("9773aa1aa54f4f7b80e44bef04986cea", "530145df28a24424923f5828cc9031a1", "Sugar"), url);
+        for skip in [true, false] {
+            let s = launch_spec_with(&g, skip).unwrap();
+            assert_eq!(s.args, vec![url], "skip_launcher={skip}");
+            assert!(!s.program.to_string_lossy().to_lowercase().contains("rocketleague"));
+            assert_eq!(s.watch.as_deref(), Some(d.as_path()), "the game is followed in its folder");
+        }
+    }
+
+    #[test]
+    fn anticheat_is_told_by_file_names_only() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(!has_anticheat(t.path()));
+        std::fs::write(t.path().join("Game.exe"), "").unwrap();
+        assert!(!has_anticheat(t.path()));
+        std::fs::write(t.path().join("BEService.exe"), "").unwrap();
+        assert!(has_anticheat(t.path()));
     }
 
     #[test]

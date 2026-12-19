@@ -54,7 +54,7 @@ export const app = $state({
   offline: false,
   cc: { edit: false },
   warn: null as null | { minutes: number },
-  crash: null as null | { id: string; title: string },
+  crash: null as null | { id: string; title: string; notStarted?: boolean; store?: string },
   padOff: false,
   padTest: false,
   fps: 0,
@@ -506,7 +506,15 @@ export async function pollNow() {
   }
   if (ended.length) {
     await loadPlay()
-    for (const id of ended) {
+    for (const raw of ended) {
+      // "!id": a game its store was asked to start but whose program never appeared
+      const id = raw.startsWith('!') ? raw.slice(1) : raw
+      if (raw !== id) {
+        const g = byId(id)
+        startedAt.delete(id); quitAsked.delete(id)
+        if (g) { app.crash = { id, title: g.title, notStarted: true, store: g.source }; openOv('crash') }
+        continue
+      }
       import('./playing.svelte').then(m => m.volumeEnd(id))
       import('./libmeta.svelte').then(m => m.markPlayed(id))
       const g = byId(id)

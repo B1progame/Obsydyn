@@ -70,7 +70,7 @@
 {#if id && on}
   <div class="gm" aria-hidden="true">
     {#if file}<audio bind:this={audio} src={file} autoplay onplay={started} onended={() => (file = null)}></audio>
-    {:else if vid}<Trailer src={vid} sound volume={vol} loop delay={0} onplay={started} />{/if}
+    {:else if vid}<Trailer control={false} src={vid} sound volume={vol} loop delay={0} onplay={started} />{/if}
   </div>
 {/if}
 

@@ -3,7 +3,7 @@
   // between them. Where the light stands, the icon is lit and its name shows above. Order and
   // behaviour follow what console players know: A opens, B goes back, Options rearranges.
   import Icon from './Icon.svelte'
-  import { tf } from './lang.svelte'
+  import { tf, tr } from './lang.svelte'
   import Row from './Row.svelte'
   import Art from './Art.svelte'
   import Avatar from './Avatar.svelte'
@@ -220,7 +220,7 @@
         {#if open === 'switcher'}
           <div class="h3">Switcher</div>
           {#if running && rg}
-            <div class="now"><div class="cover"><Art g={rg} /></div><div class="tx"><b>{rg.title}</b><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small></div></div>
+            <div class="now"><div class="cover"><Art g={rg} /></div><div class="tx"><b>{rg.title}</b><small>{running.starting ? tr('Starting. Waiting for the game to open') : tf('Playing for {0} min', Math.floor(running.elapsed_secs / 60))}</small></div></div>
             <button class="lg-pill sm" data-f onclick={closeGame}>{t('quit')}</button>
           {:else}
             <div class="muted">Nothing is running. Start one of your games:</div>
@@ -338,7 +338,7 @@
       {#if running && rg}
         <div class="card wide lg-inset">
           <div class="bg"><Art g={rg} full /></div>
-          <div class="ct"><small>Playing for {Math.floor(running.elapsed_secs / 60)} min</small><b>{rg.title}</b></div>
+          <div class="ct"><small>{running.starting ? tr('Starting. Waiting for the game to open') : tf('Playing for {0} min', Math.floor(running.elapsed_secs / 60))}</small><b>{rg.title}</b></div>
           <div class="acts">
             <button class="lg-pill lg-float sm" data-f onclick={() => capture()}><Icon name="camera" size={22} />Screenshot</button>
             <button class="lg-pill lg-float sm" data-f onclick={recordThat}><Icon name="rec" size={22} />{app.platform === 'linux' ? 'Save last 30 s' : 'Record that'}</button>
@@ -418,7 +418,7 @@
   .card { position: relative; width: 420px; height: 236px; border-radius: 38px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 24px 28px; text-align: left; color: var(--ink); background: #11131c; --lg-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
   .card:not(.text) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
   .card::before { z-index: 3; }
-  .card.wide { width: 720px; }
+  .card.wide { width: 720px; height: auto; min-height: 236px; }
   .card.hit:focus { transform: scale(1.03); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 3px rgba(255, 255, 255, 0.4), 0 0 46px color-mix(in srgb, var(--ac) 58%, transparent), 0 24px 60px -10px rgba(0, 0, 0, 0.6); }
   .card.text { justify-content: space-between; background: none; }
   .card.text:focus { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)); }
@@ -428,7 +428,8 @@
   .ct small { font-size: 1.0625rem; font-weight: 560; color: rgba(244, 246, 251, 0.78); }
   .ct b { font-size: 1.5rem; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .text .ct b { font-size: 1.25rem; font-weight: 600; }
-  .card .acts { position: relative; display: flex; gap: 12px; }
+  .card .acts { position: relative; display: flex; flex-wrap: wrap; gap: 12px; }
+  .card .acts :global(.lg-pill) { white-space: nowrap; flex: 0 0 auto; }
 
   /* a panel rises from the light */
   .pane { position: absolute; bottom: 164px; translate: -50% 0; width: 700px; max-height: 800px; overflow: hidden auto; scrollbar-width: none; padding: 30px 20px 20px; border-radius: 44px; display: flex; flex-direction: column; gap: 4px; animation: pop 0.36s var(--ease) both; transform-origin: 50% 100%; }

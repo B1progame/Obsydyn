@@ -112,7 +112,7 @@
           {#key feat.id}
             <div class="slide">
               <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" />
-              {#if featTrailer}<div class="mov"><Trailer src={featTrailer} delay={1500} loop={false} onplay={() => clearTimeout(timer)} onended={() => next(10000)} /></div>{/if}
+              {#if featTrailer}<div class="mov"><Trailer control={false} src={featTrailer} delay={1500} loop={false} onplay={() => clearTimeout(timer)} onended={() => next(10000)} /></div>{/if}
             </div>
           {/key}
           <span class="fs"></span>

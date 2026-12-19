@@ -213,7 +213,36 @@ type Dev = hidapi::HidDevice;
 #[cfg(not(windows))]
 type Dev = std::fs::File;
 
-struct Conn { dev: Dev, kind: Kind, pid: u16, bt: bool, seq: u8, look: Look, fx: TrigFx, enhanced: bool, featured: bool, addr: String }
+struct Conn { dev: Dev, out: Outbox, kind: Kind, pid: u16, bt: bool, seq: u8, look: Look, fx: TrigFx, enhanced: bool, featured: bool, addr: String }
+
+/// Something for the pad's writer thread to do.
+enum Job { Report(Vec<u8>), Feature(u8), Flush(std::sync::mpsc::Sender<()>) }
+
+/// Everything that is sent TO the pad goes through here, on a thread of its own with its own handle. Over Bluetooth
+/// Windows can keep a write for a second (the library waits that long) and a feature read for ever (it waits without
+/// a limit); with those on the reader thread the one source of the pad's input stops and the pad is dead for the app.
+/// Now the reader only puts a job in a queue (full queue: the job is dropped, the pad is not worth waiting for).
+struct Outbox { tx: std::sync::mpsc::SyncSender<Job> }
+
+impl Outbox {
+    /// `make` runs on the new thread and returns what does one job (it may open the device there).
+    fn spawn<S: FnMut(Job) + 'static>(make: impl FnOnce() -> S + Send + 'static) -> Outbox {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(64);
+        let _ = std::thread::Builder::new().name("pad-writer".into()).spawn(move || {
+            let mut sink = make();
+            while let Ok(j) = rx.recv() {
+                match j { Job::Flush(t) => { let _ = t.send(()); } j => sink(j) }
+            }
+        });
+        Outbox { tx }
+    }
+    fn send(&self, j: Job) -> bool { self.tx.try_send(j).is_ok() }
+    /// Waits (at most `wait`) until everything queued so far has been handled.
+    fn flush(&self, wait: Duration) {
+        let (t, r) = std::sync::mpsc::channel();
+        if self.tx.try_send(Job::Flush(t)).is_ok() { let _ = r.recv_timeout(wait); }
+    }
+}
 static PAD: Mutex<Option<Conn>> = Mutex::new(None);
 
 #[cfg(windows)]
@@ -223,10 +252,23 @@ fn open() -> Option<Conn> {
     let kind = if DS5.contains(&d.product_id()) { Kind::Ds5 } else { Kind::Ds4 };
     let bt = matches!(d.bus_type(), hidapi::BusType::Bluetooth);
     let dev = d.open_device(&api).ok()?;
+    // writes and the feature read get a handle of their own, so they can never hold up the reads
+    let path = d.path().to_owned();
+    let out = Outbox::spawn(move || {
+        let w = hidapi::HidApi::new().ok().and_then(|a| a.open_path(&path).ok());
+        move |j: Job| {
+            let Some(w) = &w else { return };
+            match j {
+                Job::Report(r) => { let _ = w.write(&r); }
+                Job::Feature(id) => { let mut f = [0u8; 64]; f[0] = id; let _ = w.get_feature_report(&mut f); }
+                Job::Flush(_) => {}
+            }
+        }
+    });
     // Nothing is read or written here: over Bluetooth a feature report (0x05, DualShock 4: 0x02) or an output report
     // switches the pad from the short report to the enhanced one for good (see padmode.rs).
     let addr = d.serial_number().and_then(crate::padmode::addr_digits).unwrap_or_default();
-    Some(Conn { dev, kind, pid: d.product_id(), bt, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr })
+    Some(Conn { dev, out, kind, pid: d.product_id(), bt, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr })
 }
 
 #[cfg(not(windows))]
@@ -242,7 +284,10 @@ fn open() -> Option<Conn> {
         let path = std::path::Path::new("/dev").join(e.file_name());
         // not waiting on reads: the loop checks again a few milliseconds later
         let addr = ev.lines().find_map(|l| l.strip_prefix("HID_UNIQ=")).and_then(crate::padmode::addr_digits).unwrap_or_default();
-        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) { return Some(Conn { dev, kind, pid: p[2] as u16, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr }) }
+        if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) {
+            let w = dev.try_clone().ok();
+            let out = Outbox::spawn(move || { move |j: Job| { if let (Job::Report(r), Some(mut w)) = (j, w.as_ref()) { use std::io::Write; let _ = w.write_all(&r); } } });
+            return Some(Conn { dev, out, kind, pid: p[2] as u16, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr }) }
     }
     None
 }
@@ -257,12 +302,8 @@ fn read(c: &mut Conn, buf: &mut [u8]) -> Result<usize, ()> {
     }
 }
 
-fn write(c: &mut Conn, report: &[u8]) -> bool {
-    #[cfg(windows)]
-    { c.dev.write(report).is_ok() }
-    #[cfg(not(windows))]
-    { use std::io::Write; c.dev.write_all(report).is_ok() }
-}
+/// Hands a report to the writer thread. Never waits for the pad.
+fn write(c: &mut Conn, report: &[u8]) -> bool { c.out.send(Job::Report(report.to_vec())) }
 
 /// The buttons the app reads besides the touchpad's fingers.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -321,8 +362,8 @@ fn ctx_of(c: &Conn) -> Ctx {
 /// The single feature read that switches a Bluetooth pad to the enhanced report: only when the person asked for full features.
 fn switch_to_enhanced(c: &mut Conn) {
     c.featured = true;
-    #[cfg(windows)]
-    { let mut f = [0u8; 64]; f[0] = if c.kind == Kind::Ds5 { 0x05 } else { 0x02 }; let _ = c.dev.get_feature_report(&mut f); }
+    // on the writer thread: the Windows call has no time limit
+    c.out.send(Job::Feature(if c.kind == Kind::Ds5 { 0x05 } else { 0x02 }));
 }
 
 /// Neutral state for rumble and trigger effects, for a pad that is in the enhanced report already (or on USB).
@@ -362,7 +403,7 @@ pub fn release_for_reset() {
 /// Obsydyn ends: rumble and trigger effects off, the pad released, the virtual controller gone and hidden pads visible again.
 pub fn shutdown() {
     FRONT.store(false, Ordering::Relaxed);
-    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { stop_effects(c) } *g = None }
+    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { stop_effects(c); c.out.flush(Duration::from_millis(400)) } *g = None }
     crate::padmode::set_seen(None);
     crate::remap::apply_layout(None, false, false);
 }
@@ -444,9 +485,19 @@ pub fn start(app: AppHandle) {
                     None => { crate::padmode::set_seen(None); crate::battery::set_hid("", None); if let Some(g) = publisher.lost() { let _ = app.emit("pad-state", g); } std::thread::sleep(Duration::from_secs(3)); continue }
                 }
             }
+            // whether Obsydyn's window is in front: asked here, not under the pad's lock (the call waits for the main thread)
+            let front_changed = if front.1.elapsed() >= Duration::from_millis(100) {
+                let f = crate::padin::window_in_front(&app);
+                let ch = f != front.0;
+                if ch { FRONT.store(f, Ordering::Relaxed) }
+                front = (f, Instant::now());
+                ch
+            } else { false };
             let got = {
                 let mut g = PAD.lock().unwrap();
                 let Some(c) = g.as_mut() else { continue };
+                // behind another window Obsydyn writes nothing and leaves no rumble or trigger effect running
+                if front_changed && c.bt { if front.0 { sync_look(c) } else { stop_effects(c) } }
                 if DIRTY.swap(false, Ordering::Relaxed) { sync_look(c) }
                 match read(c, &mut buf) {
                     Ok(0) => None,
@@ -468,15 +519,6 @@ pub fn start(app: AppHandle) {
                         let xs = inp.map(|i| i.xstate());
                         if let Some(s) = xs { crate::remap::set_hid(s) }
                         if let Some(i) = &inp {
-                            if front.1.elapsed() >= Duration::from_millis(100) {
-                                let f = crate::padin::window_in_front(&app);
-                                if f != front.0 {
-                                    FRONT.store(f, Ordering::Relaxed);
-                                    // behind another window Obsydyn writes nothing and leaves no rumble or trigger effect running
-                                    if c.bt { if f { sync_look(c) } else { stop_effects(c) } }
-                                }
-                                front = (f, Instant::now());
-                            }
                             if let Some(s) = publisher.report(Instant::now(), front.0, crate::padin::PadState::of(c.kind == Kind::Ds5, c.pid, c.bt, i)) { let _ = app.emit("pad-state", s); }
                             // the PS button brings Obsydyn back from the desktop (XInput only sees Xbox pads' Guide)
                             let ps = i.b2 & 0x01 != 0;
@@ -594,6 +636,39 @@ mod tests {
         std::thread::spawn(move || { pad_config(true, None, 0, false, false, false, None); pad_game_fx("off".into(), 100, false); let _ = tx.send(()); });
         assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok(), "pad_config waited for the pad");
         drop(g);
+    }
+
+    #[test]
+    fn a_write_that_hangs_does_not_hold_up_the_reader() {
+        // the writer thread's device call blocks (a Bluetooth write or the feature read that has no time limit)
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let s2 = seen.clone();
+        let out = Outbox::spawn(move || { move |j: Job| { s2.fetch_add(1, Ordering::Relaxed); if let Job::Feature(_) = j { let _ = done_rx.recv(); } } });
+        let t = Instant::now();
+        assert!(out.send(Job::Feature(0x05)));
+        // the reader keeps going: any number of further jobs return at once, and a full queue drops instead of waiting
+        for _ in 0..500 { out.send(Job::Report(vec![0x31; 78])); }
+        assert!(t.elapsed() < Duration::from_millis(500), "the sender waited for the blocked device");
+        // flush gives up after its time instead of waiting for the blocked call
+        let f = Instant::now();
+        out.flush(Duration::from_millis(100));
+        assert!(f.elapsed() < Duration::from_millis(1000));
+        // the device comes back: what was queued is handled, in order, and flush returns when it is done
+        drop(done_tx);
+        let end = Instant::now() + Duration::from_secs(3);
+        while seen.load(Ordering::Relaxed) < 64 && Instant::now() < end { std::thread::sleep(Duration::from_millis(10)) }
+        out.flush(Duration::from_secs(2));
+        let n = seen.load(Ordering::Relaxed);
+        assert!((64..=66).contains(&n), "queue is bounded, got {n}");
+    }
+
+    #[test]
+    fn a_pad_at_rest_is_sent_nothing_twice() {
+        // writes happen only when the look changed: the same look again produces no report at all
+        let on = Look { light: Some([1, 2, 3]), leds: 2, mute: true, click: true, mouse: false };
+        assert!(reports_for(&on, &on, false).is_empty());
+        assert!(reports_for(&on, &on, true).is_empty());
     }
 
     #[test]

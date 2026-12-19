@@ -19,7 +19,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     const now = () => performance.now(), pressed = l => l.buttons.map((x, i) => (x.pressed ? i : -1)).filter(i => i >= 0)
     const o = {}
     let l = m.mergePads([mk(ds, 'standard', 0, 0)], nat, now()); o.same = [l.length, l[0].src, pressed(l[0])]
-    nat.s.buttons = 2; l = m.mergePads([mk(ds, 'standard', 0, 0)], nat, now()); o.union = [l.length, pressed(l[0])]
+    const usb = { s: { ...nat.s, bt: false }, at: nat.at }; l = m.mergePads([mk(ds, 'standard', 0, 0)], usb, now()); o.cable = [l.length, l[0].src, pressed(l[0])]
+    usb.s.buttons = 2; l = m.mergePads([mk(ds, 'standard', 0, 0)], usb, now()); o.union = [l.length, pressed(l[0])]
+    nat.s.buttons = 1
+    nat.s.buttons = 2; l = m.mergePads([mk(ds, 'standard', 0, 7)], nat, now()); o.btOnlyNative = [l.length, l[0].src, pressed(l[0])]
     l = m.mergePads([mk('054c generic', '', 0, 5)], nat, now()); o.nonstd = [l.length, l[0].src, l[0].index, pressed(l[0])]
     l = m.mergePads([mk('Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e)', 'standard', 1, 0)], nat, now()); o.xbox = [l.length, l.map(x => x.src + x.index)]
     l = m.mergePads([mk(ds, 'standard', 0, 0)], { s: nat.s, at: now() - 5000 }, now()); o.stale = [l.length, l[0].src]
@@ -27,7 +30,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     l = m.mergePads([], nat, now()); o.only = [l.length, l[0].index, l[0].mapping]
     return o
   })
-  assert.deepStrictEqual(merge.same, [1, 'both', [0]], 'one physical pad counts once')
+  assert.deepStrictEqual(merge.same, [1, 'hid', [0]], 'over Bluetooth the native reader alone speaks for the pad, one pad counts once')
+  assert.deepStrictEqual(merge.cable, [1, 'both', [0]], 'one physical pad counts once')
+  assert.deepStrictEqual(merge.btOnlyNative, [1, 'hid', [1]], 'a stuck or wrong button of the engine over Bluetooth is ignored')
   assert.deepStrictEqual(merge.union, [1, [0, 1]], 'a press from either source counts')
   assert.deepStrictEqual(merge.nonstd, [1, 'hid', 0, [1]], 'a web pad without the standard layout is replaced')
   assert.deepStrictEqual(merge.xbox, [2, ['web1', 'hid100']])

@@ -32,7 +32,8 @@ const LEARN_AFTER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Du
 /// After this long without the game quitting, the UI offers Force close.
 pub const FORCE_AFTER: Duration = Duration::from_secs(10);
 /// A store started through its link may first update or sign in: this long, the game counts as starting.
-pub const START_GRACE: Duration = Duration::from_secs(180);
+/// When its own program has not been seen by then, the start failed (no "Playing", no play time).
+pub const START_GRACE: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LaunchSpec {
@@ -363,6 +364,11 @@ impl RunHandle {
         Some(Learned { program: p.clone(), args: a.clone() })
     }
 
+    /// True when what ended was a store-started game whose own program was never seen: it did not start.
+    pub fn never_started(&self) -> bool {
+        self.watch.is_some() && self.seen.is_none()
+    }
+
     /// True while a store-started game hasn't shown its own process yet.
     pub fn starting(&self) -> bool {
         self.watch.is_some() && self.seen.is_none()
@@ -618,6 +624,21 @@ mod tests {
         h.force_kill().unwrap();
         sleep(Duration::from_millis(300));
         assert!(game.try_wait().is_some(), "force close ends the game itself");
+    }
+
+    #[test]
+    fn a_store_game_counts_as_running_only_once_its_process_is_seen() {
+        // the link helper exits at once and no program ever runs from the watched folder
+        let t = tempfile::tempdir().unwrap();
+        let mut h = start(&LaunchSpec { watch: Some(t.path().into()), ..quick() }).unwrap();
+        sleep(Duration::from_millis(600));
+        assert!(h.try_wait().is_none(), "still within the start grace: starting, not ended");
+        assert!(h.starting(), "no game process seen yet: the screen must not say Playing");
+        assert!(h.never_started());
+        // asking to close while it never showed up ends it, as never started
+        h.request_quit().unwrap();
+        assert!(h.try_wait().is_some());
+        assert!(h.never_started(), "ended without ever being seen: no play time");
     }
 
     #[test]

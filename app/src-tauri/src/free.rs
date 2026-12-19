@@ -210,19 +210,48 @@ fn iso_secs(iso: &str) -> u64 {
 pub fn steam_trailer(appid: &str) -> Result<Option<String>, String> {
     if !appid.chars().all(|c| c.is_ascii_digit()) || appid.is_empty() { return Ok(None) }
     let v = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}"))?;
-    Ok(pick_trailer(&v[appid]["data"]["movies"]))
+    Ok(resolve_trailer(&v[appid]["data"]["movies"]))
 }
 
-fn pick_trailer(movies: &Value) -> Option<String> { pick_trailer_for(movies, !cfg!(windows)) }
 
-/// Linux (WebKitGTK) may have no H.264 decoder, and decodes in software: it gets the small VP9 WebM first.
-fn pick_trailer_for(movies: &Value, linux: bool) -> Option<String> {
-    let mut list: Vec<&Value> = movies.as_array()?.iter().collect();
+/// Where a trailer might be, best first. Steam's store API no longer lists plain video files, only streams
+/// (HLS and DASH), but the files themselves are still on its CDN under the movie's id: those play everywhere
+/// without a player library. Linux (WebKitGTK) may have no H.264 decoder and decodes in software, so it gets the
+/// small VP9 WebM first. The HLS stream comes last; it needs no check.
+fn trailer_candidates(movies: &Value, linux: bool) -> Vec<String> {
+    let mut list: Vec<&Value> = movies.as_array().map(|a| a.iter().collect()).unwrap_or_default();
     list.sort_by_key(|m| !m["highlight"].as_bool().unwrap_or(false));
-    let m = list.first()?;
-    let order: [(&str, &[&str]); 2] = if linux { [("webm", &["480", "max"]), ("mp4", &["max", "480"])] } else { [("mp4", &["max", "480"]), ("webm", &["max", "480"])] };
-    order.iter().find_map(|(k, q)| q.iter().find_map(|q| m[k][q].as_str())).or(m["hls_h264"].as_str()).map(|u| u.replace("http://", "https://"))
+    let Some(m) = list.first() else { return Vec::new() };
+    let fix = |u: &str| u.replace("http://", "https://");
+    let mut out: Vec<String> = Vec::new();
+    // older API answers still carry the files
+    let legacy: [(&str, &[&str]); 2] = if linux { [("webm", &["480", "max"]), ("mp4", &["max", "480"])] } else { [("mp4", &["max", "480"]), ("webm", &["max", "480"])] };
+    for (k, q) in legacy { for q in q { if let Some(u) = m[k][q].as_str() { out.push(fix(u)) } } }
+    if let Some(id) = m["id"].as_u64() {
+        let base = format!("https://cdn.akamai.steamstatic.com/steam/apps/{id}/");
+        let files: [&str; 3] = if linux { ["movie480_vp9.webm", "movie480.mp4", "movie_max.mp4"] } else { ["movie_max.mp4", "movie480.mp4", "movie480_vp9.webm"] };
+        for f in files { out.push(format!("{base}{f}")) }
+    }
+    if let Some(u) = m["hls_h264"].as_str() { out.push(fix(u)) }
+    out
 }
+
+/// The first candidate that is really there (a video answer, not a 404 page); the stream when nothing is checkable.
+fn first_alive(c: Vec<String>) -> Option<String> {
+    let last = c.last().cloned();
+    for u in &c {
+        if u.contains(".m3u8") { return Some(u.clone()) }
+        let ok = ureq::head(u).timeout(std::time::Duration::from_secs(5)).call().ok().map(|r| r.status() == 200 && r.content_type().starts_with("video/")).unwrap_or(false);
+        if ok { return Some(u.clone()) }
+    }
+    last
+}
+
+/// The trailer address without any network check (tests, offline fallbacks).
+fn pick_trailer_for(movies: &Value, linux: bool) -> Option<String> { trailer_candidates(movies, linux).into_iter().next() }
+
+/// The trailer of a store page's movie list, with the check that the file exists.
+fn resolve_trailer(movies: &Value) -> Option<String> { first_alive(trailer_candidates(movies, !cfg!(windows))) }
 
 /// Steam's specials, top sellers, new releases and coming soon, as shown on its front page.
 pub fn store_feed(cc: &str) -> Result<Vec<StoreSection>, String> {
@@ -380,7 +409,7 @@ pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
         released: d["release_date"]["date"].as_str().unwrap_or_default().into(),
         metacritic: d["metacritic"]["score"].as_i64(),
         shots: d["screenshots"].as_array().into_iter().flatten().filter_map(|x| x["path_full"].as_str().map(String::from)).take(12).collect(),
-        trailer: pick_trailer(&d["movies"]),
+        trailer: resolve_trailer(&d["movies"]),
         controller: d["controller_support"].as_str().unwrap_or_default().into(),
         platforms: ["windows", "linux", "mac"].iter().filter(|k| plat[**k].as_bool() == Some(true)).map(|k| k.to_string()).collect(),
         price: if d["is_free"].as_bool() == Some(true) { "Free".into() } else { p["final_formatted"].as_str().unwrap_or_default().into() },
@@ -420,13 +449,34 @@ mod tests {
 
     #[test]
     fn the_highlighted_trailer_is_chosen_as_a_file_or_a_stream() {
-        let v: Value = serde_json::json!([{ "hls_h264": "https://v/a.m3u8" }, { "highlight": true, "hls_h264": "https://v/b.m3u8" }]);
-        assert_eq!(pick_trailer(&v).as_deref(), Some("https://v/b.m3u8"));
+        // today's Steam answer: streams only, so the CDN files by movie id come first
+        let v: Value = serde_json::json!([{ "id": 1, "hls_h264": "https://v/a.m3u8" }, { "id": 2, "highlight": true, "dash_h264": "https://v/b.mpd", "hls_h264": "https://v/b.m3u8" }]);
+        assert_eq!(pick_trailer_for(&v, false).as_deref(), Some("https://cdn.akamai.steamstatic.com/steam/apps/2/movie_max.mp4"));
+        assert_eq!(pick_trailer_for(&v, true).as_deref(), Some("https://cdn.akamai.steamstatic.com/steam/apps/2/movie480_vp9.webm"));
+        let c = trailer_candidates(&v, false);
+        assert_eq!(c.last().map(String::as_str), Some("https://v/b.m3u8"));
+        // no movie id: only the stream is left
+        let only: Value = serde_json::json!([{ "hls_h264": "http://v/a.m3u8" }]);
+        assert_eq!(pick_trailer_for(&only, false).as_deref(), Some("https://v/a.m3u8"));
+        assert!(trailer_candidates(&serde_json::json!([]), false).is_empty());
+        assert!(trailer_candidates(&Value::Null, false).is_empty());
+        // older answers with files still win
         let old: Value = serde_json::json!([{ "mp4": { "480": "http://v/c480.mp4", "max": "http://v/c.mp4" } }]);
         assert_eq!(pick_trailer_for(&old, false).as_deref(), Some("https://v/c.mp4"));
-        // Linux asks for the small WebM first
         let both: Value = serde_json::json!([{ "mp4": { "max": "http://v/m.mp4" }, "webm": { "480": "http://v/s.webm", "max": "http://v/m.webm" } }]);
         assert_eq!(pick_trailer_for(&both, true).as_deref(), Some("https://v/s.webm"));
         assert_eq!(pick_trailer_for(&both, false).as_deref(), Some("https://v/m.mp4"));
+    }
+    /// Real Steam data for three games: run by hand (`cargo test live_steam_trailers -- --ignored`).
+    #[test]
+    #[ignore]
+    fn live_steam_trailers_resolve_to_playable_files() {
+        for id in ["730", "1245620", "570"] {
+            let u = steam_trailer(id).unwrap().unwrap_or_default();
+            println!("{id} -> {u}");
+            assert!(u.ends_with(".mp4") || u.ends_with(".webm") || u.contains(".m3u8"), "{id}: {u}");
+            let r = ureq::head(&u).call().unwrap();
+            assert_eq!(r.status(), 200);
+        }
     }
 }

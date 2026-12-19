@@ -26,7 +26,9 @@ pub fn parse(ds5: bool, r: &[u8]) -> Option<Input> {
     let b = |base: usize| (r.len() >= base + 9).then(|| Input { sticks: [r[base], r[base + 1], r[base + 2], r[base + 3]], b0: r[base + 4], b1: r[base + 5], b2: r[base + 6], lt: r[base + 7], rt: r[base + 8] });
     match (ds5, id) {
         (true, 0x31) => a(2),
-        (true, 0x01) if r.len() >= 48 => a(1),
+        // USB is exactly 64 bytes. Any other length is the short Bluetooth report, which Windows pads with zeros up to the
+        // length of the long one (78): it must be read as the short layout, not the USB one.
+        (true, 0x01) if r.len() == 64 => a(1),
         (true, 0x01) => b(1),
         (false, 0x11) => b(3),
         (false, 0x01) => b(1),
@@ -261,6 +263,39 @@ mod tests {
         }
         // too short for either
         assert!(parse(true, &r[..8]).is_none());
+    }
+
+    /// The short Bluetooth report as Windows hands it over: 10 real bytes, zero padded to the 78 of the long report.
+    #[test]
+    fn the_padded_short_bluetooth_dualsense_report_is_read_as_the_short_one() {
+        let mut r = vec![0u8; 78];
+        r[..10].copy_from_slice(&[0x01, 0x80, 0x80, 0xFF, 0x80, 0x40 | 0x08, 0x02 | 0x80, 0x01, 0x00, 0xE0]);
+        let i = parse(true, &r).unwrap();
+        let b = i.standard_bits();
+        for (bit, name) in [(1, "circle"), (5, "R1"), (11, "R3"), (16, "PS"), (7, "R2")] { assert!(b & 1 << bit != 0, "{name}") }
+        assert_eq!(b & (1 << 12 | 1 << 13 | 1 << 14 | 1 << 15), 0, "hat 8 is nothing");
+        assert_eq!((i.lt, i.rt, i.axes()[2]), (0, 0xE0, 1.0));
+        assert_eq!(i.xstate(), parse(true, &r[..10]).unwrap().xstate());
+        assert_eq!(i.xstate().buttons & 0x0200, 0x0200, "R1");
+    }
+
+    /// A pad that is already in the enhanced report: cross, D-pad down-left, PS, options, both sticks moved, as the reader sees it.
+    #[test]
+    fn the_enhanced_bluetooth_dualsense_report_moves_the_interface() {
+        let mut r = ds5_bt();
+        r[2] = 0xFF; r[3] = 0x00; r[4] = 0x00; r[5] = 0xFF; // left stick right and up, right stick left and down
+        r[9] = 0x20 | 0x05; // cross + hat 5 (down left)
+        r[10] = 0x20; // options
+        r[11] = 0x01; // PS
+        assert!(crate::padmode::is_enhanced_report(&r));
+        let i = parse(true, &r).unwrap();
+        let b = i.standard_bits();
+        for (bit, name) in [(0, "cross"), (13, "down"), (14, "left"), (9, "options"), (16, "PS")] { assert!(b & 1 << bit != 0, "{name}") }
+        assert_eq!(b & (1 << 12 | 1 << 15 | 1 << 1 | 1 << 17), 0);
+        assert_eq!(i.axes(), [1.0, -1.0, -1.0, 1.0]);
+        // the state the interface gets
+        let s = PadState::of(true, 0x0CE6, true, &i);
+        assert!(s.connected && s.bt && s.buttons == b);
     }
 
     #[test]

@@ -89,7 +89,9 @@ export function mergePads(web: Gamepad[], native: Nat | null, now: number): Merg
   if (i < 0) return [...w, fromNative(native.s, now, NATIVE_INDEX)]
   const p = w[i]
   const out = [...w]
-  out[i] = p.mapping === 'standard' ? both(p, native.s, now) : fromNative(native.s, now, p.index)
+  // Over Bluetooth the engine reads the pad's other report shape wrongly (nothing, or buttons in the wrong places, stuck
+  // ones included), so the native reader alone speaks for it; on a cable both are merged.
+  out[i] = p.mapping === 'standard' && !native.s.bt ? both(p, native.s, now) : fromNative(native.s, now, p.index)
   return out
 }
 
