@@ -316,7 +316,9 @@ mod tests {
         std::fs::create_dir_all(t.path().join("a/b")).unwrap();
         std::fs::write(t.path().join("a/x.bin"), vec![0u8; 1000]).unwrap();
         std::fs::write(t.path().join("a/b/y.bin"), vec![0u8; 24]).unwrap();
-        assert_eq!(dir_size(t.path()), 1024);
+        // Linux counts the blocks a file takes on disk, so small files round up to whole blocks there
+        let n = dir_size(t.path());
+        if cfg!(windows) { assert_eq!(n, 1024) } else { assert!((1024..=16384).contains(&n), "{n}") }
         assert_eq!(installdir("\"AppState\"\n{\n\t\"installdir\"\t\t\"Half-Life 2\"\n}").as_deref(), Some("Half-Life 2"));
     }
 
@@ -357,7 +359,9 @@ mod tests {
         assert_eq!(idx[0], idx[1].iter().copied().take(idx[0].len()).collect::<Vec<_>>());
         let r = diskscan::measure(&roots, &AtomicBool::new(false), &|_| {});
         let total: u64 = roots.iter().zip(&r).map(|(_, s)| s.bytes).sum();
-        assert!(total >= 15000 && total < 16500, "counted {total}");
+        // on Linux whole disk blocks are counted (three files of 4000, 9000 and 2000 bytes take up to 24 KiB)
+        let most = if cfg!(windows) { 16500 } else { 24576 + 1 };
+        assert!(total >= 15000 && total < most, "counted {total}");
         let data_root = idx[0][e[0].parts.iter().position(|p| p.kind == Kind::Data).unwrap()];
         assert!(r[data_root].bytes >= 2000 && r[data_root].bytes < 9000);
     }
