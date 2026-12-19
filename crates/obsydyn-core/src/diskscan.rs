@@ -224,7 +224,7 @@ mod tests {
     fn nested_roots_are_counted_once_and_same_folder_once() {
         let t = tempfile::tempdir().unwrap();
         put(&t.path().join("outer/own.bin"), 1000);
-        put(&t.path().join("outer/inner/in.bin"), 4000);
+        put(&t.path().join("outer/inner/in.bin"), 20000);
         let outer = t.path().join("outer");
         let inner = outer.join("inner");
         let (roots, map) = plan(&[outer.clone(), inner.clone(), outer.clone()]);
@@ -233,7 +233,8 @@ mod tests {
         let r = measure(&roots, &AtomicBool::new(false), &|_| {});
         assert_eq!(r[0].files, 1);
         assert_eq!(r[1].files, 1);
-        assert!(r[0].bytes < 4000 && r[1].bytes >= 4000);
+        // Linux counts whole disk blocks, so only the order of the two sizes is fixed
+        assert!(r[0].bytes < r[1].bytes && r[1].bytes >= 20000, "{} {}", r[0].bytes, r[1].bytes);
         assert_eq!(r[0].bytes + r[1].bytes, size_of(&outer).bytes);
     }
 
