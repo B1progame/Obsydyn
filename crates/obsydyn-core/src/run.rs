@@ -319,6 +319,11 @@ impl RunHandle {
         self.child.id()
     }
 
+    /// The game's own processes from its folder, as last seen (store-started games).
+    pub fn game_pids(&self) -> &[u32] {
+        &self.pids
+    }
+
     pub fn elapsed(&self) -> Duration {
         self.started.elapsed()
     }

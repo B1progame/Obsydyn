@@ -491,6 +491,17 @@ const startedAt = new Map<string, number>()
 const quitAsked = new Set<string>()
 export const markQuit = (id: string) => quitAsked.add(id)
 let polls = 0
+const fronted = new Set<string>()
+/** Brings a store-started game's window forward as soon as it has one; if none shows up in about
+ *  25 seconds, Obsydyn steps back to the taskbar so the game behind it is on screen. */
+async function handOver(id: string) {
+  for (let i = 0; i < 16; i++) {
+    if (!app.running.some(r => r.game === id)) return
+    if (await api.focusGame(id).catch(() => false)) return
+    await new Promise(res => setTimeout(res, 1600))
+  }
+  if (app.running.some(r => r.game === id)) api.toDesktop().catch(() => {})
+}
 export async function pollNow() {
   const [run, ended] = await api.pollRuns()
   // every few seconds: games that run without Obsydyn having started them are noticed and saved as plays
@@ -499,6 +510,14 @@ export async function pollNow() {
   const was = app.running.length
   const prev = app.running
   app.running = run
+  // a game its store started (Epic, Steam, Xbox...) opens behind Obsydyn: Windows does not let it take
+  // the front from another program. Once its own program is seen, Obsydyn hands the screen over.
+  for (const r of run) {
+    if (r.starting || fronted.has(r.game)) continue
+    fronted.add(r.game)
+    if (app.native && prev.some(p => p.game === r.game && p.starting)) handOver(r.game)
+  }
+  for (const id of [...fronted]) if (!run.some(r => r.game === id)) fronted.delete(id)
   // every game closed: a finished background update installs now; a waiting notice shows now
   if (was && !run.length) {
     if (app.updFile && app.updRel && app.updFor === app.updRel.version) setTimeout(() => { if (!app.running.length) installUpdate() }, 2500)

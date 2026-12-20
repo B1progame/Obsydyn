@@ -91,16 +91,17 @@ pub fn bring_to_front(window: tauri::WebviewWindow) -> Result<(), String> {
 /// Brings a running game's window forward. Ok(false): no window of it was found.
 #[tauri::command(async)]
 pub fn focus_game(app: Shared, game: String) -> Result<bool, String> {
-    let (pid, dir) = {
+    let (pid, pids, dir) = {
         let a = app.lock().map_err(err)?;
         let Some(r) = a.runs.get(&game) else { return Ok(false) };
-        (r.handle.id(), r.dir.clone())
+        // the store's link helper, then the game's own processes (an anti-cheat game may hide its path)
+        (r.handle.id(), [vec![r.handle.id()], r.handle.game_pids().to_vec()].concat(), r.dir.clone())
     };
     #[cfg(windows)]
-    { Ok(win::focus_windows(pid, dir.as_deref())) }
+    { let _ = pid; Ok(win::focus_windows(&pids, dir.as_deref())) }
     #[cfg(not(windows))]
     {
-        let _ = dir;
+        let _ = (dir, pids);
         // best effort on X11 / XWayland; inside gamescope the game already has the screen
         let ok = |cmd: &str, args: &[&str]| obsydyn_core::host::command(cmd).args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
         let p = pid.to_string();
@@ -128,7 +129,7 @@ mod win {
         }
     }
 
-    struct Ctx<'a> { pid: u32, dir: Option<&'a Path>, best: Option<(i64, isize)> }
+    struct Ctx<'a> { pids: &'a [u32], dir: Option<&'a Path>, best: Option<(i64, isize)> }
 
     fn exe_of(pid: u32) -> Option<PathBuf> {
         unsafe {
@@ -154,13 +155,13 @@ mod win {
         if area < 1 || (area > 1 && (r.right - r.left < 300 || r.bottom - r.top < 200)) { return 1 }
         let mut pid = 0u32;
         GetWindowThreadProcessId(h, &mut pid);
-        let mine = pid == ctx.pid || ctx.dir.map(|d| exe_of(pid).map(|e| e.starts_with(d)).unwrap_or(false)).unwrap_or(false);
+        let mine = ctx.pids.contains(&pid) || ctx.dir.map(|d| exe_of(pid).map(|e| e.starts_with(d)).unwrap_or(false)).unwrap_or(false);
         if mine && ctx.best.map(|b| area > b.0).unwrap_or(true) { ctx.best = Some((area, h as isize)) }
         1
     }
 
-    pub fn focus_windows(pid: u32, dir: Option<&Path>) -> bool {
-        let mut ctx = Ctx { pid, dir, best: None };
+    pub fn focus_windows(pids: &[u32], dir: Option<&Path>) -> bool {
+        let mut ctx = Ctx { pids, dir, best: None };
         unsafe { EnumWindows(Some(each), &mut ctx as *mut Ctx as LPARAM) };
         match ctx.best { Some((_, h)) => { raise(h); true } None => false }
     }
