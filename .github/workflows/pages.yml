@@ -80,6 +80,39 @@ jobs:
           cp -n docs/screenshots/*.jpg out/assets/screenshots/
           touch out/.nojekyll
 
+      # the newest release, written into the download page (the page also asks GitHub itself)
+      - name: Write the release into the download page
+        continue-on-error: true
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" > release.json
+          cat > release.js <<'JS'
+          const fs = require('fs');
+          const file = 'out/download/index.html';
+          const r = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))[0];
+          if (!r || !fs.existsSync(file)) process.exit(0);
+          let s = fs.readFileSync(file, 'utf8');
+          const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const put = (attr, text) => { s = s.replace(new RegExp('(' + attr + '[^>]*>)[^<]*', 'g'), (m, open) => open + text); };
+          const version = r.tag_name.replace(/^v/, '').replace('-beta.', ' beta ');
+          const date = new Date(r.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+          put('data-version', version);
+          put('data-date', date);
+          s = s.replace(/<a [^>]*data-notes[^>]*>/g, tag => tag.replace(/href="[^"]*"/, 'href="' + r.html_url + '"'));
+          for (const ext of ['setup.exe', '.appimage', '.deb', '.rpm', '.flatpak']) {
+            const a = r.assets.find(x => x.name.toLowerCase().endsWith(ext));
+            if (!a) continue; // that row keeps its link to the latest release page
+            s = s.replace(new RegExp('<a [^>]*data-asset="' + esc(ext) + '"[^>]*>', 'g'), tag => tag.replace(/href="[^"]*"/, 'href="' + a.browser_download_url + '"'));
+            put('data-size="' + esc(ext) + '"', Math.max(1, Math.round(a.size / 1e6)) + ' MB');
+            put('data-name="' + esc(ext) + '"', a.name);
+            put('data-digest="' + esc(ext) + '"', 'SHA-256 ' + String(a.digest || '').replace(/^sha256:/, ''));
+          }
+          // hand written news only shows for the version it was written for
+          s = s.replace(/<div class="news" data-news="([^"]*)"( hidden)?>/g, (m, v) => '<div class="news" data-news="' + v + '"' + (r.tag_name.includes(v) ? '' : ' hidden') + '>');
+          fs.writeFileSync(file, s);
+          console.log('Download page shows ' + r.tag_name);
+          JS
+          node release.js release.json
+
       # ---------------------------------------------------------------- flatpak
       - name: Is the signing key set
         id: key

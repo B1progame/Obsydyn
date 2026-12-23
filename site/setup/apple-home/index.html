@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Apple Home and Siri with Obsydyn: setup guide</title>
-<meta name="description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<meta name="description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. New in Obsydyn beta 27.">
 <link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/apple-home/">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Obsydyn">
 <meta property="og:title" content="Apple Home and Siri with Obsydyn: setup guide">
-<meta property="og:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<meta property="og:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. New in Obsydyn beta 27.">
 <meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/apple-home/">
 <meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Apple Home and Siri with Obsydyn: setup guide">
-<meta name="twitter:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. Coming in Obsydyn beta 27.">
+<meta name="twitter:description" content="Start your games from the Apple Home app and Siri, play for a set time with a Shortcut, give children time codes and wake the PC. New in Obsydyn beta 27.">
 <meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <link rel="icon" href="../../favicon.ico" sizes="48x48">
 <link rel="icon" href="../../favicon-32.png" type="image/png" sizes="32x32">
@@ -56,7 +56,7 @@
   <div class="light" aria-hidden="true"></div>
   <div class="wrap">
     <p class="crumb"><a href="../">Setup guide</a><span aria-hidden="true"> / </span>Apple Home</p>
-    <span class="badge pill">Coming in beta 27</span>
+    <span class="badge pill">New in beta 27</span>
     <h1>Apple Home and Siri.</h1>
     <p class="lead">Start a game from the Home app, say it to Siri, or ask for twenty minutes of it. Step by step, with an iPhone and your PC.</p>
   </div>
@@ -111,7 +111,7 @@
 <section class="chapter" id="trouble"><span class="num">09</span><h2>When something is off</h2>
 <details><summary>The Home app does not find Obsydyn.</summary><div><p>The phone and the PC must be on the same network, not a guest network. If you refused the Windows firewall question, allow Obsydyn on private networks in the firewall settings. Obsydyn shows Running even then, because opening the port works. The window shows a hint under the code while nothing is paired.</p></div></details><details><summary>The switches show No Response.</summary><div><p>The PC is off, asleep, or Obsydyn is not running. Wake it or start Obsydyn.</p></div></details><details><summary>A switch goes back to off.</summary><div><p>Obsydyn refused the start, for example because of bedtime, approval or the daily time in the profile.</p></div></details><details><summary>The Shortcut cannot connect.</summary><div><p>Check the PC's address and port 47810, that the API is on for the home network, and that the header value has the word Bearer and a space before the token. A request from a web page is always refused; the Shortcuts app is not a web page.</p></div></details><details><summary>The answer is unauthorized.</summary><div><p>The token is wrong or old. <em>New token</em> in Settings makes the old one stop working. Copy the new one into the Shortcut.</p></div></details><details><summary>The answer is locked.</summary><div><p>The console is locked after a played time ended. Enter the parent PIN or a time code from a parent.</p></div></details><details><summary>The Home app wants a new pairing.</summary><div><p><em>New code</em> makes new keys and a new code, so the Home app sees a new bridge. <em>Reset pairing</em> forgets every device but keeps the same code. <em>Remove</em> forgets one device. Each needs a second press.</p></div></details><details><summary>Siri does not work away from home.</summary><div><p>That needs a HomePod or an Apple TV as home hub, and remote access turned on in Apple's Home settings. Obsydyn itself sends nothing to the internet.</p></div></details><p>Reference: <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/apple-home.md">Apple Home on GitHub</a>.</p>
 </section>
-<p class="note"><strong>Not on real hardware yet.</strong> This guide describes the feature as built for beta 27. Beta 26 is the released version and does not have it. Next: <a href="../google-home/">Google Home through Home Assistant</a>.</p>
+<p class="note"><strong>Not on real hardware yet.</strong> The feature is in Obsydyn since beta 27 and has not been tried with real devices yet. Next: <a href="../google-home/">Google Home through Home Assistant</a>.</p>
   </div>
 </div>
 </main>

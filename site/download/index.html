@@ -52,61 +52,107 @@
 </header>
 
 <main id="main" data-release>
-<section class="page-head">
-  <div class="light" aria-hidden="true"></div>
+<section class="page-head dl-head">
   <div class="wrap">
     <h1>Download Obsydyn.</h1>
-    <p class="lead" data-rel-line>The current release. Free for personal use.</p>
-    <p class="fine" role="status" data-rel-state style="margin-top:10px"></p>
-    <p class="fine" style="margin-top:6px"><span data-os-detected></span> <a href="https://github.com/B1progame/Obsydyn/releases/latest" data-notes>Release notes</a></p>
+    <p class="lead">Free for personal use. Version <span data-version>0.2.0 beta 27.3</span>, a beta, released <span data-date>20 December 2026</span>.</p>
+    <p class="fine" style="margin-top:12px"><span data-os-detected></span> <a class="link" href="https://github.com/B1progame/Obsydyn/releases/tag/v0.2.0-beta.27.3" data-notes>Release notes</a></p>
+    <p class="fine" role="status" data-rel-state></p>
   </div>
 </section>
 
-<section class="wrap sec tight">
-  <div class="main-dl js-only">
-    <div class="big glass" data-main hidden data-lens>
+<section class="wrap dl-hero">
+  <div class="sys-seg js-only" role="group" aria-label="Your system">
+    <button class="sys-btn" type="button" data-sys="win" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.6l7-1v6.8h-7zM12 4.4l8.5-1.2v8.2H12zM3.5 12.6h7v6.8l-7-1zM12 12.6h8.5v8.2L12 19.6z"/></svg><span>Windows</span></button>
+    <button class="sys-btn" type="button" data-sys="bazzite" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 5.6-7 11.4L5 9.1zM5 9.1h14M9.4 9.1L12 20.5M14.6 9.1L12 20.5"/></svg><span>Bazzite</span></button>
+    <button class="sys-btn" type="button" data-sys="flatpak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg><span>Flatpak</span></button>
+    <button class="sys-btn" type="button" data-sys="appimage" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h8l4 4v14h-12zM14.5 3v4h4M9.5 13h6M9.5 17h6"/></svg><span>AppImage</span></button>
+  </div>
+  <div class="send glass" data-send-box hidden>
+    <p><strong>Obsydyn runs on a PC.</strong> Send this page to yours and download it there.</p>
+    <button class="btn pri lg" type="button" data-send><span>Send the link to my PC</span></button>
+    <p class="fine" role="status" data-send-state></p>
+  </div>
+  <div class="dl-grid">
+    <div class="big glass" data-main data-lens>
       <h2 data-m-title>Windows</h2>
-      <p data-m-text></p>
-      <div class="btns"><a class="btn pri lg" data-m-btn href="https://github.com/B1progame/Obsydyn/releases/latest"><span>Download</span><small data-size></small></a></div>
-      <div class="cmd" data-m-cmd hidden><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy>Copy</button></div>
-      <code class="digest" data-m-digest hidden></code>
-      <ul data-m-list></ul>
+      <p data-m-text>For Windows 10 and 11, 64-bit. Installs for your own account and needs no administrator rights.</p>
+      <div class="btns"><a class="btn pri lg" data-m-btn data-asset="setup.exe" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn_0.2.0-beta.27.3_x64-setup.exe"><span>Download the installer</span><small data-size="setup.exe">25 MB</small></a></div>
+      <div class="cmd" data-m-cmd hidden><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy aria-label="Copy the install command">Copy</button></div>
+      <div class="sum" data-m-sum><code class="digest" data-digest="setup.exe">SHA-256 8462689d2a0ed5534a9198805fb6d64d63e084ed6922bb60e7432b042385122b</code></div>
+      <div class="news" data-news="beta.27">
+        <h3>New in beta 27</h3>
+        <ul>
+          <li>A storage scanner shows where your disk space goes.</li>
+          <li>Parents can give one-time codes for play time, even offline.</li>
+          <li>Games that a store starts now come to the front.</li>
+        </ul>
+      </div>
     </div>
-    <div class="sys-pick" role="group" aria-labelledby="pick-h">
-      <h2 id="pick-h">Your system</h2>
-      <button class="sys-btn" type="button" data-sys="win" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.6l7-1v6.8h-7zM12 4.4l8.5-1.2v8.2H12zM3.5 12.6h7v6.8l-7-1zM12 12.6h8.5v8.2L12 19.6z"/></svg><div><span>Windows</span><small>Windows 10 and 11, 64-bit</small></div></button>
-      <button class="sys-btn" type="button" data-sys="bazzite" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 5.6-7 11.4L5 9.1zM5 9.1h14M9.4 9.1L12 20.5M14.6 9.1L12 20.5"/></svg><div><span>Bazzite</span><small>Flatpak, with updates</small></div></button>
-      <button class="sys-btn" type="button" data-sys="flatpak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg><div><span>Linux, Flatpak</span><small>Any distribution with Flatpak</small></div></button>
-      <button class="sys-btn" type="button" data-sys="appimage" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h8l4 4v14h-12zM14.5 3v4h4M9.5 13h6M9.5 17h6"/></svg><div><span>Linux, AppImage</span><small>No install, any distribution</small></div></button>
+    <div class="dl-shot">
+      <div class="light" aria-hidden="true"></div>
+      <figure class="glass"><img src="../assets/media/home.webp" alt="The Obsydyn Home screen: a greeting for Player, a row of games and three cards for Wrapped, trophies and the system." width="1600" height="900" decoding="async"></figure>
     </div>
   </div>
 </section>
 
-<section class="wrap sec tight" id="files">
-  <h2 style="font-size:clamp(2rem,3.6vw,3.2rem);margin-bottom:22px">Every file</h2>
-  <ul class="files"><li class="file" id="card-win"><div><h3>Windows</h3><div class="name" data-name>Obsydyn_&lt;version&gt;_x64-setup.exe</div></div><div><p>Windows 10 and 11, 64-bit. Installs for your own account, no administrator rights. Windows may warn that the app is unrecognised because the installer is not code-signed yet: choose More info, then Run anyway.</p><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn pri" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset="setup.exe"><span>Installer</span><small data-size></small></a></div></li><li class="file" id="card-flatpak"><div><h3>Bazzite and Linux, Flatpak</h3><div class="name" data-name>obsydyn.flatpakref</div></div><div><p>The way to install on Bazzite and any distribution with Flatpak. Adds a signed repository, so updates arrive by themselves. No root needed.</p><div class="cmd"><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy>Copy</button></div><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn glass" href="../obsydyn.flatpakref"><span>Open .flatpakref</span></a></div></li><li class="file" id="card-appimage"><div><h3>Linux, AppImage</h3><div class="name" data-name>Obsydyn_&lt;version&gt;_amd64.AppImage</div></div><div><p>Any distribution, no install: make it executable and start it. Updates itself from Settings, Updates.</p><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn glass" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".AppImage"><span>AppImage</span><small data-size></small></a></div></li><li class="file" id="card-deb"><div><h3>Debian, Ubuntu, Mint</h3><div class="name" data-name>Obsydyn_&lt;version&gt;_amd64.deb</div></div><div><p>The .deb package for apt based systems.</p><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn glass" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".deb"><span>.deb</span><small data-size></small></a></div></li><li class="file" id="card-rpm"><div><h3>Fedora</h3><div class="name" data-name>Obsydyn-&lt;version&gt;-1.x86_64.rpm</div></div><div><p>The .rpm package. Not for Bazzite, which is image based.</p><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn glass" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".rpm"><span>.rpm</span><small data-size></small></a></div></li><li class="file" id="card-flatpak-file"><div><h3>Flatpak, single file</h3><div class="name" data-name>Obsydyn_&lt;version&gt;_x86_64.flatpak</div></div><div><p>The same Flatpak as one file, for an offline install: flatpak install --user &lt;file&gt;.</p><code class="digest" data-digest hidden></code></div><div class="act"><a class="btn glass" href="https://github.com/B1progame/Obsydyn/releases/latest" data-asset=".flatpak"><span>.flatpak</span><small data-size></small></a></div></li></ul>
-  <p class="note">Without JavaScript or when GitHub cannot be reached, the buttons open the <a href="https://github.com/B1progame/Obsydyn/releases/latest">latest release</a>, where every file is listed.</p>
+<section class="wrap sec tight" aria-labelledby="h-steps">
+  <h2 id="h-steps" class="h-mid">Three steps.</h2>
+  <ol class="three">
+    <li>
+      <div class="art-box" aria-hidden="true"><div class="d-file"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg><span data-step-file>Obsydyn setup</span></div></div>
+      <h3 data-step="0">Get the installer</h3>
+      <p data-step="1">Press Download and open the file when it has arrived.</p>
+    </li>
+    <li>
+      <div class="art-box" aria-hidden="true">
+        <div class="d-win" data-for="win"><b>Windows protected your PC</b><i></i><i class="short"></i><u>More info</u><em>Run anyway</em></div>
+        <div class="d-term" data-for="flat" hidden><i></i><code>$ flatpak install --user &hellip;obsydyn.flatpakref</code><code class="dim">Installation complete.</code></div>
+        <div class="d-perm" data-for="appimage" hidden><b>Properties</b><span class="chk"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Executable as a program</span></div>
+      </div>
+      <h3 data-step="2">Let Windows run it</h3>
+      <p data-step="3">The installer is not code-signed yet, so Windows may warn. Choose More info, then Run anyway.</p>
+    </li>
+    <li>
+      <div class="art-box" aria-hidden="true"><div class="d-first"><span class="face">P</span><b>Player</b><span class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+      <h3>First start</h3>
+      <p>A short guide asks for your name, look and games. Everything can be changed later. <a class="link" href="../setup/#first-start">More in the setup guide</a>.</p>
+    </li>
+  </ol>
 </section>
 
-<section class="wrap sec tight" id="check">
-  <div class="two">
+<section class="wrap sec tight dl-files">
+  <details id="files">
+    <summary><h2 class="h-mid">Every file</h2><span class="fine">All packages, checksums and how to check them</span></summary>
     <div>
-      <h2 style="font-size:clamp(2rem,3.2vw,2.8rem);margin-bottom:14px">Check the file</h2>
-      <p>Each file on the release page has a SHA-256 checksum, and this page shows it under the file once the release is loaded. Compare it with the file you downloaded.</p>
+  <ul class="files">
+    <li class="file" id="card-win"><div><h3>Windows</h3><div class="name" data-name="setup.exe">Obsydyn_0.2.0-beta.27.3_x64-setup.exe</div></div><div><p>Windows 10 and 11, 64-bit. Installs for your own account, no administrator rights. Not code-signed yet: if Windows warns, choose More info, then Run anyway.</p><div class="sum"><code class="digest" data-digest="setup.exe">SHA-256 8462689d2a0ed5534a9198805fb6d64d63e084ed6922bb60e7432b042385122b</code></div></div><div class="act"><a class="btn pri" data-asset="setup.exe" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn_0.2.0-beta.27.3_x64-setup.exe"><span>Installer</span><small data-size="setup.exe">25 MB</small></a></div></li>
+    <li class="file" id="card-flatpak"><div><h3>Bazzite and Linux, Flatpak</h3><div class="name" >obsydyn.flatpakref</div></div><div><p>The way to install on Bazzite and any distribution with Flatpak. Adds a signed repository, so updates arrive by themselves. No root needed.</p><div class="cmd"><code>flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref</code><button type="button" data-copy aria-label="Copy the install command">Copy</button></div></div><div class="act"><a class="btn glass" href="../obsydyn.flatpakref"><span>Open .flatpakref</span></a></div></li>
+    <li class="file" id="card-appimage"><div><h3>Linux, AppImage</h3><div class="name" data-name=".appimage">Obsydyn_0.2.0-beta.27.3_amd64.AppImage</div></div><div><p>Any distribution, no install: make it executable and start it. Updates itself from Settings, Updates.</p><div class="sum"><code class="digest" data-digest=".appimage">SHA-256 4581e0114f4522596f11fabd48d09fd3bca0bb107ce3a441a84995826530b1d4</code></div></div><div class="act"><a class="btn glass" data-asset=".appimage" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn_0.2.0-beta.27.3_amd64.AppImage"><span>AppImage</span><small data-size=".appimage">174 MB</small></a></div></li>
+    <li class="file" id="card-deb"><div><h3>Debian, Ubuntu, Mint</h3><div class="name" data-name=".deb">Obsydyn_0.2.0-beta.27.3_amd64.deb</div></div><div><p>The .deb package for apt based systems.</p><div class="sum"><code class="digest" data-digest=".deb">SHA-256 3287dcaf4064de94b931fca36b116233354348718d6fb5ae9515ce86e953ab5e</code></div></div><div class="act"><a class="btn glass" data-asset=".deb" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn_0.2.0-beta.27.3_amd64.deb"><span>.deb</span><small data-size=".deb">29 MB</small></a></div></li>
+    <li class="file" id="card-rpm"><div><h3>Fedora</h3><div class="name" data-name=".rpm">Obsydyn-0.2.0-beta.27.3-1.x86_64.rpm</div></div><div><p>The .rpm package. Not for Bazzite, which is image based.</p><div class="sum"><code class="digest" data-digest=".rpm">SHA-256 e8cee5ad79b05a16a45dfce7ef78b5097d3f5497242865dfa90fb15bf87620d3</code></div></div><div class="act"><a class="btn glass" data-asset=".rpm" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn-0.2.0-beta.27.3-1.x86_64.rpm"><span>.rpm</span><small data-size=".rpm">29 MB</small></a></div></li>
+    <li class="file" id="card-flatpak-file"><div><h3>Flatpak, single file</h3><div class="name" data-name=".flatpak">Obsydyn_0.2.0-beta.27.3_x86_64.flatpak</div></div><div><p>The same Flatpak as one file, for an offline install: flatpak install --user &lt;file&gt;.</p><div class="sum"><code class="digest" data-digest=".flatpak">SHA-256 ece8d3b16717a3364e79de01e491c386a37c5d36e12c4b93bfcc2aafb075aa20</code></div></div><div class="act"><a class="btn glass" data-asset=".flatpak" href="https://github.com/B1progame/Obsydyn/releases/download/v0.2.0-beta.27.3/Obsydyn_0.2.0-beta.27.3_x86_64.flatpak"><span>.flatpak</span><small data-size=".flatpak">24 MB</small></a></div></li>
+  </ul>
+  <div class="two" id="check" style="margin-top:clamp(40px,5vw,64px)">
+    <div>
+      <h3>Check the file</h3>
+      <p>Compare the SHA-256 checksum above with the file you downloaded.</p>
       <div class="cmd"><code>Get-FileHash .\Obsydyn_*_x64-setup.exe -Algorithm SHA256</code><button type="button" data-copy>Copy</button></div>
       <div class="cmd"><code>sha256sum Obsydyn_*_amd64.AppImage</code><button type="button" data-copy>Copy</button></div>
       <p class="note">Obsydyn also checks an update against GitHub's checksum before it runs it.</p>
     </div>
     <div>
-      <h2 style="font-size:clamp(2rem,3.2vw,2.8rem);margin-bottom:14px">Good to know</h2>
-      <ul class="steps" style="margin-top:6px">
+      <h3>Good to know</h3>
+      <ul class="tri">
         <li>Obsydyn is a beta. Some parts, mostly on Linux, have not run on real hardware yet.</li>
         <li>On Linux, the Flatpak reads your game folders and starts games on the host system. That is what a launcher does.</li>
         <li>Uninstall on Windows in Settings, Apps. On Linux, <code>flatpak uninstall --user dev.obsydyn.app</code>. Profiles and settings stay until you delete their folder.</li>
-        <li>Source-available and free for personal use. <a href="https://github.com/B1progame/Obsydyn">Source on GitHub</a>. Next, the <a href="../setup/">setup guide</a>.</li>
+        <li>Source-available and free for personal use. <a class="link" href="https://github.com/B1progame/Obsydyn">Source on GitHub</a>.</li>
       </ul>
     </div>
   </div>
+    </div>
+  </details>
 </section>
 </main>
 <footer>

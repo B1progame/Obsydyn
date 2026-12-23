@@ -1,0 +1,81 @@
+/* The operable control center on the start page. Look taken from the app: grey icons along the
+   bottom edge, one light in the accent colour, flat dark panels, the focused row turns white. */
+.ccx-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,5vw,80px);align-items:end;margin-bottom:clamp(32px,4vw,56px)}
+.ccx-hint{margin-top:12px}
+.ccx{position:relative;isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;justify-content:flex-end;height:clamp(560px,56.25vw,700px);border-radius:var(--r-l);overflow:hidden;background:#05060a;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 50px 120px -50px #000;font-family:var(--text);line-height:1.35}
+html:not(.js) .ccx{display:none}
+.ccx-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;z-index:-2}
+.ccx-scrim{position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(4,5,10,.98) 0,rgba(4,5,10,.95) 22%,rgba(4,5,10,.82) 55%,rgba(4,5,10,.6))}
+
+.ccx-rail{display:flex;justify-content:center;padding:0 8px 14px;position:relative;z-index:2}
+.ccx .ti{flex:0 1 80px;min-width:0;height:60px;display:grid;place-items:center;border:0;background:none;padding:0;color:#f4f6fb;border-radius:16px}
+.ccx .ti .ci{width:28px;height:28px;opacity:calc(var(--g,.46) * .72);transition:opacity .35s var(--ease),transform .42s var(--ease),filter .35s}
+.ccx .ti.cur .ci{opacity:1;color:color-mix(in srgb,var(--a) 25%,#fff);transform:translateY(-4px) scale(1.2);filter:drop-shadow(0 6px 14px color-mix(in srgb,var(--a) 80%,transparent))}
+.ccx .ti:focus-visible{outline-offset:-4px}
+.ci,.ccx .sm{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ci{width:24px;height:24px}
+.ccx .sm{width:16px;height:16px}
+
+.ccx-light{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform .34s var(--ease)}
+.ccx-light::before{content:"";position:absolute;left:-150px;bottom:0;width:300px;height:130px;background:radial-gradient(50% 100% at 50% 100%,color-mix(in oklab,var(--a) 55%,transparent),transparent);transform:translateY(14px)}
+.ccx-light::after{content:"";position:absolute;left:-80px;top:12px;width:160px;height:2px;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(--a) 80%,#fff),transparent)}
+.ccx-name{position:relative;height:30px;white-space:nowrap;pointer-events:none}
+.ccx-name span{position:absolute;bottom:4px;font-weight:650;font-size:1.05rem;color:#f4f6fb}
+.ccx-name em{font-style:normal;font-weight:450;color:var(--t2);margin-left:10px}
+
+.ccx-card{align-self:center;width:min(320px,100% - 32px);height:170px;margin-bottom:26px;border:0;border-radius:28px;display:flex;flex-direction:column;justify-content:flex-end;padding:20px 24px;text-align:left;color:#f4f6fb;background:linear-gradient(0deg,rgba(5,6,12,.92),rgba(5,6,12,.1)),url(../assets/media/home-row-poster.webp) 62% 45%/260% auto;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 24px 60px -10px rgba(0,0,0,.6)}
+.ccx-card small{color:rgba(244,246,251,.8);font-size:.9rem}
+.ccx-card b{font-size:1.25rem}
+.ccx.has-pane .ccx-card{visibility:hidden}
+
+.ccx-pane{position:absolute;bottom:118px;left:16px;width:440px;max-width:calc(100% - 32px);max-height:calc(100% - 134px);overflow:auto;overscroll-behavior:auto;padding:12px;border-radius:30px;background:rgba(26,29,42,.97);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),0 24px 60px -10px rgba(0,0,0,.7);color:#f4f6fb;z-index:3}
+.ccx-pane.in{animation:ccx-in .4s var(--ease)}
+@keyframes ccx-in{from{opacity:0;transform:translateY(14px)}}
+.ccx-pane h3{font:700 1.2rem/1.2 var(--text);letter-spacing:-.01em;margin:8px 12px 10px}
+.ccx .cmuted{margin:6px 12px 10px;font-size:.86rem;color:var(--t2);line-height:1.45}
+.ccx .crow{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:14px;background:none;color:inherit;text-align:left;font-size:.95rem;font-weight:550;line-height:1.3}
+.ccx .crow:hover{background:rgba(255,255,255,.08)}
+.ccx button.crow:focus-visible,.ccx label.crow:focus-within{background:#f1f4fc;color:#0b0d14;outline:none}
+.ccx .rl{flex:1;min-width:0}
+.ccx .rl small{display:block;font-weight:400;font-size:.78rem;opacity:.68}
+.ccx .rv-val{display:flex;align-items:center;gap:6px;font-size:.85rem;opacity:.75}
+.ccx .knob{flex:none;width:44px;height:26px;border-radius:99px;background:rgba(140,145,165,.45);position:relative;transition:background-color .25s}
+.ccx .knob::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:transform .35s var(--spring)}
+.ccx [aria-checked="true"] .knob{background:var(--a)}
+.ccx [aria-checked="true"] .knob::after{transform:translateX(18px)}
+.ccx .cyc{display:flex;align-items:center;gap:6px;padding:6px 4px;border-radius:99px;background:rgba(127,132,150,.2)}
+.ccx .cyc svg{width:26px;height:20px;padding:2px 5px}
+.ccx .cyc b{min-width:7.5em;text-align:center;font-size:.85rem;font-weight:600}
+.ccx input[type=range]{-webkit-appearance:none;appearance:none;width:42%;height:30px;background:none;margin:0;outline:none;touch-action:pan-y}
+.ccx input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(90deg,var(--a) var(--v,50%),rgba(127,132,150,.4) var(--v,50%))}
+.ccx input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.ccx input[type=range]::-moz-range-track{height:8px;border-radius:9px;background:rgba(127,132,150,.4)}
+.ccx input[type=range]::-moz-range-progress{height:8px;border-radius:9px;background:var(--a)}
+.ccx input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff}
+.ccx output{width:2.4em;text-align:right;font-size:.85rem}
+.ccx .art{flex:none;width:40px;height:40px;border-radius:10px;background-image:url(../assets/media/home-row-poster.webp);background-repeat:no-repeat}
+.ccx .meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.ccx .meters div{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05)}
+.ccx .meters small,.ccx .meters span{display:block;font-size:.74rem;color:var(--t2)}
+.ccx .meters b{font-size:1.25rem}
+.ccx .who{display:flex;align-items:center;gap:14px;padding:10px 12px}
+.ccx .face{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:var(--a-ink);background:linear-gradient(145deg,var(--a),var(--a2))}
+.ccx-toast{position:absolute;left:50%;top:18px;translate:-50% 0;width:max-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:18px;background:rgba(26,29,42,.96);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:#f4f6fb;font-size:.9rem;text-align:center;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s;z-index:4}
+.ccx-toast.on{opacity:1;visibility:visible;transition:opacity .25s}
+.ccx-still{margin:0}
+html.js .ccx-still{display:none}
+
+/* narrow: the icons wrap into two rows and the panel takes the width above them */
+@media (max-width:860px){.ccx-head{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.ccx .ti{flex-basis:62px}}
+@media (max-width:760px){
+  .ccx{height:auto;min-height:600px;border-radius:var(--r-m)}
+  .ccx-rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 6px 12px}
+  .ccx .ti{height:52px}
+  .ccx-light::before{height:70px;left:-70px;width:140px}
+  .ccx-pane{position:static;width:auto;max-width:none;max-height:none;margin:12px 8px 10px;border-radius:24px}
+  .ccx-toast{width:calc(100% - 24px)}
+  .ccx input[type=range]{width:38%}
+}
+@media (prefers-reduced-motion:reduce){.ccx *,.ccx *::before,.ccx *::after{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.ccx .ti.cur{outline:2px solid Highlight}.ccx .knob{border:1px solid CanvasText}}

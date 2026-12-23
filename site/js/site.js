@@ -89,7 +89,7 @@
   function detect() {
     var ua = navigator.userAgent || '', u = navigator.userAgentData, plat = (u && u.platform) || '';
     var mobile = (u && u.mobile) || /Android|iPhone|iPad|iPod|Mobi/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    if (mobile) return { key: '', text: /Android/i.test(ua) ? 'Android' : 'iOS' };
+    if (mobile) return { key: '', phone: true, text: /Android/i.test(ua) ? 'Android' : 'iOS' };
     if (/^Windows$/i.test(plat) || (!plat && /Windows/.test(ua))) return { key: 'win', text: 'Windows' };
     if (/^macOS$/i.test(plat) || /Macintosh|Mac OS X/.test(ua)) return { key: '', text: 'macOS' };
     if (/CrOS/.test(ua)) return { key: '', text: 'ChromeOS' };
@@ -111,9 +111,53 @@
   function size(n) { return Math.max(1, Math.round(n / 1e6)) + ' MB'; }
   function hrefFor(k) {
     if (!onDl) return base + 'download/#' + OS[k].card;
-    if (k === 'win' || k === 'appimage') { var f = asset(OS[k].ext); return f ? f.browser_download_url : LATEST; }
+    if (k === 'win' || k === 'appimage') { var f = row(OS[k].card); return f ? f.href : LATEST; }
     return base + 'obsydyn.flatpakref';
   }
+  function row(id) {
+    var c = d.getElementById(id); if (!c) return null;
+    var a = $('[data-asset]', c), sz = $('[data-size]', c), dg = $('[data-digest]', c);
+    return a && { href: a.href, size: sz ? sz.textContent : '', hash: dg ? dg.getAttribute('data-full') || '' : '' };
+  }
+
+  /* checksums: shortened on screen, copied in full */
+  function setSum(code, hash) {
+    code.setAttribute('data-full', hash);
+    code.textContent = hash ? 'SHA-256 ' + hash.slice(0, 8) + '\u2026' + hash.slice(-8) : '';
+    code.parentNode.hidden = !hash;
+  }
+  $$('.sum [data-digest]').forEach(function (code) {
+    var b = d.createElement('button'); b.type = 'button'; b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy the full SHA-256 checksum');
+    code.parentNode.appendChild(b);
+    setSum(code, code.textContent.replace(/^SHA-256\s*/, '').trim());
+    b.addEventListener('click', function () { copy(b, code.getAttribute('data-full'), code); });
+  });
+  function copy(b, t, node) {
+    function ok() { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1800); }
+    function fb() { node.textContent = t; var r = d.createRange(); r.selectNodeContents(node); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { if (!d.execCommand('copy')) throw 0; ok(); } catch (e) { b.textContent = 'Press Ctrl+C'; } }
+    if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+  }
+
+  /* a phone cannot run Obsydyn: hand the download page to the PC */
+  if (det.phone) {
+    var url = 'https://b1progame.github.io/Obsydyn/download/';
+    $$('[data-send-box]').forEach(function (e) { e.hidden = false; });
+    $$('[data-send]').forEach(function (b) {
+      b.hidden = false;
+      var state = $('[data-send-state]', b.closest('.send, .hero') || d);
+      function tell(t) { if (state) state.textContent = t; }
+      function clip() {
+        if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(url).then(function () { tell('Link copied. Send it to yourself and open it on the PC.'); }, function () { tell('Open this on your PC: ' + url); });
+        else tell('Open this on your PC: ' + url);
+      }
+      b.addEventListener('click', function () {
+        if (navigator.share) navigator.share({ title: 'Obsydyn', text: 'Download Obsydyn on your PC', url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') clip(); });
+        else clip();
+      });
+    });
+    root.classList.add('phone');
+  }
+
   var boxes = $$('[data-osbox]');
   function renderOS() {
     var o = OS[choice];
@@ -121,6 +165,7 @@
       var sp = $('span', a);
       if (o) { sp.textContent = o.label; a.href = hrefFor(choice); }
       else { sp.textContent = 'See all downloads'; a.href = base + 'download/'; }
+      a.classList.toggle('pri', !det.phone); a.classList.toggle('glass', !!det.phone);
     });
     $$('[data-os-detected]').forEach(function (e) {
       if (det.key) e.textContent = 'Detected ' + det.text + (choice && choice !== det.key ? ', showing ' + o.name : '') + '.';
@@ -154,77 +199,79 @@
     d.addEventListener('focusin', function (e) { if (box.classList.contains('open') && !box.contains(e.target)) { box.classList.remove('open'); t.setAttribute('aria-expanded', 'false'); } });
   });
 
-  /* download page: the big card for the chosen system, from the release when it is known */
+  /* the three steps under the download card follow the chosen system */
+  var STEPS = {
+    win: ['Get the installer', 'Press Download and open the file when it has arrived.', 'Let Windows run it', 'The installer is not code-signed yet, so Windows may warn. Choose More info, then Run anyway.', 'Obsydyn setup', 'win'],
+    flat: ['Copy the command', 'Copy the install line above. Or open the .flatpakref file in your software centre.', 'Run it in a terminal', 'No root needed. It also adds the repository that brings updates.', 'obsydyn.flatpakref', 'flat'],
+    appimage: ['Get the AppImage', 'One file for any distribution. Nothing to install.', 'Allow it to run', 'In the file properties, allow running it as a program, or use chmod +x. Then open it.', 'Obsydyn AppImage', 'appimage']
+  };
+  var TEXT = {
+    win: ['Windows', 'For Windows 10 and 11, 64-bit. Installs for your own account and needs no administrator rights.'],
+    bazzite: ['Bazzite', 'Bazzite already has Flatpak. One command installs Obsydyn and keeps it up to date with the rest of your system.'],
+    flatpak: ['Linux, Flatpak', 'Any distribution with Flatpak. One command installs Obsydyn and adds the signed repository that delivers updates.'],
+    appimage: ['Linux, AppImage', 'Runs on any distribution without installing. Settings, Updates replaces the file when there is a new version.']
+  };
   var main = $('[data-main]');
   function renderMain() {
     if (!main) return;
-    var o = OS[choice]; if (!o) { main.hidden = true; return; }
-    main.hidden = false;
-    var f = o.ext ? asset(o.ext) : null;
-    var t = {
-      win: ['Windows', 'Installs for your own account and needs no administrator rights. WebView2 is part of Windows 11; on Windows 10 the installer fetches it if it is missing.', ['Windows may say the app is unrecognised, because the installer is not code-signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.', 'Obsydyn opens when the installer is done. The setup guide walks through the first start.']],
-      bazzite: ['Bazzite', 'Bazzite is image based and already has Flatpak, so this is the way to install Obsydyn there. One command installs it and adds the repository that delivers updates.', ['No root needed. Start it from the app menu, or with <code>flatpak run dev.obsydyn.app</code>.', 'Bazzite updates Flatpak apps along with the system, so Obsydyn follows.']],
-      flatpak: ['Linux, Flatpak', 'Any distribution with Flatpak. One command installs Obsydyn and adds the signed repository that delivers updates.', ['No root needed. Start it from the app menu, or with <code>flatpak run dev.obsydyn.app</code>.', 'GNOME Software and KDE Discover can offer new versions as well.']],
-      appimage: ['Linux, AppImage', 'Runs on any distribution without installing: make it executable and start it.', ['Settings, Updates, Install replaces the file and starts it again. The old version is kept next to it as a <code>.previous</code> file.']]
-    }[choice];
-    $('[data-m-title]', main).textContent = t[0];
-    $('[data-m-text]', main).textContent = t[1];
-    $('[data-m-list]', main).innerHTML = t[2].map(function (s) { return '<li>' + s + '</li>'; }).join('');
-    var btn = $('[data-m-btn]', main), cmd = $('[data-m-cmd]', main), dig = $('[data-m-digest]', main);
-    var isFlat = choice === 'bazzite' || choice === 'flatpak';
-    cmd.hidden = !isFlat;
-    btn.hidden = isFlat && false;
-    if (isFlat) {
-      btn.href = base + 'obsydyn.flatpakref'; $('span', btn).textContent = 'Open the .flatpakref'; $('[data-size]', btn).textContent = '';
-      dig.hidden = true;
-    } else {
-      btn.href = f ? f.browser_download_url : LATEST;
-      $('span', btn).textContent = choice === 'win' ? 'Download the installer' : 'Download the AppImage';
-      $('[data-size]', btn).textContent = f ? size(f.size) : '';
-      var h = f && f.digest ? String(f.digest).replace(/^sha256:/, '') : '';
-      dig.hidden = !h; dig.textContent = h ? 'SHA-256 ' + h : '';
-    }
+    var k = OS[choice] ? choice : 'win', isFlat = k === 'bazzite' || k === 'flatpak', f = isFlat ? null : row(OS[k].card);
+    $('[data-m-title]', main).textContent = TEXT[k][0];
+    $('[data-m-text]', main).textContent = TEXT[k][1];
+    var btn = $('[data-m-btn]', main);
+    btn.href = isFlat ? base + 'obsydyn.flatpakref' : f.href;
+    $('span', btn).textContent = isFlat ? 'Open the .flatpakref' : k === 'win' ? 'Download the installer' : 'Download the AppImage';
+    $('[data-size]', btn).textContent = f ? f.size : '';
+    btn.classList.toggle('pri', !det.phone); btn.classList.toggle('glass', !!det.phone);
+    $('[data-m-cmd]', main).hidden = !isFlat;
+    setSum($('[data-m-sum] code', main), f ? f.hash : '');
+    var st = STEPS[isFlat ? 'flat' : k];
+    $$('[data-step]').forEach(function (e) { e.textContent = st[+e.getAttribute('data-step')]; });
+    var sf = $('[data-step-file]'); if (sf) sf.textContent = st[4];
+    $$('[data-for]').forEach(function (e) { e.hidden = e.getAttribute('data-for') !== st[5]; });
   }
-  var relLine = $('[data-rel-line]'), relState = $('[data-rel-state]');
+
+  /* links like download/#card-appimage choose that system; other files open the list */
+  var files = $('#files');
+  function fromHash() {
+    var h = location.hash.slice(1); if (!files || !h) return;
+    var k = { 'card-win': 'win', 'card-flatpak': 'flatpak', 'card-appimage': 'appimage' }[h];
+    if (k) { if (!(k === 'flatpak' && choice === 'bazzite')) choose(k); scrollTo(0, 0); }
+    else if (h === 'files' || h === 'check' || /^card-/.test(h)) { files.open = true; var t = d.getElementById(h); if (t) t.scrollIntoView(); }
+  }
+
   function fillRows() {
     $$('[data-asset]').forEach(function (a) {
-      var f = asset(a.getAttribute('data-asset')); if (!f) return;
+      var ext = a.getAttribute('data-asset'), f = asset(ext); if (!f) return;
       a.href = f.browser_download_url;
-      var s = $('[data-size]', a); if (s) s.textContent = size(f.size);
-      var row = a.closest('.file'), dg = row && $('[data-digest]', row);
-      if (dg && f.digest) { dg.textContent = 'SHA-256 ' + String(f.digest).replace(/^sha256:/, ''); dg.hidden = false; }
-      var nm = row && $('[data-name]', row); if (nm) nm.textContent = f.name;
     });
+    $$('[data-size]').forEach(function (e) { var f = e.getAttribute('data-size') && asset(e.getAttribute('data-size')); if (f) e.textContent = size(f.size); });
+    $$('[data-name]').forEach(function (e) { var f = asset(e.getAttribute('data-name')); if (f) e.textContent = f.name; });
+    $$('.file [data-digest]').forEach(function (e) { var f = asset(e.getAttribute('data-digest')); if (f && f.digest) setSum(e, String(f.digest).replace(/^sha256:/, '')); });
   }
   if ($('[data-release]')) {
-    if (relState) relState.textContent = 'Looking up the newest release on GitHub.';
     fetch('https://api.github.com/repos/B1progame/Obsydyn/releases?per_page=1', { headers: { Accept: 'application/vnd.github+json' } })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (list) {
         var r = list && list[0]; if (!r) throw 0;
         rel = r;
-        var pretty = r.tag_name.replace(/^v/, '').replace('-beta.', ' beta ');
-        if (relLine) relLine.textContent = 'Version ' + pretty + (r.prerelease ? ', a beta.' : '.');
-        if (relState) relState.textContent = '';
+        $$('[data-version]').forEach(function (e) { e.textContent = r.tag_name.replace(/^v/, '').replace('-beta.', ' beta '); });
+        $$('[data-date]').forEach(function (e) { e.textContent = new Date(r.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); });
         $$('[data-notes]').forEach(function (a) { a.href = r.html_url; });
+        $$('[data-news]').forEach(function (e) { e.hidden = r.tag_name.indexOf(e.getAttribute('data-news')) < 0; });
         fillRows(); renderOS();
       })
       .catch(function () {
-        if (relLine) relLine.textContent = 'Newest version';
-        if (relState) relState.textContent = 'GitHub could not be reached, so the buttons open the latest release page, where every file is listed.';
+        var st = $('[data-rel-state]'); if (st) st.textContent = 'GitHub could not be asked for a newer release just now. The downloads work.';
       });
   }
   $$('.sys-btn').forEach(function (b) { b.addEventListener('click', function () { choose(b.getAttribute('data-sys')); }); });
   renderOS();
+  fromHash();
+  addEventListener('hashchange', fromHash);
 
   /* copy buttons */
   $$('[data-copy]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var code = b.parentNode.querySelector('code'), t = code.textContent.trim();
-      function ok() { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1800); }
-      function fb() { var r = d.createRange(); r.selectNodeContents(code); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { d.execCommand('copy'); ok(); } catch (e) { b.textContent = 'Press Ctrl+C'; } }
-      if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(t).then(ok, fb); else fb();
-    });
+    b.addEventListener('click', function () { var code = b.parentNode.querySelector('code'); copy(b, code.textContent.trim(), code); });
   });
 
   /* ---------- reveals ---------- */
@@ -248,7 +295,7 @@
     if (slab) {
       var p = rm.matches ? 1 : clamp(y / (vh * .5), 0, 1);
       p = 1 - Math.pow(1 - p, 3);
-      slab.style.setProperty('--p', p.toFixed(4));
+      slab.parentNode.style.setProperty('--p', p.toFixed(4));
       if (fine.matches && !rm.matches) {
         cur.x += (tgt.x - cur.x) * .09; cur.y += (tgt.y - cur.y) * .09;
         slab.style.setProperty('--ry', (cur.x * 4.5).toFixed(3) + 'deg');
@@ -377,7 +424,8 @@
       var vh = window.innerHeight, pick = null;
       chs.forEach(function (c) { if (c.getBoundingClientRect().top <= vh * 0.35) pick = c; });
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) pick = chs[chs.length - 1];
-      if (!pick || pick === cur) return;
+      pick = pick || chs[0];
+      if (pick === cur) return;
       cur = pick;
       tocLinks.forEach(function (a) { if (a.getAttribute('href') === '#' + pick.id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
     };

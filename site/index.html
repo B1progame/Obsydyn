@@ -25,9 +25,10 @@
 <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/media/home-row-poster.webp" as="image" type="image/webp" fetchpriority="high">
-<link rel="stylesheet" href="css/site.css">
-<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
 <meta name="google-site-verification" content="6RXyYZFheIVIhRYiDpK5UGkRciBIyVXaTr0ubibYrwk" />
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/cc.css">
+<script>document.documentElement.className+=' js';try{var a=localStorage.getItem('obsydyn-accent');if(a&&/^[a-z]+$/.test(a)&&a!=='amethyst')document.documentElement.setAttribute('data-accent',a)}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -53,7 +54,7 @@
     <a class="btn pri" href="download/">Download</a>
   </nav>
 </header>
-  
+
 <main id="main">
 
 <section class="hero" id="top">
@@ -62,6 +63,7 @@
     <h1><span class="ln"><span style="--i:0">Every game</span></span><span class="ln"><span style="--i:1">on one screen.</span></span></h1>
     <p class="lead">Steam, Epic, GOG and Xbox, together on your TV. Free, and made for a controller.</p>
     <div class="btns">
+      <button class="btn pri lg" type="button" data-send hidden><span>Send the link to my PC</span></button>
       <a class="btn pri lg" href="download/" data-os-main><span>Download</span></a>
       <div class="osbox" data-osbox>
         <button class="btn lg glass os-toggle" type="button" data-lens aria-expanded="false" aria-controls="os-hero"><span>Other systems</span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -74,6 +76,7 @@
       </div>
     </div>
     <p class="fine"><span data-os-detected>Windows 10 and 11, Bazzite and Linux.</span> Free for personal use. In beta.</p>
+    <p class="fine" role="status" data-send-state></p>
   </div>
   <div class="slab-wrap">
     <div class="slab" data-slab>
@@ -114,18 +117,26 @@
 </section>
 
 <span id="controllers"></span><span id="try"></span>
-<section class="sec cc tight" id="control-center" aria-labelledby="h-cc">
-  <div class="cc-grid">
-    <div class="rv">
+<section class="sec tight" id="control-center" aria-labelledby="h-cc">
+  <div class="wrap">
+    <div class="ccx-head rv">
       <h2 id="h-cc">One button. A control center.</h2>
-      <p class="lead">Press Guide anywhere, even over a running game. Switch apps, change the music, check controllers, network, downloads and performance, then go back to playing.</p>
+      <div>
+        <p class="lead">Press Guide anywhere, even over a running game. Switch apps, change the music, check controllers, network, downloads and performance, then go back to playing.</p>
+        <p class="fine ccx-hint js-only">Try it here: click or tap an icon, or use the arrow keys, Enter and Esc. A controller works too. A rebuild of the real one; nothing on your computer changes.</p>
+      </div>
     </div>
-    <figure class="shot rv-x" style="margin:0">
-      <video data-v muted loop playsinline preload="none" poster="assets/media/control-center-poster.webp" aria-label="Recording of the real app: the control center slides up over Home, with the app switcher, music and controllers." width="1600" height="900">
-        <source data-src="assets/media/control-center.mp4" type="video/mp4"><source data-src="assets/media/control-center.webm" type="video/webm">
-      </video>
-      <button class="vpause glass" type="button">Pause</button>
-    </figure>
+    <div class="ccx rv-s" data-cc-demo role="group" aria-label="Control center you can try">
+      <img class="ccx-bg" src="assets/media/home-row-poster.webp" alt="" width="1600" height="900" loading="lazy" decoding="async">
+      <div class="ccx-scrim" aria-hidden="true"></div>
+      <p class="ccx-toast" role="status"></p>
+      <div class="ccx-card" aria-hidden="true"><small>Continue playing</small><b>Modrinth App</b></div>
+      <div class="ccx-pane" id="ccx-pane" role="group" hidden></div>
+      <div class="ccx-light" aria-hidden="true"></div>
+      <div class="ccx-name" aria-hidden="true"></div>
+      <div class="ccx-rail" role="toolbar" aria-label="Control center"></div>
+    </div>
+    <noscript><figure class="shot ccx-still"><img src="assets/media/control-center-still.webp" alt="The control center in Obsydyn: a row of icons along the bottom edge and the Music panel above it." width="1600" height="900" loading="lazy"></figure></noscript>
   </div>
 </section>
 
@@ -202,6 +213,7 @@
         <p class="fine">In beta. Tested with a simulated controller, not yet with real Apple devices.</p>
       </div>
     </div>
+    <figure class="shot trophy-shot rv-s"><img src="assets/media/trophies.webp" alt="The trophy room for one game: progress, gold, silver and bronze, and a list of trophies with how many players have each." width="1600" height="900" loading="lazy" decoding="async"></figure>
   </div>
 </section>
 
@@ -209,12 +221,12 @@
   <div class="wrap">
     <div class="head rv">
       <h2 id="h-wrapped">Your year, wrapped.</h2>
-      <p class="lead">A short film made from the covers of your own games: your first game, biggest month, time of day, longest session, launchers and top games.</p>
+      <p class="lead">A long story made from your own games, up to 40 pages: your first game, biggest month, time of day, longest session, launchers, top games and trophies.</p>
     </div>
   </div>
   <div class="bleed stage rv-s">
     <div class="light" style="width:90%;aspect-ratio:1.9;left:50%;top:50%;transform:translate(-50%,-50%)" aria-hidden="true"></div>
-    <figure class="shot" data-par=".05" data-par-cap style="position:relative;z-index:1;margin:0"><img src="assets/media/site-wrapped.webp" alt="Obsydyn Wrapped: the final card of the year with total hours played, the most played games and the trophy count." width="1600" height="900" loading="lazy" decoding="async"></figure>
+    <figure class="shot" data-par=".05" data-par-cap style="position:relative;z-index:1;margin:0"><img src="assets/media/site-wrapped.webp" alt="A page of Obsydyn Wrapped: the five most played games of the year with their hours." width="1600" height="900" loading="lazy" decoding="async"></figure>
     <div class="cap bl glass dark-glass" data-lens>
       <h3>Keep the card, or send it to your phone.</h3>
       <p>Save it as a picture or scan a QR code. Everything is worked out on your PC from your own play time and trophies, and it starts at zero by itself each new year.</p>
@@ -358,5 +370,6 @@
   </div>
 </footer>
 <script src="js/site.js" defer></script>
+<script src="js/cc.js" defer></script>
 </body>
 </html>

@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Google Home with Obsydyn through Home Assistant: setup guide</title>
-<meta name="description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<meta name="description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. New in Obsydyn beta 27.">
 <link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/google-home/">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Obsydyn">
 <meta property="og:title" content="Google Home with Obsydyn through Home Assistant: setup guide">
-<meta property="og:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<meta property="og:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. New in Obsydyn beta 27.">
 <meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/google-home/">
 <meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Google Home with Obsydyn through Home Assistant: setup guide">
-<meta name="twitter:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. Coming in Obsydyn beta 27.">
+<meta name="twitter:description" content="Start your games with Google Home through Home Assistant: copy the configuration from Obsydyn, add the token, show the scripts to Google. New in Obsydyn beta 27.">
 <meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <link rel="icon" href="../../favicon.ico" sizes="48x48">
 <link rel="icon" href="../../favicon-32.png" type="image/png" sizes="32x32">
@@ -56,7 +56,7 @@
   <div class="light" aria-hidden="true"></div>
   <div class="wrap">
     <p class="crumb"><a href="../">Setup guide</a><span aria-hidden="true"> / </span>Google Home</p>
-    <span class="badge pill">Coming in beta 27</span>
+    <span class="badge pill">New in beta 27</span>
     <h1>Google Home.</h1>
     <p class="lead">Say it to Google, Home Assistant runs the script, Obsydyn starts the game. Step by step.</p>
   </div>
@@ -144,7 +144,7 @@ script:
 <section class="chapter" id="trouble"><span class="num">09</span><h2>When something is off</h2>
 <details><summary>The script runs but nothing starts.</summary><div><p>Check that the PC is on and Obsydyn is running, that the API is on for the home network, and that the address in the YAML is the PC's current address. The Home Assistant log shows the answer Obsydyn gave.</p></div></details><details><summary>The answer is unauthorized.</summary><div><p>The token is wrong or old, or the line in <code>secrets.yaml</code> lacks the word Bearer and a space. <em>New token</em> in Obsydyn makes the old one stop working.</p></div></details><details><summary>The answer is locked.</summary><div><p>A played time ended and the console is locked. Enter the parent PIN or a time code from a parent.</p></div></details><details><summary>More than one game fits.</summary><div><p>The name in the script is part of several titles. Use a longer name.</p></div></details><details><summary>Google does not list my scripts.</summary><div><p>Check that they are switched on in Home Assistant Cloud, or listed in the <code>google_assistant</code> config, and that Home Assistant is linked in the Google Home app.</p></div></details><details><summary>The Wake script does nothing.</summary><div><p>A sleeping PC cannot run its own API. The packet must come from a device that stays on, such as the router, Home Assistant, or a second PC with Obsydyn. Wake-on-LAN also needs the BIOS and network adapter settings described in the <a href="../apple-home/#wake">Apple Home guide</a>, and works from sleep, not from a full shutdown.</p></div></details><p>Reference: <a href="https://github.com/B1progame/Obsydyn/blob/HEAD/docs/google-home.md">Google Home on GitHub</a>.</p>
 </section>
-<p class="note"><strong>Not on real hardware yet.</strong> This guide describes the feature as built for beta 27. Beta 26 is the released version and does not have it. See also <a href="../apple-home/">Apple Home and Siri</a>.</p>
+<p class="note"><strong>Not on real hardware yet.</strong> The feature is in Obsydyn since beta 27 and has not been tried with real devices yet. See also <a href="../apple-home/">Apple Home and Siri</a>.</p>
   </div>
 </div>
 </main>
