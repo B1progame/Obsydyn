@@ -86,11 +86,13 @@ export function gameEnded(title: string, secs: number, id?: string) {
 export const endedText = () => (st.ended ? tf('Game ended, played {0} min', st.ended.mins) : '')
 
 // ---- sleep ----
-/** After sleep a profile with a PIN has to enter it again; the core locks, this shows the picker. */
+/** After sleep the picker asks who is playing, like at a start. A profile with a PIN has to enter it again: the
+ *  core locks it. A running game is only interrupted for a PIN. */
 async function lockAfterSleep() {
-  if (!(await api.profileLock().catch(() => false))) return
-  app.pinPending = true
-  app.mustPick = true
+  const pin = await api.profileLock().catch(() => false)
+  if (!pin && (gbool('auto_login', false) || app.running.length || !app.profiles.length || hasOv('guide'))) return
+  if (pin) app.pinPending = true
+  app.mustPick = pin
   bootStay()
   for (const o of [...app.ov]) if (o !== 'kidlock') closeOv(o)
   openOv('who')

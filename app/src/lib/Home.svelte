@@ -69,7 +69,7 @@
   const sel = $derived(byId(app.sel))
   const wrapOn = $derived(wrapYear !== null && !sel && !!buildWrapped(wrapYear))
   // The row follows the selection at once, the pictures behind the page only once it rests for a moment: passing
-  // a game loads nothing and starts no fade. BackStack keeps it to two layers, the last game selected on top.
+  // a game loads nothing and starts no fade. BackStack shows one picture at a time, the last game selected wins.
   let shown = $state(app.sel)
   $effect(() => {
     const id = app.sel

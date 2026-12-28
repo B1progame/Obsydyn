@@ -203,7 +203,7 @@
               <SetupPc />
             {:else if s.id === 'startup'}
               <div class="rows">
-                <Row label="Log in automatically" desc="Opens into the last profile. Profiles with a PIN still ask." kind="toggle" on={gbool('auto_login', true)} onchange={(v) => setG('auto_login', String(!!v))} />
+                <Row label="Log in automatically" desc="Opens into the last profile. Profiles with a PIN still ask." kind="toggle" on={gbool('auto_login', false)} onchange={(v) => setG('auto_login', String(!!v))} />
                 <Row label="Start when I sign in" desc="Obsydyn opens when this account signs in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
                 <Row label="Record games in the background" desc="Notes which games you play and how long programs are used, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={gs('recorder') === 'on'} onchange={(v) => record(!!v)} />
                 <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={(v) => fullscreen(!!v)} />

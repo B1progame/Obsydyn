@@ -166,13 +166,15 @@ pub fn hide_with(run: &dyn Fn(&[&str]) -> Option<String>, exe: &str, only_sony: 
     let Some(list) = run(&["--dev-gaming"]) else { return vec![] };
     // what the person had hidden already is theirs: it stays hidden afterwards
     let theirs = run(&["--dev-list"]).unwrap_or_default().to_ascii_lowercase();
-    let devs: Vec<String> = gaming_devices(&list).into_iter().filter(|d| (!only_sony || is_sony_path(d)) && !theirs.contains(&d.to_ascii_lowercase())).collect();
-    if devs.is_empty() { return vec![] }
+    let (there, devs): (Vec<String>, Vec<String>) = gaming_devices(&list).into_iter().filter(|d| !only_sony || is_sony_path(d)).partition(|d| theirs.contains(&d.to_ascii_lowercase()));
     let cloak_was_on = run(&["--cloak-state"]).map(|s| s.to_ascii_lowercase().contains("true") || s.contains("--cloak-on")).unwrap_or(true);
     // a pad that joins later is added to what is remembered; the cloak's first state stays
     let before = std::fs::read_to_string(marker).ok();
     let old: Value = before.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null);
     let mut all: Vec<String> = old["devs"].as_array().into_iter().flatten().filter_map(|d| d.as_str().map(String::from)).collect();
+    // hidden already, but not by this run: as good as hidden by it, and it is not shown again afterwards
+    let there: Vec<String> = there.into_iter().filter(|d| !all.contains(d)).collect();
+    if devs.is_empty() && there.is_empty() { return vec![] }
     all.extend(devs.iter().filter(|d| !all.contains(d)).cloned().collect::<Vec<_>>());
     let cloak_was_on = old["cloak_was_on"].as_bool().unwrap_or(cloak_was_on);
     if std::fs::write(marker, serde_json::json!({ "devs": all, "cloak_was_on": cloak_was_on }).to_string()).is_err() { return vec![] }
@@ -185,7 +187,16 @@ pub fn hide_with(run: &dyn Fn(&[&str]) -> Option<String>, exe: &str, only_sony: 
         }
         return vec![]
     }
-    devs
+    devs.into_iter().chain(there).collect()
+}
+
+/// A PlayStation pad somebody else hid (or a run whose marker is gone): this program is allowed to see it,
+/// or its own pages would not notice the controller at all. What is hidden stays hidden for the others.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn see_hidden(run: &dyn Fn(&[&str]) -> Option<String>, exe: &str) -> bool {
+    if !run(&["--dev-list"]).unwrap_or_default().lines().any(is_sony_path) { return false }
+    let known = run(&["--app-list"]).unwrap_or_default().to_ascii_lowercase().contains(&exe.to_ascii_lowercase());
+    !known && run(&["--app-reg", exe]).is_some()
 }
 
 /// Shows again what the marker names. The marker stays while a step failed, so it is tried again.
@@ -217,7 +228,10 @@ impl Drop for Unhide { fn drop(&mut self) { unhide_real_pads() } }
 /// At start: a pad hidden by a run that never ended comes back.
 pub fn recover() {
     #[cfg(windows)]
-    { unhide_with(&|a| hidhide(a), &old_marker()); unhide_real_pads(); }
+    {
+        unhide_with(&|a| hidhide(a), &old_marker()); unhide_real_pads();
+        if let Ok(exe) = std::env::current_exe() { see_hidden(&|a| hidhide(a), &exe.to_string_lossy()); }
+    }
 }
 
 // ------------------------------------------------------------------ the feeder
@@ -593,6 +607,24 @@ mod tests {
         hide_with(&tool(""), "x", true, &marker);
         unhide_with(&tool("--dev-unhide"), &marker);
         assert!(marker.is_file());
+    }
+
+    #[test]
+    fn a_pad_hidden_by_someone_else_is_used_and_stays_hidden() {
+        use std::cell::RefCell;
+        let t = tempfile::tempdir().unwrap();
+        let marker = t.path().join("m.json");
+        let list = r#"[{"devices":[{"deviceInstancePath":"HID\\{00001124}_VID&0002054c_PID&0ce6\\a","gamingDevice":true}]}]"#;
+        let calls = RefCell::new(Vec::<String>::new());
+        let tool = |a: &[&str]| {
+            calls.borrow_mut().push(a.join(" "));
+            Some(match a[0] { "--dev-gaming" => list.to_string(), "--cloak-state" => "--cloak-on".into(), "--dev-list" => r#"--dev-hide "HID\{00001124}_VID&0002054C_PID&0CE6\a""#.into(), "--app-list" => r#"--app-reg "C:\x\Known.exe""#.into(), _ => String::new() })
+        };
+        assert_eq!(hide_with(&tool, "x", true, &marker).len(), 1, "the bridge may run");
+        unhide_with(&tool, &marker);
+        assert!(!marker.is_file() && !calls.borrow().iter().any(|c| c.starts_with("--dev-unhide") || c == "--cloak-off"));
+        assert!(see_hidden(&tool, r"C:\x\obsydyn-app.exe") && !see_hidden(&tool, r"c:\x\known.exe"));
+        assert!(!see_hidden(&|a: &[&str]| (a[0] != "--dev-list").then(String::new), "x"), "nothing hidden: nothing to do");
     }
 
     #[test]

@@ -678,7 +678,7 @@ import { btModeOf } from './ctlfx'
         {#if app.platform !== 'linux'}<Row label="Windows key opens Obsydyn" desc="Home, or the control center during a game. Shortcuts like Win+D pause meanwhile." kind="toggle" on={gbool('homekey')} onchange={homekey} />{/if}
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={fullscreen} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
-        <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
+        <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', false)} onchange={G('auto_login')} />
         <Row label="Language" desc={LANG_INFO[app.lang]?.machine ? 'Translated by machine, still to be checked by native speakers' : 'Names of games and messages from other programs stay as they are'} kind="cycle" value={app.lang} options={pairs(LANG_CHOICES)} onchange={(v) => lang(String(v))} />
         <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
         <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />

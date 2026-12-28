@@ -133,7 +133,7 @@
     }
     window.addEventListener('pointermove', onMove)
 
-    let surfs: Surf[] = [], dust: Dust[] = [], raf = 0, last = performance.now(), scanT = 0, drawT = 0, wiped = true, airy = false
+    let surfs: Surf[] = [], dust: Dust[] = [], last = performance.now(), scanT = 0, drawT = 0, wiped = true, airy = false
     const MELT = 350
     const where = (el: Element) => {
       const b = cv.getBoundingClientRect(), r = el.getBoundingClientRect(), k = SW / (b.width || 1)
@@ -204,9 +204,6 @@
     }
 
     const loop = (t: number) => {
-      raf = requestAnimationFrame(loop)
-      // sixty a second are plenty, also on a faster screen
-      if (t - last < 14) return
       const dt = Math.min(0.05, (t - last) / 1000); last = t
       // nothing to draw for while a game is in front or the window is hidden
       if (app.running.length || document.hidden) return
@@ -274,8 +271,9 @@
       tctx.clearRect(0, 0, SW, SH)
       for (const s of surfs) blanket(s, t)
     }
-    fit(cv, SW); raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); letGo() }
+    fit(cv, SW)
+    const stop = slowly(loop)
+    return () => { stop(); letGo() }
   }
 
   // ---------------------------------------------------------------- the other moods

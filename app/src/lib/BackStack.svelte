@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Home's background. A new game is faded in over the one before it; only the top layer plays a trailer or
-  // reports its end, so nothing that belongs to a game already left can reach the screen.
+  // Home's background. The picture on screen greys out and goes, then the new game's comes: two pictures never lie
+  // over each other. One that is leaving plays no trailer and reports no end.
   import { untrack } from 'svelte'
   import Backdrop from './Backdrop.svelte'
   import { byId } from './state.svelte'
@@ -8,28 +8,32 @@
   import { push, settle, type Layer } from './backstack'
   let { id, mode, onended = undefined }: { id: string; mode: (g: Game) => string; onended?: () => void } = $props()
 
-  const FADE = 700
+  const OUT = 260, IN = 520
   let n = 0
   let layers = $state.raw<Layer[]>(untrack(() => (id ? [{ id, key: 0, fade: '' }] : [])))
   $effect(() => {
     const want = id
     untrack(() => (layers = push(layers, want, ++n)))
-    const t = setTimeout(() => (layers = settle(layers)), FADE + 60)
+    // racing through the row: the grey stays until a game has been selected for a moment
+    const t = setTimeout(() => (layers = settle(layers, want, ++n)), OUT + 20)
     return () => clearTimeout(t)
   })
 </script>
 
-{#each layers as l, i (l.key)}
+<div class="grey" class:on={!!id} aria-hidden="true"></div>
+{#each layers as l (l.key)}
   {@const g = byId(l.id)}
-  <div class="backdrop" class:in={l.fade === 'in'} class:out={l.fade === 'out'} style:--fade="{FADE}ms">
-    {#if g}<Backdrop {g} mode={mode(g)} live={i === layers.length - 1 && l.fade !== 'out'} {onended} />{/if}
+  <div class="backdrop" class:out={l.fade === 'out'} style:--out="{OUT}ms" style:--in="{IN}ms">
+    {#if g}<Backdrop {g} mode={mode(g)} live={l.fade !== 'out'} {onended} />{/if}
   </div>
 {/each}
 
 <style>
-  .backdrop { position: absolute; inset: 0; overflow: hidden; }
-  .in { animation: bdin var(--fade) ease both; }
-  .out { animation: bdout var(--fade) ease forwards; }
-  @keyframes bdin { from { opacity: 0; } }
-  @keyframes bdout { to { opacity: 0; } }
+  /* what is seen between two pictures: a calm grey, not the wallpaper */
+  .grey { position: absolute; inset: 0; background: linear-gradient(160deg, #2b2e36, #14161b 70%); opacity: 0; transition: opacity 0.3s ease; }
+  .grey.on { opacity: 1; }
+  /* transitions, not animations: turned round half way they go on from where they are, nothing jumps */
+  .backdrop { position: absolute; inset: 0; overflow: hidden; opacity: 1; filter: grayscale(0); transition: opacity var(--in) ease-out, filter var(--in) ease-in; }
+  .backdrop.out { opacity: 0; filter: grayscale(1); transition: opacity var(--out) ease-in, filter calc(var(--out) * 0.5) ease-out; }
+  @starting-style { .backdrop { opacity: 0; filter: grayscale(1); } }
 </style>

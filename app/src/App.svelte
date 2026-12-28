@@ -190,8 +190,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
     else if (!gbool('guide_done') && !app.games.length && !app.pinPending) openOv('guide')
-    // like the console: open straight into the last profile unless auto login is off or that profile has a PIN
-    else if (!app.profiles.length || !gbool('auto_login', true) || app.pinPending || gs('last_profile') === 'none') {
+    // who is playing is asked at every start, unless "Log in automatically" was switched on
+    else if (!app.profiles.length || !gbool('auto_login', false) || app.pinPending || gs('last_profile') === 'none') {
       // after the signed-in profile was removed, someone has to pick
       // a PIN profile is never entered by closing the picker
       app.mustPick = gs('last_profile') === 'none' || app.pinPending
