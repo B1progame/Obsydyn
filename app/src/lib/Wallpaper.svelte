@@ -3,6 +3,7 @@
   // while a game runs, while the window is hidden, and with reduced motion.
   import { makeScene, SCENE_SIZE, type Pal } from './scenes'
   import { fxLow } from './fxlevel.svelte'
+  import { slowly } from './slow'
   let { scene, pal, still = false }: { scene: string; pal: Pal; still?: boolean } = $props()
   let cv: HTMLCanvasElement
   let shown = $state(false)
@@ -11,19 +12,15 @@
     const draw = makeScene(scene, pal)
     const x = cv.getContext('2d')!
     const t0 = performance.now() - 40000 * Math.random()
-    let raf = 0, last = 0
+    let skip = false
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame)
       // slow motion needs few frames: 20 a second, 10 with reduced effects
-      if (now - last < (fxLow() ? 100 : 50)) return
-      last = now
-      if (document.hidden) return
+      if ((fxLow() && (skip = !skip)) || document.hidden) return
       draw(x, (now - t0) / 1000)
     }
     draw(x, (performance.now() - t0) / 1000)
     shown = true
-    if (!still) raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
+    if (!still) return slowly(frame, 2)
   })
 </script>
 

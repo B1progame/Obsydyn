@@ -3,6 +3,7 @@
   // Snow is its own drawing: three depths of soft flakes, and a blanket that slowly grows on top of
   // the cards and bars, follows their rounded corners, and slides off as powder when they move. It can be touched: the
   // pointer ploughs through it, selecting something under it knocks it down, the right stick shakes it off.
+  import { slowly, steps } from './slow'
   import { app } from './state.svelte'
   let { mode, settle = false }: { mode: string; settle?: boolean } = $props()
   let cv: HTMLCanvasElement
@@ -204,6 +205,8 @@
 
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
+      // sixty a second are plenty, also on a faster screen
+      if (t - last < 14) return
       const dt = Math.min(0.05, (t - last) / 1000); last = t
       // nothing to draw for while a game is in front or the window is hidden
       if (app.running.length || document.hidden) return
@@ -280,7 +283,7 @@
     const ctx = cv.getContext('2d')!
     const n = { motes: 70, petals: 46, leaves: 42, fireflies: 34, stars: 110, embers: 56 }[m] ?? 70
     const ps: P[] = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, r: Math.random(), a: Math.random(), ph: Math.random() * 6.28, rot: Math.random() * 6.28 }))
-    let mx = -999, my = -999, mvx = 0, mvy = 0, raf = 0
+    let mx = -999, my = -999, mvx = 0, mvy = 0, last = 0, left = 0
     const onMove = (e: PointerEvent) => {
       const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * W, y = ((e.clientY - b.top) / b.height) * H
       if (mx > -900) { mvx = Math.max(-24, Math.min(24, x - mx)); mvy = Math.max(-24, Math.min(24, y - my)) }
@@ -291,12 +294,16 @@
     let ac = accent(); let frame = 0
 
     const loop = (t: number) => {
-      raf = requestAnimationFrame(loop)
+      const dt = last ? t - last : 17; last = t
       if (app.running.length || document.hidden) return
       if (++frame % 120 === 0) { ac = accent(); fit(cv, W) }
       ctx.clearRect(0, 0, W, H)
-      mvx *= 0.9; mvy *= 0.9
-      for (const p of ps) {
+      // the same speed on every screen: moved in sixtieths of a second, however often it is drawn
+      let n: number; [n, left] = steps(dt, left)
+      while (n-- > 0) { mvx *= 0.9; mvy *= 0.9; for (const p of ps) move(p, t) }
+      for (const p of ps) paint(p, t)
+    }
+    const move = (p: P, t: number) => {
         // push away from the pointer
         const dx = p.x - mx, dy = p.y - my, d = Math.hypot(dx, dy)
         if (d < 70) { const f = 1 - d / 70; p.vx += mvx * 0.2 * f + (dx / (d + 1)) * 0.5 * f; p.vy += mvy * 0.2 * f + (dy / (d + 1)) * 0.5 * f }
@@ -310,15 +317,16 @@
         p.x += p.vx; p.y += p.vy
         if (p.x < -10) p.x += W + 20; if (p.x > W + 10) p.x -= W + 20
         if (p.y > H + 10) { p.y = -8; p.x = Math.random() * W } if (p.y < -12) { p.y = H + 8; p.x = Math.random() * W }
+    }
+    const paint = (p: P, t: number) => {
         if (m === 'petals' || m === 'leaves') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = m === 'petals' ? `rgba(255,${190 + p.a * 30 | 0},${215 + p.a * 20 | 0},.85)` : `hsla(${12 + p.a * 36},85%,${44 + p.r * 14}%,.9)`; ctx.beginPath(); ctx.ellipse(0, 0, 3 + p.r * 3.5, 1.6 + p.r * 1.6, 0, 0, 7); ctx.fill(); ctx.restore() }
         else if (m === 'fireflies') { const a = 0.25 + 0.75 * Math.abs(Math.sin(t / 700 + p.ph)); ctx.fillStyle = `rgba(255,240,150,${a * 0.2})`; ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,248,190,${a})`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, 7); ctx.fill() }
         else if (m === 'stars') { const a = 0.2 + 0.8 * Math.abs(Math.sin(t / 1500 + p.ph)); ctx.fillStyle = `rgba(255,255,255,${a * 0.8})`; ctx.fillRect(p.x, p.y, 1 + p.r * 1.4, 1 + p.r * 1.4) }
         else if (m === 'embers') { ctx.fillStyle = `rgba(255,${130 + p.a * 80 | 0},60,${0.3 + p.a * 0.6})`; ctx.beginPath(); ctx.arc(p.x, p.y, 0.8 + p.r * 1.8, 0, 7); ctx.fill() }
         else { ctx.fillStyle = ac; ctx.globalAlpha = 0.1 + p.a * 0.3; ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1 }
-      }
     }
-    raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove) }
+    const stop = slowly(loop)
+    return () => { stop(); window.removeEventListener('pointermove', onMove) }
   }
 </script>
 

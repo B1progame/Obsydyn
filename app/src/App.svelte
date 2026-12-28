@@ -133,6 +133,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import { api } from './lib/api'
   import { tf } from './lib/lang.svelte'
   import { fxLow, initFxLevel } from './lib/fxlevel.svelte'
+  import { calmDrift } from './lib/slow'
   import { THEMES, activeTheme, activeFx, accentColor, OWN_WALLS } from './lib/theme'
   import PadText from './lib/PadText.svelte'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -266,6 +267,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       // just updated: the update screen comes back instead of the start animation
       updateArrived().catch(() => false).then(ok => { if (ok) { back = true; chime() } else if (m === 'off') afterStart(); else { app.intro = m as 'calm' | 'fast'; chime() } })
     })
+    const unDrift = calmDrift(() => document.hidden || app.running.length > 0)
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
     ktInit()
@@ -278,7 +280,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     let polling = true, pollT: ReturnType<typeof setTimeout> | undefined
     const again = () => { if (polling) pollT = setTimeout(() => { pollNow().catch(() => {}).finally(again) }, app.running.length ? 2000 : document.hidden ? 3000 : 1000) }
     again()
-    return () => { unHome(); unApi(); clearInterval(cur); window.removeEventListener('resize', fit); polling = false; clearTimeout(pollT) }
+    return () => { unDrift(); unHome(); unApi(); clearInterval(cur); window.removeEventListener('resize', fit); polling = false; clearTimeout(pollT) }
   })
 </script>
 
