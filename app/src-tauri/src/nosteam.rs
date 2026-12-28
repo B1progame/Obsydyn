@@ -249,6 +249,8 @@ pub fn decide(q: &Ask) -> Decision {
 pub struct Run {
     pub auto: bool,
     pub steam_was_running: bool,
+    /// its program ended soon after the start: after how many seconds, and when that was seen
+    pub ended: Option<(u64, std::time::Instant)>,
 }
 
 static RUNS: Mutex<Option<HashMap<String, Run>>> = Mutex::new(None);
@@ -256,6 +258,21 @@ static RUNS: Mutex<Option<HashMap<String, Run>>> = Mutex::new(None);
 pub fn started(game: &str, run: Run) { if let Ok(mut r) = RUNS.lock() { r.get_or_insert_with(HashMap::new).insert(game.into(), run); } }
 pub fn get(game: &str) -> Option<Run> { RUNS.lock().ok()?.as_ref()?.get(game).copied() }
 pub fn take(game: &str) -> Option<Run> { RUNS.lock().ok()?.as_mut()?.remove(game) }
+
+/// How long a game that ended soon after a direct start is waited for. A game that asks for Steam closes itself, and
+/// Steam (which may have to open and sign in first) starts it again.
+pub fn hold_for(steam_was_running: bool, steam_now: bool) -> std::time::Duration {
+    std::time::Duration::from_secs(match (steam_was_running, steam_now) { (false, true) => 60, (true, _) => 12, (false, false) => 6 })
+}
+
+/// The program of this direct start is gone: whether to wait for Steam to bring it back.
+pub fn hold(game: &str, secs: u64, steam_now: impl Fn() -> bool, quit_by_person: bool) -> bool {
+    let Ok(mut r) = RUNS.lock() else { return false };
+    let Some(d) = r.as_mut().and_then(|m| m.get_mut(game)) else { return false };
+    if quit_by_person || (d.ended.is_none() && secs >= 40) { return false }
+    let (_, at) = *d.ended.get_or_insert((secs, std::time::Instant::now()));
+    at.elapsed() < hold_for(d.steam_was_running, steam_now())
+}
 
 /// The game asked for Steam: it ended within 15 seconds (40 when Steam appeared because of it).
 pub fn asked_for_steam(secs: u64, steam_appeared: bool, quit_by_person: bool) -> bool {
@@ -266,6 +283,7 @@ impl Run {
     /// Whether the ended start is repeated through Steam. With "without Steam" chosen for the game only when Steam
     /// had a part in it, so that a game someone closed right away does not come back.
     pub fn again(&self, secs: u64, steam_now: bool, quit_by_person: bool) -> bool {
+        let secs = self.ended.map_or(secs, |e| e.0);
         let appeared = steam_now && !self.steam_was_running;
         asked_for_steam(secs, appeared, quit_by_person) && (self.auto || appeared)
     }
@@ -387,8 +405,23 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_closes_itself_for_steam_is_waited_for() {
+        let run = |auto, steam_was_running| Run { auto, steam_was_running, ended: None };
+        started("t:hand", run(false, false));
+        assert!(hold("t:hand", 3, || false, false), "Steam is not up yet at the moment the game closes");
+        assert!(hold("t:hand", 9, || true, false));
+        assert_eq!(get("t:hand").unwrap().ended.unwrap().0, 3, "the first time counts");
+        assert!(!hold("t:hand", 9, || true, true), "closed by the person");
+        started("t:long", run(true, true));
+        assert!(!hold("t:long", 90, || true, false), "a real play that ended");
+        assert!(!hold("t:none", 3, || true, false), "not a direct start");
+        assert!(hold_for(false, true) > hold_for(true, true));
+    }
+
+    #[test]
     fn a_chosen_start_without_steam_falls_back_too() {
-        let chosen = Run { auto: false, steam_was_running: false };
+        let chosen = Run { auto: false, steam_was_running: false, ended: None };
+        assert!(Run { ended: Some((4, std::time::Instant::now())), ..chosen }.again(64, true, false), "the waiting does not count as play");
         assert!(chosen.again(4, true, false), "the game closed and Steam opened");
         assert!(!chosen.again(4, false, false), "closed at once, no Steam: not repeated");
         assert!(!chosen.again(4, true, true), "closed by the person");

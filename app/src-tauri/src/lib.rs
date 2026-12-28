@@ -25,6 +25,8 @@ struct Running {
     beat: i64,
     /// it was still starting at the last look: the moment it stops is its start time
     was_starting: bool,
+    /// not started here: found running (from Steam, from the desktop). The tracker writes its play
+    outside: bool,
 }
 
 struct App {
@@ -1480,6 +1482,8 @@ fn start_error(e: &str) -> String {
 }
 
 /// Starts that were given up on: when the game still shows up within this time, it counts as running again.
+/// Games found running whose programs cannot be followed: not tried again while they run.
+static UNSEEN: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
 static LATE: Mutex<Vec<(String, Running)>> = Mutex::new(Vec::new());
 const LATE_FOR: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 
@@ -1558,7 +1562,7 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
         install = Some(q.install.clone());
         match tauri::async_runtime::spawn_blocking(move || (nosteam::decide(&q), steamacc::steam_running())).await.map_err(err)? {
             (nosteam::Decision::Direct(s), steam_was_running) => {
-                if let Some(s) = match &over { Some(o) => o.apply(Some(s)), None => Some(s) } { spec = s; from_learned = false; direct = Some(nosteam::Run { auto, steam_was_running }) }
+                if let Some(s) = match &over { Some(o) => o.apply(Some(s)), None => Some(s) } { spec = s; from_learned = false; direct = Some(nosteam::Run { auto, steam_was_running, ended: None }) }
             }
             (nosteam::Decision::Steam(why), _) => note = why.unwrap_or(""),
         }
@@ -1607,6 +1611,14 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     // happens without holding the app, so the screen keeps moving
     if spec.env.iter().any(|(k, _)| k == "SteamAppId") {
         if let Some(dir) = spec.watch.clone() { tauri::async_runtime::spawn_blocking(move || run::ensure_steam(&dir)).await.map_err(err)? }
+    }
+    // a game that goes through Steam while Steam is closed: Steam is opened in the background first, without its window
+    else if spec.args.iter().any(|x| x.starts_with("steam://")) {
+        let dir = spec.watch.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let roots = sources::steam_roots();
+            if let Some(exe) = roots.iter().map(|r| r.join(if cfg!(windows) { "steam.exe" } else { "steam.sh" })).find(|e| e.is_file()) { run::ensure_steam_at(&exe) } else if let Some(d) = dir { run::ensure_steam(&d) }
+        }).await.map_err(err)?
     }
     // the game's own command before it starts: runs with a time limit, its output goes to the start log
     let pre = { let a = app.lock().map_err(err)?; libx::pre_of(&libx::hooks_of(&a, &game)) };
@@ -1681,7 +1693,7 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
             let row = if window_only { 0 } else { a.store.begin_play(&ProfileId(profile), &GameId(game.clone()), now).unwrap_or(0) };
             if perfhist::enabled(&a.store) { perfhist::start(&game) }
             if let Some(d) = direct { nosteam::started(&game, d) }
-            a.runs.insert(game, Running { handle, profile: ProfileId(profile), from_learned, kept: false, dir, row, started: now, beat: now, was_starting: false });
+            a.runs.insert(game, Running { handle, profile: ProfileId(profile), from_learned, kept: false, dir, row, started: now, beat: now, was_starting: false, outside: false });
             Ok(LaunchResult { ok: true, status: "started", message: if !note.is_empty() { note.into() } else if direct.is_some() { nosteam::DIRECT.into() } else { "Started".into() } })
         }
         Err(e) => { upscale::ended(&game); withgame::ended(&game); perf::restore(&game); sprachename::start_failed(&a, &game); spielerspiel::after_end(&a, &game, profile); Ok(refuse("error", &start_error(&e.to_string()))) }
@@ -1922,6 +1934,8 @@ struct RunInfo {
     force_offered: bool,
     /// started through its store, which hasn't opened the game yet
     starting: bool,
+    /// not started from Obsydyn: found running
+    outside: bool,
 }
 
 /// Called about once a second by the UI. Records play time for games that ended.
@@ -1932,6 +1946,8 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let mut learned_now: Vec<(String, LearnedStart)> = Vec::new();
     let mut booted: Vec<(String, u32)> = Vec::new();
     let mut needs_steam: Vec<String> = Vec::new();
+    // closed themselves right after a direct start: Steam is about to bring them back
+    let mut held: std::collections::HashSet<String> = Default::default();
     late_runs(&mut a);
     for (k, r) in a.runs.iter_mut() {
         let mut done = r.handle.try_wait().is_some();
@@ -1942,8 +1958,16 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
             if d.auto && r.handle.elapsed().as_secs() < 40 && r.handle.handed_over() && !d.steam_was_running && steamacc::steam_running() {
                 needs_steam.push(k.clone());
             }
+            if done && nosteam::hold(k, r.handle.elapsed().as_secs(), steamacc::steam_running, r.handle.quit_was_asked()) {
+                done = false;
+                held.insert(k.clone());
+            } else if !done && d.ended.is_some() {
+                // Steam has started it again: from here on it is a play like any other
+                nosteam::take(k);
+                needs_steam.push(k.clone());
+            }
         }
-        let starting = !done && r.handle.starting();
+        let starting = !done && (r.handle.starting() || held.contains(k));
         if r.was_starting && !starting && !done { booted.push((k.clone(), r.handle.elapsed().as_secs() as u32)) }
         r.was_starting = starting;
         if done {
@@ -1984,9 +2008,12 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let mut not_started: Vec<String> = Vec::new();
     // direct starts that asked for Steam: the screen starts them again, the normal way (the id gets a "~")
     let mut wants_steam: Vec<String> = Vec::new();
+    let mut silent: Vec<String> = Vec::new();
     for k in &ended {
         if let Some(r) = a.runs.remove(k) {
             perf::restore(k);
+            // not started here: nothing was put in place for it, and the tracker ends its play
+            if r.outside { silent.push(k.clone()); continue }
             perfhist::finish(&a.store, k, r.started, r.handle.elapsed().as_secs());
             let direct = nosteam::take(k);
             let again = direct.is_some_and(|d| d.again(r.handle.elapsed().as_secs(), steamacc::steam_running(), r.handle.quit_was_asked()));
@@ -2028,13 +2055,13 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let info = a
         .runs
         .iter()
-        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() })
+        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() || held.contains(k), outside: r.outside })
         .collect::<Vec<RunInfo>>();
     for r in &info { withgame::tick(&r.game, r.starting) }
     for k in &ended { withgame::ended(k); upscale::ended(k); borderless::stop(k) }
     esckey::set_game_running(!info.is_empty());
     homekit::note_runs(info.iter().map(|r| r.game.as_str()));
-    let ended = ended.into_iter().map(|k| if not_started.contains(&k) { format!("!{k}") } else if wants_steam.contains(&k) { format!("~{k}") } else { k }).collect();
+    let ended = ended.into_iter().filter(|k| !silent.contains(k)).map(|k| if not_started.contains(&k) { format!("!{k}") } else if wants_steam.contains(&k) { format!("~{k}") } else { k }).collect();
     Ok((info, ended))
 }
 
@@ -2086,6 +2113,21 @@ fn track_external(app: Shared, profile: i64) -> Result<Vec<String>, String> {
     // what runs without Obsydyn having started it: the screen may give it the virtual controller too
     let mut outside: Vec<String> = found.difference(&busy).cloned().collect();
     outside.sort();
+    // it gets the bar, the PS button and Quit like a game started here
+    for id in &outside {
+        if a.runs.contains_key(id) || UNSEEN.lock().is_ok_and(|u| u.contains(id)) { continue }
+        let Some(dir) = a.folders.iter().find(|(g, _)| g == id).map(|(_, d)| d.clone()) else { continue };
+        let Some(g) = a.store.get_game(&GameId(id.clone())).ok().flatten() else { continue };
+        if playwatch::is_launcher(id, &g.title) { continue }
+        let Some(mut spec) = launch_spec_with(&g, false) else { continue };
+        spec.watch = Some(dir.clone());
+        let started = starts.get(id).copied().filter(|s| *s > 0 && *s <= now).unwrap_or(now);
+        match run::follow(&spec, (now - started).clamp(0, 86_400) as u64) {
+            Some(handle) => { a.runs.insert(id.clone(), Running { handle, profile: ProfileId(profile), from_learned: false, kept: true, dir: Some(dir), row: 0, started, beat: now, was_starting: false, outside: true }); }
+            None => { if let Ok(mut u) = UNSEEN.lock() { u.insert(id.clone()); } }
+        }
+    }
+    if let Ok(mut u) = UNSEEN.lock() { u.retain(|id| found.contains(id)) }
     Ok(outside)
 }
 

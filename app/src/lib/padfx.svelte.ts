@@ -189,7 +189,7 @@ export function initPadFx() {
     // the layout that applies to the game that is starting or running goes to the app, which makes a virtual controller of it
     let sent = '\u0000'
     $effect(() => {
-      const own = app.launching?.id ?? app.running[0]?.game ?? null
+      const own = app.launching?.id ?? app.running.find(r => !r.outside)?.game ?? null
       // a game started elsewhere only counts while it gets the virtual controller
       const outside = own ? null : app.external[0] ?? null
       const id = own ?? outside

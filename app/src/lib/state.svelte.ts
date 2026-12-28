@@ -657,7 +657,9 @@ export async function pollNow() {
   // a game its store started (Epic, Steam, Xbox...) opens behind Obsydyn: Windows does not let it take
   // the front from another program. Once its own program is seen, Obsydyn hands the screen over.
   for (const r of run) {
-    if (r.starting || fronted.has(r.game)) continue
+    // closed itself so that Steam starts it again: it is brought to the front once more afterwards
+    if (r.starting) { fronted.delete(r.game); continue }
+    if (fronted.has(r.game)) continue
     fronted.add(r.game)
     if (app.native && prev.some(p => p.game === r.game && p.starting)) handOver(r.game)
   }

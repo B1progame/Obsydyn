@@ -12,15 +12,19 @@ use std::time::{Duration, Instant};
 /// Steam running, for a Steam game started directly from its folder (`…/steamapps/common/<game>`):
 /// when it isn't, Steam starts in the background and this waits until it is up (at most ~40 s).
 pub fn ensure_steam(game_dir: &Path) {
+    let exe = game_dir.ancestors().nth(3).map(|r| r.join(if cfg!(windows) { "steam.exe" } else { "steam.sh" }));
+    if let Some(exe) = exe.filter(|e| e.is_file()) { ensure_steam_at(&exe) }
+}
+
+/// The same, with Steam's own program.
+pub fn ensure_steam_at(exe: &Path) {
     let running = || {
         let Ok(mut s) = System::new() else { return true };
         s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
         s.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(if cfg!(windows) { "steam.exe" } else { "steam" }))
     };
     if running() { return }
-    let exe = game_dir.ancestors().nth(3).map(|r| r.join(if cfg!(windows) { "steam.exe" } else { "steam.sh" }));
-    let Some(exe) = exe.filter(|e| e.is_file()) else { return };
-    if crate::host::command(&exe).arg("-silent").spawn().is_err() { return }
+    if crate::host::command(exe).arg("-silent").spawn().is_err() { return }
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(40) && !running() { std::thread::sleep(Duration::from_millis(700)) }
     // signed in and ready takes a little longer than the process appearing
@@ -97,7 +101,8 @@ fn secret(arg: &str) -> bool {
 }
 
 pub struct RunHandle {
-    child: Child,
+    /// None: the game was already running when it was found (`follow`)
+    child: Option<Child>,
     started: Instant,
     quit_asked: Option<Instant>,
     /// the game's folder, for games a store starts (see LaunchSpec::watch)
@@ -392,7 +397,21 @@ fn runner_folder(program: &Path, args: &[String], home: Option<&Path>) -> Option
     own.then(|| dir.to_path_buf())
 }
 
-pub fn start(spec: &LaunchSpec) -> Result<RunHandle> {
+pub fn start(spec: &LaunchSpec) -> Result<RunHandle> { handle(spec, true) }
+
+/// A game that already runs without having been started here, by its folder (`spec.watch`); `ago`: seconds since it
+/// began. None when none of its programs can be seen.
+pub fn follow(spec: &LaunchSpec, ago: u64) -> Option<RunHandle> {
+    spec.watch.as_ref().filter(|d| d.is_dir())?;
+    let mut h = handle(&LaunchSpec { learn: false, ..spec.clone() }, false).ok()?;
+    h.look(true);
+    if h.pids.is_empty() { return None }
+    h.seen = Some(Instant::now());
+    h.started = Instant::now().checked_sub(Duration::from_secs(ago)).unwrap_or(h.started);
+    Some(h)
+}
+
+fn handle(spec: &LaunchSpec, begin: bool) -> Result<RunHandle> {
     let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &spec.env);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // learning follows the game's folder too, so a launcher handing over to the game keeps it running
@@ -404,12 +423,12 @@ pub fn start(spec: &LaunchSpec) -> Result<RunHandle> {
     let sys = followed.filter(|_| !crate::host::in_flatpak()).and_then(|_| System::new().ok());
     let watched = watch.is_some();
     let learn = spec.learn.then(|| spec.program.clone());
-    Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false })
+    Ok(RunHandle { child: if begin { Some(cmd.spawn()?) } else { None }, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false })
 }
 
 impl RunHandle {
     pub fn id(&self) -> u32 {
-        self.child.id()
+        self.child.as_ref().map(|c| c.id()).or_else(|| self.pids.first().copied()).unwrap_or(0)
     }
 
     /// The game's own processes from its folder, as last seen (store-started games).
@@ -476,7 +495,7 @@ impl RunHandle {
     /// Some once the game has ended. For a store-started game that is when its own process is gone
     /// (or never came within the grace time), not when the store's link helper exits.
     pub fn try_wait(&mut self) -> Option<ExitStatus> {
-        let exited = self.child.try_wait().ok().flatten();
+        let exited = match self.child.as_mut() { Some(c) => c.try_wait().ok().flatten(), None => Some(finished()) };
         if exited.is_some() { self.handed_over = true }
         if self.forced { return Some(exited.unwrap_or_else(finished)) }
         if self.watch.is_none() { return exited }
@@ -530,7 +549,7 @@ impl RunHandle {
 
     /// What was started is ours to signal: not a store's link opener or client, and still running.
     fn own_child(&mut self) -> bool {
-        !self.target.as_ref().is_some_and(|t| t.link) && matches!(self.child.try_wait(), Ok(None))
+        !self.target.as_ref().is_some_and(|t| t.link) && self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 
     /// What was started has ended and no program from the game's folder ever ran (a few seconds are
@@ -557,7 +576,7 @@ impl RunHandle {
             for pid in self.pids.clone() { signal(pid, false, false)? }
         } else if self.own_child() {
             // flatpak-spawn passes the request on to the host program
-            signal(self.child.id(), false, true)?;
+            signal(self.id(), false, true)?;
         }
         Ok(())
     }
@@ -575,9 +594,8 @@ impl RunHandle {
         }
         if self.own_child() {
             // a kill is not passed on by flatpak-spawn: ask the host program to end first
-            if crate::host::in_flatpak() { signal(self.child.id(), false, true)?; std::thread::sleep(Duration::from_millis(300)) }
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            if crate::host::in_flatpak() { signal(self.id(), false, true)?; std::thread::sleep(Duration::from_millis(300)) }
+            if let Some(c) = self.child.as_mut() { let _ = c.kill(); let _ = c.wait(); }
         }
         // the game's own processes are gone: don't wait for them again
         self.watch = None;
