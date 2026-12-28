@@ -18,11 +18,8 @@ pub fn ensure_steam(game_dir: &Path) {
 
 /// The same, with Steam's own program.
 pub fn ensure_steam_at(exe: &Path) {
-    let running = || {
-        let Ok(mut s) = System::new() else { return true };
-        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-        s.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(if cfg!(windows) { "steam.exe" } else { "steam" }))
-    };
+    // from the Flatpak only the host's own list shows its Steam
+    let running = || crate::host::program_running(&[if cfg!(windows) { "steam.exe" } else { "steam" }]);
     if running() { return }
     if crate::host::command(exe).arg("-silent").spawn().is_err() { return }
     let t = Instant::now();

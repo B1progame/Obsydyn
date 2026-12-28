@@ -79,6 +79,11 @@ impl Store {
         Ok(row)
     }
 
+    /// When this profile's plays of the game were last written.
+    pub fn last_played(&self, profile: &ProfileId, game: &GameId) -> Result<Option<i64>> {
+        Ok(self.db.query_row("SELECT MAX(at) FROM plays WHERE profile = ?1 AND game = ?2", params![profile.0, game.0], |r| r.get(0))?)
+    }
+
     /// How a play was noticed: "", "outside" or "recorder".
     pub fn play_via(&self, row: i64) -> Result<String> {
         Ok(self.db.query_row("SELECT via FROM plays WHERE id = ?1", params![row], |r| r.get(0))?)

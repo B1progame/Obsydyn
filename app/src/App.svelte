@@ -288,7 +288,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
   <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall" aria-hidden="true">
-      {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
+      {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro || hasOv('rahmen')} />{/key}{/if}
       {#if lightOn && !land.on}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
       <div class="wallshade" class:live={land.on} class:calm={app.tab !== 'home'}></div>
     </div>

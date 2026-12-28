@@ -26,7 +26,7 @@
   })
 
   $effect(() => {
-    if (!wants) { mode = 'none'; return }
+    if (!wants) { mode = 'none'; land.on = false; return }
     if (still && mode === 'photo') return
     void again
     const rest = still, name = scene
@@ -36,6 +36,8 @@
       return [Math.round(h * (r.width / r.height || 16 / 9)), h]
     }
     const run = async () => {
+      // right after the start, or while someone flicks through the wallpapers, the wish changes again at once
+      await new Promise(r => setTimeout(r, 300))
       let q = quality()
       while (q >= 0 && !gone) {
         const [w, h] = size(q as Quality)

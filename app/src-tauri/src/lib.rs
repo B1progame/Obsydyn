@@ -1954,10 +1954,6 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
         if let Some(d) = nosteam::get(k) {
             // the program is gone and nothing from its folder ever showed up
             done = done || r.handle.gone_early();
-            // Steam came up because of it (or took it over): next time it starts through Steam
-            if d.auto && r.handle.elapsed().as_secs() < 40 && r.handle.handed_over() && !d.steam_was_running && steamacc::steam_running() {
-                needs_steam.push(k.clone());
-            }
             if done && nosteam::hold(k, r.handle.elapsed().as_secs(), steamacc::steam_running, r.handle.quit_was_asked()) {
                 done = false;
                 held.insert(k.clone());
@@ -2052,11 +2048,14 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
             if let Some((cmd, secs)) = libx::post_of(&libx::hooks_of(&a, k)) { let id = k.clone(); std::thread::spawn(move || { libx::run_hook(&id, "after close", &cmd, secs); }); }
         }
     }
-    let info = a
+    let mut info = a
         .runs
         .iter()
         .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() || held.contains(k), outside: r.outside })
         .collect::<Vec<RunInfo>>();
+
+    // the game started last comes first: the bar, Quit and the overlay act on that one
+    info.sort_by_key(|r| r.elapsed_secs);
     for r in &info { withgame::tick(&r.game, r.starting) }
     for k in &ended { withgame::ended(k); upscale::ended(k); borderless::stop(k) }
     esckey::set_game_running(!info.is_empty());

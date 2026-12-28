@@ -274,9 +274,9 @@ pub fn hold(game: &str, secs: u64, steam_now: impl Fn() -> bool, quit_by_person:
     at.elapsed() < hold_for(d.steam_was_running, steam_now())
 }
 
-/// The game asked for Steam: it ended within 15 seconds (40 when Steam appeared because of it).
+/// The game asked for Steam: it ended within 8 seconds (40 when Steam appeared because of it).
 pub fn asked_for_steam(secs: u64, steam_appeared: bool, quit_by_person: bool) -> bool {
-    !quit_by_person && (secs < 15 || (secs < 40 && steam_appeared))
+    !quit_by_person && (secs < 8 || (secs < 40 && steam_appeared))
 }
 
 impl Run {

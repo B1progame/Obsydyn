@@ -111,6 +111,8 @@ impl Tracker {
             if let Some(p) = self.pending.remove(g) {
                 if now <= p.until { started = p.started; store.drop_play(p.row)? } else { self.pending.insert(g.clone(), p); }
             }
+            // Obsydyn was closed for a while and the game ran on: the minutes already written are not counted again
+            if let Some(t) = store.last_played(profile, &GameId(g.clone()))? { if t <= now { started = started.max(t) } }
             let row = store.begin_play_via(profile, &GameId(g.clone()), started, if self.via.is_empty() { "outside" } else { self.via })?;
             store.touch_play(row, (now - started).max(0) as u64)?;
             self.active.insert(g.clone(), Active { row, started, last_seen: now, written: now, lost: 0 });
@@ -299,5 +301,19 @@ mod tests {
         s.touch_play(row, 500).unwrap();
         let log = s.play_log(&p).unwrap();
         assert_eq!(log[0].3, 500);
+    }
+
+    #[test]
+    fn a_game_that_outlived_obsydyn_is_not_counted_twice() {
+        let s = Store::open_memory().unwrap();
+        let p = ProfileId(1);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let (found, none) = (set(&["steam:1"]), HashSet::new());
+        let starts = HashMap::from([("steam:1".to_string(), now - 600)]);
+        Tracker::default().tick_at(&s, now, &p, &found, &none, &starts).unwrap();
+        // the app is opened again while the same game still runs
+        Tracker::default().tick_at(&s, now + 5, &p, &found, &none, &starts).unwrap();
+        let total: i64 = s.play_log(&p).unwrap().iter().map(|r| r.3 as i64).sum();
+        assert!((595..=610).contains(&total), "{total}");
     }
 }
