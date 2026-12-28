@@ -19,8 +19,13 @@ export const THEMES: Record<ThemeId, { name: string; pal: [string, string, strin
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[]
 /** Backgrounds that are not drawn scenes (OwnWall.svelte). */
 export const OWN_WALLS = ['gradient', 'picture', 'gameart']
-export const WALL_NAMES: Record<string, string> = { gradient: 'Calm gradient', picture: 'My picture', gameart: 'Game art' }
-export const WALLS: (Scene | 'theme' | 'plain' | 'gradient' | 'picture' | 'gameart')[] = ['theme', 'gradient', 'picture', 'gameart', 'facets', 'snowpeaks', 'peaks', 'forest', 'city', 'space', 'ocean', 'dunes', 'aurora', 'sakura', 'ember', 'liquid', 'galaxy', 'plain']
+export const WALL_NAMES: Record<string, string> = { gradient: 'Calm gradient', picture: 'My picture', gameart: 'Game art',
+  facets: 'Obsidian shore', snowpeaks: 'Winter mountains', peaks: 'Rose mountains', forest: 'Misty forest', city: 'Neon city',
+  space: 'Alien moon', ocean: 'Summer bay', dunes: 'Desert dunes', aurora: 'Northern lights', sakura: 'Cherry blossom',
+  ember: 'Autumn lake', liquid: 'Ink mountains', galaxy: 'Milky Way', maple: 'Maple stairs', bamboo: 'Bamboo grove',
+  fields: 'Golden fields', glacier: 'Glacier lagoon', lighthouse: 'Lighthouse', canyon: 'Red canyon', volcano: 'Volcano',
+}
+export const WALLS: (Scene | 'theme' | 'plain' | 'gradient' | 'picture' | 'gameart')[] = ['theme', 'gradient', 'picture', 'gameart', 'facets', 'snowpeaks', 'peaks', 'forest', 'city', 'space', 'ocean', 'dunes', 'aurora', 'sakura', 'ember', 'liquid', 'galaxy', 'maple', 'bamboo', 'fields', 'glacier', 'lighthouse', 'canyon', 'volcano', 'plain']
 export const FX_MODES = ['theme', 'motes', 'snow', 'petals', 'leaves', 'fireflies', 'stars', 'embers', 'off']
 export const ACCENTS: { id: string; c: string }[] = [
   { id: 'theme', c: '' }, { id: 'blue', c: '#7aa2ff' }, { id: 'violet', c: '#b69cff' }, { id: 'rose', c: '#ff8fb1' },

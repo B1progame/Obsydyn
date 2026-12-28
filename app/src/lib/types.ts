@@ -1,5 +1,5 @@
 export type Source = 'steam' | 'epic' | 'gog' | 'minecraft_java' | 'minecraft_bedrock' | 'recomp' | 'emulator' | 'lutris' | 'xbox' | 'app' | 'native'
-export type Scene = 'peaks' | 'forest' | 'city' | 'space' | 'ocean' | 'blocks' | 'dunes' | 'aurora' | 'snowpeaks' | 'sakura' | 'ember' | 'liquid' | 'galaxy' | 'facets'
+export type Scene = 'peaks' | 'forest' | 'city' | 'space' | 'ocean' | 'blocks' | 'dunes' | 'aurora' | 'snowpeaks' | 'sakura' | 'ember' | 'liquid' | 'galaxy' | 'facets' | 'maple' | 'bamboo' | 'fields' | 'glacier' | 'lighthouse' | 'canyon' | 'volcano'
 export type SharePolicy = 'always_allow' | 'ask_owner' | 'block'
 
 export interface CoreGame {

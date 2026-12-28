@@ -134,6 +134,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import { tf } from './lib/lang.svelte'
   import { fxLow, initFxLevel } from './lib/fxlevel.svelte'
   import { calmDrift } from './lib/slow'
+  import { land } from './lib/land/live.svelte'
   import { THEMES, activeTheme, activeFx, accentColor, OWN_WALLS } from './lib/theme'
   import PadText from './lib/PadText.svelte'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
@@ -288,11 +289,11 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall" aria-hidden="true">
       {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
-      {#if lightOn}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
-      <div class="wallshade"></div>
+      {#if lightOn && !land.on}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
+      <div class="wallshade" class:live={land.on} class:calm={app.tab !== 'home'}></div>
     </div>
-    <div class="blobs"><i></i><i></i><i></i></div>
-    <Fx mode={app.intro ? 'off' : activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
+    <div class="blobs" class:gone={land.on}><i></i><i></i><i></i></div>
+    <Fx mode={app.intro || (land.on && pv('fx', 'theme') === 'theme' && activeFx() !== 'snow') ? 'off' : activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
 
     {#if app.ready && !app.intro}
       <main>
@@ -425,6 +426,10 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   .stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg0); }
   .wall { position: absolute; inset: 0; filter: saturate(1.05); }
   .wallshade { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 20%, rgba(4, 5, 9, 0.2), rgba(4, 5, 9, 0.78)); }
+  /* a landscape stays visible: dark only where text and tiles lie */
+  .blobs.gone { display: none; }
+  .wallshade.live { background: linear-gradient(90deg, rgba(4, 5, 9, 0.56), rgba(4, 5, 9, 0.24) 52%, rgba(4, 5, 9, 0.1)), linear-gradient(0deg, rgba(4, 5, 9, 0.74), rgba(4, 5, 9, 0) 58%), linear-gradient(180deg, rgba(4, 5, 9, 0.34), rgba(4, 5, 9, 0) 16%); }
+  .wallshade.live.calm { background-color: rgba(4, 5, 9, 0.34); }
   main { position: absolute; inset: 0; }
   .pgw { position: absolute; inset: 0; }
   .grain { position: absolute; inset: 0; pointer-events: none; z-index: 99; opacity: 0.05; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>"); mix-blend-mode: overlay; }

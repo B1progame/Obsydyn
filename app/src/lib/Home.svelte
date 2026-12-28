@@ -353,6 +353,7 @@
 
   .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
   .empty .gem { width: 132px; height: 132px; border-radius: 40px; display: grid; place-items: center; background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)); margin-bottom: 14px; }
+  .empty h1, .empty h2, .empty p { text-shadow: 0 1px 3px rgba(4, 5, 9, 0.55), 0 0 26px rgba(4, 5, 9, 0.6); }
   .empty p { font-size: 1.375rem; max-width: 640px; }
   .empty .acts { margin-top: 18px; }
   .fav.on { color: #ff8fa8; }
