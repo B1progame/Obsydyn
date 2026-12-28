@@ -1,0 +1,85 @@
+/* Obsydyn Lite, desktop layout: rail | list | page | person. The phone dock and its live bar give way. */
+:root.desk { --rail: 68px; --list: 0px; --side: 0px; --dock-left: calc(var(--rail) + 10px); --dock-width: 244px; }
+:root.desk .dock, :root.desk .live-bar { display: none; }
+/* the site's .page is not a box of its own: the columns are kept free on the body */
+:root.desk body { padding-left: calc(var(--rail) + var(--list)); padding-right: var(--side); }
+:root.desk main#main { padding-bottom: 24px; }
+:root.desk .top, :root.desk main#main { width: min(1120px, 100% - 32px); }
+
+.rail { position: fixed; z-index: 30; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 10px 0; background: rgb(255 255 255 / 3%); border-right: 1px solid rgb(255 255 255 / 8%); }
+.rail div { display: grid; gap: 4px; }
+.rail a { position: relative; width: 46px; height: 42px; display: grid; place-items: center; border-radius: 14px; color: var(--muted); transition: background-color 0.18s, color 0.18s; }
+.rail a:hover { background: rgb(255 255 255 / 8%); color: var(--ink); }
+.rail a.on { background: rgb(255 255 255 / 11%); color: var(--ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 8px 24px rgb(90 100 230 / 22%); }
+.rail a.on::before { content: ""; position: absolute; left: -11px; width: 3px; height: 18px; border-radius: 3px; background: var(--accent); }
+.rail .count { position: absolute; top: 2px; right: 3px; }
+.rail .count, .desk-list em { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; font-style: normal; text-align: center; }
+.rail a::after { content: attr(data-tip); position: absolute; left: calc(100% + 14px); z-index: 2; padding: 5px 10px; border-radius: 9px; background: #171a2b; border: 1px solid rgb(255 255 255 / 12%); color: var(--ink); font-size: 0.8rem; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.12s 0.25s; }
+.rail a:hover::after, .rail a:focus-visible::after, :root.lite-pad .rail a:focus::after { opacity: 1; }
+
+.desk-list, .split, .desk-person-col { display: none; }
+.desk-list { position: fixed; z-index: 20; top: 0; bottom: 0; left: var(--rail); width: var(--list); overflow: auto; padding: 12px 8px 140px; border-right: 1px solid rgb(255 255 255 / 8%); background: rgb(255 255 255 / 2%); }
+.desk-list h2 { margin: 14px 10px 6px; font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.desk-list h2:first-child { margin-top: 4px; }
+.desk-list .row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; }
+.desk-list button.row:hover { background: rgb(255 255 255 / 7%); }
+.desk-list .row > span:not([class]) { display: grid; min-width: 0; line-height: 1.25; }
+.desk-list b { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-list small { color: var(--muted); font-size: 0.75rem; }
+.desk-list em { margin-left: auto; }
+.desk-list .none { margin: 6px 10px 10px; color: var(--muted); font-size: 0.85rem; }
+.desk-list .btn { margin-inline: 10px; }
+.split { position: fixed; z-index: 21; top: 0; bottom: 0; left: calc(var(--rail) + var(--list) - 3px); width: 6px; cursor: col-resize; touch-action: none; }
+.split:hover, .split:focus-visible { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.desk-person-col { position: fixed; z-index: 20; top: 0; bottom: 0; right: 0; width: var(--side); flex-direction: column; align-items: center; gap: 10px; padding: 36px 20px; border-left: 1px solid rgb(255 255 255 / 8%); background: rgb(255 255 255 / 2%); }
+.desk-person-col h2 { margin: 6px 0 0; font-size: 1.15rem; }
+.desk-person-col p { margin: 0 0 10px; color: var(--muted); }
+.desk-person-col .btn { width: 100%; }
+
+.desk-menu { position: fixed; z-index: 70; width: 200px; display: grid; padding: 6px; border-radius: 14px; background: #151829; border: 1px solid rgb(255 255 255 / 13%); box-shadow: 0 22px 60px rgb(0 0 0 / 60%); }
+.desk-menu button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; text-align: left; }
+.desk-menu button:hover, .desk-menu button:focus-visible { background: rgb(255 255 255 / 9%); }
+.desk-menu button:disabled { opacity: 0.4; }
+
+/* a controller in hand: where one is, in soft light */
+:root.lite-pad :focus { outline: 2px solid color-mix(in srgb, var(--accent) 90%, #fff); outline-offset: 3px; box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 34px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+@media (min-width: 761px) {
+  :root.desk.desk-listed { --list: var(--desk-list, 264px); --dock-left: calc(var(--rail) + 8px); --dock-width: calc(var(--list) - 16px); }
+  :root.desk-listed .desk-list, :root.desk-listed .split { display: block; }
+  /* the chat view brings its own list: the same width, as tall as the window */
+  :root.desk .chats { grid-template-columns: var(--desk-list, 264px) minmax(0, 1fr); gap: 14px; height: calc(100dvh - 44px); min-height: 320px; }
+  :root.desk .view:has(.chats) { margin-bottom: -24px; }
+  :root.desk .page:has(.chats) main#main, :root.desk .page:has(.chats) .top { width: calc(100% - 24px); }
+}
+@media (min-width: 761px) and (max-width: 1000px) { :root.desk.desk-listed { --list: min(var(--desk-list, 264px), 230px); } }
+@media (min-width: 1500px) {
+  :root.desk.desk-person { --side: 280px; }
+  :root.desk-person .desk-person-col { display: flex; }
+}
+@media (max-width: 760px) {
+  :root.desk { --rail: 56px; --dock-width: 220px; }
+  :root.desk .chats.open .thread { left: var(--rail); }
+  .rail a { width: 40px; height: 38px; }
+}
+@media (max-height: 520px) {
+  .rail div { gap: 0; }
+  .rail a { height: 33px; }
+  .rail { padding: 4px 0; overflow-y: auto; }
+}
+/* the list takes room from the start page: its four ways in get slimmer */
+@media (min-width: 761px) and (max-width: 1340px) {
+  :root.desk.desk-listed .cut { --s: 14px; }
+  :root.desk.desk-listed .cut a { min-height: 72px; gap: 9px; padding: 12px 14px 12px 20px; }
+}
+
+.rail a.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+/* wide windows: the pages use the room, the start page gets three columns */
+@media (min-width: 1341px) {
+  :root.desk .top, :root.desk main#main { width: min(1480px, 100% - 48px); }
+  :root.desk.desk-listed .online { display: none; }
+  :root.desk .view .columns:not(.even) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  :root.desk .view .columns:not(.even) > .col:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: stretch; }
+}

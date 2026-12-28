@@ -1,31 +1,41 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   let { embedded = false, full = false }: { embedded?: boolean; full?: boolean } = $props()
   import Art from './Art.svelte'
   import Icon from './Icon.svelte'
   import { collections, isCouch, toggleIn, addCollection } from './playing.svelte'
   import { statusOf, setStatus, hidden, setHidden, rules, saveRules, inRule, PRESETS, type Rule } from './libmeta.svelte'
   import RuleEditor from './RuleEditor.svelte'
+  import { openShelves, shelfKeys, lookOfShelf } from './shelves.svelte'
+  import { nameOf } from './shelfcalc'
   import AskText from './AskText.svelte'
   import { tr, tf } from './lang.svelte'
   import { api } from './api'
   import { openOv, toast, rescan } from './state.svelte'
   import { gs } from './state.svelte'
   import { app, playSecs, lastPlayedText, pv, setP, srcLabel, openGame, showGame, isFav, toggleFav, favs } from './state.svelte'
-  import { setTab, shoulderHook } from './nav'
+  import { setTab, shoulderHook, focusEl } from './nav'
   import { t } from './i18n'
+  import { isHeroic } from './types'
   import type { Game } from './types'
   import { jobFor } from './dl.svelte'
   const jobOf = (g: Game) => (g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog') ? jobFor(g.source, g.native_id) : undefined)
-  const canInstall = (g: Game) => !g.installed && !!g.native_id && (g.source === 'steam' || g.source === 'epic' || g.source === 'gog')
+  const canInstall = (g: Game) => !g.installed && !!g.native_id && (isHeroic(g) || g.source === 'steam' || g.source === 'epic' || g.source === 'gog')
 
   // button style: what covers each game's buttons (from the background check after every scan)
   const BS: [string, string][] = [['bs:ps', 'PlayStation'], ['bs:follow', 'Follows controller'], ['bs:helper', 'Helper only']]
-  // the strip: the everyday filters, the sources grouped behind one chip, then the rest
+  // the strip: the everyday filters, then two groups behind one chip each, so the line fits without cutting a chip
   const MAIN: [string, string][] = [['all', 'All'], ['fav', 'Favorites']]
   const SRC: [string, string][] = [['steam', 'Steam'], ['store', 'Epic and GOG'], ['mc', 'Minecraft'], ['recomp', 'Ports'], ['emu', 'Emulators']]
   const REST: [string, string][] = [['coop', 'Play together'], ['backlog', 'Backlog'], ['finished', 'Finished'], ['bs', 'Button style']]
   let srcOpen = $state(false)
+  let moreOpen = $state(false)
+  const pickFilter = (id: string) => { filter = id; srcOpen = false; moreOpen = false }
+  // owned and not installed yet has its own filter, offered only when there is something in it
+  const later = $derived(app.games.some(g => !g.installed))
+  const rest = $derived<[string, string][]>(later ? [['later', 'Not installed'], ...REST] : REST)
   const inSrc = $derived(SRC.some(x => x[0] === filter))
+  const inRest = $derived(rest.find(x => x[0] === filter || (x[0] === 'bs' && filter.startsWith('bs'))))
   let bsState = $state<Record<string, string>>({})
   const loadBs = () => api.buttonsOverview(false).then(rows => { bsState = Object.fromEntries(rows.map(r => [r.id, r.state])) }).catch(() => {})
   $effect(() => { if (!filter.startsWith('bs')) return; loadBs(); let off = () => {}; api.onButtonsChecked(loadBs).then(f => { off = f }); return () => off() })
@@ -41,11 +51,11 @@
     shoulderHook.fn = d => {
       const a = document.activeElement as HTMLElement | null
       if (!a?.closest('.fstrip')) return false
-      const ids = [...MAIN, ...REST, ...Object.keys(cols).map(c => ['c:' + c, c]), ...rl.map(r => ['r:' + r.name, r.name])].map(x => x[0])
+      const ids = [...[...MAIN, ...rest].map(x => x[0]), ...shelfKeys()]
       const at = ids.indexOf(filter)
       const n = Math.max(0, Math.min(ids.length - 1, (at < 0 ? 0 : at) + d))
-      filter = ids[n]; srcOpen = false
-      setTimeout(() => document.querySelector<HTMLElement>('.fstrip .chip.on')?.focus(), 30)
+      pickFilter(ids[n])
+      setTimeout(() => focusEl(document.querySelector<HTMLElement>('.fstrip .chip.on')), 30)
       return true
     }
     return () => { shoulderHook.fn = undefined }
@@ -73,10 +83,20 @@
   }
   async function intoCollection(name: string) { for (const id of picked) if (!(cols[name] ?? []).includes(id)) await toggleIn(name, id); await addCollection(name); toast(tr('Added to') + ' ' + name); endSelect() }
   let sort = $state('recent')
+  // a library of thousands is drawn in steps: more follows as the end comes near, by scroll or by focus
+  const STEP = 48
+  let shown = $state(STEP)
+  $effect(() => { filter; sort; shown = STEP })
+  function nearEnd(end: HTMLElement) {
+    const check = () => { if (shown < list.length && end.getBoundingClientRect().top < innerHeight * 2.5) shown += STEP }
+    document.addEventListener('scroll', check, { capture: true, passive: true })
+    document.addEventListener('focusin', check)
+    return { destroy() { document.removeEventListener('scroll', check, true); document.removeEventListener('focusin', check) } }
+  }
   const SORTS: Record<string, string> = { recent: 'Recently played', az: 'Name', time: 'Play time' }
 
   const match = (g: Game) => ({
-    all: true, fav: isFav(g.id), steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
+    all: true, later: !g.installed, fav: isFav(g.id), steam: g.source === 'steam', store: g.source === 'epic' || g.source === 'gog', mc: g.source.startsWith('minecraft'),
     recomp: g.source === 'recomp', emu: g.source === 'emulator', coop: isCouch(g), backlog: statusOf(g.id) === 'backlog', finished: statusOf(g.id) === 'finished', hidden: hid.has(g.id), bs: bsOf(g), 'bs:ps': bsOf(g), 'bs:follow': bsOf(g), 'bs:helper': bsOf(g),
   }[filter] ?? (filter.startsWith('c:') ? (cols[filter.slice(2)] ?? []).includes(g.id) : filter.startsWith('r:') ? rl.some(r => r.name === filter.slice(2) && inRule(g, r, favSet)) : true))
 
@@ -88,21 +108,20 @@
   const shelves = $derived(filter === 'all' && sort === 'recent' ? [
     { name: 'Favorites', items: favs().map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g).slice(0, 12) },
     { name: 'Recently played', items: list.filter(g => app.recent.includes(g.id)).slice(0, 8) },
-    ...Object.entries(cols).map(([name, ids]) => ({ name, items: ids.map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g).slice(0, 12) })),
-    ...rl.map(r => ({ name: r.name, items: byRule(r).slice(0, 12) })),
+    // own shelves in the person's order; app.games is already filtered by age
+    ...shelfKeys().map(k => ({ name: nameOf(k), items: (k.startsWith('r:') ? byRule(rl.find(r => r.name === nameOf(k))!) : (cols[nameOf(k)] ?? []).map(id => app.games.find(g => g.id === id)).filter((g): g is Game => !!g && !hid.has(g.id))).slice(0, 12) })),
     { name: 'Play together', items: app.games.filter(isCouch).slice(0, 8) },
-    { name: 'Not played yet', items: app.games.filter(g => playSecs(g) === 0).slice(0, 8) },
+    { name: 'Not played yet', items: app.games.filter(g => g.installed && playSecs(g) === 0).slice(0, 8) },
   ].filter(s => s.items.length) : [])
 </script>
 
 <section class="lib scroll" class:emb={embedded} class:full>
   <div class="tbar">
     <div class="fstrip scroll-x" role="tablist" aria-label={tr('Filters')}>
-      {#each MAIN as f}<button class="chip plain" role="tab" aria-selected={filter === f[0]} class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}
-      <button class="chip plain src" class:on={inSrc} aria-expanded={srcOpen} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (srcOpen = !srcOpen)}>{inSrc ? tr(SRC.find(x => x[0] === filter)![1]) : tr('Source')}<Icon name="down" size={18} /></button>
-      {#each REST as f}<button class="chip plain" role="tab" aria-selected={filter === f[0]} class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}
-      {#each Object.keys(cols) as c}<button class="chip plain" class:on={filter === 'c:' + c} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'c:' + c)}>{c}</button>{/each}
-      {#each rl as r}<button class="chip plain" class:on={filter === 'r:' + r.name} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'r:' + r.name)}>{r.name}</button>{/each}
+      {#each MAIN as f}<button class="chip plain" role="tab" aria-selected={filter === f[0]} class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => pickFilter(f[0])}>{tr(f[1])}</button>{/each}
+      <button class="chip plain src" class:on={inSrc} aria-expanded={srcOpen} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { srcOpen = !srcOpen; moreOpen = false }}>{inSrc ? tr(SRC.find(x => x[0] === filter)![1]) : tr('Source')}<Icon name="down" size={18} /></button>
+      <button class="chip plain src" class:on={!!inRest} aria-expanded={moreOpen} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { moreOpen = !moreOpen; srcOpen = false }}>{tr(inRest ? inRest[1] : 'More')}<Icon name="down" size={18} /></button>
+      {#each shelfKeys() as k (k)}<button class="chip plain" class:on={filter === k} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = k)}><i class="sdot" style:background={lookOfShelf(k).color}></i>{nameOf(k)}</button>{/each}
       {#if hid.size}<button class="chip plain" class:on={filter === 'hidden'} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = 'hidden')}>{tr('Hidden')}</button>{/if}
     </div>
     <div class="tools">
@@ -110,14 +129,17 @@
       {#if filter.startsWith('r:')}{@const i = rl.findIndex(r => r.name === filter.slice(2))}{#if i >= 0}<button class="tb" title={tr('Edit rule')} aria-label={tr('Edit rule')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: i, rule: rl[i] })}><Icon name="wrench" size={24} /></button>{/if}{/if}
       <button class="tb txt" title={tf('Sort: {0}', tr(SORTS[sort]))} aria-label={tf('Sort: {0}', tr(SORTS[sort]))} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (sort = sort === 'recent' ? 'az' : sort === 'az' ? 'time' : 'recent')}><Icon name="sliders" size={24} /><span>{tr(SORTS[sort])}</span></button>
       <button class="tb" class:on={selecting} title={selecting ? tr('Stop selecting') : tr('Select')} aria-label={selecting ? tr('Stop selecting') : tr('Select')} aria-pressed={selecting} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (selecting ? endSelect() : (selecting = true))}><Icon name="check" size={24} /></button>
+      <button class="tb" title={tr('What do I play next?')} aria-label={tr('What do I play next?')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openOv('playnext')}><Icon name="wand" size={24} /></button>
       <button class="tb" title={tr('Add a game')} aria-label={tr('Add a game')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openOv('addgame')}><Icon name="plus" size={24} /></button>
+      <button class="tb" title={tr('Shelves')} aria-label={tr('Shelves')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => openShelves()}><Icon name="box" size={24} /></button>
       <button class="tb" title={tr('New rule collection')} aria-label={tr('New rule collection')} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (editing = { at: -1 })}><Icon name="library" size={24} /></button>
     </div>
   </div>
-  {#if srcOpen || filter.startsWith('bs')}
+  {#if srcOpen || moreOpen || filter.startsWith('bs')}
     <div class="subrow">
-      {#if srcOpen}{#each SRC as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => { filter = f[0]; srcOpen = false }}>{tr(f[1])}</button>{/each}{/if}
-      {#if filter.startsWith('bs')}{#each BS as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{tr(f[1])}</button>{/each}{/if}
+      {#if srcOpen}{#each SRC as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => pickFilter(f[0])}>{tr(f[1])}</button>{/each}{/if}
+      {#if moreOpen}{#each rest as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => pickFilter(f[0])}>{tr(f[1])}</button>{/each}{/if}
+      {#if filter.startsWith('bs') && !moreOpen && !srcOpen}{#each BS as f}<button class="chip plain soft" class:on={filter === f[0]} data-f data-up={embedded ? '.tile.lib' : undefined} onclick={() => (filter = f[0])}>{tr(f[1])}</button>{/each}{/if}
     </div>
   {/if}
 
@@ -127,7 +149,7 @@
       <button class="chip plain" data-f onclick={() => (picked = list.map(g => g.id))}>{tr('Select all shown')}</button>
       <button class="chip plain" data-f onclick={() => (picked = [])}>{tr('Unselect all')}</button>
       <button class="chip plain" data-f onclick={() => bulk(filter === 'hidden' ? 'show' : 'hide')}>{tr(filter === 'hidden' ? 'Show again' : 'Hide')}</button>
-      <button class="chip plain" data-f onclick={() => (askCol = true)}>{tr('Add to collection')}</button>
+      <button class="chip plain" data-f onclick={() => { if (!picked.length) return; if (shelfKeys().some(k => k.startsWith('c:'))) { openShelves('', [...picked]); endSelect() } else askCol = true }}>{tr('Add to collection')}</button>
       <button class="chip plain" data-f onclick={() => bulk('backlog')}>{tr('Backlog')}</button>
       <button class="chip plain" data-f onclick={() => bulk('finished')}>{tr('Finished')}</button>
       <button class="chip plain" data-f onclick={() => bulk('remove')}>{tr('Remove from list')}</button>
@@ -143,9 +165,10 @@
   <div class="shelf">
     {#if shelves.length}<div class="h2">All games</div>{/if}
     {#if list.length}
-      <div class="grid">{#each list as g (g.id)}{@render cover(g)}{/each}</div>
+      <div class="grid">{#each list.slice(0, shown) as g (g.id)}{@render cover(g)}{/each}</div>
+      <div use:nearEnd></div>
     {:else}
-      <div class="empty muted">{filter === 'fav' ? 'No favorites yet. Press the heart next to Play on Home, or Y on a game here.' : 'No games here yet.'}</div>
+      <div class="empty muted"><HintText text={filter === 'fav' ? 'No favorites yet. Press the heart next to Play on Home, or [y] on a game here.' : 'No games here yet.'} /></div>
     {/if}
   </div>
 </section>
@@ -159,7 +182,7 @@
 
 {#snippet cover(g: Game)}
   <button class="cover plain" class:gone={!g.installed} class:picked={selecting && picked.includes(g.id)} data-f onclick={() => (selecting ? toggle(g.id) : showGame(g))} onoptions={() => toggleFav(g.id)}>
-    <Art {g} pos="60% 50%" />
+    <Art {g} soon pos="60% 50%" />
     <span class="cs"></span>
     {#if selecting}<i class="badge pick" class:on={picked.includes(g.id)}>{#if picked.includes(g.id)}<Icon name="check" size={18} />{/if}</i>{/if}
     {#if statusOf(g.id)}<i class="mark">{tr(statusOf(g.id) === 'backlog' ? 'Backlog' : 'Finished')}</i>{/if}
@@ -172,16 +195,18 @@
 {/snippet}
 
 <style>
-  .lib { position: absolute; left: 84px; right: 84px; top: 136px; bottom: 36px; padding: 12px 12px 60px; }
+  /* wider than its content, so the glow of a focused cover at the edge is not cut by the scroll box */
+  .lib { position: absolute; left: 36px; right: 36px; top: 112px; bottom: 36px; padding: 36px 60px 60px; }
   .lib.emb { transition: top 0.5s var(--ease); }
-  .lib.emb.full { top: 120px; }
-  .lib.emb { top: 340px; bottom: 0; left: 96px; right: 96px; padding-top: 16px; }
+  .lib.emb.full { top: 96px; }
+  .lib.emb { top: 316px; bottom: 0; left: 48px; right: 48px; padding-top: 40px; }
   /* one toolbar: the filters scroll on a single line, the actions stay put on the right */
   .tbar { display: flex; align-items: center; gap: 20px; margin-bottom: 34px; }
-  .fstrip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 10px 14px; margin: -10px -14px; white-space: nowrap;
-    mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 40px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 40px), transparent 100%); }
+  .fstrip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 40px 48px 80px 26px; margin: -40px -14px -80px -26px; pointer-events: none; white-space: nowrap; /* the room keeps shadows and the focus glow from being cut */
+    mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 40px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 40px), transparent 100%); }
   .fstrip::-webkit-scrollbar { display: none; }
-  .fstrip .chip { flex: none; }
+  .fstrip .chip { flex: none; pointer-events: auto; }
+  .sdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .chip.on:not(:focus) { background: rgba(255, 255, 255, 0.92); color: #0a0c14; border-color: transparent; font-weight: 650; }
   .chip.src { gap: 8px; padding-right: 16px; }
   .tools { flex: none; display: flex; align-items: center; gap: 10px; padding-left: 20px; border-left: 1px solid rgba(255, 255, 255, 0.12); }

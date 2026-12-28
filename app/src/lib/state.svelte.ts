@@ -1,8 +1,13 @@
+import { mayOpen } from './lockov'
 import { searchNames } from './artname'
-import { tr, locale, systemLang, setLanguage } from './lang.svelte'
+import { shownSecs, yearPlay, knownSince } from './playtime'
+import { systemRegion } from './money'
+import { tr, tf, raw, locale, systemLang, setLanguage } from './lang.svelte'
 import { api, type Shot, native, yearMock } from './api'
+import { isHeroic } from './types'
 import type { CoreGame, Game, Profile, RunInfo, Scene, TabId } from './types'
 import { dndHolds } from './dnd.svelte'
+import { padNote, padSummary } from './padprofile'
 
 export type Toast = { id: number; text: string; kind?: string }
 
@@ -22,6 +27,13 @@ export const app = $state({
   g: {} as Record<string, string>,        // global settings
   ps: {} as Record<string, string>,       // settings of the active profile
   prof: 0,                                // index into profiles
+  /** Settings asked to remove this profile id: the Who screen opens straight at the question */
+  removeAsk: null as number | null,
+  restoreFailed: '',
+  /** the signed-in profile was removed: the Who screen stays until someone is picked */
+  mustPick: false,
+  /** the profile shown at the start has a PIN that was not entered yet: no data of it, no way past the picker */
+  pinPending: false,
   tab: 'home' as TabId,
   sel: '' as string,                      // selected game id on Home
   ov: [] as string[],                     // open overlays, last is on top
@@ -29,7 +41,12 @@ export const app = $state({
   notes: [] as { text: string; at: number }[],
   notesSeen: 0,
   running: [] as RunInfo[],
+  /** games seen running that Obsydyn did not start (RecompLauncher, a shortcut) */
+  external: [] as string[],
   launching: null as Game | null,
+  /** the game whose first-run question (whose saves are these) is open, and whether to start it after the answer */
+  saveOwnerFor: null as Game | null,
+  saveOwnerPlay: false,
   /** the game whose button helper card is open (ButtonHelper.svelte) */
   helperFor: null as string | null,
   optionsFor: null as Game | null,
@@ -45,7 +62,12 @@ export const app = $state({
   recent: [] as string[],                 // game ids, newest first, for the active profile
   /** a game picked in the library: it joins the front of Home's row until another is picked */
   pick: '',
-  secs: {} as Record<string, number>,     // seconds per game for the active profile
+  secs: {} as Record<string, number>,     // shown seconds per game: Obsydyn's count or the launcher's, the larger
+  own: {} as Record<string, number>,      // only what Obsydyn counted (trophies)
+  imported: {} as Record<string, { secs: number; from: string }>, // what a launcher says, also when smaller
+  from: {} as Record<string, string>,
+  year: {} as Record<string, number>,     // seconds per game in this calendar year
+  yearSince: 0,                             // this year is only known since then (Unix seconds; 0: all of it)     // launcher a game's imported time comes from, when it is the larger
   /** the profile whose `secs` already include the launchers' totals (0: not yet, or Steam could not be read) */
   secsMergedFor: 0,
   settingsCat: 'look',
@@ -54,7 +76,7 @@ export const app = $state({
   offline: false,
   cc: { edit: false },
   warn: null as null | { minutes: number },
-  crash: null as null | { id: string; title: string; notStarted?: boolean; store?: string },
+  crash: null as null | { id: string; title: string; notStarted?: boolean; store?: string; direct?: boolean },
   padOff: false,
   padTest: false,
   fps: 0,
@@ -105,7 +127,7 @@ export function toast(text: string, ms = 3600, kind = '') {
 // ---- overlays ----
 const returns: (HTMLElement | null)[] = []
 export function openOv(name: string) {
-  if (app.ov.includes(name)) return
+  if (app.ov.includes(name) || !mayOpen(name, app.ov, app.pinPending || app.mustPick)) return
   returns.push(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   app.ov.push(name)
 }
@@ -135,7 +157,7 @@ export const srcLabel = (s: string) => SRC_LABEL[s] ?? s
 
 /** A game's pictures the person chose: cover (tile), background (hero), logo. */
 /** The person's country for store prices (from the system language, e.g. de-DE -> de). */
-export const storeCc = () => (navigator.language.split('-')[1] || (({ de: 'de', fr: 'fr', es: 'es', it: 'it', pt: 'br', pl: 'pl' } as Record<string, string>)[app.lang] ?? 'us')).toLowerCase()
+export const storeCc = () => (systemRegion() || navigator.language.split('-')[1] || (({ de: 'de', fr: 'fr', es: 'es', it: 'it', pt: 'br', 'pt-BR': 'br', pl: 'pl', nl: 'nl', tr: 'tr' } as Record<string, string>)[app.lang] ?? 'us')).toLowerCase()
 
 /** A Steam store item opened in the in-app store page. */
 export function openStoreItem(c: import('./catalog').Card) { app.storeSel = c; openOv('storeitem') }
@@ -174,6 +196,8 @@ export function decorate(c: CoreGame): Game {
   for (const k of ['tile', 'hero', 'logo'] as const) if ((img as Record<string, string>)[k] === 'none') delete (img as Record<string, string>)[k]
   return {
     ...c,
+    // Steam writes "appid_<n>" while it does not know a name: show the game's folder instead
+    title: /^appid_\d+$/.test(c.title) ? (c.exe?.split(/[\\/]/).filter(Boolean).pop()?.replace(/_/g, ' ') ?? c.title) : c.title,
     sub: srcLabel(c.source),
     palette: PALS[h % PALS.length],
     scene: c.source.startsWith('minecraft') ? 'blocks' : SCENES[(h >> 3) % SCENES.length],
@@ -217,50 +241,77 @@ export async function loadGames(real: CoreGame[]) {
 /** When a game was last played elsewhere (Steam), Unix seconds, to order the top row. */
 const lastAt: Record<string, number> = {}
 
+let playSeq = 0
 export async function loadPlay() {
+  const seq = ++playSeq
   app.secsMergedFor = 0
-  if (!profile()) { app.secs = {}; app.recent = []; return }
+  if (!profile() || app.pinPending) { app.secs = {}; app.own = {}; app.from = {}; app.year = {}; app.yearSince = 0; app.imported = {}; app.recent = []; return }
   const who = pid()
   const secs: Record<string, number> = await api.playTimes(who)
   app.recent = await api.topRow(who)
   for (const g of app.games) g.secs = 0
-  // Steam counted its own games too (also play from before Obsydyn): the larger of the two counts.
-  // Built apart and assigned once, so the year's baseline never sees the totals without Steam's hours.
+  // "last played" from a launcher belongs to the player it was loaded for
+  for (const g of app.games) if (lastAt[g.id]) { g.lastPlayed = ''; delete lastAt[g.id] }
+  // Launchers count their own games too (also play from before Obsydyn). The backend hands them only to the
+  // player the accounts on this PC belong to. Built apart and assigned once, so no half totals are ever seen.
+  const own = { ...secs }, from: Record<string, string> = {}, imported: Record<string, { secs: number; from: string }> = {}
   let merged = false
   try {
-    for (const [id, s, last] of await api.steamPlay()) {
-      if (s > (secs[id] ?? 0)) secs[id] = s
+    for (const [id, s, last, launcher] of await api.importedPlay(who)) {
+      if (s > 0) imported[id] = { secs: s, from: launcher }
+      if (s > (secs[id] ?? 0)) { secs[id] = s; from[id] = launcher }
       const g = byId(id)
       if (g && last && !g.lastPlayed) g.lastPlayed = since(last)
       if (last) lastAt[id] = last
     }
     merged = true
   } catch {}
-  if (who !== pid()) return // another profile was chosen meanwhile: its own load follows
+  // this year: Obsydyn's dated plays and what the launchers' noted totals grew by
+  let year: Record<string, number> = {}, yearSince = 0
+  try {
+    const rows = await api.playLog(who)
+    const log = rows.map(([g, start, end, secs]) => ({ g, start: start || end - secs, end, secs })).filter(s => s.end > 0)
+    const [noted, history] = await api.playHistory(who).catch(() => [0, {}] as const)
+    const y = new Date().getFullYear()
+    year = yearPlay(log, history, y)
+    yearSince = knownSince(log, noted, y)
+  } catch {}
+  // another profile was chosen, or a newer load started (after an Epic sign-in): an older one must not overwrite it
+  if (who !== pid() || seq !== playSeq) return
   app.secs = secs
+  app.own = own
+  app.from = from
+  app.year = year
+  app.yearSince = yearSince
+  app.imported = imported
   if (merged) {
     app.secsMergedFor = who
     // the launchers' totals are complete now: the year's baseline for Wrapped can be saved (wrapbase.ts)
     import('./wrapdata.svelte').then(m => m.watchWrapBaseline())
   }
-  if (!app.sel || !byId(app.sel)) app.sel = app.recent[0] ?? app.games[0]?.id ?? ''
+  // Home ('') and the Library stay selected, also when games arrive late; only a game that is gone falls back to Home
+  if (app.sel && app.sel !== '__lib' && !byId(app.sel)?.installed) app.sel = ''
 }
 
 /** Seconds the active profile played a game. */
 export function playSecs(g: Game) {
-  return app.secs[g.id] ?? 0
+  return totalSecs(g.id)
 }
 
-/** Hours the person entered by hand for play from before Obsydyn (a launcher that keeps no time, such as Epic on Windows).
- * Never part of `playSecs`: dated figures (months, Wrapped's hours of the year) must not take them in. */
+/** Hours the person entered by hand for play from before Obsydyn (a launcher that keeps no time).
+ * In the total only: dated figures (months, Wrapped's hours of the year) and trophies never take them in. */
 export function priorSecs(g: Game) {
   return Math.max(0, parseInt(app.ps['prior:' + g.id] ?? '0') || 0)
 }
 
-/** What a game's page shows as its total: the counted time and the hours entered by hand. */
-export function playTotal(g: Game) {
-  return playSecs(g) + priorSecs(g)
+/** The one total of a game: the launcher's number, or Obsydyn's own count plus the hours entered by hand,
+ * whichever is larger (a launcher also counts what was started through Obsydyn, so they are never added). */
+export function totalSecs(id: string) {
+  const prior = Math.max(0, parseInt(app.ps['prior:' + id] ?? '0') || 0)
+  return shownSecs(app.secs[id] ?? 0, app.own[id] ?? 0, prior)
 }
+
+export const playTotal = playSecs
 
 /** Top row: latest played first, then the rest, limited by the profile's setting. */
 export function topRow(): Game[] {
@@ -280,7 +331,9 @@ export function topRow(): Game[] {
 
 /** 'Today', 'Yesterday', '5 days ago', '3 weeks ago', or the date, for a Unix time. */
 export function since(unix: number) {
-  const days = Math.floor((Date.now() / 1000 - unix) / 86400)
+  // calendar days, not blocks of 24 hours: last night at 21:00 is yesterday this morning (rounded for the clock change)
+  const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(Date.now()) - midnight(unix * 1000)) / 86_400_000)
   if (days < 1) return 'Today'
   if (days < 2) return 'Yesterday'
   if (days < 14) return `${days} days ago`
@@ -290,11 +343,11 @@ export function since(unix: number) {
 
 export function lastPlayedText(g: Game) {
   const i = app.recent.indexOf(g.id)
-  if (i === 0 && (app.secs[g.id] ?? 0) > 0) return 'Just now'
+  if (i === 0 && (app.secs[g.id] ?? 0) > 0) return tr('Just now')
   // a plain date from a launcher (2026-12-02) reads as a date in the app's language
   if (/^\d{4}-\d\d-\d\d/.test(g.lastPlayed)) { const d = new Date(g.lastPlayed); if (!isNaN(+d)) return d.toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) }
-  if (g.lastPlayed) return g.lastPlayed
-  return (app.secs[g.id] ?? 0) > 0 ? 'Recently' : ''
+  if (g.lastPlayed) return tr(g.lastPlayed)
+  return (app.secs[g.id] ?? 0) > 0 ? tr('Recently') : ''
 }
 
 // ---- boot ----
@@ -312,8 +365,10 @@ export async function boot() {
     const want = parseInt(gs('last_profile', '-1'))
     const i = b.profiles.findIndex(p => p.id === want)
     app.prof = i >= 0 ? i : 0
+    app.pinPending = !!profile()?.pin
     app.ps = await api.settingsGet(pid())
   }
+  loadAccountsLater()
   await loadGames(b.games)
   app.ready = true
 }
@@ -336,18 +391,21 @@ export async function enrichArt(force = false) {
   // made for that exact port, so it wins over a name search, which can find another game
   // ("Racing 8 DX Recomp" is Mario Kart 8 Deluxe, but SteamGridDB matched a different racing game).
   try {
+    // a Heroic library can hold thousands of games: looked up, not searched
+    const games = new Map(app.games.map(g => [g.id, g]))
     for (const [id, [tile, hero, logo]] of await api.localArt()) {
-      const g = byId(id)
+      const g = games.get(id)
       const keep = Object.fromEntries(Object.entries({ tile, hero, logo }).filter(([, v]) => v)) as NonNullable<Game['img']>
       if (!g || !keep.tile) continue
       own.add(id)
       const json = JSON.stringify(keep)
       if (gs('art:' + id, '') === json) continue
-      await setG('art:' + id, json); g.img = keep; n++
+      await setG('art:' + id, json); g.img = { ...keep, ...lookOf(id) }; n++
     }
   } catch {}
   for (const g of app.games) {
-    if (own.has(g.id) || (g.source === 'steam' && !key)) continue
+    // owned Heroic games without a picture wait for their install: no web look-up for thousands of them
+    if (own.has(g.id) || (g.source === 'steam' && !key) || (!g.installed && isHeroic(g))) continue
     // games found nowhere before get one more look, on the web, then not again
     const had = gs('art:' + g.id, '')
     if (!force && had && (had !== '{}' || gs('artweb:' + g.id, ''))) continue
@@ -388,27 +446,75 @@ export async function enrichArt(force = false) {
   return n
 }
 
-export async function chooseProfile(i: number) {
+export async function chooseProfile(i: number, pin?: string): Promise<import('./api').PinResult> {
+  // the core signs the profile in (with its PIN) and then lets it read only its own private data
+  const id = app.profiles[i]?.id
+  // a running call ends first, while this is still the profile that is on it
+  if (i !== app.prof) {
+    // a delete that still waits belongs to this profile: finish it first (never for longer than a few seconds)
+    await Promise.race([(await import('./chat/engine.svelte')).flushDelete(), new Promise(ok => setTimeout(ok, 4000))])
+    await (await import('./chat/calls.svelte')).endCallsNow()
+  }
+  let r: import('./api').PinResult
+  try { r = id == null ? { ok: true, locked: 0, left: 5 } : await api.profileSignIn(id, pin, lastParent?.[0] === id ? lastParent[1] : undefined) } catch (e) {
+    // the guest, in a home with family rules: a parent says yes
+    if (String(e) !== 'parent_pin' && (e as Error)?.message !== 'parent_pin') throw e
+    const parent = await (await import('./parent.svelte')).askParent('Parent PIN')
+    if (parent === null) return { ok: false, locked: 0, left: 5 }
+    r = await api.profileSignIn(id!, pin, parent)
+  }
+  lastParent = null
+  if (!r.ok) return r
   app.prof = i
+  app.pinPending = false
+  loadAccountsLater()
+  // the lock of a run-out time code belongs to a profile: look again for this one
+  import('./kidstate.svelte').then(m => m.ktRefresh())
   app.ps = await api.settingsGet(pid())
-  await setG('last_profile', String(pid()))
   applyAge(); fillAges()
+  // the player's own controller profile is in force from here on (the settings above hold it): say so, calmly
+  const padLine = padNote(padSummary(app.ps), app.profiles[i]?.name ?? '', tf)
+  if (padLine && !app.running.length) toast(padLine, 3200)
   await loadPlay()
+  // a fresh start and a profile change begin on Home
   app.tab = 'home'
-  const first = topRow()[0]
-  app.sel = first?.id ?? ''
+  app.detailFor = null
+  app.sel = ''
+  return r
 }
 
+/** Roles and parent links (accounts.svelte.ts, loaded later: it imports this file). */
+export const loadAccountsLater = () => { import('./roles.svelte').then(m => m.loadAccounts()).catch(() => {}) }
+
+/** The parent PIN just given for a new profile: its first sign-in does not ask again. Never stored. */
+let lastParent: [number, string] | null = null
+/** The new profile's index, or -1 when the parent PIN the app asked for was not given. */
 export async function addProfile(name: string, guest: boolean) {
-  const p = await api.addProfile(name, guest)
+  let p
+  try { p = await api.addProfile(name, guest) } catch (e) {
+    if (String(e) !== 'parent_pin' && (e as Error)?.message !== 'parent_pin') throw e
+    const pin = await (await import('./parent.svelte')).askParent('Parent PIN')
+    if (pin === null) return -1
+    p = await api.addProfile(name, guest, pin)
+    if (guest && p.id != null) lastParent = [p.id, pin]
+  }
   app.profiles.push(p)
+  loadAccountsLater()
   return app.profiles.length - 1
 }
 
 export async function rescan() {
   const real = await api.scan()
   await loadGames(real)
+  tellCutShort()
   return real.length
+}
+let toldCut = false
+/** Said once: a folder search that hit its limits, also the one in the background at start. */
+async function tellCutShort() {
+  if (toldCut || !(await api.folderReport().catch(() => [])).some(r => r.truncated)) return
+  toldCut = true
+  toast('A folder search stopped early. Games found before stay in your library.', 7000)
 }
 
 // ---- launching ----
@@ -442,6 +548,11 @@ export function openGame(g: Game | null | undefined) {
   app.detailFor = g
 }
 
+let savesNotice: Promise<unknown> | null = null
+let fullscreenHint: Promise<unknown> | null = null
+let losslessHint: Promise<unknown> | null = null
+let withNotice: Promise<unknown> | null = null
+
 /** `pin`: the PIN a parent just typed. The app checks it again: a time of day, an age or a sharing rule is decided there. */
 export async function playGame(g: Game, approved = false, pin?: string) {
   if (!g.installed) { toast('This game was not found on disk.'); return }
@@ -449,18 +560,41 @@ export async function playGame(g: Game, approved = false, pin?: string) {
   if (app.running.some(r => r.game === g.id)) { import('./start.svelte').then(m => m.resumeGame(g)); return }
   app.launching = g
   openOv('launch')
+  // Cancel on the start screen takes the game away: nothing goes on after that
+  const cancelled = () => app.launching?.id !== g.id
   { const u = await import('./appupdates.svelte'); await u.updateLauncherFor(u.launcherOf(g), g.title) }
+  if (cancelled()) return
   const started = Date.now()
-  const r = await api.launch(g.id, pid(), approved, pin)
+  // the virtual controller stands before the game looks for pads (or the person is asked about the pad first)
+  if (!(await (await import('./padfx.svelte')).padBefore(g.id))) { if (!cancelled()) { closeOv('launch'); app.launching = null } return }
+  if (cancelled()) return
+  // unclaimed saves just went to this player: one calm line, after the start screen
+  losslessHint ??= api.onLosslessHint(title => toast(tf('Lossless Scaling was already running: the profile for {0} applies after you restart Lossless Scaling.', raw(title)), 9000))
+  fullscreenHint ??= api.onFullscreenHint(title => toast(tf('{0} ran in exclusive fullscreen, which cannot be changed from outside. In its display settings, choose Borderless or Windowed.', raw(title)), 12000))
+  savesNotice ??= api.onSavesClaimed(name => toast(tf("The saves already on this PC now belong to {0}. You can change this on the game's page under Players.", raw(name)), 8000))
+  await savesNotice.catch(() => {})
+  // a program added to this game that could not be started: said plainly, the game starts anyway
+  withNotice ??= api.onWithGameProblem(p => toast(tf({ missing: '{0} was not found. The game starts without it.', notprogram: '{0} is not a program Obsydyn can start.', noprefix: '{0} cannot run beside this game: Obsydyn does not know its Proton or Wine folder.', admin: '{0} needs administrator rights. Obsydyn does not start it that way.', failed: '{0} could not be started.' }[p.kind], raw(p.name)), 8000))
+  await withNotice.catch(() => {})
+  if (cancelled()) return
+  const r = await api.launch(g.id, pid(), approved, pin).catch(e => ({ ok: false, status: 'error', message: String(e) }))
+  // cancelled while it was starting: it is closed again
+  const stop = () => { if (r.ok) { markQuit(g.id); pollNow().then(() => api.quitGame(g.id)).catch(() => {}) } }
+  if (cancelled()) { stop(); return }
   // this profile's Steam account is not remembered by Steam: say how to add it, keep the screen open
   if (r.status === 'steam_account') { const m = await import('./steamacc.svelte'); m.steamSw.name = ''; m.steamSw.ask = r.message; return }
   { const m = await import('./steamacc.svelte'); m.steamSwitchReset() }
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
+    if (cancelled()) { stop(); return }
     closeOv('launch'); app.launching = null
+    // without Steam, or why it goes through Steam after all: said once, and remembered for "it stopped"
+    if (r.ok) { if (r.message.startsWith('Started without Steam')) directStarts.add(g.id); else directStarts.delete(g.id); if (r.message !== 'Started') toast(tr(r.message), 6000) }
     if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => { m.watchTrophies(g); m.clipAuto() }); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; app.approveFor = 'share'; openOv('approve')
+    } else if (r.status === 'save_owner') {
+      app.saveOwnerFor = g; app.saveOwnerPlay = true; openOv('saveowner')
     } else if (r.status === 'tools_missing') {
       // a Windows game and nothing to start it with: ask once to fetch umu-launcher, then start the game
       const t = await import('./toolsui.svelte')
@@ -488,6 +622,14 @@ async function helperAtStart(g: Game) {
 export function showHelper(id: string) { app.helperFor = id; openOv('bhelper') }
 
 const startedAt = new Map<string, number>()
+/** Games whose last start went without Steam. */
+const directStarts = new Set<string>()
+/** One start the other way ("Without Steam" / "With Steam"); the game's saved choice stays. */
+export async function playOtherWay(g: Game, way: 'with' | 'without') {
+  const key = 'steamstart:' + g.id, before = gs(key, '')
+  await setG(key, way)
+  try { await playGame(g) } finally { await setG(key, before) }
+}
 const quitAsked = new Set<string>()
 export const markQuit = (id: string) => quitAsked.add(id)
 let polls = 0
@@ -505,8 +647,10 @@ async function handOver(id: string) {
 export async function pollNow() {
   const [run, ended] = await api.pollRuns()
   // every few seconds: games that run without Obsydyn having started them are noticed and saved as plays
-  if (++polls % 5 === 0 && profile()) api.trackExternal(pid()).catch(() => {})
-  for (const r of run) if (!startedAt.has(r.game)) startedAt.set(r.game, Date.now())
+  if (++polls % 5 === 0 && profile()) api.trackExternal(pid()).then(x => { if (x.join() !== app.external.join()) app.external = x }).catch(() => {})
+  // "stopped right after starting" counts from when the game's own program appeared, not from the click:
+  // a store may sign in or update first
+  for (const r of run) if (!startedAt.has(r.game) || app.running.some(p => p.game === r.game && p.starting && !r.starting)) startedAt.set(r.game, Date.now())
   const was = app.running.length
   const prev = app.running
   app.running = run
@@ -526,6 +670,13 @@ export async function pollNow() {
   if (ended.length) {
     await loadPlay()
     for (const raw of ended) {
+      // "~id": a start without Steam showed that the game needs Steam: start it again the normal way
+      if (raw.startsWith('~')) {
+        const g = byId(raw.slice(1))
+        startedAt.delete(raw.slice(1)); quitAsked.delete(raw.slice(1))
+        if (g) { toast(tf('{0} needs Steam. Starting it through Steam.', g.title), 6000); setTimeout(() => playGame(g), 300) }
+        continue
+      }
       // "!id": a game its store was asked to start but whose program never appeared
       const id = raw.startsWith('!') ? raw.slice(1) : raw
       if (raw !== id) {
@@ -537,10 +688,10 @@ export async function pollNow() {
       import('./playing.svelte').then(m => m.volumeEnd(id))
       import('./libmeta.svelte').then(m => m.markPlayed(id))
       const g = byId(id)
-      const short = Date.now() - (startedAt.get(id) ?? 0) < 15000 && !quitAsked.has(id)
+      const short = Date.now() - (startedAt.get(id) ?? Date.now()) < 15000 && !quitAsked.has(id)
       const secs = prev.find(r => r.game === id)?.elapsed_secs ?? (Date.now() - (startedAt.get(id) ?? Date.now())) / 1000
       startedAt.delete(id); quitAsked.delete(id)
-      if (g && short) { app.crash = { id, title: g.title }; openOv('crash') }
+      if (g && short) { app.crash = { id, title: g.title, direct: directStarts.has(id), store: g.source }; openOv('crash') }
       else if (g) import('./start.svelte').then(m => m.gameEnded(g.title, secs, g.id))
     }
   }
@@ -560,7 +711,9 @@ export async function capture() {
   const run = app.running[0]
   const g = (run && byId(run.game)) || byId(app.sel)
   try {
-    await api.takeScreenshot(g ? fileTitle(g.title) : 'Screenshot')
+    const file = await api.takeScreenshot(g ? fileTitle(g.title) : 'Screenshot')
+    // the picture frame shows a screenshot only to whoever took it
+    import('./rahmenstate.svelte').then(m => m.noteShot(file))
     await loadShots()
     toast('Screenshot saved to Pictures/Obsydyn', 3200, 'cap')
   } catch (e) { toast('Screenshot failed: ' + String(e)) }
@@ -571,7 +724,7 @@ export async function capture() {
 export async function toDesktop() {
   if (!app.native) { toast('Desktop mode works in the Obsydyn app, not in this browser view'); return }
   for (const o of [...app.ov]) closeOv(o)
-  toast('Press the Guide button to come back', 2500)
+  toast('Press [guide] to come back', 2500)
   setTimeout(() => api.toDesktop().catch(e => toast(String(e))), 400)
 }
 
@@ -615,6 +768,8 @@ export async function checkUpdates(quiet = false, atStart = false) {
     app.upd = r ? 'available' : 'current'
     await setG('upd_last', String(Date.now()))
     if (!r) { if (!quiet) toast('Obsydyn is up to date'); return }
+    // by itself: it downloads quietly and installs when Obsydyn is idle on Home, or when it closes
+    if (selfOn() && r.download && !r.download.endsWith('.flatpak') && failed(r.version) < 2) { selfUpdate(r); return }
     const m = updMode()
     // fail-safe: a version that failed to install twice is not installed by itself again
     if (atStart && (m === 'start' || m === 'both') && r.download && failed(r.version) < 2 && !app.running.length) { installUpdate(); return }
@@ -627,13 +782,50 @@ export async function checkUpdates(quiet = false, atStart = false) {
   }
 }
 
-export async function installUpdate() {
+/** "Install updates by themselves": on unless turned off, or unless "Ask me" was chosen before this switch existed. */
+export const selfOn = () => gbool('upd_self', gs('upd_mode', '') !== 'ask')
+/** A background download that failed: tried again after an hour, not every few seconds. */
+let dlFailed = { version: '', at: 0 }
+
+let lastInput = Date.now()
+let selfBusy = false
+if (typeof window !== 'undefined') for (const e of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']) window.addEventListener(e, () => { lastInput = Date.now() }, { passive: true })
+// a controller counts too: a pressed button or a pushed stick
+api.onPadState(m => { if (m.buttons !== 0 || m.lt > 0.1 || m.rt > 0.1 || m.axes.some(a => Math.abs(a) > 0.3)) lastInput = Date.now() }).catch(() => {})
+
+async function selfUpdate(r: import('./api').Release) {
+  // while a game runs nothing is downloaded; the next look after it tries again
+  if (selfBusy || app.updFor === r.version || app.running.length || app.offline || !r.download || failed(r.version) >= 2) return
+  if (dlFailed.version === r.version && Date.now() - dlFailed.at < 3_600_000) return
+  selfBusy = true
+  app.updFor = r.version
+  try {
+    const [file, bps] = await api.updateDownload(r.download)
+    if (bps > 0) await setG('upd_speed', String(bps))
+    app.updFile = file
+  } catch { app.updFor = ''; app.updFile = ''; dlFailed = { version: r.version, at: Date.now() } }
+  selfBusy = false
+}
+
+/** Every 15 seconds: a downloaded update installs when nothing is going on (Home, no game, no card open, nobody touching it). */
+function selfTick() {
+  const r = app.updRel
+  if (!selfOn() || !r || app.upd === 'installing') return
+  if (!app.updFile) { selfUpdate(r); return }
+  if (app.updFor !== r.version || failed(r.version) >= 2) return
+  if (app.running.length || app.launching || app.tab !== 'home' || app.ov.length || app.intro || !app.ready) return
+  if (Date.now() - lastInput < 60_000) return
+  installUpdate(true)
+}
+
+export async function installUpdate(auto: unknown = false) {
   const r = app.updRel
   if (!r?.download) { if (r?.page) api.openUrl(r.page).catch(() => {}); return }
   if (app.running.length) { toast('Close the running game first'); return }
   app.upd = 'installing'
   await setG('upd_from', app.version)
   await setG('upd_to', r.version)
+  await setG('upd_by', auto === true ? 'self' : '')
   await setG('upd_notes', JSON.stringify(notesHeads(r.notes, (r.versions?.length ?? 0) > 1 ? 10 : 5)))
   try {
     if (app.updFile && app.updFor === r.version) await api.updateApply(app.updFile)
@@ -646,6 +838,8 @@ export async function updateArrived(): Promise<boolean> {
   const from = gs('upd_from', ''), to = gs('upd_to', '')
   if (!from) return false
   await setG('upd_from', '')
+  const self = gs('upd_by', '') === 'self'
+  if (self) await setG('upd_by', '')
   if (app.version === from && to) { await setG('upd_fail:' + to, String(failed(to) + 1)); toast(`The update to ${to} did not install. Obsydyn is still on ${from}.`, 6000); return false }
   // an older Obsydyn saved only the newest version's notes: gather every version since the old one
   try {
@@ -653,6 +847,8 @@ export async function updateArrived(): Promise<boolean> {
     const h = notesHeads(all, 10)
     if (h.length) await setG('upd_notes', JSON.stringify(h))
   } catch {}
+  // an update that came by itself is told in one calm line, without the update screen
+  if (self) { toast(tf('Updated to {0}', app.version), 6000); return false }
   return true
 }
 
@@ -695,4 +891,5 @@ export function autoUpdates() {
   // know of a waiting update right away (checkUpdates tells only once per version)
   setTimeout(() => { if (gbool('upd_auto', true) && !app.updRel && app.upd === 'idle') checkUpdates(true); else tick() }, 15000)
   setInterval(tick, 3600 * 1000)
+  setInterval(selfTick, 15000)
 }

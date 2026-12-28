@@ -89,7 +89,9 @@ fn templates() -> &'static Vec<Tpl> {
         let mut out = Vec::new();
         for &g in &GLYPHS {
             for alt in [false, true] {
-            if alt && !matches!(g, Glyph::A | Glyph::B) { continue }
+            // the C buttons are drawn as outlines and as solid triangles
+            let solid = alt && matches!(g, Glyph::CUp | Glyph::CDown | Glyph::CLeft | Glyph::CRight);
+            if alt && !solid && !matches!(g, Glyph::A | Glyph::B) { continue }
             let segs = strokes(g, alt);
             // sizes and stroke weights found in games: small or large sign, thin or bold
             for &(scale, half, wx) in &[(0.95f32, 0.09f32, 1.0f32), (0.95, 0.14, 1.0), (1.15, 0.09, 1.0), (1.15, 0.14, 1.0), (1.0, 0.11, 0.8), (1.0, 0.11, 1.3), (1.0, 0.16, 1.15)] {
@@ -99,7 +101,9 @@ fn templates() -> &'static Vec<Tpl> {
                 for j in 0..G { for i in 0..G {
                     let u = ((i as f32 + 0.5) / G as f32 * 2.0 - 1.0) / (scale * wx);
                     let v = ((j as f32 + 0.5) / G as f32 * 2.0 - 1.0) / scale;
-                    let d = segs.iter().map(|s| seg_dist(u, v, s)).fold(f32::MAX, f32::min);
+                    // inside a triangle: on the same side of its three edges
+                    let inside = solid && { let side: Vec<bool> = segs.iter().map(|s| (s[2] - s[0]) * (v - s[1]) - (s[3] - s[1]) * (u - s[0]) >= 0.0).collect(); side.iter().all(|&x| x) || side.iter().all(|&x| !x) };
+                    let d = if inside { 0.0 } else { segs.iter().map(|s| seg_dist(u, v, s)).fold(f32::MAX, f32::min) };
                     let c = ((half - d) / px + 0.5).clamp(0.0, 1.0);
                     raw[j * G + i] = c;
                     ink[j * G + i] = c > 0.5 && in_mask(i, j);
@@ -120,6 +124,73 @@ fn templates() -> &'static Vec<Tpl> {
         }
         out
     })
+}
+
+/// Shapes that are on round things and are not a prompt sign: pupils, holes, shading, other figures.
+/// A candidate that looks as much like one of these as like a glyph is not a glyph.
+fn nulls() -> &'static Vec<Vec<f32>> {
+    static T: OnceLock<Vec<Vec<f32>>> = OnceLock::new();
+    T.get_or_init(|| {
+        let mut out = Vec::new();
+        let mut add = |f: &dyn Fn(f32, f32) -> bool| {
+            let mut raw = vec![0f32; G * G];
+            for j in 0..G { for i in 0..G {
+                let mut n = 0;
+                for sy in 0..3 { for sx in 0..3 {
+                    let u = (i as f32 + (sx as f32 + 0.5) / 3.0) / G as f32 * 2.0 - 1.0;
+                    let v = (j as f32 + (sy as f32 + 0.5) / 3.0) / G as f32 * 2.0 - 1.0;
+                    if f(u, v) { n += 1 }
+                } }
+                raw[j * G + i] = n as f32 / 9.0;
+            } }
+            if let Some(v) = normalise(&raw) { out.push(v) }
+        };
+        // a pupil or dot, centred or off centre
+        for r in [0.15f32, 0.25, 0.35, 0.45, 0.55] { add(&move |u, v| u.hypot(v) < r) }
+        for k in 0..8 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            let (c, s) = (a.cos(), a.sin());
+            for (d, r) in [(0.2f32, 0.3f32), (0.3, 0.45), (0.45, 0.3), (0.3, 0.2)] { add(&move |u, v| (u - d * c).hypot(v - d * s) < r) }
+            // shading across the disc
+            add(&move |u, v| u * c + v * s > 0.0);
+            add(&move |u, v| u * c + v * s > 0.35);
+        }
+        // rings, ovals (O, 0) and a square block
+        for r in [0.35f32, 0.46, 0.58] { add(&move |u, v| (u.hypot(v) - r).abs() < 0.11); add(&move |u, v| ((u / 0.7).hypot(v) - r).abs() < 0.11) }
+        for h in [0.28f32, 0.4] { add(&move |u, v| u.abs() < h && v.abs() < h) }
+        // the outlines of a square and a triangle, an L, a 7, one upright bar
+        let shapes: [&[(f32, f32)]; 5] = [
+            &[(-0.4, -0.4), (0.4, -0.4), (0.4, 0.4), (-0.4, 0.4), (-0.4, -0.4)],
+            &[(0.0, -0.5), (0.45, 0.3), (-0.45, 0.3), (0.0, -0.5)],
+            &[(-0.3, -0.5), (-0.3, 0.5), (0.3, 0.5)],
+            &[(-0.35, -0.5), (0.35, -0.5), (-0.05, 0.5)],
+            &[(0.0, -0.5), (0.0, 0.5)],
+        ];
+        for p in shapes { let segs = poly(p, false); add(&move |u, v| segs.iter().any(|s| seg_dist(u, v, s) < 0.11)) }
+        // chevrons and arrows with a shaft, four ways
+        for k in 0..4 {
+            let turn = move |u: f32, v: f32| match k { 0 => (u, v), 1 => (v, -u), 2 => (-u, -v), _ => (-v, u) };
+            let chevron = poly(&[(-0.15, -0.4), (0.25, 0.0), (-0.15, 0.4)], false);
+            add(&move |u, v| { let (x, y) = turn(u, v); chevron.iter().any(|s| seg_dist(x, y, s) < 0.11) });
+            let mut arrow = poly(&[(0.1, -0.35), (0.45, 0.0), (0.1, 0.35)], false);
+            arrow.extend(poly(&[(-0.45, 0.0), (0.45, 0.0)], false));
+            add(&move |u, v| { let (x, y) = turn(u, v); arrow.iter().any(|s| seg_dist(x, y, s) < 0.11) });
+        }
+        out
+    })
+}
+
+/// How well the strong pixels of the inside and the strokes of a template cover each other, each
+/// allowed one cell of slack: (share of the picture's sign explained, share of the template found).
+fn overlap(patch: &[f32], t: &Tpl, fill_mean: f32, ink_mean: f32) -> (f32, f32) {
+    let d = ink_mean - fill_mean;
+    let strong: Vec<bool> = (0..G * G).map(|k| in_mask(k % G, k / G) && (patch[k] - fill_mean) / d > 0.55).collect();
+    let near = |m: &[bool], k: usize| {
+        let (i, j) = ((k % G) as i32, (k / G) as i32);
+        (-1i32..=1).any(|dj| (-1i32..=1).any(|di| { let (a, b) = (i + di, j + dj); a >= 0 && b >= 0 && (a as usize) < G && (b as usize) < G && m[b as usize * G + a as usize] }))
+    };
+    let share = |of: &[bool], by: &[bool]| { let (mut n, mut hit) = (0, 0); for k in 0..G * G { if of[k] { n += 1; if near(by, k) { hit += 1 } } } if n == 0 { 0.0 } else { hit as f32 / n as f32 } };
+    (share(&strong, &t.ink), share(&t.ink, &strong))
 }
 
 /// Zero mean and unit length inside the mask; None when the patch is flat.
@@ -156,8 +227,16 @@ const R_MIN: f32 = 9.0;
 const R_MAX: f32 = 44.0;
 const EDGE_T: i32 = 70;
 const MIN_RING: f32 = 0.75;
-pub const MIN_SCORE: f32 = 0.60;
-const MIN_MARGIN: f32 = 0.04;
+// chosen on the measured set in prompteval.rs: when in doubt, nothing is drawn
+pub const MIN_SCORE: f32 = 0.80;
+const MIN_MARGIN: f32 = 0.07;
+/// How much better the best glyph must be than the best "this is no glyph" shape.
+const MIN_NULL_MARGIN: f32 = 0.12;
+/// Share of the strong pixels that the sign's strokes explain, and share of the strokes that are there.
+const MIN_EXPLAINED: f32 = 0.95;
+const MIN_FOUND: f32 = 0.90;
+/// The badge colour may vary this much, as a share of the sign's contrast.
+const MAX_FILL_NOISE: f32 = 0.20;
 
 struct Grad { w: usize, h: usize, gx: Vec<i16>, gy: Vec<i16> }
 
@@ -340,7 +419,8 @@ pub fn detect(img: &Rgb) -> Vec<Det> {
         s
     }).collect();
     let gr = sobel([&planes[0], &planes[1], &planes[2]], w2, h2);
-    let rmin = ((R_MIN / ds as f32).ceil() as usize).max(4);
+    // a prompt is not tiny: the smallest round letters of running text are left out
+    let rmin = ((R_MIN.max(img.h as f32 / 80.0) / ds as f32).ceil() as usize).max(4);
     let rmax = (R_MAX / ds as f32) as usize;
     let tpls = templates();
     let mut found: Vec<Det> = Vec::new();
@@ -351,27 +431,33 @@ pub fn detect(img: &Rgb) -> Vec<Det> {
         let mut best_patch: Vec<f32> = Vec::new();
         let mut second_other = 0f32;
         let mut per_glyph: Vec<(Glyph, f32)> = Vec::new();
-        for &k in &[0.92f32, 1.0, 1.08] {
+        let mut null = 0f32;
+        let mut at = (fx, fy);
+        // three scales and a small step each way: the circle from the edge can be a pixel or two off
+        for (k, ox, oy) in [0.92f32, 1.0, 1.08].iter().flat_map(|&k| [(0.0f32, 0.0f32), (-0.07, 0.0), (0.07, 0.0), (0.0, -0.07), (0.0, 0.07)].map(|o| (k, o.0, o.1))) {
             let rad = fr * k;
+            let (x0, y0) = (fx + ox * fr, fy + oy * fr);
             let mut patch = vec![0f32; G * G];
             for j in 0..G { for i in 0..G {
                 if !in_mask(i, j) { continue }
                 let u = ((i as f32 + 0.5) / G as f32 * 2.0 - 1.0) * rad;
                 let v = ((j as f32 + 0.5) / G as f32 * 2.0 - 1.0) * rad;
-                patch[j * G + i] = bilinear(&g, img.w, img.h, fx + u, fy + v);
+                patch[j * G + i] = bilinear(&g, img.w, img.h, x0 + u, y0 + v);
             } }
             let Some(p) = normalise(&patch) else { continue };
             for (ti, t) in tpls.iter().enumerate() {
                 // |dot|: the sign can be lighter or darker than the badge
                 let s: f32 = p.iter().zip(&t.v).map(|(a, b)| a * b).sum::<f32>().abs();
                 match per_glyph.iter_mut().find(|e| e.0 == t.glyph) { Some(e) => e.1 = e.1.max(s), None => per_glyph.push((t.glyph, s)) }
-                if best.map_or(true, |b| s > b.0) { best = Some((s, ti, rad)); best_patch.clone_from(&patch) }
+                if best.map_or(true, |b| s > b.0) { best = Some((s, ti, rad)); best_patch.clone_from(&patch); at = (x0, y0) }
             }
+            for t in nulls() { null = null.max(p.iter().zip(t).map(|(a, b)| a * b).sum::<f32>().abs()) }
         }
         let Some((score, ti, rad)) = best else { continue };
         let glyph = tpls[ti].glyph;
         for &(gl, s) in &per_glyph { if gl != glyph && s > second_other { second_other = s } }
-        if score < MIN_SCORE || score - second_other < MIN_MARGIN { continue }
+        if score < MIN_SCORE || score - second_other < MIN_MARGIN || score - null < MIN_NULL_MARGIN { continue }
+        let (fx, fy) = at;
         // a real badge is a flat disc with a sign of clear contrast; a cluster of strokes is not
         {
             let t = &tpls[ti];
@@ -382,20 +468,26 @@ pub fn detect(img: &Rgb) -> Vec<Det> {
             }
             let fm = fs / fnn; let sd = (fq / fnn - fm * fm).max(0.0).sqrt();
             let contrast = (isum / inn - fm).abs();
-            if contrast < 35.0 || sd > 0.4 * contrast + 4.0 { continue }
-            // the rim just inside the edge is badge colour all round, and just outside it differs
+            if contrast < 35.0 || sd > MAX_FILL_NOISE * contrast { continue }
+            let (explained, found_ink) = overlap(&best_patch, t, fm, isum / inn);
+            if explained < MIN_EXPLAINED || found_ink < MIN_FOUND { continue }
+            // the rim just inside the edge is badge colour nearly all round, and outside it differs mostly (letters of text do not)
             let (mut ok_in, mut ok_out) = (0, 0);
             for k in 0..32 {
                 let a = k as f32 / 32.0 * std::f32::consts::TAU;
                 let (c, s) = (a.cos(), a.sin());
-                let inn = bilinear(&g, img.w, img.h, fx + 0.8 * rad * c, fy + 0.8 * rad * s);
-                let out = bilinear(&g, img.w, img.h, fx + 1.2 * rad * c, fy + 1.2 * rad * s);
+                let ri = 0.76 * rad.min(fr); // inside an outline, if the badge has one
+                let inn = bilinear(&g, img.w, img.h, fx + ri * c, fy + ri * s);
                 if (inn - fm).abs() < 0.3 * contrast + 8.0 { ok_in += 1 }
-                if (out - inn).abs() >= 10.0 { ok_out += 1 }
+                // in colour: a green badge on a scene of the same brightness still stands out
+                let px = |r: f32| { let (x, y) = (((fx + r * c).round().max(0.0) as usize).min(img.w - 1), ((fy + r * s).round().max(0.0) as usize).min(img.h - 1)); &img.px[(y * img.w + x) * 3..][..3] };
+                if px(ri).iter().zip(px(1.2 * rad)).any(|(&a, &b)| a.abs_diff(b) >= 22) { ok_out += 1 }
             }
-            if ok_in < 24 || ok_out < 10 { continue }
+            if ok_in < 29 || ok_out < 18 { continue }
         }
         let tint = tint_of(img, fx, fy, rad, &tpls[ti].ink);
+        // a triangle is the most common shape there is: it counts only as the yellow C button of an N64 pad
+        if matches!(glyph, Glyph::CUp | Glyph::CDown | Glyph::CLeft | Glyph::CRight) && tint != Tint::Yellow { continue }
         // the ring counts a little: a clean round edge is more trustworthy
         let conf = (score * 0.8 + ring * 0.2).min(1.0);
         found.push(Det { cx: fx, cy: fy, r: fr, glyph, tint, conf });
@@ -414,8 +506,8 @@ pub fn detect(img: &Rgb) -> Vec<Det> {
 #[derive(Clone, Debug)]
 pub struct Track { pub id: u32, pub det: Det, pub seen: u32, pub missed: u32 }
 
-/// Keeps a match until it has been seen twice, and for a short time after it was last seen, so a
-/// prompt neither flickers in nor out.
+/// Shows a match only after it has been at the same place with the same glyph for `need` looks in a
+/// row, and drops it as soon as it is not there (`hold` further looks, 0 in the overlay).
 pub struct Tracker { tracks: Vec<Track>, next: u32, pub need: u32, pub hold: u32 }
 
 impl Tracker {
@@ -424,11 +516,9 @@ impl Tracker {
     pub fn update(&mut self, dets: &[Det]) -> Vec<Track> {
         let mut used = vec![false; dets.len()];
         for t in self.tracks.iter_mut() {
-            let m = dets.iter().enumerate().filter(|(i, d)| !used[*i] && d.glyph == t.det.glyph && ((d.cx - t.det.cx).powi(2) + (d.cy - t.det.cy).powi(2)).sqrt() < 0.8 * t.det.r.max(d.r)).min_by(|a, b| {
-                let da = (a.1.cx - t.det.cx).powi(2) + (a.1.cy - t.det.cy).powi(2);
-                let db = (b.1.cx - t.det.cx).powi(2) + (b.1.cy - t.det.cy).powi(2);
-                da.partial_cmp(&db).unwrap()
-            });
+            let dist = |d: &Det| ((d.cx - t.det.cx).powi(2) + (d.cy - t.det.cy).powi(2)).sqrt();
+            // the same glyph, the same place, the same size
+            let m = dets.iter().enumerate().filter(|(i, d)| !used[*i] && d.glyph == t.det.glyph && dist(d) < 0.3 * t.det.r.max(d.r) && (d.r - t.det.r).abs() < 0.25 * t.det.r).min_by(|a, b| dist(a.1).total_cmp(&dist(b.1)));
             match m {
                 Some((i, d)) => { used[i] = true; t.det = d.clone(); t.seen += 1; t.missed = 0 }
                 None => t.missed += 1,
@@ -443,6 +533,36 @@ impl Tracker {
         self.tracks.iter().filter(|t| t.seen >= need).cloned().collect()
     }
     pub fn clear(&mut self) { self.tracks.clear() }
+}
+
+/// Prompts of one screen are drawn in one size: a size far from the others is not one of them.
+const SIZE_SPREAD: f32 = 1.35;
+/// Looks in a row a lone coloured badge needs before it counts as proof that the game shows prompts.
+const LONE_PROOF: u32 = 20;
+
+/// Decides whether a game has shown that it draws button prompts. Until then nothing is drawn.
+/// Proof is two different glyphs of one size at the same time, or one confident badge in its own
+/// colour (green A, red B, blue X, yellow Y) that stays.
+#[derive(Default)]
+pub struct Evidence { proven: bool }
+
+impl Evidence {
+    /// The stable prompts in; the ones to draw out.
+    pub fn filter(&mut self, mut tracks: Vec<Track>) -> Vec<Track> {
+        // the largest group of one size stays
+        let alike = |a: &Track, b: &Track| a.det.r.max(b.det.r) <= SIZE_SPREAD * a.det.r.min(b.det.r);
+        if let Some(best) = tracks.iter().max_by_key(|a| (tracks.iter().filter(|b| alike(a, b)).count(), a.seen)).cloned() {
+            tracks.retain(|t| alike(&best, t));
+        }
+        if !self.proven {
+            let two = tracks.iter().any(|a| tracks.iter().any(|b| a.det.glyph != b.det.glyph));
+            let lone = tracks.iter().any(|t| t.seen >= LONE_PROOF && t.det.conf >= 0.85 && matches!((t.det.glyph, t.det.tint), (Glyph::A, Tint::Green) | (Glyph::B, Tint::Red) | (Glyph::X, Tint::Blue) | (Glyph::Y, Tint::Yellow)));
+            self.proven = two || lone;
+        }
+        if self.proven { tracks } else { Vec::new() }
+    }
+    /// Another game: it has to show its prompts again.
+    pub fn reset(&mut self) { self.proven = false }
 }
 
 // ---------- which button, which symbol ----------
@@ -656,7 +776,36 @@ mod tests {
     }
 
     #[test]
-    fn the_tracker_waits_for_two_frames_and_holds_a_little() {
+    fn the_tracker_waits_and_drops_at_once() {
+        let d = Det { cx: 100.0, cy: 100.0, r: 20.0, glyph: Glyph::A, tint: Tint::Mono, conf: 0.9 };
+        let mut t = Tracker::new(4, 0);
+        for _ in 0..3 { assert!(t.update(&[d.clone()]).is_empty()) }
+        assert_eq!(t.update(&[d.clone()]).len(), 1);
+        assert!(t.update(&[]).is_empty());
+        // something that moves never becomes stable
+        let mut t = Tracker::new(4, 0);
+        for k in 0..10 { assert!(t.update(&[Det { cx: 100.0 + 9.0 * k as f32, ..d.clone() }]).is_empty()) }
+    }
+
+    #[test]
+    fn nothing_is_drawn_before_a_game_has_shown_prompts() {
+        let tr = |glyph, tint, r, seen| Track { id: 1, det: Det { cx: 0.0, cy: 0.0, r, glyph, tint, conf: 0.9 }, seen, missed: 0 };
+        let mut e = Evidence::default();
+        // one grey badge, however long, and the same glyph twice (two eyes) prove nothing
+        assert!(e.filter(vec![tr(Glyph::A, Tint::Mono, 20.0, 500)]).is_empty());
+        assert!(e.filter(vec![tr(Glyph::X, Tint::Mono, 20.0, 50), tr(Glyph::X, Tint::Mono, 20.0, 50)]).is_empty());
+        // two glyphs of very different size do not either
+        assert!(e.filter(vec![tr(Glyph::A, Tint::Mono, 12.0, 9), tr(Glyph::B, Tint::Mono, 30.0, 9)]).is_empty());
+        assert_eq!(e.filter(vec![tr(Glyph::A, Tint::Mono, 20.0, 9), tr(Glyph::B, Tint::Mono, 21.0, 9)]).len(), 2);
+        // once proven, a lone prompt is drawn
+        assert_eq!(e.filter(vec![tr(Glyph::X, Tint::Mono, 20.0, 9)]).len(), 1);
+        e.reset();
+        assert!(e.filter(vec![tr(Glyph::A, Tint::Green, 20.0, 9)]).is_empty());
+        assert_eq!(e.filter(vec![tr(Glyph::A, Tint::Green, 20.0, 30)]).len(), 1);
+    }
+
+    #[test]
+    fn the_old_tracker_still_holds_when_asked() {
         let d = Det { cx: 100.0, cy: 100.0, r: 20.0, glyph: Glyph::A, tint: Tint::Mono, conf: 0.9 };
         let mut t = Tracker::new(2, 3);
         assert!(t.update(&[d.clone()]).is_empty());
@@ -734,3 +883,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "prompteval.rs"]
+mod eval;

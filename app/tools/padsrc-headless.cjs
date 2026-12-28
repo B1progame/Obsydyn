@@ -8,7 +8,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
 ;(async () => {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars'] })
+  const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars', '--mute-audio'] })
   const p = await b.newPage(); await p.setViewport({ width: 1280, height: 720 })
   await p.goto(URL, { waitUntil: 'networkidle0' }); await wait(9000) // the intro
   const merge = await p.evaluate(async () => {

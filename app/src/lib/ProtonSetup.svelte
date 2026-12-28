@@ -131,7 +131,7 @@
 
 <style>
   .ps { z-index: 75; }
-  .panel { width: 1100px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 960px; max-height: calc(100vh - 64px); }
+  .panel { width: 1100px; max-width: calc(1920px - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 960px; max-height: calc(1080px - 64px); }
   header { display: flex; align-items: center; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; max-height: 380px; overflow-y: auto; padding: 4px; }
   .wait { padding: 50px 20px; }

@@ -1,6 +1,7 @@
 // Library helpers: Backlog and Finished marks, metadata the person typed (kept apart from what a scan finds),
 // notes, hidden games, and the rules behind automatic collections.
 import { api } from './api'
+import { steamIdOf } from './steamid'
 import { app, byId, gs, pv, setG, setP, playSecs, toast } from './state.svelte'
 import type { Game } from './types'
 
@@ -34,7 +35,13 @@ export async function stampSeen() {
   for (const g of app.games) if (!(g.id in m)) { m[g.id] = first ? 0 : Math.floor(Date.now() / 1000); changed = true }
   if (changed || first) await setG('seen', JSON.stringify(m))
 }
-export const seenAt = (id: string) => json<Record<string, number>>(gs('seen', ''), {})[id] ?? 0
+// asked once per game by rules and Wrapped: the list is parsed once, not once per game
+let seenRaw = '', seenMap: Record<string, number> = {}
+export function seenAt(id: string) {
+  const raw = gs('seen', '')
+  if (raw !== seenRaw) { seenRaw = raw; seenMap = json<Record<string, number>>(raw, {}) }
+  return seenMap[id] ?? 0
+}
 
 // ---- hidden games ----
 export const hidden = () => new Set(json<string[]>(pv('hidden', '[]'), []))
@@ -64,7 +71,7 @@ export async function setMeta(id: string, k: keyof Meta, v: string) {
 export async function fetchMeta(g: Game): Promise<boolean> {
   if (app.offline) { toast('You are offline'); return false }
   try {
-    const appid = g.source === 'steam' ? g.native_id : await api.steamFind(g.title)
+    const appid = await steamIdOf(g)
     if (!appid) { toast('Steam does not know this game'); return false }
     const d = await api.storeDetails(String(appid), 'us')
     const year = d.released.match(/(19|20)\d\d/)?.[0] ?? ''

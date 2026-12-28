@@ -107,7 +107,7 @@ impl PadState {
 /// Decides what is worth sending: every button change at once, sticks and triggers at most every 8 ms and only
 /// when they moved, a full state once a second and whenever the window comes to the front (nothing is sent
 /// meanwhile), and a "gone" when the pad stops reporting.
-pub struct Publisher { last: Option<PadState>, sent_at: Instant, heard_at: Instant, was_front: bool }
+pub struct Publisher { last: Option<PadState>, latest: Option<PadState>, sent_at: Instant, heard_at: Instant, was_front: bool }
 
 const MIN_GAP: Duration = Duration::from_millis(16);
 const HEARTBEAT: Duration = Duration::from_secs(1);
@@ -115,10 +115,12 @@ const HEARTBEAT: Duration = Duration::from_secs(1);
 pub const SILENT: Duration = Duration::from_millis(1500);
 
 impl Publisher {
-    pub fn new(now: Instant) -> Publisher { Publisher { last: None, sent_at: now, heard_at: now, was_front: false } }
+    pub fn new(now: Instant) -> Publisher { Publisher { last: None, latest: None, sent_at: now, heard_at: now, was_front: false } }
 
     pub fn report(&mut self, now: Instant, front: bool, st: PadState) -> Option<PadState> {
         self.heard_at = now;
+        // kept even when it is not sent: a resting short-report pad does not repeat it
+        self.latest = Some(st.clone());
         if !front { self.was_front = false; return None }
         let force = !self.was_front;
         self.was_front = true;
@@ -136,8 +138,23 @@ impl Publisher {
     /// A Bluetooth pad in the short report sends nothing while nothing changes, so for it silence means
     /// nothing (`idle_is_normal`): its end is a read error, and the last state is repeated once a second
     /// while the window is in front, so the interface does not take the pad for gone.
-    pub fn quiet(&mut self, now: Instant, idle_is_normal: bool) -> Option<PadState> {
+    pub fn quiet(&mut self, now: Instant, idle_is_normal: bool, front: bool) -> Option<PadState> {
         if idle_is_normal {
+            // the window (or the bar over a game) has just come to the front: the pad is known at once, not only at its next press
+            if front && !self.was_front {
+                if let Some(l) = self.last.as_ref().filter(|l| l.connected) { let l = PadState { buttons: 0, ..self.latest.as_ref().unwrap_or(l).clone() }; self.was_front = true; self.sent_at = now; self.heard_at = now; self.last = Some(l.clone()); return Some(l) }
+            }
+            // the last move came too soon after the one before (a stick springing back): it is sent now
+            if self.was_front && now.duration_since(self.sent_at) >= MIN_GAP {
+                if let (Some(l), Some(n)) = (&self.last, &self.latest) {
+                    if l.connected && (l.axes != n.axes || l.lt != n.lt || l.rt != n.rt) {
+                        let s = PadState { buttons: l.buttons, ..n.clone() };
+                        self.sent_at = now;
+                        self.last = Some(s.clone());
+                        return Some(s);
+                    }
+                }
+            }
             return match &self.last {
                 Some(l) if l.connected && self.was_front && now.duration_since(self.sent_at) >= HEARTBEAT => { self.sent_at = now; self.heard_at = now; Some(l.clone()) }
                 _ => None,
@@ -161,8 +178,12 @@ impl Publisher {
 /// Whether Obsydyn's window is the one in front (asked at most every 100 ms by the reader).
 pub fn window_in_front(app: &tauri::AppHandle) -> bool {
     use tauri::Manager;
-    app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    app.get_webview_window("main").is_some_and(|w| crate::gamebar::focused(&w) && !w.is_minimized().unwrap_or(false))
 }
+
+/// The interface asks this while the page itself has no focus.
+#[tauri::command(async)]
+pub fn in_front(app: tauri::AppHandle) -> bool { window_in_front(&app) }
 
 // ------------------------------------------------------------------ what could be holding the pad
 
@@ -364,12 +385,12 @@ mod tests {
     fn says_so_when_the_pad_goes_away_and_when_it_comes_back() {
         let t0 = Instant::now();
         let mut p = Publisher::new(t0);
-        assert!(p.quiet(t0 + Duration::from_secs(5), false).is_none(), "never seen: nothing to tell");
+        assert!(p.quiet(t0 + Duration::from_secs(5), false, false).is_none(), "never seen: nothing to tell");
         p.report(t0, true, st(4, 0.5));
-        assert!(p.quiet(t0 + Duration::from_millis(500), false).is_none());
-        let g = p.quiet(t0 + Duration::from_secs(2), false).unwrap();
+        assert!(p.quiet(t0 + Duration::from_millis(500), false, false).is_none());
+        let g = p.quiet(t0 + Duration::from_secs(2), false, false).unwrap();
         assert!(!g.connected && g.buttons == 0 && g.axes == [0.0; 4]);
-        assert!(p.quiet(t0 + Duration::from_secs(3), false).is_none(), "said once");
+        assert!(p.quiet(t0 + Duration::from_secs(3), false, false).is_none(), "said once");
         assert!(p.lost().is_none());
         let back = p.report(t0 + Duration::from_secs(4), true, st(0, 0.0)).unwrap();
         assert!(back.connected, "the pad was plugged in again");
@@ -377,17 +398,38 @@ mod tests {
     }
 
     #[test]
+    fn a_stick_that_sprang_back_quickly_does_not_stay_pushed() {
+        let t0 = Instant::now();
+        let ms = |m| t0 + Duration::from_millis(m);
+        let mut p = Publisher::new(t0);
+        p.report(t0, true, st(0, 0.0));
+        assert_eq!(p.report(ms(40), true, st(0, 1.0)).unwrap().axes[0], 1.0);
+        assert!(p.report(ms(45), true, st(0, 0.0)).is_none(), "too soon");
+        assert!(p.quiet(ms(50), true, true).is_none());
+        assert_eq!(p.quiet(ms(60), true, true).unwrap().axes[0], 0.0, "told a moment later, although nothing more came");
+        assert!(p.quiet(ms(80), true, true).is_none());
+        // pushed and let go while a game was in front: the bar does not open with a pushed stick
+        p.report(ms(100), true, st(0, 1.0));
+        p.report(ms(200), false, st(0, 0.0));
+        assert_eq!(p.quiet(ms(300), true, true).unwrap().axes[0], 0.0);
+    }
+
+    #[test]
     fn a_resting_short_report_pad_is_not_gone_just_quiet() {
         let t0 = Instant::now();
         let mut p = Publisher::new(t0);
         p.report(t0, true, st(0, 0.0));
-        assert!(p.quiet(t0 + Duration::from_millis(500), true).is_none());
-        let beat = p.quiet(t0 + Duration::from_millis(1100), true).unwrap();
+        assert!(p.quiet(t0 + Duration::from_millis(500), true, false).is_none());
+        let beat = p.quiet(t0 + Duration::from_millis(1100), true, false).unwrap();
         assert!(beat.connected, "repeated, not gone");
-        assert!(p.quiet(t0 + Duration::from_secs(5), true).is_some_and(|s| s.connected));
+        assert!(p.quiet(t0 + Duration::from_secs(5), true, false).is_some_and(|s| s.connected));
         // behind another window nothing is repeated
         p.report(t0 + Duration::from_secs(6), false, st(0, 0.0));
-        assert!(p.quiet(t0 + Duration::from_secs(9), true).is_none());
+        assert!(p.quiet(t0 + Duration::from_secs(9), true, false).is_none());
+        // the bar opens over the game: the pad is known at once, with nothing pressed, and then repeated as usual
+        let s = p.quiet(t0 + Duration::from_millis(9100), true, true).unwrap();
+        assert!(s.connected && s.buttons == 0);
+        assert!(p.quiet(t0 + Duration::from_millis(9200), true, true).is_none());
     }
 
     #[test]

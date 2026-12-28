@@ -6,6 +6,9 @@
   let { title, desc = '', value: v0 = '', placeholder = '', secret = false, qr = '', raw = false, peek = false, saveLabel = 'Save', onsave, onclose }: { title: string; desc?: string; value?: string; placeholder?: string; secret?: boolean; qr?: string; raw?: boolean; peek?: boolean; saveLabel?: string; onsave: (v: string) => void; onclose: () => void } = $props()
   let value = $state('')
   $effect.pre(() => { value = v0 })
+  // the question was asked from a button: the focus goes back there when it is answered or left
+  const from = document.activeElement as HTMLElement | null
+  $effect(() => () => { setTimeout(() => { if (from?.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus() }, 30) })
   $effect(() => { backHandlers.asktext = onclose; setTimeout(() => focusFirst(), 60); return () => { delete backHandlers.asktext } })
   // raw: spaces are kept as typed (a Wi-Fi password). peek: a button shows what was typed.
   let reveal = $state(false)

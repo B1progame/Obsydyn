@@ -54,6 +54,18 @@ pub fn parse(text: &str) -> Result<Imported, String> {
     Ok(Imported { layout: Value::Object(out).to_string(), game: clean(v["game"].as_str().unwrap_or(""), 80), controller: controller.into() })
 }
 
+/// Reads at most one byte more than a layout may have, whatever the file claims about its size.
+fn read_limited(p: &std::path::Path) -> Result<String, String> {
+    use std::io::Read;
+    let unreadable = |_| "The file could not be read.".to_string();
+    let f = std::fs::File::open(p).map_err(unreadable)?;
+    if !f.metadata().map_err(unreadable)?.is_file() { return Err("The file could not be read.".into()) }
+    let mut bytes = Vec::new();
+    f.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(unreadable)?;
+    if bytes.len() > MAX_BYTES { return Err("This file is too big to be a button layout.".into()) }
+    String::from_utf8(bytes).map_err(|_| "This is not a button layout file.".into())
+}
+
 /// Asks where to save a layout and writes it. `None` when the person cancelled.
 #[tauri::command]
 pub async fn layout_export(app: tauri::AppHandle, layout: String, game: String, controller: String, name: String) -> Result<Option<String>, String> {
@@ -78,10 +90,7 @@ pub async fn layout_import(app: tauri::AppHandle) -> Result<Option<Imported>, St
     let d = app.dialog().file().set_title("Open button layout").add_filter("Obsydyn layout", &[EXT]);
     tauri::async_runtime::spawn_blocking(move || {
         let Some(p) = d.blocking_pick_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
-        let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len() as usize;
-        if len > MAX_BYTES { return Err("This file is too big to be a button layout.".to_string()) }
-        let text = std::fs::read_to_string(&p).map_err(|_| "The file could not be read.".to_string())?;
-        parse(&text).map(Some)
+        parse(&read_limited(&p)?).map(Some)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -113,6 +122,17 @@ mod tests {
         }
         assert!(parse(r#"{"format":"obsydyn-layout","version":2,"layout":{}}"#).unwrap_err().contains("newer"));
         assert!(parse(&" ".repeat(9000)).unwrap_err().contains("too big"));
+    }
+
+    #[test]
+    fn a_big_file_is_not_read_in_full() {
+        let p = std::env::temp_dir().join(format!("obsydyn-layout-test-{}", std::process::id()));
+        std::fs::write(&p, vec![b'x'; MAX_BYTES * 3]).unwrap();
+        assert!(read_limited(&p).unwrap_err().contains("too big"));
+        std::fs::write(&p, build(r#"{"a":"b"}"#, "", "xbox")).unwrap();
+        assert!(parse(&read_limited(&p).unwrap()).is_ok());
+        let _ = std::fs::remove_file(&p);
+        assert!(read_limited(&p).is_err());
     }
 
     #[test]

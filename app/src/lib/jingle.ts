@@ -1,3 +1,4 @@
+import { nightGain } from './night.svelte'
 // The start jingle: a soft low "do", then a resonant "dum" that opens and rings out into a warm reverb.
 // About 3 seconds, made with Web Audio like the music and the interface sounds. Fixed notes and a fixed
 // reverb: it sounds the same on every start, nothing random.
@@ -64,7 +65,7 @@ let ctx: AudioContext | null = null
  *  (no key or click yet), so the caller can try again at the first input. Never throws. */
 export async function playStartup(): Promise<boolean> {
   if (!startupSoundOn()) return true
-  const level = parseFloat(pv('vol_ui', '0.6')) * parseFloat(pv('vol_main', '0.8'))
+  const level = parseFloat(pv('vol_ui', '0.6')) * parseFloat(pv('vol_main', '0.8')) * nightGain()
   if (!(level > 0.01)) return true // muted: nothing to wait for
   try {
     ctx ??= new AudioContext()

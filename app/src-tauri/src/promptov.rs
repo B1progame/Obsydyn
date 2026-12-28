@@ -6,7 +6,7 @@
 //! The interface sends the settings (`prompt_overlay_config`) whenever they or the running game
 //! change; this file keeps no settings of its own.
 
-use crate::promptdet::{self, Family, Mode, Target, Tracker};
+use crate::promptdet::{self, Evidence, Family, Mode, Target, Tracker};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -25,6 +25,9 @@ pub struct Cfg {
     pub mode: String,
     /// what grey or white badges are: "auto" (Xbox), "xbox" or "nintendo"
     pub family: String,
+    /// the switch of this very game is on: draw even when Steam lists no controller support for it
+    #[serde(default)]
+    pub forced: bool,
 }
 
 #[derive(Clone, Serialize, Default)]
@@ -96,6 +99,7 @@ fn held_target() -> Target {
 
 fn window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
     if let Some(w) = app.get_webview_window(LABEL) { return Ok(w) }
+    if !crate::gate::main_alive(app) { return Err("Obsydyn is closed".into()) }
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("prompts.html".into()))
         .title("Obsydyn prompts")
         .inner_size(800.0, 450.0)
@@ -150,6 +154,36 @@ fn family_setting(s: &str) -> Option<Family> {
 #[derive(Serialize, PartialEq)]
 struct Box1 { id: u32, x: f32, y: f32, r: f32, s: &'static str }
 
+/// Whether any controller is there. Without one there is nothing to show buttons for.
+#[cfg(windows)]
+fn pad_connected() -> bool {
+    use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
+    let mut s: XINPUT_STATE = unsafe { std::mem::zeroed() };
+    if (0..4).any(|i| unsafe { XInputGetState(i, &mut s) } == 0) { return true }
+    // PlayStation and Switch controllers are not XInput: a HID joystick or gamepad
+    hidapi::HidApi::new().is_ok_and(|api| api.device_list().any(|d| d.usage_page() == 1 && (d.usage() == 4 || d.usage() == 5)))
+}
+
+/// Whether Steam's own app info lists no controller support for any of the running games.
+/// Unknown games (other stores, no entry) are not "none".
+#[cfg(windows)]
+fn no_pad_support(app: &AppHandle) -> Option<bool> {
+    let ids: Vec<Option<u32>> = {
+        let st = app.state::<Mutex<crate::App>>();
+        let a = st.try_lock().ok()?;
+        a.runs.keys().filter(|id| !id.starts_with("app:")).map(|id| {
+            let g = a.store.get_game(&obsydyn_core::GameId(id.clone())).ok().flatten()?;
+            if g.source.key() != "steam" { return None }
+            g.native_id.as_deref()?.parse().ok()
+        }).collect()
+    };
+    let Some(ids) = ids.into_iter().collect::<Option<Vec<u32>>>() else { return Some(false) };
+    if ids.is_empty() { return Some(false) }
+    let Some(path) = crate::sources::steam_roots().iter().find_map(|r| obsydyn_adapters::steam_meta::appinfo_path(r)) else { return Some(false) };
+    let Ok(info) = obsydyn_adapters::steam_meta::read_controller_info(&path, &ids) else { return Some(false) };
+    Some(info.len() == ids.len() && info.iter().all(|(_, c)| c.support.is_empty() && !c.input_manifest))
+}
+
 #[cfg(not(windows))]
 fn run(app: AppHandle) {
     loop {
@@ -168,7 +202,12 @@ fn run(app: AppHandle) {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let own_pid = std::process::id();
     let mut grabber: Option<(isize, Grabber)> = None;
-    let mut tracker = Tracker::new(2, 4);
+    // four looks at the same place (about 0.4 s) before anything is drawn, gone the look it is not seen
+    let mut tracker = Tracker::new(4, 0);
+    let mut evidence = Evidence::default();
+    let mut game_pid = 0u32;
+    let mut pad: Option<(Instant, bool)> = None;
+    let mut unsupported: Option<bool> = None;
     let mut last_dets: Vec<promptdet::Det> = Vec::new();
     let mut frame = (1usize, 1usize);
     let mut rect = (0i32, 0i32, 0u32, 0u32);
@@ -189,6 +228,8 @@ fn run(app: AppHandle) {
             if *shown { hide(&app); *shown = false }
             set_status(state, msg, 0, 0.0);
         };
+        // Obsydyn's window is gone: nothing is drawn, and nothing is looked at
+        if !crate::gate::main_alive(&app) { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "off", ""); std::thread::sleep(Duration::from_millis(900)); continue }
         if !cfg.active { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "off", ""); std::thread::sleep(Duration::from_millis(400)); continue }
         let fg = unsafe { GetForegroundWindow() } as isize;
         // our own overlay in front (it never takes focus, but be safe): keep what we have
@@ -197,6 +238,11 @@ fn run(app: AppHandle) {
         let mut pid = 0u32;
         unsafe { GetWindowThreadProcessId(fg as *mut _, &mut pid) };
         if pid == own_pid { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "Paused while Obsydyn is in front"); continue }
+        // only the running game's own window (its process or a program from its folder): never another program, never Explorer
+        let exe = crate::gate::exe_of(pid);
+        if exe.as_ref().and_then(|e| e.file_name()).is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("explorer.exe")) || !crate::gate::scope(&app).owns(pid, exe.as_deref()) {
+            off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "Waiting for the game window"); continue
+        }
         let (minimized, visible) = unsafe { (IsIconic(fg as *mut _) != 0, IsWindowVisible(fg as *mut _) != 0) };
         if minimized || !visible { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "Paused while the game is minimised"); continue }
         let mut cls = [0u16; 64];
@@ -210,6 +256,14 @@ fn run(app: AppHandle) {
             off(&mut grabber, &mut tracker, &mut shown, &mut sent, "exclusive", "Use borderless or windowed mode for the overlay"); continue
         }
         let Some(b) = bounds(fg) else { continue };
+        // another game: it has to show its prompts again
+        if pid != game_pid { game_pid = pid; evidence.reset(); unsupported = None }
+        if pad.map_or(true, |(t, _)| t.elapsed() > Duration::from_secs(2)) { pad = Some((Instant::now(), pad_connected())) }
+        if !pad.is_some_and(|p| p.1) { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "Connect a controller to see its buttons"); continue }
+        if !cfg.forced {
+            if unsupported.is_none() { unsupported = no_pad_support(&app) }
+            if unsupported == Some(true) { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "This game has no controller support"); continue }
+        }
         if b.2 < 480 || b.3 < 270 { off(&mut grabber, &mut tracker, &mut shown, &mut sent, "waiting", "Waiting for the game window"); continue }
         if grabber.as_ref().map(|g| g.0) != Some(fg) {
             if failed_at.map_or(false, |(h, t)| h == fg && t.elapsed() < Duration::from_secs(10)) { continue }
@@ -227,7 +281,7 @@ fn run(app: AppHandle) {
             Ok(None) => last_dets.clone(),
             Err(m) => { grabber = None; set_status("error", &m, 0, 0.0); continue }
         };
-        let tracks = tracker.update(&dets);
+        let tracks = evidence.filter(tracker.update(&dets));
         let target = Target::parse(&cfg.target).unwrap_or_else(held_target);
         let mode = Mode::parse(&cfg.mode);
         let fb = family_setting(&cfg.family);

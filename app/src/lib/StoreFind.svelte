@@ -11,7 +11,7 @@
   import type { Rich } from './api'
   import { find, GENRES, norm, owned, isWished, openItem, recent, searchCached, searchOthers, loadGenre, toggleWish, type Pick } from './storedata.svelte'
   import { onMount } from 'svelte'
-  import { tr } from './lang.svelte'
+  import { tr, tf } from './lang.svelte'
 
   let q = $state(find.term)
   let genre = $state(find.genre)
@@ -115,7 +115,7 @@
         {#each rows as r, i (r.id)}
           <button class="res lg-inset lg-rise" style:--i={Math.min(i, 8)} data-f data-hint="card" data-wished={isWished(r.id)} onclick={() => pick(r)} onoptions={() => toggleWish(r)}>
             <span class="im"><img src={r.img} alt="" loading="lazy" use:fallback={r.small} /><span class="sb">{r.store}</span>{#if isWished(r.id)}<span class="hi"><Icon name="heart" size={20} /></span>{/if}</span>
-            <span class="tt">{r.title}<small>{owned(r.id, r.title) ? 'In your library' : [r.pad && 'Controller', r.linux && 'Linux', r.rating ? r.rating + '% positive' : r.score ? 'Metacritic ' + r.score : ''].filter(Boolean).join(' · ')}</small></span>
+            <span class="tt">{r.title}<small>{owned(r.id, r.title) ? tr('In your library') : [r.pad && tr('Controller'), r.linux && 'Linux', r.rating ? tf('{0}% positive', r.rating) : r.score ? 'Metacritic ' + r.score : ''].filter(Boolean).join(' · ')}</small></span>
             <span class="pr">{#if r.tag && r.tag !== 'Free'}<b>{r.tag}</b>{/if}{#if r.was}<s>{r.was}</s>{/if}<span class="lg-num">{r.price}</span></span>
           </button>
         {:else}

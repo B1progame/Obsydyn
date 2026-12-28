@@ -4,22 +4,24 @@
   import { app, gs, setG, gbool } from './state.svelte'
   import { tr } from './lang.svelte'
   import { pairs } from './Opt'
-  import { api, type PerfInfo, type PerfProfile, type DisplayInfo, type UpscaleCaps } from './api'
+  import { api, type PerfInfo, type PerfProfile, type DisplayInfo, type UpscaleCaps, type AudioInfo } from './api'
   let { g }: { g: { id: string } } = $props()
 
   let info = $state<PerfInfo | null>(null)
   let disp = $state<DisplayInfo | null>(null)
   let caps = $state<UpscaleCaps | null>(null)
+  let aud = $state<AudioInfo | null>(null)
   $effect(() => {
     api.perfInfo().then(v => (info = v)).catch(() => {})
     api.displayInfo().then(v => (disp = v)).catch(() => {})
+    api.audioInfo().then(v => (aud = v)).catch(() => {})
     api.upscaleCaps().then(v => (caps = v)).catch(() => {})
   })
   const key = $derived('perf:' + g.id)
   const p = $derived<PerfProfile>({ hud: '', cap: 0, hz: 0, power: '', ...(() => { try { return JSON.parse(gs(key, '{}')) } catch { return {} } })() })
   async function put(patch: Partial<PerfProfile>) {
     const n = { ...p, ...patch }
-    const empty = !n.hud && !n.cap && !n.hz && !n.power
+    const empty = !n.hud && !n.cap && !n.hz && !n.power && !n.vol && !n.out && !n.hdr
     await setG(key, empty ? '' : JSON.stringify(n))
   }
   const linux = $derived(app.platform === 'linux')
@@ -48,8 +50,22 @@
   <Row label="Screen refresh rate" desc="While this game runs. The screen goes back when it ends." kind="cycle" value={String(p.hz)} options={[{ v: '0', l: 'Leave it' }, ...rates.map(h => ({ v: String(h), l: h + ' Hz' }))]} onchange={v => put({ hz: Number(v) })} />
 {/if}
 <Row label="Upscaler" desc="DLSS or FSR for this game. It works for games Obsydyn starts itself." kind="cycle" value={gs(upKey, '')} options={upOpts} onchange={v => setG(upKey, String(v))} />
+{#if caps?.lossless}
+  <Row label="Lossless Scaling" desc="For this game. It works for games Obsydyn starts." kind="cycle" value={gs('ls:' + g.id, '')} options={pairs(linux ? [['', 'Like all games'], ['off', 'Off'], ['frame', 'Frame generation']] : [['', 'Like all games'], ['off', 'Off'], ['frame', 'Frame generation'], ['upscale', 'Upscaling'], ['both', 'Both']])} onchange={v => setG('ls:' + g.id, String(v))} />
+  {#if ['frame', 'both'].includes(gs('ls:' + g.id, ''))}<Row label="Frame generation" kind="cycle" value={gs('ls_mult:' + g.id, '')} options={pairs([['', 'Like all games'], ['2', 'x2'], ['3', 'x3']])} onchange={v => setG('ls_mult:' + g.id, String(v))} />{/if}
+  {#if !linux && ['upscale', 'both'].includes(gs('ls:' + g.id, ''))}<Row label="Scaling type" kind="cycle" value={gs('ls_type:' + g.id, '')} options={pairs([['', 'Like all games'], ['LS1', 'LS1'], ['FSR', 'FSR']])} onchange={v => setG('ls_type:' + g.id, String(v))} />{/if}
+{/if}
 {#if info?.power_options.length}
   <Row label="Power profile" desc={`While this game runs. Now: ${names[info.power_now ?? ''] ?? info.power_now ?? '?'}. It goes back when the game ends.`} kind="cycle" value={p.power} options={[{ v: '', l: 'Leave it' }, ...info.power_options.map(o => ({ v: o, l: names[o] ?? o }))]} onchange={v => put({ power: v as PerfProfile['power'] })} />
+{/if}
+<Row label="Volume for this game" desc="Set when the game starts, put back when it ends." kind="cycle" value={String(p.vol ?? 0)} options={pairs([['0', 'Leave it'], ...[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(v => [String(v), v + ' %'] as [string, string])])} onchange={v => put({ vol: Number(v) })} />
+{#if (aud?.outputs.length ?? 0) > 1 || p.out}
+  <Row label="Sound output for this game" desc="Switched when the game starts, switched back when it ends." kind="cycle" value={p.out ?? ''} options={[{ v: '', l: tr('Leave it') }, ...(aud?.outputs ?? []).map(o => ({ v: o[0], l: o[1] })), ...(p.out && !aud?.outputs.some(o => o[0] === p.out) ? [{ v: p.out, l: tr('Not connected') }] : [])]} onchange={v => put({ out: String(v) })} />
+{/if}
+{#if info?.hdr?.supported}
+  <Row label="HDR for this game" desc={app.platform === 'linux' ? 'HDR is switched on while this game runs and back off when it ends.' : 'Windows turns HDR on while this game runs and back off when it ends.'} kind="toggle" on={p.hdr === 'on'} onchange={v => put({ hdr: v ? 'on' : '' })} />
+{:else if info && !linux}
+  <div class="lead">{tr('This screen does not report HDR to Windows, so there is no HDR switch here.')}</div>
 {/if}
 
 <style>

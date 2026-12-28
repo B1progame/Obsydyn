@@ -6,6 +6,8 @@
   import Chart from './Chart.svelte'
   import Heat from './Heat.svelte'
   import WrappedYears from './WrappedYears.svelte'
+  import PlayTimeSheet from './PlayTimeSheet.svelte'
+  import { hoursText } from './playtime'
   import { app, byId, closeOv, profile, srcLabel } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   import { locale, tr, tf } from './lang.svelte'
@@ -19,6 +21,7 @@
   $effect(() => { backHandlers.stats = back; return () => { delete backHandlers.stats } })
 
   const log = $derived(stats.log)
+  let times = $state(false)
   const game = $derived(stats.game ? byId(stats.game) : undefined)
   const one = $derived(game ? gameStat(log, game.id) : null)
 
@@ -36,7 +39,9 @@
   const last30 = $derived(days30.reduce((n, d) => n + d.secs, 0))
   const tracked = $derived(scope.reduce((n, s) => n + s.secs, 0))
   // the tile must agree with the games listed below it: the larger of the saved totals and the sum of the rows
-  const total = $derived(game ? one!.total : Math.max(Object.values(app.secs).reduce((n, s) => n + s, 0), rows.reduce((n, r) => n + r.total, 0)))
+  const thisYear = $derived(game ? app.year[game.id] ?? 0 : Object.values(app.year).reduce((n, s) => n + s, 0))
+  const year = new Date().getFullYear()
+  const total = $derived(game ? one!.total : rows.reduce((n, r) => n + r.total, 0))
   const longest = $derived(Math.max(0, ...scope.map(s => s.secs)))
   const avg = $derived(scope.length ? tracked / scope.length : 0)
 
@@ -108,7 +113,9 @@
 
   <div class="scroll body">
     <div class="tiles">
-      <div class="t glass"><b>{duration(total)}</b><span>{tr('Played in total')}</span></div>
+      {#if game}<button class="t glass" data-f onclick={() => (times = true)}><b>{hoursText(total, duration)}</b><span>{tr('Played in total')}</span></button>
+      {:else}<div class="t glass"><b>{duration(total)}</b><span>{tr('Played in total')}</span></div>{/if}
+      <div class="t glass"><b>{hoursText(thisYear, duration)}</b><span>{tf('In {0}', year)}</span></div>
       <div class="t glass"><b>{last30 >= 30 ? hrs(last30) : '–'}</b><span>{tr('Last 30 days')}</span></div>
       <div class="t glass"><b>{scope.length}</b><span>{tr('Sessions')}</span></div>
       <div class="t glass"><b>{avg >= 30 ? hrs(avg) : '–'}</b><span>{tr('Average session')}</span></div>
@@ -226,6 +233,8 @@
   </div>
 </div>
 
+{#if times && game}<PlayTimeSheet g={game} onclose={() => (times = false)} />{/if}
+
 <style>
   .sp { position: absolute; inset: 0; z-index: 64; background: radial-gradient(80% 70% at 75% 0%, color-mix(in srgb, var(--ac) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(6, 7, 14, 0.9), rgba(4, 5, 10, 0.97)); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; padding: 64px 96px 0; gap: 20px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; transform: translateY(14px); } }
@@ -236,8 +245,9 @@
   .cv { width: 84px; height: 84px; border-radius: 20px; overflow: hidden; position: relative; flex: none; }
   .body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 8px 8px 96px; margin: -8px; }
   .body > * { flex: none; }
-  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
   .t { padding: 18px 26px; border-radius: 28px; display: flex; flex-direction: column; gap: 2px; }
+  button.t { align-items: flex-start; text-align: left; }
   .t b { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .t span { color: var(--dim); }
   .note { margin: -4px 4px 0; max-width: 1100px; font-size: 1rem; }

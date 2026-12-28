@@ -102,6 +102,7 @@
     {#if !busy && !rows.length}<div class="gs">No installed games yet. Scan for games first.</div>{/if}
   </div>
 
+  <div class="gs">{tr('Part of this list comes from PCGamingWiki (pcgamingwiki.com), licensed CC BY-NC-SA.')}</div>
   <div class="foot"><button class="btn" data-f onclick={() => closeOv('buttons')}><Icon name="check" size={22} />Done</button></div>
 </div>
 
@@ -119,7 +120,7 @@
   .gh { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 6px 12px; border-radius: 20px; font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); text-align: left; }
   .gh i { font-style: normal; margin-left: 4px; }
   .gh:focus { color: var(--ink); }
-  .list { flex: 1; min-height: 0; padding-bottom: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 12px; scroll-padding: 120px 0; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 30px 40px 38px; margin: 0 -18px 0 -38px; scroll-padding: 120px 0; }
   /* a column that scrolls must not squeeze its rows: long descriptions would be cut at the top and bottom */
   .list > :global(*) { flex-shrink: 0; }
   .gs { color: var(--dim); font-size: 1.0625rem; padding-left: 6px; margin-bottom: 4px; }

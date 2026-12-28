@@ -47,7 +47,8 @@ let started = false
 export const padWake: { fn: (() => void) | null } = { fn: null }
 
 const idle = (): PadNative['axes'] => [0, 0, 0, 0]
-const front = () => typeof document === 'undefined' || document.hasFocus()
+// over a running game (the bar) the window counts as in front before the desktop says so
+const front = () => typeof document === 'undefined' || document.documentElement?.dataset.bar !== undefined || document.hasFocus()
 
 function buttonOf(v: number, pressed: boolean): GamepadButton { return { pressed, touched: pressed, value: v } }
 
@@ -94,6 +95,12 @@ export function mergePads(web: Gamepad[], native: Nat | null, now: number): Merg
   out[i] = p.mapping === 'standard' && !native.s.bt ? both(p, native.s, now) : fromNative(native.s, now, p.index)
   return out
 }
+
+/** The native reader reported a moment ago (it repeats itself once a second while Obsydyn is in front). */
+export const nativeFresh = () => !!nat && nat.s.connected && nat.at > floor && performance.now() - nat.at < 1500
+let floor = 0
+/** The game has the screen again: what the reader said until now (and the button being let go) no longer counts. */
+export const nativeOver = () => { floor = performance.now() + 200 }
 
 let cache: { at: number; ver: number; list: MergedPad[] } | null = null
 

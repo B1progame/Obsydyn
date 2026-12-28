@@ -1,0 +1,105 @@
+# One pattern per line: strings in the Rust code that nobody reads (paths, commands, product and game names).
+^C:/
+^Documents/
+\.(sqlite|json|sh)$
+^Get-LocalUser
+^XboxLive\.
+^Obsydyn/\d
+^Program Files
+# names, protocol words, file names and internal error codes, one by one
+^Goldberg SteamEmu Saves$
+^Obsydyn Backup$
+^Mozilla/5\.0 \(Windows NT 10\.0; Win64; x64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) EpicGamesLauncher$
+^This game does not offer that language, so Obsydyn leaves it as it is\.$
+^Steam Deck$
+^Obsydyn Bridge$
+^Serial Number$
+^Firmware Revision$
+^American Truck Simulator$
+^Unity Input System$
+^Unreal Engine$
+^No PC address to wake$
+^Obsydyn layout$
+^Physical Address$
+^Moonlight Game Streaming$
+^Hey Google, activate Play my game$
+^Play my game for 30 minutes$
+^Stop the game$
+^Bad Request$
+^Method Not Allowed$
+^DualSense Edge Wireless Controller$
+^Wireless Controller$
+^Obsydyn numbers$
+^no graphics context$
+^no staging texture$
+^no view$
+^no screen$
+^Obsydyn prompts$
+^Obsydyn Recorder$
+^Obsydyn Recorder \(\{0\}\)$
+^Nefarius Software Solutions$
+^not ready$
+^Desktop Entry$
+^no stdin$
+^Obsydyn Wrapped \{0\} \{1\}\.png$
+^Modrinth App/Modrinth App\.exe$
+^CurseForge Windows/CurseForge\.exe$
+^Lunar Client$
+^Lunar Client/Lunar Client\.exe$
+^Badlion Client$
+^Badlion Client/Badlion Client\.exe$
+^Prism Launcher$
+^Bedrock Launcher$
+^Rockstar Games Launcher$
+^Riot Client$
+^Humble App$
+^Legacy Games$
+^IndieGala Client$
+^Programs/Moonlight Game Streaming/Moonlight\.exe$
+^Obsydyn Support$
+^Remember me$
+^Spanish - Spain$
+^Español \(España\)$
+^Spanish - Latin America$
+^Español \(Latinoamérica\)$
+^Portuguese - Brazil$
+^Portuguese - Portugal$
+^Simplified Chinese$
+^Traditional Chinese$
+^Tiếng Việt$
+^not a Steam language name$
+^bad manifest$
+^no manifest found$
+^bad id$
+^Shiny Loot$
+^Ubisoft Store$
+^Games Republic$
+^Razer Game Store$
+^Blizzard Shop$
+^No file$
+^bad name$
+^the download was incomplete$
+^no output$
+^World of Warcraft$
+^Call of Duty: Black Ops Cold War$
+^Call of Duty: Modern Warfare$
+^League of Legends$
+^Legends of Runeterra$
+^Steam Link$
+^Xbox Cloud Gaming$
+^Hogwarts Legacy$
+^Mario Kart 64: Recompiled$
+^Star Fox 64: Recompiled$
+^Mario Kart World: Recompiled$
+^Wallpaper Engine$
+^Steam Audio$
+^Mod Loader$
+^Dedicated Server$
+^Steam Linux Runtime$
+^Steamworks Common Redistributables$
+^empty file$
+^short file$
+^bad string table$
+^bad entry$
+^bad data$
+^Google Drive$

@@ -2,8 +2,9 @@
 // ends, handheld layout and touch, and the Quick Resume actions.
 import { api } from './api'
 import { tf } from './lang.svelte'
-import { app, gbool, gs, setG, openOv, closeOv, hasOv, byId, playGame, toast, pollNow } from './state.svelte'
-import { goHome, focusEl, move } from './nav'
+import { app, gbool, gs, setG, openOv, closeOv, hasOv, byId, playGame, toast, pollNow, rescan, loadPlay } from './state.svelte'
+import { appeared } from './drives'
+import { goHome, focusEl, focusFirst, move } from './nav'
 import type { Game } from './types'
 
 export const st = $state({
@@ -26,16 +27,27 @@ export async function setBootGame(g: Game, on: boolean) {
   // Obsydyn's own start entry must pass --boot, or it cannot tell a start with the PC from a normal one
   if (on && gbool('autostart') && app.native) api.setAutostart(true).catch(() => {})
   toast(on ? 'This game starts when the PC starts' : 'Nothing starts by itself any more')
-  if (on && !gbool('autostart')) toast('Turn on "Start with the system" in Settings, Startup, so Obsydyn opens at boot', 7000)
+  if (on && (await api.gameMode().catch(() => null))?.on) toast('Game Mode does not start apps by itself. Start Obsydyn from your Steam library.', 7000)
+  else if (on && !gbool('autostart')) toast('Turn on "Start with the system" in Settings, Startup, so Obsydyn opens at boot', 7000)
 }
 
 let bootTimer: ReturnType<typeof setInterval> | undefined
+// the start with the PC happens once; while the picker is up (a PIN) it waits for the sign-in
+let bootWaiting = false, bootDone = false
+export function bootAfterPick() {
+  if (!bootWaiting) return
+  bootWaiting = false
+  maybeBootGame().catch(() => {})
+}
 export async function maybeBootGame() {
-  if (!app.native) return
+  if (!app.native || bootDone) return
   const flags = await api.startFlags().catch(() => ({ boot: false }))
   const id = bootGameId()
   const g = id ? byId(id) : undefined
-  if (!flags.boot || !g || !g.installed || app.running.length || hasOv('who') || hasOv('guide')) return
+  if (!flags.boot || !g || !g.installed || app.running.length) return
+  if (hasOv('who')) { bootWaiting = true; return }
+  if (hasOv('guide')) return
+  bootDone = true
   startBootCard(g)
 }
 /** Also used by the preview to show the card. */
@@ -74,14 +86,45 @@ export function gameEnded(title: string, secs: number, id?: string) {
 export const endedText = () => (st.ended ? tf('Game ended, played {0} min', st.ended.mins) : '')
 
 // ---- sleep ----
+/** After sleep a profile with a PIN has to enter it again; the core locks, this shows the picker. */
+async function lockAfterSleep() {
+  if (!(await api.profileLock().catch(() => false))) return
+  app.pinPending = true
+  app.mustPick = true
+  bootStay()
+  for (const o of [...app.ov]) if (o !== 'kidlock') closeOv(o)
+  openOv('who')
+  loadPlay().catch(() => {})
+  setTimeout(() => focusFirst(), 150)
+}
 async function onResume() {
+  await lockAfterSleep()
   // a running game wakes by itself; Obsydyn only steps in when it is the thing on screen
   if (!app.running.length) {
     if (gs('wake', 'resume') === 'home') goHome()
-    api.bringToFront().catch(() => {})
+    api.resumeFront().catch(() => {})
   }
   pollNow().catch(() => {})
   readBattery()
+  // late: cards and second disks mount a while after waking
+  rescanSoon(15000)
+}
+
+// ---- new and removed games without a restart ----
+let rescanTimer: ReturnType<typeof setTimeout> | undefined
+export function rescanSoon(ms: number) {
+  if (!app.native || !gbool('scan_start', true)) return
+  clearTimeout(rescanTimer)
+  rescanTimer = setTimeout(() => { if (!app.running.length) rescan().catch(() => {}) }, ms)
+}
+let drives: string[] | null = null
+/** A drive or SD card that appeared: only looked at while Obsydyn is in front. */
+async function lookForDrives() {
+  if (!app.native || !document.hasFocus()) return
+  const now = (await api.driveList().catch(() => null))?.map(p => p.path)
+  if (!now) return
+  if (appeared(drives, now)) rescanSoon(4000)
+  drives = now
 }
 
 async function readBattery() {
@@ -136,7 +179,9 @@ let started = false
 export function initStart(scale: () => number) {
   if (started) return
   started = true
-  api.onStartEvent(w => { if (w === 'resume') onResume() })
+  api.onStartEvent(w => { if (w === 'resume') onResume(); else if (w === 'boot' && app.ready) maybeBootGame().catch(() => {}) })
+  lookForDrives()
+  setInterval(lookForDrives, 30000)
   api.handheldInfo().then(h => { st.model = h.model ?? ''; st.battery = h.battery }).catch(() => {})
   setInterval(() => { if (handheld() || st.battery) readBattery() }, 60000)
   initTouch(scale)

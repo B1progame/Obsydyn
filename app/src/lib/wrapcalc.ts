@@ -44,6 +44,10 @@ export type Wrap = {
   days: number
   /** launcher hours (no dates): the big number only when `dated` is false; what they added in this year when the totals at the year's start were saved, else their whole total */
   allTime: number
+  /** this year and all time, side by side on the hours card (not set for the all-time review) */
+  yearSecs?: number
+  allSecs?: number
+  yearSince?: number
   /** all the launchers' hours over the years: only ever shown as "in total" */
   lifetime: number
   basis: 'dated' | 'year' | 'all'
@@ -136,6 +140,9 @@ export type CalcIn = {
   secs: Record<string, number>
   /** what the launchers added to their totals in this year (wrapbase.ts yearlyTotals), or null when that cannot be said */
   yearTotals: () => Totals | null
+  /** this year per game (playtime.ts yearPlay) and since when it is known (0: all of it) */
+  yearPlay?: Record<string, number>
+  yearSince?: number
   trophies: CTro[]
   /** when Obsydyn first saw each game */
   seen: Record<string, number>
@@ -245,7 +252,7 @@ export function splitGenres(text: string): string[] {
 // ---- what is a game: launchers, stores, mod managers and streaming apps are not ----
 const norm = (t: string) => t.toLowerCase().replace(/[™®©]/g, '').replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim()
 /** Names of programs that start or manage games, or stream them; matched on the whole name or at its end. */
-const TOOL_ANY = /\b(ckan|cloud gaming|modrinth|curseforge|prism launcher|multimc|atlauncher|tlauncher|polymc|playnite|geforce now|steam link|steamlink|overwolf|wemod|cheat engine|reshade)\b/
+const TOOL_ANY = /\b(wallpaper engine|ckan|cloud gaming|modrinth|curseforge|prism launcher|multimc|atlauncher|tlauncher|polymc|playnite|geforce now|steam link|steamlink|overwolf|wemod|cheat engine|reshade)\b/
 const TOOL_WHOLE = /^(xbox( app)?|microsoft store|discord|obs( studio)?|steam|steam client|epic games( launcher| store)?|gog galaxy|ea app|ubisoft connect|uplay|battle ?net|rockstar games launcher|heroic( games launcher)?|lutris|moonlight|parsec|sunshine|nvidia app|geforce experience|amd software|msi afterburner|bottles|protontricks|vortex|mod organizer( 2)?|nexus mods|special k|obsydyn|steamcmd|minecraft launcher|launcher)( (launcher|app|client|manager))?$/
 const LAUNCHER_END = /(^| )(launcher|mod manager|game manager|client)$/
 /** The tools that only start Minecraft: their time is Minecraft's where the library has a Minecraft entry. */
@@ -266,6 +273,19 @@ export function isGame(g: CGame, flag: 'yes' | 'no' | '' = ''): boolean {
   if (g.source === 'app') return false
   if (g.source === 'xbox' && /(cloud gaming|xbox app|game pass)/.test(n)) return false
   return true
+}
+/** The library's games for counting: no launchers or tools, and a game that two sources list only once (the
+ *  entry with the most time stands for it). The library itself still shows every entry. */
+export function countedGames<T extends CGame>(games: T[], secs: (id: string) => number = () => 0): T[] {
+  const best = new Map<string, T>()
+  for (const g of games) {
+    if (!isGame(g)) continue
+    const k = norm(g.title ?? '').replace(/[^\p{L}\p{N}]/gu, '') || g.id
+    const have = best.get(k)
+    if (!have || secs(g.id) > secs(have.id)) best.set(k, g)
+  }
+  const keep = new Set([...best.values()].map(g => g.id))
+  return games.filter(g => keep.has(g.id))
 }
 export const isMinecraftTool = (g: CGame) => MC_TOOL_RE.test(norm(g.title ?? '')) || /(^|:)(modrinth|curseforge|prism)\b/.test(g.id.toLowerCase())
 
@@ -534,6 +554,9 @@ export function calcWrapped(inp: CalcIn): Wrap | null {
   }
 
   const w: Wrap = {
+    yearSecs: [...known.keys()].reduce((n, id) => n + Math.max(sc.per.get(id)?.secs ?? 0, inp.yearPlay?.[id] ?? 0), 0),
+    allSecs: [...lifeTotals(inp, known, log).values()].reduce((n, v) => n + v, 0),
+    yearSince: inp.yearSince ?? 0,
     year, all: false, name: inp.name, dated, secs: sc.secs, sessions: sc.sessions, days: sc.days, allTime, lifetime,
     basis: dated ? 'dated' : yt ? 'year' : 'all', since: yt?.since ?? 0, until: yt?.until ?? 0, top, topAllTime: !dated && !yt, played,
     months: sc.months, bestMonth, monthsWithPlay, monthLead,

@@ -33,6 +33,6 @@
 </div>
 
 <style>
-  .panel { width: min(980px, 92vw); padding: 44px 52px; display: flex; flex-direction: column; gap: 22px; }
+  .panel { width: min(980px, 1766.4px); padding: 44px 52px; display: flex; flex-direction: column; gap: 22px; }
   .acts { display: flex; gap: 14px; justify-content: flex-end; margin-top: 4px; }
 </style>

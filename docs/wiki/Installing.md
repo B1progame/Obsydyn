@@ -39,6 +39,13 @@ flatpak run dev.obsydyn.app
 Or put the AppImage next to `packaging/install-bazzite.sh` and run `bash install-bazzite.sh`: it
 installs to `~/Applications`, adds a menu entry and opens Obsydyn.
 
+## Obsydyn Lite
+
+A small app for a second computer: your Obsydyn Online site with calls, screen sharing and
+notifications, without the game launcher. Releases carry `Obsydyn-Lite_<version>_x64-installer.exe`
+for Windows and Lite files for Linux. It asks for your site's address or an invitation link.
+The Linux build has not been tried on a real Linux PC yet.
+
 ## First start
 
 The guide walks through, in this order:

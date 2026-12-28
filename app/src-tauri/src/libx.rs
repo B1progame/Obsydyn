@@ -207,8 +207,13 @@ mod tests {
     #[test]
     fn a_hook_with_a_lot_of_output_is_not_held_up() {
         let t = Instant::now();
-        let cmd = if cfg!(windows) { "for /L %i in (1,1,4000) do @echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } else { "head -c 400000 /dev/zero | tr '\\0' x" };
+        // Windows prints a ready file: `for ... echo` wrote line by line and took over 20 s on a busy PC,
+        // which tested the PC's speed and not the pipes. 400 KB is far more than a pipe holds.
+        let big = std::env::temp_dir().join("obsydyn-test-hook-big.txt");
+        if cfg!(windows) { std::fs::write(&big, "x".repeat(400_000)).unwrap(); }
+        let cmd = if cfg!(windows) { "cd /d %TMP% && type obsydyn-test-hook-big.txt" } else { "head -c 400000 /dev/zero | tr '\\0' x" };
         let out = run_hook("test_hook_big", "test", cmd, 20);
+        let _ = std::fs::remove_file(&big);
         assert!(t.elapsed().as_secs() < 15, "{out}");
         assert!(out.contains("finished, exit code 0") && out.contains("xxxx"));
     }

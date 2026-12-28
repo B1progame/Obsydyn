@@ -1,0 +1,78 @@
+{
+  "name": "obsydyn-lite",
+  "productName": "Obsydyn Lite",
+  "version": "0.2.0-beta.28",
+  "description": "Your Obsydyn server: chat, calls and screen sharing",
+  "author": {
+    "name": "Obsydyn",
+    "email": "noreply@example.invalid"
+  },
+  "license": "SEE LICENSE IN build/LICENSE.txt",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test rules.test.mjs badge.test.mjs handoff.test.mjs ../web/address.test.mjs ../version.test.mjs",
+    "predist": "node stamp.mjs",
+    "predist:dir": "node stamp.mjs",
+    "dist": "electron-builder --linux AppImage deb rpm --publish never",
+    "dist:dir": "electron-builder --linux dir --publish never"
+  },
+  "build": {
+    "appId": "dev.obsydyn.lite",
+    "productName": "Obsydyn Lite",
+    "files": [
+      "main.mjs",
+      "rules.mjs",
+      "badge.mjs",
+      "handoff.mjs",
+      "preload.cjs",
+      "site.cjs",
+      "package.json",
+      {
+        "from": "../web",
+        "to": "web",
+        "filter": [
+          "**/*",
+          "!*.test.mjs"
+        ]
+      },
+      {
+        "from": "../src-tauri/src",
+        "to": ".",
+        "filter": [
+          "init.js"
+        ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "build/LICENSE.txt",
+        "to": "LICENSE.obsydyn.txt"
+      }
+    ],
+    "linux": {
+      "category": "Network",
+      "executableName": "obsydyn-lite",
+      "icon": "build/icon.png",
+      "synopsis": "Chat, calls and screen sharing with your Obsydyn server",
+      "maintainer": "Obsydyn <noreply@example.invalid>"
+    },
+    "appImage": {
+      "artifactName": "Obsydyn-Lite_${version}_${arch}.${ext}"
+    },
+    "deb": {
+      "artifactName": "Obsydyn-Lite_${version}_${arch}.${ext}",
+      "packageName": "obsydyn-lite"
+    },
+    "rpm": {
+      "artifactName": "Obsydyn-Lite_${version}_${arch}.${ext}",
+      "packageName": "obsydyn-lite"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

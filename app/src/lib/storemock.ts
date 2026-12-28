@@ -127,7 +127,7 @@ export function storeMock(cmd: string, a: Record<string, any>): unknown {
       const it = item(g), genres = g[4].split(',')
       const d: StoreDetails = {
         about: ABOUT[genres[0]] + ' ' + (ABOUT[genres[1]] ?? ''), genres, developers: ['Studio North'], released: g[7] < 0 ? 'Coming soon' : new Date(Date.now() - g[7] * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-        metacritic: g[5] ? g[5] - 8 : null, shots: SHOTS[g[0]] ?? [], thumbs: (SHOTS[g[0]] ?? []).map(f => f.replace('.1920x1080', '.600x338')), movie_thumb: null, achievements: 24 + (g[0] % 50), age: g[5] > 90 ? 'PEGI 16' : 'PEGI 12', dlc: g[0] % 3, trailer: null, controller: g[5] ? 'full' : '', platforms: ['windows', ...(genres.includes('Indie') ? ['linux'] : [])],
+        metacritic: g[5] ? g[5] - 8 : null, shots: SHOTS[g[0]] ?? [], thumbs: (SHOTS[g[0]] ?? []).map(f => f.replace('.1920x1080', '.600x338')), movie_thumb: null, achievements: 24 + (g[0] % 50), age: g[5] > 90 ? 'PEGI 16' : 'PEGI 12', dlc: g[0] % 3, trailer: (typeof location !== 'undefined' && location.search.includes('trailer')) ? 'https://cdn.akamai.steamstatic.com/steam/apps/256972298/movie480.mp4' : null, controller: g[5] ? 'full' : '', platforms: ['windows', ...(genres.includes('Indie') ? ['linux'] : [])],
         price: it.price, was: it.was, soon: g[7] < 0, cents: it.cents, off: g[3], modes: ['Single-player', ...(genres.includes('Indie') ? ['Co-op'] : [])],
       }
       return d

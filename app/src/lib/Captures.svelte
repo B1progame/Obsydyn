@@ -1,7 +1,7 @@
 <script lang="ts">
   import { locale } from './lang.svelte'
   import Icon from './Icon.svelte'
-  import { shots, loadShots, capture, toast } from './state.svelte'
+  import { shots, loadShots, capture, toast, openOv } from './state.svelte'
   import { api, type Shot, type ShareInfo } from './api'
   import { backHandlers } from './nav'
   let view = $state<Shot | null>(null)
@@ -25,6 +25,7 @@
 <section class="pg scroll">
   <div class="bar">
     <button class="btn primary" data-f data-default onclick={() => capture()}><Icon name="camera" size={24} />Take screenshot</button>
+    <button class="btn" data-f onclick={() => openOv('clipstudio')}><Icon name="film" size={24} />Cut and send clips</button>
     <button class="btn" data-f onclick={() => api.openScreenshots().catch(() => toast('Needs the Obsydyn app'))}><Icon name="folder" size={24} />Open the folder</button>
   </div>
   {#if !shots.list.length}

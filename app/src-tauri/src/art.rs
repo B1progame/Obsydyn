@@ -164,19 +164,80 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-/// The Steam app id of a game with exactly this name, from Steam's public store search (no key).
-/// Gives Steam's covers to Epic, GOG and Xbox games that are also sold on Steam.
-pub fn steam_find(title: &str) -> Option<String> {
+/// Whether a Steam page is this game: a game (no DLC, demo or soundtrack) with exactly this name, and, when the
+/// developer or publisher is known, one of the page's. No page is better than the page of another game.
+fn page_fits(data: &Value, want: &str, developer: &str) -> bool {
+    if data["type"].as_str() != Some("game") || data["name"].as_str().map(norm).as_deref() != Some(want) { return false }
+    let known: Vec<String> = developer.split([',', ';']).map(norm).filter(|d| d.len() >= 3).collect();
+    if known.is_empty() { return true }
+    let theirs: Vec<String> = ["developers", "publishers"].iter().flat_map(|k| data[*k].as_array().into_iter().flatten()).filter_map(|x| x.as_str().map(norm)).filter(|x| !x.is_empty()).collect();
+    theirs.is_empty() || theirs.iter().any(|t| known.iter().any(|k| t.contains(k.as_str()) || k.contains(t.as_str())))
+}
+
+/// The Steam ids Wikidata holds for the entries named exactly like the game.
+fn wikidata_appids(entities: &Value, want: &str) -> Vec<u64> {
+    entities["entities"].as_object().into_iter().flatten().filter(|(_, e)| {
+        let label = e["labels"]["en"]["value"].as_str().map(norm);
+        label.as_deref() == Some(want) || e["aliases"]["en"].as_array().into_iter().flatten().any(|a| a["value"].as_str().map(norm).as_deref() == Some(want))
+    }).flat_map(|(_, e)| e["claims"]["P1733"].as_array().into_iter().flatten())
+        .filter_map(|c| c["mainsnak"]["datavalue"]["value"].as_str().and_then(|v| v.parse().ok())).collect()
+}
+
+/// The Steam app id of this game, for games from other stores: from Steam's public store search, and for games
+/// Steam no longer sells (the search leaves those out, Rocket League for one) from Wikidata. Either way the Steam
+/// page itself must carry the same name. `Ok(None)` is a clean "not on Steam"; `Err` means the look failed.
+pub fn steam_find(title: &str, developer: &str) -> Result<Option<String>, String> {
     let want = norm(title);
-    if want.len() < 3 { return None }
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
+    if want.len() < 3 { return Ok(None) }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).user_agent("Obsydyn/0.2 (game launcher)").build();
+    let get = |url: String| -> Result<Value, String> { agent.get(&url).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string()) };
+    let fits = |id: u64| -> Result<bool, String> {
+        let v = get(format!("https://store.steampowered.com/api/appdetails?appids={id}&l=english"))?;
+        Ok(page_fits(&v[id.to_string().as_str()]["data"], &want, developer))
+    };
+    let plain: String = title.replace(['™', '®', '©'], "");
+    let term = enc(plain.trim());
     for cc in ["US", "DE"] {
-        let v: Value = agent.get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={cc}", enc(title))).call().ok()?.into_json().ok()?;
-        if let Some(id) = v["items"].as_array().into_iter().flatten().find(|i| i["type"] == "app" && i["name"].as_str().map(norm).as_deref() == Some(want.as_str())).and_then(|i| i["id"].as_u64()) {
-            return Some(id.to_string());
+        let v = get(format!("https://store.steampowered.com/api/storesearch/?term={term}&l=english&cc={cc}"))?;
+        for id in v["items"].as_array().into_iter().flatten().filter(|i| i["type"] == "app" && i["name"].as_str().map(norm).as_deref() == Some(want.as_str())).filter_map(|i| i["id"].as_u64()).take(3) {
+            if fits(id)? { return Ok(Some(id.to_string())) }
         }
     }
-    None
+    let found = get(format!("https://www.wikidata.org/w/api.php?action=wbsearchentities&search={term}&language=en&type=item&limit=7&format=json"))?;
+    let ids: Vec<&str> = found["search"].as_array().into_iter().flatten().filter_map(|x| x["id"].as_str()).collect();
+    if ids.is_empty() { return Ok(None) }
+    let entities = get(format!("https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=claims%7Clabels%7Caliases&languages=en&format=json", ids.join("%7C")))?;
+    for id in wikidata_appids(&entities, &want).into_iter().take(3) {
+        if fits(id)? { return Ok(Some(id.to_string())) }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::{norm, page_fits, wikidata_appids};
+    use serde_json::json;
+
+    #[test]
+    fn a_steam_page_counts_only_when_it_is_the_same_game() {
+        let page = json!({ "type": "game", "name": "Rocket League®", "developers": ["Psyonix LLC"], "publishers": ["Psyonix LLC"] });
+        let want = norm("Rocket League");
+        assert!(page_fits(&page, &want, "") && page_fits(&page, &want, "Psyonix"));
+        assert!(!page_fits(&page, &want, "Someone Else Games"), "another maker's game of the same name");
+        assert!(!page_fits(&page, &norm("Rocket League Sideswipe"), ""));
+        assert!(!page_fits(&json!({ "type": "dlc", "name": "Rocket League" }), &want, ""));
+        assert!(!page_fits(&json!(null), &want, ""));
+    }
+
+    #[test]
+    fn wikidata_gives_the_id_of_the_exact_name_only() {
+        let e = json!({ "entities": {
+            "Q1": { "labels": { "en": { "value": "Rocket League" } }, "claims": { "P1733": [{ "mainsnak": { "datavalue": { "value": "252950" } } }] } },
+            "Q2": { "labels": { "en": { "value": "Rocket League Sideswipe" } }, "claims": { "P1733": [{ "mainsnak": { "datavalue": { "value": "1" } } }] } },
+        } });
+        assert_eq!(wikidata_appids(&e, &norm("Rocket League")), vec![252950]);
+        assert!(wikidata_appids(&json!(null), "x").is_empty());
+    }
 }
 
 /// A cover from the web for games neither SteamGridDB nor Steam know: the box art from the game's

@@ -1,0 +1,8 @@
+{
+  "name": "obsydyn-engine",
+  "productName": "Obsydyn",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs"
+}

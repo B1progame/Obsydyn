@@ -60,6 +60,8 @@ pub fn is_enhanced_report(r: &[u8]) -> bool {
 pub static FULL_BT: AtomicBool = AtomicBool::new(false);
 pub static GAME_UP: AtomicBool = AtomicBool::new(false);
 pub static FRONT: AtomicBool = AtomicBool::new(false);
+/// Obsydyn itself wrote to (or read features from) a Bluetooth pad, which leaves it in full mode.
+pub static OURS: AtomicBool = AtomicBool::new(false);
 static SEEN: Mutex<Seen> = Mutex::new(Seen { bt: false, enhanced: false, addr: String::new() });
 
 #[derive(Default)]
@@ -82,17 +84,19 @@ pub struct BtStatus {
     pub full: bool,
     /// its address is known, so Obsydyn can disconnect it
     pub known: bool,
+    /// Obsydyn itself put it into full mode
+    pub ours: bool,
 }
 
 #[tauri::command(async)]
 pub fn pad_bt_status() -> BtStatus {
     let s = SEEN.lock().map(|s| (s.bt, s.enhanced, !s.addr.is_empty())).unwrap_or_default();
-    BtStatus { bt: s.0, enhanced: s.0 && s.1, full: FULL_BT.load(Ordering::Relaxed), known: s.2 }
+    BtStatus { bt: s.0, enhanced: s.0 && s.1, full: FULL_BT.load(Ordering::Relaxed), known: s.2, ours: OURS.load(Ordering::Relaxed) }
 }
 
 /// A game starts or ends (any way it started, also one Obsydyn only noticed).
 #[tauri::command(async)]
-pub fn pad_game_state(running: bool) { crate::pad::game_state(running) }
+pub fn pad_game_state(running: bool) { if !running { crate::steampad::release() } crate::pad::game_state(running) }
 
 // ------------------------------------------------------------------ the address
 

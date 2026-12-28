@@ -3,6 +3,7 @@
 
 import { api, type NewsItem } from './api'
 import type { Game } from './types'
+import { steamIdOf } from './steamid'
 
 export type Block = { kind: 'h' | 'h2' | 'p' | 'li' | 'img'; text: string }
 
@@ -18,7 +19,7 @@ export function newsFor(g: Game): Promise<NewsItem[]> {
       if (g.source === 'minecraft_java' || g.source === 'minecraft_bedrock' || /minecraft/i.test(g.title)) {
         try { return [await api.minecraftLatest()] } catch { return [] }
       }
-      const appid = g.source === 'steam' ? g.native_id : await api.steamFind(g.title).catch(() => null)
+      const appid = await steamIdOf(g)
       if (!appid) return []
       return api.steamNews(String(appid), 8).catch(() => [])
     })())
@@ -66,4 +67,12 @@ export function blocks(body: string): Block[] {
 /** The first plain sentence of an article, for a card. */
 export function teaser(body: string) {
   return blocks(body).find(b => b.kind === 'p')?.text.slice(0, 160) ?? ''
+}
+
+const stored = (s: string): string[] => { try { return JSON.parse(s) } catch { return [] } }
+/** A player's view of a game's news: hidden sources left out, and whether the newest one is still unread. */
+export function forReader(items: NewsItem[], newsOff: string, newsRead: string) {
+  const off = new Set(stored(newsOff)), read = new Set(stored(newsRead))
+  const shown = items.filter(n => !off.has(n.feed))
+  return { latest: shown[0], items: shown, unread: !!shown[0] && !read.has(shown[0].url || shown[0].title) }
 }

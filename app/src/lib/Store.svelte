@@ -111,6 +111,8 @@
         <button class="feat" data-f data-default data-hint="card" data-wished={wishHero} onclick={() => openItem(feat)} onoptions={() => toggleWish(feat)}>
           {#key feat.id}
             <div class="slide">
+              <!-- the small header is there at once and stays under the large picture while that loads -->
+              <img class="bg" src={feat.img} alt="" draggable="false" />
               <img class="bg" src={heroBad ? feat.img : feat.hero} alt="" onerror={() => (heroBad = true)} draggable="false" />
               {#if featTrailer}<div class="mov"><Trailer control={false} src={featTrailer} delay={1500} loop={false} onplay={() => clearTimeout(timer)} onended={() => next(10000)} /></div>{/if}
             </div>

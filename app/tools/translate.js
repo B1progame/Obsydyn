@@ -2,6 +2,12 @@
 // is wrapped in tr(), with the English text itself as the key. "Playing for {mins} min" becomes the key
 // "Playing for {0} min". Put data-raw on an element whose text must never be translated.
 import { parse } from 'svelte/compiler'
+import { languages, DIR } from './langcheck.mjs'
+
+// the list of languages is made from the files in src/lang, so adding one needs no code
+// where lang.svelte lies, seen from a component (also one in a folder below src/lib)
+const langFrom = id => { const inSrc = id.split('/src/').pop().split('/'); if (inSrc[0] !== 'lib') return './lib'; return inSrc.length > 2 ? '../'.repeat(inSrc.length - 2).slice(0, -1) : '.' }
+const LIST = 'virtual:languages'
 
 const ATTRS = ['placeholder', 'aria-label']
 const letters = s => /[A-Za-zÀ-ÿ]{2}/.test(s)
@@ -50,12 +56,19 @@ export function visit(code, edit) {
 export default function translate() {
   return {
     name: 'obsydyn-translate', enforce: 'pre',
+    resolveId(id) { if (id === LIST) return '\0' + LIST },
+    load(id) {
+      if (id !== '\0' + LIST) return
+      // the files, not the folder: the dev server takes a watched path for an import, and a folder cannot be one
+      for (const l of languages()) this.addWatchFile(`${DIR}/${l.id}.json`)
+      return `export default ${JSON.stringify(languages())}`
+    },
     transform(code, id) {
       if (!/\/src\/.*\.svelte$/.test(id)) return
       const edits = []
       const ast = visit(code, (start, end, text) => edits.push({ start, end, text }))
       if (!edits.length) return
-      const imp = `import { tr as __tr, tf as __tf, raw as __raw } from '${id.endsWith('/src/App.svelte') ? './lib' : '.'}/lang.svelte'\n`
+      const imp = `import { tr as __tr, tf as __tf, raw as __raw } from '${langFrom(id)}/lang.svelte'\n`
       if (ast.instance) edits.push({ start: ast.instance.content.start, end: ast.instance.content.start, text: '\n' + imp })
       edits.sort((a, b) => b.start - a.start)
       for (const e of edits) code = code.slice(0, e.start) + e.text + code.slice(e.end)

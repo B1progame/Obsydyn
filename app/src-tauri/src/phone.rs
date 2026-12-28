@@ -4,15 +4,15 @@
 //! phone becomes a real Xbox controller that Obsydyn and every game see; without it the phone still
 //! moves through Obsydyn's menus.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const PAGE: &str = include_str!("phone.html");
@@ -22,8 +22,11 @@ const PORT: u16 = 47800;
 pub struct PhoneInfo {
     pub url: String,
     pub qr: String,
-    /// a phone becomes a real controller (ViGEmBus is installed); otherwise it only moves through menus
+    /// a phone becomes a real controller (ViGEmBus is installed; Linux: /dev/uinput is open to us); otherwise it
+    /// only moves through menus
     pub pad: bool,
+    /// letters typed on the phone reach other programs (Linux needs wtype or xdotool for that)
+    pub types: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -40,6 +43,65 @@ struct Server {
     kick: Mutex<Vec<u32>>,
     /// which phone is the remote (touchpad, keyboard, keys outside the menus), see `Remote`
     remote: Mutex<Remote>,
+    /// wrong-key tries per address, see `Rate`
+    bad: Mutex<HashMap<IpAddr, Rate>>,
+}
+
+/// A small bucket: `burst` tries at once, then `per_sec` more each second.
+#[derive(Default)]
+struct Rate(Option<(Instant, f32)>);
+
+impl Rate {
+    fn left(&self, now: Instant, per_sec: f32, burst: f32) -> f32 {
+        self.0.map_or(burst, |(at, n)| (n + now.saturating_duration_since(at).as_secs_f32() * per_sec).min(burst))
+    }
+    fn take(&mut self, now: Instant, per_sec: f32, burst: f32) -> bool {
+        let n = self.left(now, per_sec, burst);
+        if n < 1.0 { return false }
+        self.0 = Some((now, n - 1.0));
+        true
+    }
+}
+
+/// Wrong keys from one address: 20 at once, then one every 3 seconds.
+const BAD_PER_SEC: f32 = 1.0 / 3.0;
+const BAD_BURST: f32 = 20.0;
+
+/// Only the home network (and this PC) is answered, whatever key is sent.
+fn home_peer(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),
+        IpAddr::V6(a) => match a.to_ipv4_mapped() {
+            Some(v4) => home_peer(IpAddr::V4(v4)),
+            None => a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
+        },
+    }
+}
+
+/// A browser names the page that opens the socket: only the page this server handed out may.
+fn origin_ok(origin: Option<&str>, host: Option<&str>) -> bool {
+    origin.map_or(true, |o| host.is_some_and(|h| o.strip_prefix("http://") == Some(h)))
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct PhoneGame { pub id: String, pub title: String }
+
+/// The games the playing profile can start right now, as the interface shows them. Only the remote phone sees them.
+static GAMES: Mutex<Vec<PhoneGame>> = Mutex::new(Vec::new());
+
+#[tauri::command(async)]
+pub fn phone_games(list: Vec<PhoneGame>) {
+    if let Ok(mut g) = GAMES.lock() {
+        *g = list.into_iter().take(5000).map(|x| PhoneGame { id: x.id, title: clean_text(&x.title, 100, false) }).collect();
+    }
+}
+
+/// What one search shows: every word of the query is in the title; at most 60, and whether there are more.
+fn find_games(all: &[PhoneGame], q: &str) -> (Vec<PhoneGame>, bool) {
+    let words: Vec<String> = q.to_lowercase().split_whitespace().map(String::from).collect();
+    let mut hits = all.iter().filter(|g| { let t = g.title.to_lowercase(); words.iter().all(|w| t.contains(w.as_str())) });
+    let list: Vec<PhoneGame> = hits.by_ref().take(60).cloned().collect();
+    (list, hits.next().is_some())
 }
 
 /// Who may use the remote: only phones of the profile that is playing on the PC right now (the one
@@ -147,17 +209,19 @@ pub fn qr_svg_h(text: &str) -> String {
 
 #[cfg(windows)]
 fn driver() -> bool { vigem_client::Client::connect().is_ok() }
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn driver() -> bool { crate::linuxpad::uinput_ok() }
+#[cfg(not(any(windows, target_os = "linux")))]
 fn driver() -> bool { false }
 
 /// Starts the server (once) and says how to reach it.
 pub fn start(app: AppHandle) -> Result<PhoneInfo, String> {
-    if let Some(s) = SERVER.get() { return Ok(PhoneInfo { url: s.url.clone(), qr: qr_svg(&s.url), pad: driver() }) }
+    if let Some(s) = SERVER.get() { return Ok(PhoneInfo { url: s.url.clone(), qr: qr_svg(&s.url), pad: driver(), types: crate::cursor::types_text() }) }
     let listener = (PORT..PORT + 20).find_map(|p| TcpListener::bind(("0.0.0.0", p)).ok()).ok_or("No free network port for the phone page")?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let key = random_key();
     let url = format!("http://{}:{port}/?k={key}", lan_ip());
-    let s = Arc::new(Server { key, url: url.clone(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default() });
+    let s = Arc::new(Server { key, url: url.clone(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default(), bad: Default::default() });
     let _ = SERVER.set(s.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -165,44 +229,77 @@ pub fn start(app: AppHandle) -> Result<PhoneInfo, String> {
             std::thread::spawn(move || { let _ = serve(stream, &s, &app); });
         }
     });
-    Ok(PhoneInfo { url: url.clone(), qr: qr_svg(&url), pad: driver() })
+    Ok(PhoneInfo { url: url.clone(), qr: qr_svg(&url), pad: driver(), types: crate::cursor::types_text() })
 }
 
-pub fn set_profiles(list: Value) { if let Some(s) = SERVER.get() { *s.profiles.lock().unwrap() = list } }
+pub fn set_profiles(list: Value) { if let Some(s) = SERVER.get() { *s.profiles.lock().unwrap_or_else(|e| e.into_inner()) = list } }
 
 /// The interface's answer to a join: ok, or why not (a wrong PIN).
-pub fn reply(id: u32, answer: Value) { if let Some(tx) = SERVER.get().and_then(|s| s.waiting.lock().unwrap().remove(&id)) { let _ = tx.send(answer); } }
+pub fn reply(id: u32, answer: Value) { if let Some(tx) = SERVER.get().and_then(|s| s.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)) { let _ = tx.send(answer); } }
 
 /// The profile that is playing on the PC now (its stable id and name), or none on "Who is playing?".
-pub fn set_active(id: Option<i64>, name: String) { if let Some(s) = SERVER.get() { s.remote.lock().unwrap().set_active(id.map(|i| (i, name))) } }
+pub fn set_active(id: Option<i64>, name: String) { if let Some(s) = SERVER.get() { s.remote.lock().unwrap_or_else(|e| e.into_inner()).set_active(id.map(|i| (i, name))) } }
 
-pub fn seats() -> Vec<PhoneSeat> { SERVER.get().map(|s| s.seats.lock().unwrap().values().cloned().collect()).unwrap_or_default() }
+pub fn seats() -> Vec<PhoneSeat> { SERVER.get().map(|s| s.seats.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()).unwrap_or_default() }
 
-pub fn kick(id: u32) { if let Some(s) = SERVER.get() { s.kick.lock().unwrap().push(id) } }
+pub fn kick(id: u32) { if let Some(s) = SERVER.get() { s.kick.lock().unwrap_or_else(|e| e.into_inner()).push(id) } }
 
 fn key_ok(s: &Server, path: &str) -> bool { path.split(['?', '&']).any(|p| p.strip_prefix("k=").is_some_and(|k| k == s.key)) }
 
 fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), String> {
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    let peer = stream.peer_addr().map_err(|e| e.to_string())?.ip();
+    if !home_peer(peer) { return Err("not from the home network".into()) }
     let mut head = [0u8; 2048];
     let n = stream.peek(&mut head).map_err(|e| e.to_string())?;
     let req = String::from_utf8_lossy(&head[..n]).to_string();
     let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+    // too many wrong keys from this address: nothing is answered for a while (captures have their own token)
+    if !path.starts_with("/share/") && !path.starts_with("/pics") {
+        let mut bad = s.bad.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        if bad.len() > 512 { bad.retain(|_, r| r.left(now, BAD_PER_SEC, BAD_BURST) < BAD_BURST) }
+        if key_ok(s, &path) { if bad.get(&peer).is_some_and(|r| r.left(now, BAD_PER_SEC, BAD_BURST) < 1.0) { return Err("too many tries".into()) } }
+        else if !bad.entry(peer).or_default().take(now, BAD_PER_SEC, BAD_BURST) { return Err("too many tries".into()) }
+    }
+    // the own-pictures page has its own one-time token (and may only add)
+    if path.starts_with("/pics") {
+        if !crate::pics::knows(&path) {
+            let mut bad = s.bad.lock().unwrap_or_else(|e| e.into_inner());
+            if !bad.entry(peer).or_default().take(Instant::now(), BAD_PER_SEC, BAD_BURST) { return Err("too many tries".into()) }
+        }
+        stream.set_read_timeout(Some(Duration::from_secs(20))).ok();
+        crate::pics::serve(&mut stream);
+        return Ok(());
+    }
     if !req.to_ascii_lowercase().contains("upgrade: websocket") {
         let mut sink = vec![0u8; n];
         let _ = stream.read(&mut sink);
         if let Some(tok) = path.strip_prefix("/share/") { crate::share::serve(&mut stream, tok.split(['?', '#']).next().unwrap_or("")); return Ok(()) }
+        // a clip cut for this phone: the token alone is not enough, the pairing key is asked too
+        if let Some(tok) = path.strip_prefix("/clip/") {
+            let tok = tok.split(['?', '#']).next().unwrap_or("");
+            if key_ok(s, &path) && crate::clipedit::offered(tok) { crate::share::serve_bound(&mut stream, tok); return Ok(()) }
+        }
         let (code, kind, body) = if path.starts_with("/?") && key_ok(s, &path) { ("200 OK", "text/html; charset=utf-8", PAGE.to_string()) }
             else { ("403 Forbidden", "text/plain", "Scan the QR code on the TV again.".to_string()) };
         let _ = write!(stream, "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
         return Ok(());
     }
     if !path.starts_with("/ws") || !key_ok(s, &path) { return Err("wrong key".into()) }
-    let mut ws = tungstenite::accept(stream).map_err(|e| e.to_string())?;
+    use tungstenite::handshake::server::{ErrorResponse, Request, Response};
+    let check = |req: &Request, res: Response| {
+        let h = |n: &str| req.headers().get(n).and_then(|v| v.to_str().ok());
+        if origin_ok(h("origin"), h("host")) { return Ok(res) }
+        let mut no = ErrorResponse::new(None);
+        *no.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
+        Err(no)
+    };
+    let mut ws = tungstenite::accept_hdr(stream, check).map_err(|e| e.to_string())?;
     ws.get_mut().set_read_timeout(Some(Duration::from_millis(250))).ok();
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let send = |ws: &mut tungstenite::WebSocket<TcpStream>, v: Value| ws.send(tungstenite::Message::Text(v.to_string()));
-    send(&mut ws, json!({ "t": "hello", "profiles": *s.profiles.lock().unwrap(), "pad": driver() })).map_err(|e| e.to_string())?;
+    send(&mut ws, json!({ "t": "hello", "profiles": *s.profiles.lock().unwrap_or_else(|e| e.into_inner()), "pad": driver() })).map_err(|e| e.to_string())?;
     stream_nodelay(&ws);
     let mut pad = Pad::default();
     let mut touchpad = crate::cursor::Session::default();
@@ -213,9 +310,12 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
     let mut asked = false;
     let mut last: Option<Status> = None;
     let mut field_seen: (u64, bool) = (0, false);
+    let mut file_seen = String::new();
+    let mut round_seen = 0u64;
+    let (mut searches, mut starts) = (Rate::default(), Rate::default());
     let mut answer: Option<std::sync::mpsc::Receiver<Value>> = None;
     loop {
-        if s.kick.lock().unwrap().contains(&id) { let _ = send(&mut ws, json!({ "t": "bye" })); break }
+        if s.kick.lock().unwrap_or_else(|e| e.into_inner()).contains(&id) { let _ = send(&mut ws, json!({ "t": "bye" })); break }
         if let Some(rx) = &answer {
             if let Ok(a) = rx.try_recv() {
                 answer = None;
@@ -223,10 +323,11 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                     joined = true;
                     account = a["id"].as_i64();
                     let seat = PhoneSeat { id, name: a["name"].as_str().unwrap_or("Guest").into(), color: a["color"].as_str().unwrap_or("#7aa2ff").into(), device: a["device"].as_str().unwrap_or("Phone").into() };
-                    let player = { let mut seats = s.seats.lock().unwrap(); seats.insert(id, seat.clone()); player_number(seats.keys().copied(), id) };
+                    let player = { let mut seats = s.seats.lock().unwrap_or_else(|e| e.into_inner()); seats.insert(id, seat.clone()); player_number(seats.keys().copied(), id) };
                     pad.plug();
                     let _ = app.emit("phone-seats", seats());
                     let _ = send(&mut ws, json!({ "t": "joined", "name": seat.name, "color": seat.color, "pad": pad.real(), "player": player, "kc": crate::kidtime::is_parent(app, account) }));
+                    let _ = send(&mut ws, crate::phoneprices::message(account));
                 } else {
                     wrong += 1;
                     let _ = send(&mut ws, json!({ "t": "denied", "why": a["why"] }));
@@ -236,7 +337,7 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
         }
         // the remote moved (another phone, another profile playing): tell this phone, and let go of anything held
         if asked {
-            let st = s.remote.lock().unwrap().status(id, account);
+            let st = s.remote.lock().unwrap_or_else(|e| e.into_inner()).status(id, account);
             if last.as_ref() != Some(&st) {
                 if last == Some(Status::On) { touchpad.release() }
                 let (state, name) = match &st { Status::On => ("on", String::new()), Status::Guest => ("guest", String::new()), Status::Nobody => ("nobody", String::new()), Status::Other(n) => ("other", n.clone()), Status::Lost => ("lost", String::new()) };
@@ -244,9 +345,13 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                 last = Some(st);
             }
         }
+        // a clip the TV offers to this profile's phone
+        if joined { if let Some(m) = crate::clipedit::phone_message(account, &mut file_seen) { let _ = send(&mut ws, m); } }
+        // a game round that starts soon
+        if joined { if let Some(m) = crate::phoneprices::round_message(account, &mut round_seen, obsydyn_core::store::unix_now() as i64 * 1000) { let _ = send(&mut ws, m); } }
         // the TV's text field, for the phone that holds the remote
         if joined {
-            let rem = s.remote.lock().unwrap().is(id);
+            let rem = s.remote.lock().unwrap_or_else(|e| e.into_inner()).is(id);
             let ver = FIELD.lock().map(|f| f.0).unwrap_or(0);
             if (ver, rem) != field_seen {
                 field_seen = (ver, rem);
@@ -254,14 +359,15 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                 let _ = send(&mut ws, match f { Some((title, value)) => json!({ "t": "field", "open": true, "title": title, "value": value }), None => json!({ "t": "field", "open": false }) });
             }
         }
-        let is_remote = || s.remote.lock().unwrap().is(id);
+        // with Obsydyn closed the phone moves no pointer and types nothing on the desktop
+        let is_remote = || crate::gate::main_alive(app) && s.remote.lock().unwrap_or_else(|e| e.into_inner()).is(id);
         match ws.read() {
             Ok(tungstenite::Message::Text(t)) => {
                 let Ok(m) = serde_json::from_str::<Value>(&t) else { continue };
                 match m["t"].as_str().unwrap_or("") {
                     "join" if !joined && answer.is_none() => {
                         let (tx, rx) = channel();
-                        s.waiting.lock().unwrap().insert(id, tx);
+                        s.waiting.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
                         answer = Some(rx);
                         let _ = app.emit("phone-join", json!({ "id": id, "profile": m["profile"], "pin": m["pin"], "device": m["device"] }));
                     }
@@ -274,14 +380,29 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
                         }
                     }
                     // time codes, the lock and waking the PC: only the family manager's phone (joined with the PIN)
+                    "kc_report" if joined && crate::kidtime::is_parent(app, account) => { let r = crate::parentrep::phone_report(app, account); let _ = send(&mut ws, r); }
                     "kc_state" | "kc_new" | "kc_revoke" | "kc_unlock" | "kc_lock" | "kc_end" | "kc_wake" if joined => { let r = crate::kidtime::phone(app, account, &m); let _ = send(&mut ws, r); }
-                    "remote" if joined => { s.remote.lock().unwrap().ask(id, account); asked = true; }
+                    "remote" if joined => { s.remote.lock().unwrap_or_else(|e| e.into_inner()).ask(id, account); asked = true; }
                     "key" if joined && is_remote() => { let k = m["k"].as_str().unwrap_or(""); if !crate::cursor::route_key(app, k) { let _ = app.emit("phone-key", k); } }
                     "text" if joined && is_remote() => { let v = m["v"].as_str().unwrap_or(""); if !touchpad.route_text(app, v) { let _ = app.emit("phone-text", v); } }
                     // typing into the TV's text field, and its Enter
                     "ftext" | "fsubmit" if joined && is_remote() && FIELD.lock().map(|f| f.1.is_some()).unwrap_or(false) => {
                         let v = clean_text(m["v"].as_str().unwrap_or(""), 400, false);
                         let _ = app.emit("phone-field", json!({ "v": v, "submit": m["t"] == "fsubmit" }));
+                    }
+                    // the games list and starting one, for the remote phone only; the interface starts it the usual way
+                    "games" if joined && is_remote() && searches.take(Instant::now(), 8.0, 16.0) => {
+                        let q = clean_text(m["q"].as_str().unwrap_or(""), 60, false);
+                        let (list, more) = find_games(&GAMES.lock().unwrap_or_else(|e| e.into_inner()), &q);
+                        let _ = send(&mut ws, json!({ "t": "games", "q": q, "list": list, "more": more }));
+                    }
+                    "play" if joined && is_remote() && starts.take(Instant::now(), 0.5, 1.0) => {
+                        let want = m["id"].as_str().unwrap_or("");
+                        let hit = GAMES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|g| g.id == want).cloned();
+                        if let Some(g) = hit {
+                            let _ = app.emit("phone-play", &g.id);
+                            let _ = send(&mut ws, json!({ "t": "playing", "title": g.title }));
+                        }
                     }
                     // a spoken search from the phone's browser (its own speech recognition): Find and Voice take the text
                     "voice" if joined && is_remote() => {
@@ -300,10 +421,10 @@ fn serve(mut stream: TcpStream, s: &Arc<Server>, app: &AppHandle) -> Result<(), 
             Err(_) => break,
         }
     }
-    s.waiting.lock().unwrap().remove(&id);
-    s.remote.lock().unwrap().release(id);
-    s.kick.lock().unwrap().retain(|k| *k != id);
-    if s.seats.lock().unwrap().remove(&id).is_some() { let _ = app.emit("phone-seats", seats()); }
+    s.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+    s.remote.lock().unwrap_or_else(|e| e.into_inner()).release(id);
+    s.kick.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| *k != id);
+    if s.seats.lock().unwrap_or_else(|e| e.into_inner()).remove(&id).is_some() { let _ = app.emit("phone-seats", seats()); }
     Ok(())
 }
 
@@ -312,11 +433,21 @@ fn player_number(ids: impl Iterator<Item = u32>, id: u32) -> u32 { ids.filter(|k
 
 fn stream_nodelay(ws: &tungstenite::WebSocket<TcpStream>) { let _ = ws.get_ref().set_nodelay(true); }
 
-/// The virtual controller of one phone (Windows, with ViGEmBus); nothing elsewhere.
+/// The virtual controller of one phone (Windows: ViGEmBus, Linux: uinput), removed when the phone leaves.
 #[derive(Default)]
 struct Pad {
     #[cfg(windows)]
     target: Option<vigem_client::Xbox360Wired<vigem_client::Client>>,
+    #[cfg(target_os = "linux")]
+    target: Option<crate::linuxpad::Virtual>,
+}
+
+/// The phone page's seven numbers as a controller's state.
+#[cfg(any(target_os = "linux", test))]
+fn phone_state(s: &[i64; 7]) -> crate::remap::XState {
+    let ax = |v: i64| v.clamp(-32767, 32767) as i16;
+    let pull = |v: i64| v.clamp(0, 255) as u8;
+    crate::remap::XState { buttons: s[0] as u16, lx: ax(s[1]), ly: ax(s[2]), rx: ax(s[3]), ry: ax(s[4]), lt: pull(s[5]), rt: pull(s[6]) }
 }
 
 impl Pad {
@@ -326,11 +457,13 @@ impl Pad {
         let mut t = vigem_client::Xbox360Wired::new(c, vigem_client::TargetId::XBOX360_WIRED);
         if t.plugin().is_ok() && t.wait_ready().is_ok() { self.target = Some(t) }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    fn plug(&mut self) { self.target = crate::linuxpad::Virtual::plain() }
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn plug(&mut self) {}
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn real(&self) -> bool { self.target.is_some() }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn real(&self) -> bool { false }
     /// buttons (XInput bits), left x/y, right x/y (-32767..32767, up is plus), triggers (0..255).
     /// False when there is no virtual controller, so the interface takes the input instead.
@@ -341,7 +474,13 @@ impl Pad {
         let g = vigem_client::XGamepad { buttons: vigem_client::XButtons { raw: s[0] as u16 }, thumb_lx: ax(s[1]), thumb_ly: ax(s[2]), thumb_rx: ax(s[3]), thumb_ry: ax(s[4]), left_trigger: s[5].clamp(0, 255) as u8, right_trigger: s[6].clamp(0, 255) as u8 };
         t.update(&g).is_ok()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    fn update(&mut self, s: &[i64; 7]) -> bool {
+        let Some(t) = self.target.as_mut() else { return false };
+        t.update(&phone_state(s));
+        true
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn update(&mut self, _s: &[i64; 7]) -> bool { false }
 }
 
@@ -355,6 +494,12 @@ impl Drop for Pad {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phones_numbers_become_a_controller() {
+        let s = phone_state(&[4096, -40000, 32767, 5, -5, 300, -1]);
+        assert_eq!(s, crate::remap::XState { buttons: 4096, lx: -32767, ly: 32767, rx: 5, ry: -5, lt: 255, rt: 0 });
+    }
     #[test]
     fn keys_are_long_and_different() {
         let (a, b) = (random_key(), random_key());
@@ -363,7 +508,7 @@ mod tests {
     }
     #[test]
     fn only_the_right_key_opens() {
-        let s = Server { key: "abc".into(), url: String::new(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default() };
+        let s = Server { key: "abc".into(), url: String::new(), profiles: Mutex::new(json!([])), waiting: Default::default(), seats: Default::default(), kick: Default::default(), remote: Default::default(), bad: Default::default() };
         assert!(key_ok(&s, "/?k=abc"));
         assert!(key_ok(&s, "/ws?x=1&k=abc"));
         assert!(!key_ok(&s, "/?k=abcd"));
@@ -477,13 +622,13 @@ mod tests {
     #[test]
     fn the_text_field_counter_only_moves_on_a_change() {
         phone_field(true, "Name".into(), "a".into());
-        let v1 = FIELD.lock().unwrap().0;
+        let v1 = FIELD.lock().unwrap_or_else(|e| e.into_inner()).0;
         phone_field(true, "Name".into(), "a".into());
-        assert_eq!(FIELD.lock().unwrap().0, v1);
+        assert_eq!(FIELD.lock().unwrap_or_else(|e| e.into_inner()).0, v1);
         phone_field(true, "Name".into(), "ab".into());
-        assert_eq!(FIELD.lock().unwrap().0, v1 + 1);
+        assert_eq!(FIELD.lock().unwrap_or_else(|e| e.into_inner()).0, v1 + 1);
         phone_field(false, String::new(), String::new());
-        assert!(FIELD.lock().unwrap().1.is_none());
+        assert!(FIELD.lock().unwrap_or_else(|e| e.into_inner()).1.is_none());
     }
     #[test]
     fn player_numbers_follow_the_order_of_joining() {
@@ -495,7 +640,7 @@ mod tests {
     #[test]
     fn the_page_speaks_the_protocol_the_server_reads() {
         // every message the page sends must be one the server handles, and the page must stay one self-contained file
-        for m in ["\"join\"", "t: 'pad'", "t: 'key'", "t: 'mv'", "t: 'click'", "t: 'btn'", "t: 'scroll'", "t: 'type'", "t: 'mode'", "t: 'remote'", "t: 'ftext'", "t: 'fsubmit'", "t: 'voice'"] {
+        for m in ["\"join\"", "t: 'pad'", "t: 'key'", "t: 'mv'", "t: 'click'", "t: 'btn'", "t: 'scroll'", "t: 'type'", "t: 'mode'", "t: 'remote'", "t: 'ftext'", "t: 'fsubmit'", "t: 'voice'", "t: 'games'", "t: 'play'"] {
             let m = m.replace("\"join\"", "t: 'join'");
             assert!(PAGE.contains(&m), "{m}");
         }
@@ -528,6 +673,43 @@ mod tests {
             assert_eq!(got, text);
         }
         assert!(qr_svg_h("x").contains("<svg"));
+    }
+    #[test]
+    fn only_the_home_network_is_answered() {
+        for ok in ["127.0.0.1", "192.168.1.20", "10.0.0.5", "172.16.4.1", "169.254.1.1", "::1", "fe80::1", "fd00::2", "::ffff:192.168.0.9"] {
+            assert!(home_peer(ok.parse().unwrap()), "{ok}");
+        }
+        for no in ["8.8.8.8", "100.64.0.1", "172.32.0.1", "2001:db8::1", "::ffff:8.8.8.8"] {
+            assert!(!home_peer(no.parse().unwrap()), "{no}");
+        }
+    }
+    #[test]
+    fn the_socket_only_takes_its_own_page() {
+        let host = Some("192.168.1.2:47800");
+        assert!(origin_ok(None, host));
+        assert!(origin_ok(Some("http://192.168.1.2:47800"), host));
+        assert!(!origin_ok(Some("http://evil.example"), host));
+        assert!(!origin_ok(Some("null"), host));
+        assert!(!origin_ok(Some("http://192.168.1.2:47800"), None));
+    }
+    #[test]
+    fn tries_run_out_and_come_back() {
+        let (mut r, t) = (Rate::default(), Instant::now());
+        assert!((0..3).all(|_| r.take(t, 1.0, 3.0)));
+        assert!(!r.take(t, 1.0, 3.0));
+        assert!(r.take(t + Duration::from_secs(1), 1.0, 3.0));
+        assert!(!r.take(t + Duration::from_secs(1), 1.0, 3.0));
+    }
+    #[test]
+    fn games_are_found_by_every_word_and_cut_at_sixty() {
+        let g = |t: String| PhoneGame { id: t.clone(), title: t };
+        let mut all: Vec<PhoneGame> = (0..70).map(|i| g(format!("Game {i}"))).collect();
+        all.push(g("Hollow Skies".into()));
+        let (list, more) = find_games(&all, "");
+        assert!(list.len() == 60 && more);
+        let (list, more) = find_games(&all, "SKIES hol");
+        assert_eq!(list.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["Hollow Skies"]);
+        assert!(!more);
     }
     #[test]
     fn draws_a_qr_code() { assert!(qr_svg("http://192.168.1.2:47800/?k=x").contains("<svg")); }

@@ -74,6 +74,15 @@ fn take(f: &File) -> bool {
 
 static APP_LOCK: OnceLock<File> = OnceLock::new();
 
+
+/// Whether a recorder runs that stays after Obsydyn closes.
+pub fn stays(store: &Store) -> bool {
+    store.get_setting(None, "recorder").ok().flatten().as_deref() == Some("on") && data_dir().is_some_and(|d| running_pid(&d).is_some())
+}
+
+/// While Obsydyn stays without a window nothing in it counts play time, so the recorder takes over.
+pub fn release_app_lock() { if let Some(f) = APP_LOCK.get() { let _ = f.unlock(); } }
+
 /// Obsydyn (the window) says it is open: the recorder then waits. Held until the program ends; the system
 /// releases it by itself after a crash.
 pub fn hold_app_lock() {
@@ -181,20 +190,21 @@ pub fn plan(store: &Store) -> obsydyn_core::Result<Plan> {
 }
 
 /// The folders of the installed games of the library (a game never opened in Obsydyn is in the list once a
-/// scan found it).
-fn folders_of(store: &Store) -> Vec<(String, PathBuf)> {
-    store.list_games().unwrap_or_default().into_iter()
-        .filter(|g| g.installed && !g.id.0.starts_with("app:"))
-        .flat_map(|g| crate::game_watch_folders(&g).into_iter().map(move |d| (g.id.0.clone(), d)))
-        .filter(|(_, d)| d.components().count() >= 4)
-        .collect()
+/// scan found it), and every game's id and title for what a folder cannot tell.
+fn library_of(store: &Store) -> (Vec<(String, PathBuf)>, Vec<(String, String)>) {
+    let games = store.list_games().unwrap_or_default();
+    (crate::playwatch::watch_folders(&games), games.into_iter().map(|g| (g.id.0, g.title)).collect())
 }
 
 struct Rec {
     tracker: Tracker,
     scanner: Scanner,
     folders: Vec<(String, PathBuf)>,
+    games: Vec<(String, String)>,
+    watcher: crate::playwatch::Watcher,
     folders_at: i64,
+    /// when the launchers' totals were last noted
+    noted_at: i64,
     merged_at: i64,
     /// the sessions were adopted since the app last closed
     adopted: bool,
@@ -204,7 +214,7 @@ struct Rec {
 
 impl Rec {
     fn new() -> Rec {
-        Rec { tracker: Tracker::recorder(), scanner: Scanner::default(), folders: Vec::new(), folders_at: 0, merged_at: 0, adopted: false, scan: None, first: unix_now() }
+        Rec { tracker: Tracker::recorder(), scanner: Scanner::default(), watcher: Default::default(), folders: Vec::new(), games: Vec::new(), folders_at: 0, noted_at: 0, merged_at: 0, adopted: false, scan: None, first: unix_now() }
     }
 
     /// One look with what runs (`found`: game and the start of its oldest program). Pure of processes, so tests can
@@ -249,10 +259,14 @@ pub fn record_main() -> i32 {
     let _ = std::fs::write(dir.join("recorder.pid"), std::process::id().to_string());
     let db = dir.join("obsydyn.db");
     let mut rec = Rec::new();
+    // the time in programs (All apps) is its own clock, kept apart from the games' play time
+    { let (d, db) = (dir.clone(), db.clone()); std::thread::spawn(move || apps_clock(&d, &db)); }
     loop {
         let now = unix_now();
         let mut status = Status { pid: std::process::id(), looked: now, state: "preparing".into(), ..Default::default() };
         let mut pause = IDLE;
+        // Obsydyn was closed while a game ran: sound and HDR go back once that game is over
+        if !app_open(&dir) { crate::perf::restore_when_over(); }
         if app_open(&dir) {
             rec.resting();
             status.state = "waiting".into();
@@ -268,8 +282,11 @@ pub fn record_main() -> i32 {
                     return 0;
                 }
                 Ok(Plan::Record(profile)) => {
-                    if now - rec.folders_at >= 60 || rec.folders.is_empty() { rec.folders = folders_of(&store); rec.folders_at = now; }
-                    let found = rec.scanner.running_starts(&rec.folders);
+                    if now - rec.folders_at >= 60 || rec.games.is_empty() { (rec.folders, rec.games) = library_of(&store); rec.folders_at = now; }
+                    // once a day the launchers' totals are noted, so a year's start is known without the window open
+                    if now - rec.noted_at >= 86_400 && rec.tracker.active_games().is_empty() { let _ = crate::playimport::snapshot(&store); rec.noted_at = now; }
+                    let mut found = rec.scanner.running_starts(&rec.folders);
+                    rec.watcher.look(&rec.folders, &rec.games, &mut found);
                     if rec.look(&store, now, profile, &found).is_ok() {
                         status.state = "recording".into();
                         status.profile = profile;
@@ -286,6 +303,25 @@ pub fn record_main() -> i32 {
         write_json(&dir, "recorder.json", &status);
         maybe_scan(&mut rec, &dir, now);
         std::thread::sleep(Duration::from_secs(pause));
+    }
+}
+
+/// The time in programs while Obsydyn is closed: the program in front gets the seconds, as the app does while it is open.
+/// It rests while the app holds its lock (the app counts then), so nothing is counted twice, and it only writes to
+/// the table of program times, never to the plays of games.
+fn apps_clock(dir: &Path, db: &Path) {
+    let mut clock = crate::appsx::Clock::new();
+    let (mut last_prune, mut last_write) = (0i64, std::time::Instant::now());
+    loop {
+        std::thread::sleep(Duration::from_secs(2));
+        let open = app_open(dir);
+        if !open { clock.look() } else { clock.rest() }
+        if (open || last_write.elapsed() >= Duration::from_secs(30)) && !clock.pending().is_empty() {
+            last_write = std::time::Instant::now();
+            if let Ok(Some(store)) = Store::open_light(db) {
+                if let Ok(Plan::Record(p)) = plan(&store) { crate::appsx::write_time(&store, &ProfileId(p), clock.pending(), &mut last_prune); } else { clock.pending().clear() }
+            }
+        }
     }
 }
 

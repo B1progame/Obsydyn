@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PadBtn from './PadBtn.svelte'
   // Bluetooth, console style: your paired devices, the ones nearby, and one quick way to pair a controller:
   // pick which kind it is, see how to put it into pairing mode, and it pairs by itself when it shows up.
   import { onMount, onDestroy } from 'svelte'
@@ -31,7 +32,11 @@
   const hint = $derived(PAD_HINTS.find(h => h.id === wizKind) ?? PAD_HINTS[0])
 
   async function load(secs = 0) {
-    try { const r = await api.btInfo(secs); if (alive) info = r } catch (e) { if (alive && !info) toast(String(e)) }
+    try {
+      const r = await api.btInfo(secs)
+      // the quick answer (paired devices only) keeps the nearby ones the last scan found
+      if (alive) info = secs === 0 && info ? { ...r, devices: [...r.devices, ...info.devices.filter(o => !o.paired && !r.devices.some(n => n.id === o.id))] } : r
+    } catch (e) { if (alive && !info) toast(String(e)) }
   }
   // looks for nearby devices again and again while this screen is open and Bluetooth is on
   async function scanLoop() {
@@ -142,7 +147,7 @@
         </div>
       </div>
     {/if}
-    <div class="foot"><span><i>A</i> {tr('Select')}</span><span><i>Y</i> {tr('Options')}</span><span><i>B</i> {tr('Back')}</span></div>
+    <div class="foot"><span><PadBtn k="a" size={26} /> {tr('Select')}</span><span><PadBtn k="y" size={26} /> {tr('Options')}</span><span><PadBtn k="b" size={26} /> {tr('Back')}</span></div>
   </div>
 
   {#if sheet}
@@ -180,7 +185,7 @@
   .quick { height: auto; padding: 22px 30px; border-radius: 38px; justify-content: flex-start; gap: 22px; text-align: left; white-space: normal; font-size: 1.5rem; font-weight: 700; }
   .quick small { display: block; font-size: 1.0625rem; font-weight: 550; color: rgba(255, 255, 255, 0.8); margin-top: 3px; }
   .quick:focus small { color: var(--lg-sub); }
-  .list { display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 30px; margin: 0 -14px; }
+  .list { display: flex; flex-direction: column; gap: 10px; padding: 30px 34px 40px; margin: -24px -34px -10px; }
   .gap { margin-top: 18px; }
   .dev { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 16px; border-radius: 34px; font-size: 1.5rem; font-weight: 650; color: var(--ink); }
   .dev.cur:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
@@ -202,7 +207,6 @@
   .wm { font-size: 1.5rem; font-weight: 700; }
   .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot span { display: inline-flex; align-items: center; gap: 10px; }
-  .foot i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 750; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
   .sheet { position: absolute; inset: 0; z-index: 4; }
   .sc { width: 760px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
   .sacts { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }

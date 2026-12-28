@@ -171,7 +171,7 @@ pub struct StartOption {
 }
 
 fn lang_name(l: &str) -> &'static str {
-    match l { "de" => "german", "fr" => "french", "es" => "spanish", "it" => "italian", "pt" => "brazilian", "pl" => "polish", _ => "english" }
+    match l { "de" => "german", "fr" => "french", "es" => "spanish", "it" => "italian", "pt" => "brazilian", "pl" => "polish", "nl" => "dutch", "tr" => "turkish", "pt-BR" => "brazilian", _ => "english" }
 }
 
 fn os_ok(e: &LaunchEntry, os: &str) -> bool {
@@ -200,7 +200,7 @@ pub fn options_from(entries: &[LaunchEntry], lang: &str) -> Vec<StartOption> {
 #[tauri::command]
 pub async fn steam_start_options(appid: String, lang: String) -> Result<Vec<StartOption>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = crate::sources::steam_roots().into_iter().map(|r| r.join("appcache/appinfo.vdf")).find(|p| p.is_file()).ok_or("Steam's app info was not found")?;
+        let path = crate::sources::steam_roots().iter().find_map(|r| obsydyn_adapters::steam_meta::appinfo_path(r)).ok_or("Steam's app info was not found")?;
         let e = steam_meta::read_launch_entries(&path, &appid)?;
         Ok(options_from(&e, &lang))
     }).await.map_err(|e| e.to_string())?

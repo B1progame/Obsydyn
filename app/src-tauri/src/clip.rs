@@ -11,6 +11,14 @@ pub fn folder() -> PathBuf {
     std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default().join("Videos").join("Obsydyn")
 }
 
+/// The command line of Obsydyn's own recorder, as a pattern for `pkill -f`: it writes into Obsydyn's clip
+/// folder. Also inside the Flatpak of the recorder; the Flatpak wrapper itself does not match.
+#[cfg_attr(windows, allow(dead_code))]
+fn own_pattern(dir: &str) -> String {
+    let dir: String = dir.chars().flat_map(|c| if "\\^$.|?*+()[]{}".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
+    format!("^(/[^ ]*/)?gpu-screen-recorder .*-r 30 -o {dir}( |$)")
+}
+
 #[derive(Serialize, Default)]
 pub struct Status {
     /// "game-bar" or "gsr"
@@ -91,13 +99,31 @@ mod linux {
         args.extend(rest.iter().map(|s| s.to_string()));
         args.push(dir.to_string_lossy().into());
         if wayland { args.extend(["-restore-portal-session".into(), "yes".into()]) }
-        let child = obsydyn_core::host::command(&prog).args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        // in the Flatpak the recorder runs on the host: --watch-bus ends it there when Obsydyn is gone
+        let mut c = if obsydyn_core::host::in_flatpak() {
+            let mut c = std::process::Command::new("flatpak-spawn");
+            c.args(["--host", "--watch-bus", &prog]);
+            c
+        } else { obsydyn_core::host::command(&prog) };
+        let child = c.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
         *CHILD.lock().map_err(|e| e.to_string())? = Some(child);
         Ok(())
     }
 
+    fn signal(sig: &str) -> bool {
+        obsydyn_core::host::command("pkill").args([sig, "-f", "--", &own_pattern(&folder().to_string_lossy())]).status().map(|s| s.success()).unwrap_or(false)
+    }
+
+    /// Ends Obsydyn's recorder gently, so a file being written is complete; killed only if it stays.
     pub fn stop() {
-        if let Ok(mut c) = CHILD.lock() { if let Some(mut ch) = c.take() { let _ = ch.kill(); let _ = ch.wait(); } }
+        let Some(mut ch) = CHILD.lock().ok().and_then(|mut c| c.take()) else { return };
+        signal("-INT");
+        for _ in 0..30 {
+            if ch.try_wait().ok().flatten().is_some() { return }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = ch.kill();
+        let _ = ch.wait();
     }
 
     fn newest_since(dir: &std::path::Path, t: std::time::SystemTime) -> Option<PathBuf> {
@@ -108,9 +134,7 @@ mod linux {
     pub fn save() -> Result<String, String> {
         if !running() { start()?; return Err("The recorder just started. Play for a bit, then save again: it keeps the last 30 seconds from now on.".into()) }
         let t = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
-        // the inner process, whether started directly or inside the Flatpak (the Flatpak wrapper must not get the signal)
-        let sent = obsydyn_core::host::command("pkill").args(["-USR1", "-f", "^(/[^ ]*/)?gpu-screen-recorder "]).status().map(|s| s.success()).unwrap_or(false);
-        if !sent { return Err("Could not signal the recorder".into()) }
+        if !signal("-USR1") { return Err("Could not signal the recorder".into()) }
         for _ in 0..20 {
             std::thread::sleep(std::time::Duration::from_millis(500));
             if let Some(p) = newest_since(&folder(), t) { return Ok(p.to_string_lossy().into()) }
@@ -120,3 +144,14 @@ mod linux {
 }
 #[cfg(not(windows))]
 pub use linux::{save, start, status, stop};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_recorder_of_the_clip_folder_is_signalled() {
+        assert_eq!(own_pattern("/home/a.b/Videos/Obsydyn"), r"^(/[^ ]*/)?gpu-screen-recorder .*-r 30 -o /home/a\.b/Videos/Obsydyn( |$)");
+        assert!(own_pattern("/x (1)").contains(r"/x \(1\)"));
+    }
+}

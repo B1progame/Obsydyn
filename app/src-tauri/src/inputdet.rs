@@ -54,7 +54,7 @@ fn walk(root: &Path) -> Vec<(PathBuf, String, bool)> {
 }
 
 /// For each token whether it appears in the file (first `cap` bytes), reading in chunks.
-fn scan_file(path: &Path, tokens: &[&[u8]], cap: u64) -> Vec<bool> {
+pub(crate) fn scan_file(path: &Path, tokens: &[&[u8]], cap: u64) -> Vec<bool> {
     let mut found = vec![false; tokens.len()];
     let Ok(f) = std::fs::File::open(path) else { return found };
     let mut f = f.take(cap);
@@ -74,7 +74,7 @@ fn scan_file(path: &Path, tokens: &[&[u8]], cap: u64) -> Vec<bool> {
     found
 }
 
-const CAP: u64 = 320 << 20;
+pub(crate) const CAP: u64 = 320 << 20;
 
 /// Reads the game's folder. `quick` skips the byte search in the program (names only).
 pub fn detect(folder: &Path, quick: bool) -> Detect {

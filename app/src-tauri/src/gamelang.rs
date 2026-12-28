@@ -216,13 +216,15 @@ pub struct LangInfo {
 }
 
 fn setting(a: &App, k: &str) -> String { a.store.get_setting(None, k).ok().flatten().unwrap_or_default() }
+/// The app's language for games: without a region ("pt-BR" -> "pt"), English until one is chosen.
+fn app_lang(a: &App) -> String { let l = setting(a, "lang"); match l.split('-').next() { Some(x) if !x.is_empty() => x.to_string(), _ => "en".to_string() } }
 
 fn is_windows_on_linux(g: &obsydyn_core::Game) -> bool { !cfg!(windows) && g.exe.as_ref().map(|e| crate::proton::is_windows_program(e)).unwrap_or(false) }
 
 pub fn info_for(a: &App, g: &obsydyn_core::Game) -> LangInfo {
     let d = db();
     let chosen = setting(a, &format!("glang:{}", g.id.0));
-    let obsydyn = { let l = setting(a, "lang"); if l.is_empty() { "en".to_string() } else { l } };
+    let obsydyn = app_lang(a);
     let code = launch_code(&chosen, &obsydyn);
     let who = crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
     let steam_app = if g.source == obsydyn_core::Source::Steam { g.native_id.clone().filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())) } else { None };
@@ -264,22 +266,43 @@ pub fn info_for(a: &App, g: &obsydyn_core::Game) -> LangInfo {
 
 /// The code a launch uses for this game (for `LANG` under Proton), None when the game is left alone.
 pub fn code_for_launch(a: &App, game: &str) -> Option<String> {
-    let obs = { let l = setting(a, "lang"); if l.is_empty() { "en".to_string() } else { l } };
+    let obs = app_lang(a);
     launch_code(&setting(a, &format!("glang:{game}")), &obs)
 }
 
-/// The step before a start: the database's language method for the game, never fatal. Steam games are never touched.
-pub fn on_launch(a: &App, game: &str, spec: &mut LaunchSpec) {
+/// The language for one player and game: the player's choice for this game; else "off" when the game
+/// is switched off; else the player's language for every game (`glang_all`); else the game's own.
+pub fn choice_for(a: &App, game: &str, profile: i64) -> String {
+    let of = |k: &str| a.store.get_setting(Some(&obsydyn_core::ProfileId(profile)), k).ok().flatten().unwrap_or_default();
+    let own = of(&format!("glang:{game}"));
+    if !own.trim().is_empty() { return own }
+    let global = setting(a, &format!("glang:{game}"));
+    let all = of("glang_all");
+    if global.trim() == "off" || all.trim().is_empty() { global } else { all }
+}
+
+/// Like `code_for_launch`, for one player.
+pub fn code_for_profile(a: &App, game: &str, profile: i64) -> Option<String> {
+    let obs = app_lang(a);
+    launch_code(&choice_for(a, game, profile), &obs)
+}
+
+/// The step before a start: the database's language method for the game, never fatal.
+/// Steam games: only the player's own choice, only while Steam is closed (see `spielerspiel::steam_language`).
+pub fn on_launch(a: &App, game: &str, profile: i64, spec: &mut LaunchSpec) {
     let Ok(Some(g)) = a.store.get_game(&GameId(game.to_string())) else { return };
-    let folder = crate::game_folder(&g);
+
     let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
-    if link || g.source == obsydyn_core::Source::Steam { return }
-    let Some(code) = code_for_launch(a, game) else { return };
+    if g.source == obsydyn_core::Source::Steam { crate::spielerspiel::steam_language(a, &g, profile); return }
+    if link { return }
+    let Some(code) = code_for_profile(a, game, profile) else { return };
     let who = crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
     let d = db();
     let Some(e) = lookup(d, &who) else { return };
     let folder = crate::game_folder(&g);
-    let o = apply(e, d, &code, folder.as_deref(), &mut spec.args, &mut spec.env);
+    let file = (e.method == "config-key" && e.engine.is_empty()).then(|| find_file(e)).flatten();
+    let mut run = || apply(e, d, &code, folder.as_deref(), &mut spec.args, &mut spec.env);
+    let o = match &file { Some(f) => crate::zurueck::around(a, game, f, run), None => run() };
     if !o.files.is_empty() { crate::buttons_log_add(a, &o.files) }
     if let Some(why) = &o.refused { eprintln!("game language left alone for {}: {why}", g.title) }
     for p in &o.problems { eprintln!("game language: {p}") }

@@ -9,6 +9,7 @@ mod legendary;
 mod more;
 mod others;
 mod pc;
+pub mod allapps;
 pub mod pcapps;
 mod prism;
 mod recomp;
@@ -19,7 +20,7 @@ pub mod steam_meta;
 pub use addons::{expand_glob, load_addons, Addon, AddonAdapter};
 pub use fake::FakeAdapter;
 pub use launchers::{link_for, parse_bottle, AmazonAdapter, BattleNetAdapter, BottlesAdapter, EaAppAdapter, FolderLibraryAdapter, HumbleAdapter, ItchAdapter, MinigalaxyAdapter, MultiMcAdapter, RemotePlayAdapter, RetroArchAdapter, RiotAdapter, ROCKSTAR_PROGRAMS};
-pub use heroic::HeroicAdapter;
+pub use heroic::{heroic_denied, heroic_read, heroic_url, HeroicAdapter, HeroicGame};
 pub use legendary::LegendaryAdapter;
 pub use more::{parse_shortcuts, read_goggame, GogInfoAdapter, LutrisAdapter, SteamShortcutsAdapter};
 pub use others::{exec_parts, split_args, title_for, windows_suggestions, DesktopAdapter, GogGalaxyAdapter, Suggestion, UbisoftAdapter};
@@ -29,6 +30,7 @@ pub use prism::PrismAdapter;
 pub use recomp::{RecompAdapter, PORTS};
 pub use recomplauncher::{catalog_art, RecompLauncherAdapter};
 pub use steam::{steam_playtimes, SteamAdapter};
+pub mod shortcut;
 
 use obsydyn_core::run::LaunchSpec;
 use obsydyn_core::{Game, Source};
@@ -124,7 +126,7 @@ fn direct(game: &Game) -> Option<LaunchSpec> {
     let steam = game.source == Source::Steam;
     if steam && !cfg!(windows) { return None }
     // started through Steam or Lutris on purpose
-    if game.native_id.as_deref().is_some_and(|i| ["steamsc:", "lutris:", "battlenet:", "ea:", "amazon:", "itch:", "link:", "riot:", "bottles:", "multimc:", "pcapp:"].iter().any(|p| i.starts_with(p))) { return None }
+    if game.native_id.as_deref().is_some_and(|i| ["steamsc:", "lutris:", "battlenet:", "ea:", "amazon:", "itch:", "link:", "riot:", "bottles:", "multimc:", "pcapp:", "heroic:"].iter().any(|p| i.starts_with(p))) { return None }
     if !steam && !matches!(game.source, Source::Recomp | Source::Native | Source::Gog) { return None }
     let mut s = port_start(&dir).or_else(|| paradox_start(&dir)).or_else(|| beside_launcher(&dir, if steam { None } else { found }))?;
     if steam {
@@ -161,17 +163,15 @@ pub fn launch_spec(game: &Game) -> Option<LaunchSpec> {
 /// Epic, Xbox, Heroic) start them through their link, hidden, and Obsydyn follows the game itself.
 /// `skip_launcher`: start the real game behind a game's own launcher (see `direct`).
 pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> {
+    // a custom game added from an internet shortcut keeps the store's link instead of a program
+    if let Some(url) = game.exe.as_ref().and_then(|e| e.to_str()).filter(|u| shortcut::store_link(u)) { return Some(open_link(url.to_string(), game)) }
     if skip_launcher {
         if let Some(s) = direct(game) { return Some(s) }
     }
     let id = game.native_id.clone().unwrap_or_default();
     match game.source {
         // installed through Heroic: its link starts the game with the right Wine/Proton and sign-in
-        _ if id.starts_with("heroic:") => {
-            let mut p = id[7..].splitn(2, ':');
-            let (runner, app) = (p.next().unwrap_or_default(), p.next().unwrap_or_default());
-            Some(open_link(format!("heroic://launch/{runner}/{app}"), game))
-        }
+        _ if id.starts_with("heroic:") => Some(open_link(heroic_url(&id, true)?, game)),
         // a non-Steam game added to Steam: through Steam, with its controller setup (and Proton on Linux)
         _ if id.starts_with("steamsc:") => Some(open_link(format!("steam://rungameid/{}", &id[8..]), game)),
         _ if id.starts_with("lutris:") => {
@@ -311,7 +311,7 @@ mod tests {
     fn heroic_games_start_through_the_heroic_link() {
         let mut g = Game::new(Source::Epic, "Sugar", "Rocket League");
         g.native_id = Some("heroic:legendary:Sugar".into());
-        assert_eq!(launch_spec(&g).unwrap().args, vec!["heroic://launch/legendary/Sugar"]);
+        assert_eq!(launch_spec(&g).unwrap().args, vec!["heroic://launch/legendary/Sugar?gui=false"]);
     }
 
     #[test]

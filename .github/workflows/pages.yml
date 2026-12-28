@@ -99,7 +99,8 @@ jobs:
           put('data-date', date);
           s = s.replace(/<a [^>]*data-notes[^>]*>/g, tag => tag.replace(/href="[^"]*"/, 'href="' + r.html_url + '"'));
           for (const ext of ['setup.exe', '.appimage', '.deb', '.rpm', '.flatpak']) {
-            const a = r.assets.find(x => x.name.toLowerCase().endsWith(ext));
+            // Obsydyn Lite is its own program; these buttons are for the full app
+            const a = r.assets.find(x => !/^obsydyn[-._ ]lite/i.test(x.name) && x.name.toLowerCase().endsWith(ext));
             if (!a) continue; // that row keeps its link to the latest release page
             s = s.replace(new RegExp('<a [^>]*data-asset="' + esc(ext) + '"[^>]*>', 'g'), tag => tag.replace(/href="[^"]*"/, 'href="' + a.browser_download_url + '"'));
             put('data-size="' + esc(ext) + '"', Math.max(1, Math.round(a.size / 1e6)) + ' MB');
@@ -192,6 +193,10 @@ jobs:
             gh release download "$TAG" --pattern '*.flatpak' --dir bundle
             test "$(ls bundle/*.flatpak | wc -l)" -eq 1
             flatpak build-import-bundle --gpg-sign="$KEYID" --gpg-homedir="$GNUPGHOME" --update-appstream repo bundle/*.flatpak
+            # Obsydyn Lite has its own entry in the same repository (releases without it keep the one before)
+            if gh release download "$TAG" --pattern 'Obsydyn-Lite_*.lite-flatpak' --dir lite-bundle; then
+              flatpak build-import-bundle --gpg-sign="$KEYID" --gpg-homedir="$GNUPGHOME" --update-appstream repo lite-bundle/*.lite-flatpak
+            fi
           else
             echo "$TAG is already in the repository."
           fi

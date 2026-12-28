@@ -5,6 +5,9 @@ use sha2::{Digest, Sha256};
 
 const ITER: u32 = 60_000;
 pub const PIN_MARK: &str = "set";
+/// Stored (and listed) instead of a PIN that could not be brought back by a restore: no PIN opens it, an
+/// adult with a PIN has to set a new one.
+pub const PIN_LOCKED: &str = "locked";
 
 // ---- PIN hashing (PBKDF2-HMAC-SHA256) ----
 
@@ -59,6 +62,7 @@ pub fn hash_pin(pin: &str) -> String {
 
 /// A stored value is a salted hash, or (older versions) the PIN itself.
 pub fn verify_pin(stored: &str, pin: &str) -> bool {
+    if stored == PIN_LOCKED { return false }
     if !is_hashed(stored) { return same(stored.as_bytes(), pin.as_bytes()) }
     let mut p = stored.split('$');
     let (_, it, salt, want) = (p.next(), p.next(), p.next(), p.next());

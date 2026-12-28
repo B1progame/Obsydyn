@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   // Streaming, web apps and web games, opened in Obsydyn's own browser: fullscreen, no browser frame,
   // a small bar at the top (move to the top edge, or press Start).
   import Icon from './Icon.svelte'
@@ -35,8 +36,8 @@
   </div>
 
   <div class="note muted">
-    {#if gs('web_in', 'obsydyn') === 'system'}<span>Sites open in your usual browser (Settings, Network and devices).</span>{:else}<span>Opens fullscreen in Obsydyn. Press Start for back, reload and close.</span>{/if}
-    <span>Hold Esc or View to close a site. Y removes a site you added.</span>
+    {#if gs('web_in', 'obsydyn') === 'system'}<span>Sites open in your usual browser (Settings, Network and devices).</span>{:else}<span><HintText text="Opens fullscreen in Obsydyn. Press [menu] for back, reload and close." /></span>{/if}
+    <span><HintText text="Hold Esc or [view] to close a site. [y] removes a site you added." /></span>
   </div>
 </section>
 
@@ -67,8 +68,9 @@
   .card::after { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.18), transparent 55%), linear-gradient(0deg, rgba(0, 0, 0, 0.35), transparent 60%); }
   .big { position: absolute; z-index: 1; left: 26px; top: 26px; width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); }
   .ct { position: absolute; z-index: 1; left: 26px; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 1.5rem; font-weight: 750; letter-spacing: -0.01em; }
-  .ct b { font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ct small { font-size: 1rem; font-weight: 550; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ct b, .ct small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .ct b { font: inherit; }
+  .ct small { font-size: 1rem; font-weight: 550; color: rgba(255, 255, 255, 0.78); }
   .card:focus { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.6); }
   .mine { background: rgba(255, 255, 255, 0.07); }
   .add { border: 2px dashed rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.03); }

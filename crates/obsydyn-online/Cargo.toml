@@ -1,0 +1,32 @@
+[package]
+name = "obsydyn-online"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Client for Obsydyn Online: device linking, friends, presence and end-to-end encrypted chat"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ureq = { version = "2", features = ["json"] }
+tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+getrandom = "0.2"
+base64 = "0.22"
+sha2 = "0.11"
+hkdf = "0.13"
+chacha20poly1305 = "0.11"
+x25519-dalek = { version = "3", features = ["static_secrets", "zeroize"] }
+zeroize = "1"
+# explicit TLS setup for the WebSocket, with the same provider ureq uses
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "0.26"
+
+# the local channel to Obsydyn Lite (local.rs)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_Pipes"] }
+
+[dev-dependencies]
+sha2 = "0.11"
+
+# Remove this when the crate moves into the Obsydyn workspace.

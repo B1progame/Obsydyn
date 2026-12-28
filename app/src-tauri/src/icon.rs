@@ -26,6 +26,33 @@ pub fn main_exe(dir: &Path) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
+/// A program with only a small icon comes back as that icon alone on an empty 256 px canvas, and would look
+/// tiny among the others: the empty border is cut away then, so the icon fills its place.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn trimmed(width: u32, height: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+    let (mut x0, mut y0, mut x1, mut y1) = (width, height, 0, 0);
+    for y in 0..height {
+        for x in 0..width {
+            if rgba[((y * width + x) * 4 + 3) as usize] > 8 { x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x + 1); y1 = y1.max(y + 1); }
+        }
+    }
+    if x1 <= x0 || y1 <= y0 { return (width, height, rgba) }
+    // a square around what is drawn, with a little air; only worth it when the icon is clearly small
+    let side = (x1 - x0).max(y1 - y0) * 10 / 9;
+    if side * 10 >= width.max(height) * 7 { return (width, height, rgba) }
+    let (ox, oy) = (((x0 + x1) / 2) as i64 - side as i64 / 2, ((y0 + y1) / 2) as i64 - side as i64 / 2);
+    let mut out = vec![0u8; (side * side * 4) as usize];
+    for y in 0..side as i64 {
+        for x in 0..side as i64 {
+            let (sx, sy) = (ox + x, oy + y);
+            if sx < 0 || sy < 0 || sx >= width as i64 || sy >= height as i64 { continue }
+            let (from, to) = (((sy * width as i64 + sx) * 4) as usize, ((y * side as i64 + x) * 4) as usize);
+            out[to..to + 4].copy_from_slice(&rgba[from..from + 4]);
+        }
+    }
+    (side, side, out)
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 fn data_url(width: u32, height: u32, rgba: &[u8]) -> Option<String> {
     let mut out = Vec::new();
@@ -66,6 +93,7 @@ pub fn exe_icon(path: &Path) -> Option<String> {
             c.swap(0, 2);
             if !any_alpha { c[3] = 255 }
         }
+        let (w, h, px) = trimmed(w, h, px);
         data_url(w, h, &px)
     }
 }
@@ -87,6 +115,18 @@ mod tests {
         std::fs::write(t.path().join("bin/Game.exe"), vec![0u8; 5000]).unwrap();
         std::fs::write(t.path().join("Small.exe"), vec![0u8; 10]).unwrap();
         assert!(main_exe(t.path()).unwrap().ends_with("Game.exe"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_small_icon_on_an_empty_canvas_is_cut_free() {
+        let mut px = vec![0u8; 256 * 256 * 4];
+        for y in 112..144 { for x in 112..144 { px[(y * 256 + x) * 4 + 3] = 255; } }
+        let (w, h, out) = trimmed(256, 256, px);
+        assert!(w == h && (32..48).contains(&w) && out.len() == (w * h * 4) as usize, "{w}x{h}");
+        let full = vec![255u8; 256 * 256 * 4];
+        assert_eq!(trimmed(256, 256, full).0, 256);
+        assert_eq!(trimmed(4, 4, vec![0; 64]).0, 4);
     }
 
     #[cfg(windows)]

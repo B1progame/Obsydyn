@@ -143,8 +143,11 @@ mod imp {
     fn prop_bool(i: &DeviceInformation, k: &str) -> bool { prop(i, k).and_then(|p| p.GetBoolean().ok()).unwrap_or(false) }
     fn prop_u32(i: &DeviceInformation, k: &str) -> Option<u32> { prop(i, k).and_then(|p| p.GetUInt32().ok()) }
 
-    fn find() -> Vec<BtDevice> {
-        let aqs = format!("(System.Devices.Aep.ProtocolId:=\"{CLASSIC}\" OR System.Devices.Aep.ProtocolId:=\"{LE}\")");
+    /// `paired_only`: just what the system already knows (answers at once). Otherwise the system also looks for nearby
+    /// devices, which takes many seconds.
+    fn find(paired_only: bool) -> Vec<BtDevice> {
+        let mut aqs = format!("(System.Devices.Aep.ProtocolId:=\"{CLASSIC}\" OR System.Devices.Aep.ProtocolId:=\"{LE}\")");
+        if paired_only { aqs.push_str(" AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True") }
         let props: Vec<HSTRING> = ["System.Devices.Aep.IsPaired", "System.Devices.Aep.IsConnected", "System.Devices.Aep.DeviceAddress", "System.Devices.Aep.SignalStrength", "System.Devices.Aep.Bluetooth.Cod.Major", "System.Devices.Aep.Bluetooth.Cod.Minor"].iter().map(|s| HSTRING::from(*s)).collect();
         let iter = windows_collections::IIterable::<HSTRING>::from(props);
         let Ok(op) = DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(&HSTRING::from(aqs), &iter, DeviceInformationKind::AssociationEndpoint) else { return vec![] };
@@ -175,13 +178,14 @@ mod imp {
         v.into_iter().map(|(_, d)| d).collect()
     }
 
-    pub fn info(_scan_secs: u32) -> BtInfo {
+    /// scan_secs 0: the paired devices at once. More: the paired ones and the ones nearby (the interface asks in the background).
+    pub fn info(scan_secs: u32) -> BtInfo {
         let mut i = BtInfo::default();
         match radio() {
             Some(r) => { i.present = true; i.on = r.State().ok() == Some(RadioState::On) }
             None => return i,
         }
-        if i.on { i.devices = find(); order(&mut i.devices) }
+        if i.on { i.devices = find(scan_secs == 0); order(&mut i.devices) }
         i
     }
 

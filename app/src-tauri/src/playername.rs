@@ -3,7 +3,9 @@
 //!
 //! - Emulators (verified in each project's own source, see docs/research/player-name.md): RetroArch
 //!   (`netplay_nickname`), PPSSPP (`[SystemParam] NickName`), RPCS3 (`localusername`), Ryujinx
-//!   (`Profiles.json`) and melonDS (`Firmware.Username`).
+//!   (`Profiles.json`), melonDS (`Firmware.Username`) and GZDoom (`name` in `[<game>.Player]`).
+//! - A Windows program on Linux keeps its files inside its Proton/Wine prefix: they are looked for
+//!   there, never among the Linux files.
 //! - DRM-free games: `data/playername.json` names a settings file, key and length per game.
 //! - Account games (Steam, Epic, Xbox, Ubisoft): the account decides. Nothing is written.
 //! - Cracked or Steam-emulator folders are never touched, and show nothing.
@@ -207,15 +209,15 @@ pub fn restore_file(file: &Path) -> Result<(), String> {
 // ---- emulators ----
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Emu { RetroArch, Ppsspp, Rpcs3, Ryujinx, MelonDs }
+pub enum Emu { RetroArch, Ppsspp, Rpcs3, Ryujinx, MelonDs, GzDoom }
 
 impl Emu {
     pub fn label(self) -> &'static str {
-        match self { Emu::RetroArch => "RetroArch", Emu::Ppsspp => "PPSSPP", Emu::Rpcs3 => "RPCS3", Emu::Ryujinx => "Ryujinx", Emu::MelonDs => "melonDS" }
+        match self { Emu::RetroArch => "RetroArch", Emu::Ppsspp => "PPSSPP", Emu::Rpcs3 => "RPCS3", Emu::Ryujinx => "Ryujinx", Emu::MelonDs => "melonDS", Emu::GzDoom => "GZDoom" }
     }
     /// How many characters the system the emulator imitates keeps.
     pub fn max(self) -> usize {
-        match self { Emu::RetroArch => 32, Emu::Ppsspp => 20, Emu::Rpcs3 => 16, Emu::Ryujinx => 10, Emu::MelonDs => 10 }
+        match self { Emu::RetroArch => 32, Emu::Ppsspp => 20, Emu::Rpcs3 => 16, Emu::Ryujinx => 10, Emu::MelonDs => 10, Emu::GzDoom => 15 }
     }
 }
 
@@ -227,17 +229,32 @@ pub fn emulator_of(program: &Path) -> Option<Emu> {
     else if n.starts_with("rpcs3") { Some(Emu::Rpcs3) }
     else if n.starts_with("ryujinx") { Some(Emu::Ryujinx) }
     else if n.starts_with("melonds") { Some(Emu::MelonDs) }
+    else if n == "gzdoom" { Some(Emu::GzDoom) }
     else { None }
 }
 
 /// The emulator's file that holds the name: beside the program (portable) or in the usual place.
-pub fn locate(emu: Emu, program: Option<&Path>) -> Option<PathBuf> {
+pub fn locate(emu: Emu, program: Option<&Path>) -> Option<PathBuf> { locate_in(emu, program, None) }
+
+/// `prefix_user`: the Windows user folder inside the game's Proton/Wine prefix, for a Windows program
+/// on Linux. Then the files are looked for beside the program and inside that folder.
+pub fn locate_in(emu: Emu, program: Option<&Path>, prefix_user: Option<&Path>) -> Option<PathBuf> {
     let dir = program.and_then(|p| p.parent()).map(|p| p.to_path_buf());
-    let home = crate::sources::home();
-    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+    let home = prefix_user.map(Path::to_path_buf).unwrap_or_else(crate::sources::home);
+    let appdata = match prefix_user { Some(u) => Some(u.join("AppData/Roaming")), None => std::env::var_os("APPDATA").map(PathBuf::from) };
     let mut c: Vec<PathBuf> = Vec::new();
     match emu {
-        Emu::RetroArch => return crate::buttons::retroarch_file(program),
+        Emu::RetroArch if prefix_user.is_none() => return crate::buttons::retroarch_file(program),
+        Emu::RetroArch => {
+            if let Some(d) = &dir { c.push(d.join("retroarch.cfg")) }
+            if let Some(a) = &appdata { c.push(a.join("RetroArch/retroarch.cfg")) }
+        }
+        Emu::GzDoom => {
+            if let Some(d) = &dir { c.push(d.join("gzdoom_portable.ini")) }
+            c.push(home.join("Documents/My Games/GZDoom/gzdoom.ini"));
+            c.push(home.join(".config/gzdoom/gzdoom.ini"));
+            c.push(home.join(".var/app/org.zdoom.GZDoom/.config/gzdoom/gzdoom.ini"));
+        }
         Emu::Ppsspp => {
             if let Some(d) = &dir { c.push(d.join("memstick/PSP/SYSTEM/ppsspp.ini")) }
             c.push(home.join("Documents/PPSSPP/PSP/SYSTEM/ppsspp.ini"));
@@ -290,16 +307,22 @@ pub fn emulator_text(emu: Emu, old: &str, name: &str) -> Result<String, String> 
             if ini_get(old, sec, "OverrideSettings", '=').as_deref() != Some("true") { return Err("melonDS uses the firmware's own name until \"Override firmware settings\" is on".into()) }
             Ok(ini_set(old, sec, "Username", '=', &n, true))
         }
+        Emu::GzDoom => {
+            // one section per game the engine has run; only those that are there are changed
+            let mut text = old.to_string();
+            let mut found = false;
+            for game in ["Doom", "Heretic", "Hexen", "Strife", "Chex"] {
+                let sec = format!("{game}.Player");
+                if old.lines().any(|l| l.trim().eq_ignore_ascii_case(&format!("[{sec}]"))) { text = ini_set(&text, &sec, "name", '=', &n, false); found = true }
+            }
+            if found { Ok(text) } else { Err("GZDoom has no player section yet. Start a game in it once".to_string()) }
+        }
     }
 }
 
 /// Whether a program with this file name runs now.
 pub fn process_running(exe_name: &str) -> bool {
-    let Ok(mut s) = sysinfo::System::new() else { return false };
-    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    let want = exe_name.to_lowercase();
-    let found = s.processes().values().any(|p| p.name().to_string_lossy().to_lowercase() == want);
-    found
+    obsydyn_core::host::program_running(&[exe_name])
 }
 
 /// Writes the name into the emulator's file. Whether anything changed.
@@ -358,8 +381,37 @@ pub fn lookup<'a>(db: &'a Db, w: &crate::buttons::Who) -> Option<&'a Entry> {
     db.games.iter().find(|e| crate::buttons::norm(&e.title) == t || e.aliases.iter().any(|a| crate::buttons::norm(a) == t))
 }
 
-pub fn entry_file(e: &Entry, program: Option<&Path>) -> Option<PathBuf> {
-    e.files.iter().map(|f| crate::buttons::expand_in(f, program)).find(|p| p.is_file())
+pub fn entry_file(e: &Entry, program: Option<&Path>, prefix_user: Option<&Path>) -> Option<PathBuf> {
+    e.files.iter().filter_map(|f| match prefix_user {
+        None => Some(crate::buttons::expand_in(f, program)),
+        // inside the prefix: the Windows places only, never a file of the Linux system
+        Some(_) if f.starts_with("{program_dir}") => Some(crate::buttons::expand_in(f, program)),
+        Some(u) => f.strip_prefix("%APPDATA%/").map(|r| u.join("AppData/Roaming").join(r))
+            .or_else(|| f.strip_prefix("%LOCALAPPDATA%/").map(|r| u.join("AppData/Local").join(r)))
+            .or_else(|| f.strip_prefix("%USERPROFILE%/").map(|r| u.join(r))),
+    }).find(|p| p.is_file())
+}
+
+// ---- a Windows program on Linux ----
+
+/// The Windows user folder inside a Proton or Wine prefix (umu: `drive_c` in it, Proton: `pfx/drive_c`).
+pub fn prefix_user(prefix: &Path) -> Option<PathBuf> {
+    for users in [prefix.join("pfx/drive_c/users"), prefix.join("drive_c/users")] {
+        let steam = users.join("steamuser");
+        if steam.is_dir() { return Some(steam) }
+        let other = std::fs::read_dir(&users).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_dir() && p.file_name().is_some_and(|n| n != "Public")));
+        if other.is_some() { return other }
+    }
+    None
+}
+
+/// What really runs in a start through umu, Proton or Wine: the program and its prefix.
+pub fn inside_wine(spec: &LaunchSpec) -> Option<(PathBuf, PathBuf)> {
+    let tool = spec.program.file_name()?.to_string_lossy().to_string();
+    if !["umu-run", "proton", "wine"].contains(&tool.as_str()) { return None }
+    let prefix = spec.env.iter().find(|(k, _)| k == "WINEPREFIX" || k == "STEAM_COMPAT_DATA_PATH").map(|(_, v)| PathBuf::from(v))?;
+    let program = spec.args.iter().find(|a| a.to_lowercase().ends_with(".exe")).map(PathBuf::from)?;
+    Some((program, prefix))
 }
 
 /// Why nothing is written for a database game: anti-cheat, online play or an unknown status.
@@ -407,16 +459,26 @@ fn setting(a: &App, profile: Option<i64>, k: &str) -> String {
     a.store.get_setting(profile.map(obsydyn_core::ProfileId).as_ref(), k).ok().flatten().unwrap_or_default()
 }
 
+/// The name for this game: the player's own name for it (`pname:<game>`), else their in-game name for
+/// every game (`pname`), else the profile name.
+pub fn name_for(a: &App, profile: i64, game: &str) -> Option<String> {
+    let nick = setting(a, Some(profile), &format!("pname:{game}"));
+    if !nick.trim().is_empty() { return Some(nick.trim().to_string()) }
+    let all = setting(a, Some(profile), "pname");
+    if !all.trim().is_empty() { return Some(all.trim().to_string()) }
+    profile_name(a, profile)
+}
+
 pub fn profile_name(a: &App, profile: i64) -> Option<String> {
     a.store.list_profiles().ok()?.into_iter().find(|p| p.id.as_ref().map(|i| i.0) == Some(profile)).map(|p| p.name).filter(|n| !n.trim().is_empty())
 }
 
 enum Way { Emulator(Emu, Option<PathBuf>), Entry(&'static Entry, Option<PathBuf>) }
 
-fn way_for(g: &obsydyn_core::Game, program: Option<&Path>) -> Option<Way> {
-    if let Some(emu) = program.and_then(emulator_of) { return Some(Way::Emulator(emu, locate(emu, program))) }
+fn way_for(g: &obsydyn_core::Game, program: Option<&Path>, user: Option<&Path>) -> Option<Way> {
+    if let Some(emu) = program.and_then(emulator_of) { return Some(Way::Emulator(emu, locate_in(emu, program, user))) }
     let who = crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
-    lookup(db(), &who).map(|e| Way::Entry(e, entry_file(e, program)))
+    lookup(db(), &who).map(|e| Way::Entry(e, entry_file(e, program, user)))
 }
 
 /// The step before a start: writes the profile's name where the game or emulator keeps it. Never fatal.
@@ -424,22 +486,26 @@ pub fn on_launch(a: &App, game: &str, profile: i64, spec: &LaunchSpec) {
     if setting(a, Some(profile), "pname_use") == "false" || setting(a, None, &format!("pname_game:{game}")) == "off" { return }
     let Ok(Some(g)) = a.store.get_game(&GameId(game.to_string())) else { return };
     let folder = crate::game_folder(&g);
-    let Some(name) = profile_name(a, profile) else { return };
+    let Some(name) = name_for(a, profile, game) else { return };
     let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
-    let program = if link { g.exe.as_deref() } else { Some(spec.program.as_path()) };
-    match way_for(&g, program) {
+    // through umu, Proton or Wine: the Windows program counts, and the files in its prefix
+    let wine = inside_wine(spec);
+    // a prefix that is not set up yet has nothing to change; the Linux files are never taken instead
+    let user = wine.as_ref().map(|(_, p)| prefix_user(p).unwrap_or_else(|| p.join("not-set-up")));
+    let real = match &wine { Some((p, _)) => p.as_path(), None => spec.program.as_path() };
+    let program = if link { g.exe.as_deref() } else { Some(real) };
+    let exe = real.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    match way_for(&g, program, user.as_deref()) {
         Some(Way::Emulator(emu, Some(file))) => {
             if account_store(g.source).is_some() || folder.as_deref().and_then(crack_found).is_some() { return }
-            let exe = spec.program.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let running = a.runs.contains_key(game) || process_running(&exe);
-            match apply_emulator(emu, &file, &name, running) { Ok(_) => {}, Err(e) => eprintln!("player name for {}: {e}", g.title) }
+            match crate::zurueck::around(a, game, &file, || apply_emulator(emu, &file, &name, running)) { Ok(_) => {}, Err(e) => eprintln!("player name for {}: {e}", g.title) }
         }
         Some(Way::Entry(e, Some(file))) => {
             if account_store(g.source).is_some() || folder.as_deref().and_then(crack_found).is_some() { return }
             if let Some(why) = entry_refusal(e, folder.as_deref()) { eprintln!("player name left alone for {}: {why}", g.title); return }
-            let exe = spec.program.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             if process_running(&exe) { return }
-            let res = read_text(&file).and_then(|old| write_kept(&file, &old, &entry_text(e, &old, &name)));
+            let res = crate::zurueck::around(a, game, &file, || read_text(&file).and_then(|old| write_kept(&file, &old, &entry_text(e, &old, &name))));
             if let Err(m) = res { eprintln!("player name for {}: {m}", g.title) }
         }
         _ => {}
@@ -466,13 +532,22 @@ pub struct NameInfo {
 
 fn none_info() -> NameInfo { NameInfo { kind: "none".into(), who: String::new(), name: None, sentence: String::new(), game_on: true, profile_on: true, restorable: false, steam_edit: false } }
 
-pub fn info_for(a: &App, g: &obsydyn_core::Game, profile: i64) -> NameInfo {
+pub fn info_for(a: &App, g: &obsydyn_core::Game, profile: i64) -> NameInfo { info_in(a, g, profile, None) }
+
+/// The folder in the game's own prefix, when it is a Windows program on Linux.
+fn user_for(g: &obsydyn_core::Game, prefixes: Option<&Path>) -> Option<PathBuf> {
+    let windows = !cfg!(windows) && g.exe.as_deref().is_some_and(crate::proton::is_windows_program);
+    let prefix = prefixes.map(|p| crate::umu::prefix_dir(p, &g.id.0))?;
+    windows.then(|| prefix_user(&prefix).unwrap_or_else(|| prefix.join("not-set-up")))
+}
+
+fn info_in(a: &App, g: &obsydyn_core::Game, profile: i64, prefixes: Option<&Path>) -> NameInfo {
     let folder = crate::game_folder(g);
     let game_on = setting(a, None, &format!("pname_game:{}", g.id.0)) != "off";
     let profile_on = setting(a, Some(profile), "pname_use") != "false";
     let mut i = NameInfo { game_on, profile_on, ..none_info() };
     let program = g.exe.as_deref();
-    let detected = way_for(g, program);
+    let detected = way_for(g, program, user_for(g, prefixes).as_deref());
     if folder.as_deref().and_then(crack_found).is_some() { return none_info() }
     if let Some(store) = account_store(g.source) {
         i.kind = "account".into();
@@ -482,7 +557,7 @@ pub fn info_for(a: &App, g: &obsydyn_core::Game, profile: i64) -> NameInfo {
         return i;
     }
     let Some(way) = detected else { return i };
-    let name = profile_name(a, profile);
+    let name = name_for(a, profile, &g.id.0);
     let on = game_on && profile_on;
     match way {
         Way::Emulator(emu, file) => {
@@ -512,10 +587,11 @@ pub fn info_for(a: &App, g: &obsydyn_core::Game, profile: i64) -> NameInfo {
 }
 
 #[tauri::command(async)]
-pub fn playername_info(app: Shared, id: String, profile: i64) -> Result<NameInfo, String> {
+pub fn playername_info(h: tauri::AppHandle, app: Shared, id: String, profile: i64) -> Result<NameInfo, String> {
+    let prefixes = tauri::Manager::path(&h).app_data_dir().map_err(err)?.join("prefixes");
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
-    Ok(info_for(&a, &g, profile))
+    Ok(info_in(&a, &g, profile, Some(&prefixes)))
 }
 
 /// Opens the Steam page where the account name is changed.
@@ -524,11 +600,12 @@ pub fn playername_open_steam() -> Result<(), String> { crate::free::open_url("st
 
 /// Puts the emulator's or game's file back as it was before Obsydyn set the name.
 #[tauri::command(async)]
-pub fn playername_restore(app: Shared, id: String) -> Result<(), String> {
+pub fn playername_restore(h: tauri::AppHandle, app: Shared, id: String) -> Result<(), String> {
+    let prefixes = tauri::Manager::path(&h).app_data_dir().map_err(err)?.join("prefixes");
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
     if a.runs.contains_key(&g.id.0) || g.exe.as_deref().and_then(|p| p.file_name()).map(|n| process_running(&n.to_string_lossy())).unwrap_or(false) { return Err("The game is running".into()) }
-    let file = match way_for(&g, g.exe.as_deref()) { Some(Way::Emulator(_, f)) | Some(Way::Entry(_, f)) => f, None => None };
+    let file = match way_for(&g, g.exe.as_deref(), user_for(&g, Some(&prefixes)).as_deref()) { Some(Way::Emulator(_, f)) | Some(Way::Entry(_, f)) => f, None => None };
     restore_file(&file.ok_or("There is no file to restore")?)
 }
 
@@ -538,7 +615,7 @@ mod tests {
 
     #[test]
     fn names_are_cleaned_and_cut_by_characters() {
-        assert_eq!(clean("  Benji\u{7} ", 10), "Benji");
+        assert_eq!(clean("  Player\u{7} ", 10), "Player");
         assert_eq!(clean("Äöüß-Spieler-Zwölf", 6), "Äöüß-S");
         assert_eq!(clean("abc def", 4), "abc");
         assert_eq!(rpcs3_name("Ben ji!").as_deref(), Some("Ben_ji_"));
@@ -677,6 +754,50 @@ mod tests {
         assert!(lookup(&lookup_db, &w).is_none());
     }
 
+    #[test]
+    fn zero_ad_gets_the_single_player_name_and_keeps_the_original() {
+        let e = lookup(db(), &crate::buttons::Who { store: "native", game_id: "native:x", native_id: None, title: "0 A.D." }).expect("listed");
+        assert!(entry_refusal(e, None).is_none());
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("user.cfg");
+        let old = "gui.scale = \"1.0\"\nplayername.multiplayer = \"Other\"\nplayername.singleplayer = \"Old\"\n";
+        std::fs::write(&f, old).unwrap();
+        assert!(write_kept(&f, old, &entry_text(e, old, "Player")).unwrap());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), old.replace("\"Old\"", "\"Player\""));
+        restore_file(&f).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), old);
+    }
+    #[test]
+    fn gzdoom_changes_the_player_sections_that_exist_and_can_be_put_back() {
+        let old = "[Doom.Player]\r\ncolor=40 cf 00\r\nname=Player1\r\n\r\n[Heretic.Player]\r\nname=Player1\r\n\r\n[Doom.ConsoleVariables]\r\nname=x\r\n";
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("gzdoom_portable.ini");
+        std::fs::write(&f, old).unwrap();
+        assert_eq!(emulator_of(Path::new("/x/gzdoom")), Some(Emu::GzDoom));
+        assert_eq!(locate(Emu::GzDoom, Some(&t.path().join("gzdoom.exe"))), Some(f.clone()));
+        assert!(apply_emulator(Emu::GzDoom, &f, "Player", false).unwrap());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), old.replacen("name=Player1", "name=Player", 2));
+        restore_file(&f).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), old);
+        assert!(emulator_text(Emu::GzDoom, "[GlobalSettings]\n", "Player").is_err());
+    }
+    #[test]
+    fn a_windows_program_on_linux_is_looked_for_inside_its_prefix() {
+        let t = tempfile::tempdir().unwrap();
+        for sub in ["pfx/drive_c", "drive_c"] {
+            let prefix = t.path().join(sub.replace('/', "-"));
+            let user = prefix.join(sub).join("users/steamuser");
+            let cfg = user.join("AppData/Roaming/0ad/config/user.cfg");
+            std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+            std::fs::write(&cfg, "").unwrap();
+            assert_eq!(prefix_user(&prefix), Some(user.clone()));
+            let e = &db().games[0];
+            assert_eq!(entry_file(e, None, Some(&user)), Some(cfg));
+        }
+        let spec = LaunchSpec { program: "/usr/bin/umu-run".into(), args: vec!["/g/gzdoom.exe".into()], env: vec![("WINEPREFIX".into(), "/p".into())], ..Default::default() };
+        assert_eq!(inside_wine(&spec), Some((PathBuf::from("/g/gzdoom.exe"), PathBuf::from("/p"))));
+        assert!(inside_wine(&LaunchSpec { program: "/g/gzdoom".into(), ..Default::default() }).is_none());
+    }
     #[test]
     fn cracks_and_steam_emulators_are_recognised() {
         let t = tempfile::tempdir().unwrap();

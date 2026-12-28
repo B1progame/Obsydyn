@@ -1,0 +1,166 @@
+[
+ {
+  "file": "earth-night.webp",
+  "cat": "earth",
+  "title": "Earth at night",
+  "credit": "Obsydyn",
+  "front": "earth-night-front.webp"
+ },
+ {
+  "file": "ringed-planet.webp",
+  "cat": "space",
+  "title": "Ringed planet over an ice moon",
+  "credit": "Obsydyn",
+  "front": "ringed-planet-front.webp"
+ },
+ {
+  "file": "gem-nebula.webp",
+  "cat": "space",
+  "title": "The gem nebula",
+  "credit": "Obsydyn",
+  "front": "gem-nebula-front.webp"
+ },
+ {
+  "file": "two-moons.webp",
+  "cat": "landscapes",
+  "title": "Dunes under two moons",
+  "credit": "Obsydyn",
+  "front": "two-moons-front.webp"
+ },
+ {
+  "file": "glass-canyon.webp",
+  "cat": "landscapes",
+  "title": "Glass canyon at dawn",
+  "credit": "Obsydyn",
+  "front": "glass-canyon-front.webp"
+ },
+ {
+  "file": "aurora-sea.webp",
+  "cat": "landscapes",
+  "title": "Aurora over a calm sea",
+  "credit": "Obsydyn",
+  "front": "aurora-sea-front.webp"
+ },
+ {
+  "file": "eclipse.webp",
+  "cat": "space",
+  "title": "Total eclipse over the mountains",
+  "credit": "Obsydyn",
+  "front": "eclipse-front.webp"
+ },
+ {
+  "file": "misty-ridges.webp",
+  "cat": "landscapes",
+  "title": "Misty ridges at blue hour",
+  "credit": "Obsydyn",
+  "front": "misty-ridges-front.webp"
+ },
+ {
+  "file": "teton-mirror.webp",
+  "cat": "landscapes",
+  "title": "Tetons over String Lake",
+  "credit": "NPS, Grand Teton"
+ },
+ {
+  "file": "teton-lilies.webp",
+  "cat": "landscapes",
+  "title": "Heron Pond and the Teton Range",
+  "credit": "NPS, Grand Teton"
+ },
+ {
+  "file": "crater-winter.webp",
+  "cat": "landscapes",
+  "title": "Crater Lake in winter",
+  "credit": "National Park Service"
+ },
+ {
+  "file": "saturn.webp",
+  "cat": "space",
+  "title": "Saturn, backlit by the Sun",
+  "credit": "NASA/JPL-Caltech/SSI"
+ },
+ {
+  "file": "blue-marble.webp",
+  "cat": "earth",
+  "title": "Earth from Apollo 17",
+  "credit": "NASA"
+ },
+ {
+  "file": "africa.webp",
+  "cat": "earth",
+  "title": "Arabia and Africa from Apollo 17",
+  "credit": "NASA"
+ },
+ {
+  "file": "iss-aurora.webp",
+  "cat": "earth",
+  "title": "Aurora from the Space Station",
+  "credit": "Jack Fischer / NASA"
+ },
+ {
+  "file": "earthset.webp",
+  "cat": "space",
+  "title": "Earth sets behind the Moon",
+  "credit": "NASA"
+ },
+ {
+  "file": "andromeda.webp",
+  "cat": "space",
+  "title": "The Andromeda Galaxy",
+  "credit": "NASA/JPL-Caltech"
+ },
+ {
+  "file": "carina.webp",
+  "cat": "space",
+  "title": "Carina Nebula",
+  "credit": "NASA/JPL-Caltech"
+ },
+ {
+  "file": "jupiter.webp",
+  "cat": "space",
+  "title": "Jupiter",
+  "credit": "NASA/JPL/Space Science Institute"
+ },
+ {
+  "file": "mars.webp",
+  "cat": "space",
+  "title": "Dunes and hills on Mars",
+  "credit": "NASA/JPL-Caltech/MSSS"
+ },
+ {
+  "file": "station-night.webp",
+  "cat": "earth",
+  "title": "Night pass over the Earth",
+  "credit": "NASA"
+ },
+ {
+  "file": "lava-night.webp",
+  "cat": "earth",
+  "title": "Lava fountain at Kilauea",
+  "credit": "USGS Hawaiian Volcano Observatory"
+ },
+ {
+  "file": "lava-rainbow.webp",
+  "cat": "earth",
+  "title": "Rainbow over Kilauea",
+  "credit": "USGS/M. Zoeller"
+ },
+ {
+  "file": "arches-night.webp",
+  "cat": "landscapes",
+  "title": "Milky Way over the desert",
+  "credit": "Arches National Park"
+ },
+ {
+  "file": "glacier.webp",
+  "cat": "landscapes",
+  "title": "Glacier and meltwater",
+  "credit": "National Park Service, Alaska Region"
+ },
+ {
+  "file": "denali-gold.webp",
+  "cat": "landscapes",
+  "title": "Evening light in the Alaska Range",
+  "credit": "Denali National Park and Preserve"
+ }
+]

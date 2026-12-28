@@ -1,0 +1,17 @@
+# Static files are served by Cloudflare without the Worker, so the page needs its headers from here.
+# Keep in step with securityHeaders() in worker/src/index.ts.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com 'wasm-unsafe-eval'; frame-src https://*.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/eggs/*
+  Cache-Control: public, max-age=604800

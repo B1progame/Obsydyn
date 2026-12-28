@@ -41,6 +41,13 @@ export function devFlag() {
   try { return !!(import.meta.env.DEV || import.meta.env.MODE === 'qa') && localStorage.getItem('obsydyn.dev.wrapped') === '1' } catch { return false }
 }
 
+/** Totals whose growth says something about a year. A launcher read only since the import came would look
+ * like a year's worth of play at once, so for those only Obsydyn's own count goes in. */
+function datable() {
+  const known = ['Steam', 'Modrinth App', 'Prism Launcher', 'Heroic', 'Lutris', 'GOG Galaxy']
+  return Object.fromEntries(Object.entries(app.secs).map(([id, s]) => [id, !app.from[id] || known.includes(app.from[id]) ? s : app.own[id] ?? 0]))
+}
+
 /**
  * Saves the launchers' totals for the current year when there are none yet (called after the play times load, and
  * again every hour while Obsydyn runs, so a year that begins while it is open gets its baseline too). Older years' totals
@@ -54,7 +61,7 @@ export async function ensureWrapBaseline() {
     const now = Date.now() / 1000
     const y = new Date(now * 1000).getFullYear()
     if (!needsBase(pv(baseKey(y)), now)) return
-    await setP(baseKey(y), JSON.stringify(makeBase(app.secs, now)))
+    await setP(baseKey(y), JSON.stringify(makeBase(datable(), now)))
   } catch { /* tried again at the next start or hour */ }
 }
 let baseTimer = 0
@@ -71,10 +78,12 @@ export async function loadWrappedData() {
 export function openWrapped(year: number) {
   wrapped.year = year
   openOv('wrapped')
+  // the website's copy is brought up to date when Wrapped is opened here
+  void import('./wrapshare.svelte').then(m => m.publishWrapped(true)).catch(() => {})
 }
 
 /** What the app knows, in the plain shape the sums take. */
-function gather(year: number): CalcIn {
+export function gather(year: number): CalcIn {
   const now = Date.now() / 1000
   const seen: Record<string, number> = {}
   for (const g of app.games) { const a = seenAt(g.id); if (a) seen[g.id] = a }
@@ -85,7 +94,10 @@ function gather(year: number): CalcIn {
     // the person's own say: setting `wrapgame:<id>` to yes or no overrides the rule on what is a game
     gameFlag: id => { const v = pv('wrapgame:' + id, ''); return v === 'yes' || v === 'no' ? v : '' },
     secs: app.secs,
-    yearTotals: () => yearlyTotals(year, now, app.secs, y => parseBase(pv(baseKey(y)), y)),
+    // the running year's figures come with the play times; an older year has only what was dated then
+    yearPlay: year === new Date().getFullYear() ? app.year : undefined,
+    yearSince: year === new Date().getFullYear() ? app.yearSince : 0,
+    yearTotals: () => yearlyTotals(year, now, datable(), y => parseBase(pv(baseKey(y)), y)),
     trophies: (tro.list ?? []).map(g => ({ game: g.game, list: g.list.map(t => ({ earned: t.earned, name: t.name, icon: t.icon, tier: tierOf(g.game, t), pct: rarityOf(g.game, t) })) })),
     seen,
     genreOf: id => metaOf(id).genre,

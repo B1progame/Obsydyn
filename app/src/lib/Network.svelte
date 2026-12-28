@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PadBtn from './PadBtn.svelte'
   // Network, console style: the connection you have now, Wi-Fi on or off, the networks in range, and
   // connect (a password typed on Obsydyn's own keys) or forget. Where the system will not do something
   // without its own window, that one action opens the system's page instead.
@@ -8,7 +9,7 @@
   import Row from './Row.svelte'
   import AskText from './AskText.svelte'
   import ProgressBar from './ProgressBar.svelte'
-  import { app, closeOv, toast } from './state.svelte'
+  import { app, closeOv, hasOv, toast } from './state.svelte'
   import { api, type NetInfo, type WifiNet } from './api'
   import { backHandlers, focusFirst } from './nav'
   import { tr, tf } from './lang.svelte'
@@ -65,7 +66,7 @@
   const online = $derived(!!info?.ssid || !!info?.wired.connected)
 </script>
 
-<div class="nw lg-scrim">
+<div class="nw lg-scrim" class:over={hasOv('guide')}>
   <div class="panel lg" data-ov>
     <header>
       <div class="mark lg-orb"><Icon name={info?.wired.connected && !info?.ssid ? 'ethernet' : 'wifi'} size={40} /></div>
@@ -84,7 +85,7 @@
     </header>
 
     <div class="cols">
-      <div class="side">
+      <div class="side scroll">
         {#if info?.wifi_present}<Row label="Wi-Fi" desc={info.wifi_on ? 'The adapter is on' : 'The adapter is off'} kind="toggle" on={info.wifi_on} onchange={v => power(!!v)} />{/if}
         <div class="card lg-inset">
           <Icon name="ethernet" size={30} />
@@ -115,7 +116,7 @@
         {/if}
       </div>
     </div>
-    <div class="foot"><span><i>A</i> {tr('Connect')}</span><span><i>Y</i> {tr('Options')}</span><span><i>B</i> {tr('Back')}</span></div>
+    <div class="foot"><span><PadBtn k="a" size={26} /> {tr('Connect')}</span><span><PadBtn k="y" size={26} /> {tr('Options')}</span><span><PadBtn k="b" size={26} /> {tr('Back')}</span></div>
   </div>
 
   {#if sheet}
@@ -141,8 +142,9 @@
 
 <style>
   .nw { z-index: 66; }
+  .nw.over { z-index: 84; }
   @keyframes fade { from { opacity: 0; } }
-  .panel { width: 1500px; max-width: calc(100vw - 64px); box-sizing: border-box; height: 860px; max-height: calc(100vh - 64px); display: flex; flex-direction: column; overflow: hidden; }
+  .panel { width: 1500px; max-width: calc(1920px - 64px); box-sizing: border-box; height: 860px; max-height: calc(1080px - 64px); display: flex; flex-direction: column; overflow: hidden; }
   @keyframes rise { from { transform: translateY(24px) scale(0.985); opacity: 0.4; } }
   header { position: relative; display: flex; align-items: center; gap: 30px; padding: 40px 52px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
   .mark { --s: 96px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -6px rgba(0, 0, 0, 0.5), 0 0 60px color-mix(in srgb, var(--ac) 30%, transparent); }
@@ -152,13 +154,14 @@
   .pulse { width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
   .pulse.on { background: #5be39b; box-shadow: 0 0 0 8px rgba(91, 227, 155, 0.14), 0 0 30px rgba(91, 227, 155, 0.6); }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 520px 1fr; gap: 36px; padding: 28px 52px 8px; }
-  .side { display: flex; flex-direction: column; gap: 14px; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side > :global(*) { flex-shrink: 0; }
   .card { display: flex; align-items: center; gap: 20px; padding: 20px 28px; border-radius: 30px; }
   .ct { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 1.25rem; }
   .ct small { font-size: 1rem; color: var(--dim); }
   .dot { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
   .dot.on { background: #5be39b; box-shadow: 0 0 20px rgba(91, 227, 155, 0.6); }
-  .list { display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 30px; margin: 0 -14px; }
+  .list { display: flex; flex-direction: column; gap: 10px; padding: 30px 34px 40px; margin: -24px -34px -10px; }
   .busy { padding: 8px 6px 14px; }
   .net { display: flex; align-items: center; gap: 22px; padding: 14px 28px 14px 22px; border-radius: 34px; font-size: 1.5rem; font-weight: 650; color: var(--ink); }
   .net.cur:not(:focus) { background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 30%, rgba(255, 255, 255, 0.12)), rgba(255, 255, 255, 0.05)); }
@@ -170,7 +173,6 @@
   .empty { padding: 60px 20px; color: var(--dim); font-size: 1.375rem; text-align: center; }
   .foot { display: flex; gap: 34px; padding: 18px 52px 26px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot span { display: inline-flex; align-items: center; gap: 10px; }
-  .foot i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 750; background: rgba(255, 255, 255, 0.1); color: var(--ink); }
   .sheet { position: absolute; inset: 0; z-index: 4; }
   .sc { width: 760px; padding: 40px 44px; display: flex; flex-direction: column; gap: 12px; }
   .sacts { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }

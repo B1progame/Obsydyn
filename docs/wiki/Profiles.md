@@ -10,8 +10,8 @@ Each profile keeps its own play time, favourites, look, sounds and store sign-in
 | --- | --- |
 | **Pictures** | 120 drawn pictures in eight themes: planets, mountains, waves, gems, flowers, shapes, auroras and creatures. Or a photo from this PC (cropped square, stays on this PC), or just your initial. |
 | **PIN** | protects a profile. On the profile screen press **Y** on it. |
-| **Guests** | for visitors. Temporary guests are removed when they are done, unless you keep them. |
-| **Family** | a manager with a PIN sets daily play time for children and allows, asks for or blocks games. Obsydyn warns before time runs out, then closes the game cleanly. |
+| **Guests** | for visitors. Temporary guests are removed when Obsydyn closes or with **End guest session**. |
+| **Family** | a manager with a PIN sets daily play time for children and allows, asks for or blocks games. Obsydyn warns before time runs out, then closes the game cleanly. Bedtime can differ per weekday, and linked parents can lock a child's online account. |
 
 ## Set up this PC
 

@@ -7,6 +7,7 @@
   import Trailer from './Trailer.svelte'
   import StoreHints from './StoreHints.svelte'
   import StoreLogo from './StoreLogo.svelte'
+  import RunsOnPc from './RunsOnPc.svelte'
   import { app, closeOv, gs, setG, toast, storeCc, playGame, openGame, openOv } from './state.svelte'
   import { install as dlInstall, jobFor, ownedByTitle, dl } from './dl.svelte'
   import { openSite } from './web.svelte'
@@ -14,7 +15,7 @@
   import { backHandlers } from './nav'
   import { api, type StoreDetails, type Compare, type Reviews, type Offer } from './api'
   import { isWished, toggleWish, owned, viewed, loadDetails, loadReviews, loadCompare, loadIg, loadGamepass, norm, type Pick } from './storedata.svelte'
-  import { locale, tr } from './lang.svelte'
+  import { locale, tr, tf, raw } from './lang.svelte'
 
   const c = $derived(app.storeSel)
   const appid0 = $derived(c?.id.startsWith('steam:') ? c.id.slice(6) : '')
@@ -86,6 +87,8 @@
     else if (c.url) site(c.url, c.store ?? 'Store')
     else if (cmp?.offers[0]) site(cmp.offers[0].url, cmp.offers[0].store)
   }
+  // Buy: the page of the cheapest offer (Obsydyn only opens the store; paying happens there)
+  const buyOffer = $derived(cmp && cmp.buy != null ? cmp.offers[cmp.buy] : undefined)
   const canOpen = $derived(!!c && (!!appid0 || !!c.url || !!cmp?.offers.length))
   let menu = $state(false)
   let menuEl = $state<HTMLElement | null>(null)
@@ -139,8 +142,9 @@
           {#if mine}<button class="lg-pill pri main" data-f data-default onclick={() => { closeOv('storeitem'); playGame(mine) }}><Icon name="play" size={24} />Play</button>
             <button class="lg-pill" data-f onclick={() => { closeOv('storeitem'); openGame(mine) }}>In your library</button>
           {:else if canOpen}
+            {#if buyOffer}<button class="lg-pill pri main" data-f data-default onclick={() => site(buyOffer.url, buyOffer.store)}><Icon name="external" size={24} />{buyOffer.price === 'Free' ? tf('Get it free at {0}', raw(buyOffer.store)) : tf('Buy for {0} at {1}', raw(buyOffer.price), raw(buyOffer.store))}</button>{/if}
             <span class="pair">
-              <button class="lg-pill pri main" data-f data-default onclick={best}><Icon name={c.price === 'Free' ? 'gift' : 'external'} size={24} />{c.price === 'Free' ? 'Claim' : 'Open'} in {appid0 ? 'Steam' : c.store || 'the store'}</button>
+              <button class="lg-pill main" class:pri={!buyOffer} data-f data-default={buyOffer ? undefined : ''} onclick={best}><Icon name={c.price === 'Free' ? 'gift' : 'external'} size={24} />{c.price === 'Free' ? 'Claim' : 'Open'} in {appid0 ? 'Steam' : c.store || 'the store'}</button>
               <span class="dd">
                 <button class="lg-pill round" data-f onclick={toggle} aria-expanded={menu} aria-label="More stores"><span class="chev" class:up={menu}><Icon name="down" size={24} /></span></button>
                 {#if menu}
@@ -159,11 +163,13 @@
     <div class="cols">
       <div class="txt lg-rise" style:--i="3">
         {#if d?.about}<div class="lg-cap ac">{tr('About this game')}</div><p class="about">{d.about}</p>{/if}
+        {#if appid}<RunsOnPc {appid} />{/if}
         {#if appid && !d}<div class="lead">Loading the store page...</div>{/if}
       </div>
       <div class="cmp lg-rise" style:--i="4" data-hint="pick">
         <div class="h2">Where to buy</div>
-        <div class="note">{cmp && cmp.offers.length ? "Prices from CheapShark and GOG, each in its store's currency. A row opens that store's page." : 'Choose a store to open its page.'}</div>
+        {#if mine}<div class="note own">You already have this game in your library.</div>{/if}
+        <div class="note">{cmp && cmp.offers.length ? tr("Prices from CheapShark and GOG. ≈ means converted from US dollars; the store may charge a little differently.") : 'Choose a store to open its page.'}</div>
         {#each cmp?.offers ?? [] as o, i}
           <button class="of lg-inset" class:best={i === 0 && o.cur === 'USD'} data-f onclick={() => site(o.url, o.store)}>
             <StoreLogo store={o.store} logo={o.logo} url={o.url} />
@@ -250,6 +256,7 @@
   .cmp { display: flex; flex-direction: column; gap: 10px; }
   .h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
   .note { font-size: 0.9375rem; color: var(--dim); line-height: 1.45; margin-bottom: 4px; }
+  .note.own { color: var(--ink); font-weight: 600; }
   .of { display: grid; grid-template-columns: 44px 1fr 100px 110px 64px 24px; align-items: center; gap: 14px; padding: 14px 24px 14px 18px; border-radius: 26px; font-size: 1.1875rem; width: 100%; }
   .of.best { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ac) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
   .os { font-weight: 660; white-space: nowrap; display: flex; align-items: center; gap: 12px; min-width: 0; }

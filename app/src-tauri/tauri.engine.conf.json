@@ -1,0 +1,26 @@
+{
+  "bundle": {
+    "resources": {
+      "../../lite/electron/engine/dist/linux-unpacked/": "engine/"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libnss3",
+          "libgbm1",
+          "libasound2t64 | libasound2"
+        ],
+        "postInstallScript": "linux/engine-postinst.sh"
+      },
+      "rpm": {
+        "depends": [
+          "gamescope",
+          "nss",
+          "mesa-libgbm",
+          "alsa-lib"
+        ],
+        "postInstallScript": "linux/engine-postinst.sh"
+      }
+    }
+  }
+}

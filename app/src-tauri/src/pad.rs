@@ -2,7 +2,7 @@
 //! are) and rumble that really arrives. PlayStation controllers (DualSense, DualSense Edge,
 //! DualShock 4) are read and written directly over USB or Bluetooth; Xbox controllers rumble through
 //! Windows' XInput. Reading is shared, so Steam and games keep working with the controller.
-use crate::padmode::{allowed, Ctx, Op, FRONT, FULL_BT, GAME_UP};
+use crate::padmode::{OURS, allowed, Ctx, Op, FRONT, FULL_BT, GAME_UP};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -14,7 +14,7 @@ const DS5: [u16; 2] = [0x0CE6, 0x0DF2];
 const DS4: [u16; 2] = [0x05C4, 0x09CC];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind { Ds5, Ds4 }
+pub(crate) enum Kind { Ds5, Ds4 }
 
 /// One finger on the touchpad, from 0 to 1 across and down.
 pub type Point = Option<(f32, f32)>;
@@ -168,7 +168,7 @@ fn output_report(kind: Kind, bt: bool, seq: u8, o: &Out) -> Vec<u8> {
 }
 
 /// The output report that sets the motors (0 to 255): the strong one is on the left.
-fn rumble_report(kind: Kind, bt: bool, seq: u8, strong: u8, weak: u8) -> Vec<u8> {
+pub(crate) fn rumble_report(kind: Kind, bt: bool, seq: u8, strong: u8, weak: u8) -> Vec<u8> {
     output_report(kind, bt, seq, &Out { rumble: Some((strong, weak)), ..Out::default() })
 }
 
@@ -244,14 +244,110 @@ impl Outbox {
     }
 }
 static PAD: Mutex<Option<Conn>> = Mutex::new(None);
+/// The device the main reader last opened: `watch_more` leaves it alone.
+static PRIMARY: Mutex<String> = Mutex::new(String::new());
+
+/// The PlayStation pads beside the main one.
+fn further(all: Vec<String>, primary: &str) -> Vec<String> {
+    let mut out: Vec<String> = all.into_iter().filter(|p| p != primary).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(windows)]
+type Extra = (hidapi::HidDevice, bool);
+#[cfg(not(windows))]
+type Extra = (std::fs::File, bool);
+
+/// Every PlayStation pad's device path.
+#[cfg(windows)]
+fn sony_paths(api: &hidapi::HidApi) -> Vec<String> {
+    api.device_list().filter(|d| d.vendor_id() == SONY && (DS5.contains(&d.product_id()) || DS4.contains(&d.product_id())) && d.usage_page() == 1 && d.usage() == 5)
+        .map(|d| d.path().to_string_lossy().into_owned()).collect()
+}
+
+/// Read-only handles of the further pads, by path; already open ones stay.
+#[cfg(windows)]
+fn open_further(open: &mut std::collections::HashMap<String, Extra>) {
+    // tests use the simulated controller alone
+    if std::env::var_os("OBSYDYN_TEST_PAD").is_some() { return }
+    let Ok(api) = hidapi::HidApi::new() else { return };
+    let want = further(sony_paths(&api), &PRIMARY.lock().map(|p| p.clone()).unwrap_or_default());
+    open.retain(|p, _| want.contains(p));
+    for p in want {
+        if open.contains_key(&p) { continue }
+        let Some(d) = api.device_list().find(|d| d.path().to_string_lossy() == p.as_str()) else { continue };
+        let ds5 = DS5.contains(&d.product_id());
+        if let Ok(dev) = d.open_device(&api) { open.insert(p, (dev, ds5)); }
+    }
+}
+
+#[cfg(not(windows))]
+fn open_further(open: &mut std::collections::HashMap<String, Extra>) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut kinds = std::collections::HashMap::new();
+    for e in std::fs::read_dir("/sys/class/hidraw").into_iter().flatten().flatten() {
+        let Ok(ev) = std::fs::read_to_string(e.path().join("device/uevent")) else { continue };
+        let Some(id) = ev.lines().find_map(|l| l.strip_prefix("HID_ID=")) else { continue };
+        let p: Vec<u32> = id.split(':').filter_map(|x| u32::from_str_radix(x, 16).ok()).collect();
+        if p.len() != 3 || p[1] != SONY as u32 { continue }
+        let ds5 = DS5.contains(&(p[2] as u16));
+        if !ds5 && !DS4.contains(&(p[2] as u16)) { continue }
+        kinds.insert(std::path::Path::new("/dev").join(e.file_name()).to_string_lossy().into_owned(), ds5);
+    }
+    let want = further(kinds.keys().cloned().collect(), &PRIMARY.lock().map(|p| p.clone()).unwrap_or_default());
+    open.retain(|p, _| want.contains(p));
+    for p in want {
+        if open.contains_key(&p) { continue }
+        if let Ok(dev) = std::fs::OpenOptions::new().read(true).custom_flags(0o4000).open(&p) { let ds5 = kinds[&p]; open.insert(p, (dev, ds5)); }
+    }
+}
+
+/// One waiting report, without waiting. None: nothing there.
+fn read_further(dev: &mut Extra, buf: &mut [u8]) -> Option<usize> {
+    #[cfg(windows)]
+    { dev.0.read_timeout(buf, 0).ok().filter(|n| *n > 0) }
+    #[cfg(not(windows))]
+    { use std::io::Read; dev.0.read(buf).ok().filter(|n| *n > 0) }
+}
+
+/// A second PlayStation pad's PS button opens the bar too (and brings Obsydyn back from the desktop).
+/// These pads are only read, never written to, and only while the button has something to do.
+fn watch_more() {
+    let mut open: std::collections::HashMap<String, Extra> = Default::default();
+    let mut state: std::collections::HashMap<String, (bool, crate::gamebar::PsTap)> = Default::default();
+    let mut scanned: Option<Instant> = None;
+    let mut buf = [0u8; 128];
+    loop {
+        if !crate::gamebar::wanted() && !crate::homekey::on_desktop() { open.clear(); scanned = None; std::thread::sleep(Duration::from_secs(2)); continue }
+        if scanned.is_none_or(|t| t.elapsed() >= Duration::from_secs(3)) { open_further(&mut open); scanned = Some(Instant::now()); state.retain(|p, _| open.contains_key(p)) }
+        for (path, dev) in open.iter_mut() {
+            for _ in 0..64 {
+                let Some(n) = read_further(dev, &mut buf) else { break };
+                let Some(i) = crate::padin::parse(dev.1, &buf[..n]) else { continue };
+                let (was, tap) = state.entry(path.clone()).or_default();
+                let ps = i.b2 & 0x01 != 0;
+                if ps && !*was && crate::homekey::on_desktop() && !kbm_active() && !crate::gamebar::wanted() { crate::homekey::fire() }
+                *was = ps;
+                let others = i.standard_bits() & !(1 << 16) != 0;
+                if tap.step(Instant::now(), ps, others, crate::gamebar::may_toggle(FRONT.load(Ordering::Relaxed))) { crate::gamebar::toggle() }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(if open.is_empty() { 1000 } else { 8 }));
+    }
+}
 
 #[cfg(windows)]
 fn open() -> Option<Conn> {
     let api = hidapi::HidApi::new().ok()?;
-    let d = api.device_list().find(|d| d.vendor_id() == SONY && (DS5.contains(&d.product_id()) || DS4.contains(&d.product_id())) && d.usage_page() == 1 && d.usage() == 5)?;
+    // tests: only the simulated controller of this product id
+    let only = std::env::var("OBSYDYN_TEST_PAD").ok().and_then(|v| u16::from_str_radix(&v, 16).ok());
+    let d = api.device_list().find(|d| only.is_none_or(|p| p == d.product_id()) && d.vendor_id() == SONY && (DS5.contains(&d.product_id()) || DS4.contains(&d.product_id())) && d.usage_page() == 1 && d.usage() == 5)?;
     let kind = if DS5.contains(&d.product_id()) { Kind::Ds5 } else { Kind::Ds4 };
     let bt = matches!(d.bus_type(), hidapi::BusType::Bluetooth);
     let dev = d.open_device(&api).ok()?;
+    if let Ok(mut p) = PRIMARY.lock() { *p = d.path().to_string_lossy().into_owned() }
     // writes and the feature read get a handle of their own, so they can never hold up the reads
     let path = d.path().to_owned();
     let out = Outbox::spawn(move || {
@@ -287,6 +383,7 @@ fn open() -> Option<Conn> {
         if let Ok(dev) = std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o4000).open(&path) {
             let w = dev.try_clone().ok();
             let out = Outbox::spawn(move || { move |j: Job| { if let (Job::Report(r), Some(mut w)) = (j, w.as_ref()) { use std::io::Write; let _ = w.write_all(&r); } } });
+            if let Ok(mut p) = PRIMARY.lock() { *p = path.to_string_lossy().into_owned() }
             return Some(Conn { dev, out, kind, pid: p[2] as u16, bt: p[0] == 5, seq: 0, look: Look::default(), fx: TrigFx::Off, enhanced: false, featured: false, addr }) }
     }
     None
@@ -303,7 +400,10 @@ fn read(c: &mut Conn, buf: &mut [u8]) -> Result<usize, ()> {
 }
 
 /// Hands a report to the writer thread. Never waits for the pad.
-fn write(c: &mut Conn, report: &[u8]) -> bool { c.out.send(Job::Report(report.to_vec())) }
+fn write(c: &mut Conn, report: &[u8]) -> bool {
+    if c.bt { OURS.store(true, Ordering::Relaxed) }
+    c.out.send(Job::Report(report.to_vec()))
+}
 
 /// The buttons the app reads besides the touchpad's fingers.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -362,6 +462,7 @@ fn ctx_of(c: &Conn) -> Ctx {
 /// The single feature read that switches a Bluetooth pad to the enhanced report: only when the person asked for full features.
 fn switch_to_enhanced(c: &mut Conn) {
     c.featured = true;
+    OURS.store(true, Ordering::Relaxed);
     // on the writer thread: the Windows call has no time limit
     c.out.send(Job::Feature(if c.kind == Kind::Ds5 { 0x05 } else { 0x02 }));
 }
@@ -396,16 +497,39 @@ pub fn game_state(running: bool) {
 
 /// The reader lets go of the pad (before it is disconnected for the repair).
 pub fn release_for_reset() {
+    if let Ok(mut h) = HOLD.lock() { *h = Some(Instant::now() + Duration::from_millis(1500)) }
     if let Ok(mut g) = PAD.lock() { *g = None }
     crate::padmode::set_seen(None);
+    OURS.store(false, Ordering::Relaxed);
 }
+static HOLD: Mutex<Option<Instant>> = Mutex::new(None);
+fn reset_holds() -> bool { HOLD.lock().is_ok_and(|h| h.is_some_and(|t| Instant::now() < t)) }
 
 /// Obsydyn ends: rumble and trigger effects off, the pad released, the virtual controller gone and hidden pads visible again.
 pub fn shutdown() {
     FRONT.store(false, Ordering::Relaxed);
-    if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { stop_effects(c); c.out.flush(Duration::from_millis(400)) } *g = None }
+    // never waits for long: a controller write that hangs must not keep the program from ending
+    for _ in 0..50 {
+        if let Ok(mut g) = PAD.try_lock() { if let Some(c) = g.as_mut() { stop_effects(c); c.out.flush(Duration::from_millis(400)) } *g = None; break }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     crate::padmode::set_seen(None);
     crate::remap::apply_layout(None, false, false);
+}
+
+/// How often the pad's state was passed to the interface, for bar.log.
+pub static TOLD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// For bar.log: whether the pad is held, and how it reports.
+pub fn brief() -> String {
+    // the reader holds the lock most of the time, a few milliseconds each
+    let mut g = PAD.try_lock();
+    for _ in 0..40 { if g.is_ok() { break } std::thread::sleep(Duration::from_millis(1)); g = PAD.try_lock(); }
+    match g.as_deref() {
+        Ok(Some(c)) => format!("pad {:04x} {} {}", c.pid, if c.bt { "bt" } else { "usb" }, if c.enhanced { "long" } else { "short" }),
+        Ok(None) => "no pad".into(),
+        Err(_) => "pad busy".into(),
+    }
 }
 
 fn needs_handle() -> bool { crate::remap::feeding() || crate::gyro::cfg().mode != crate::gyro::Mode::Off }
@@ -449,11 +573,13 @@ pub fn pad_config(rumble: bool, light: Option<[u8; 3]>, leds: u8, mute: bool, cl
 /// (`pad-touch`), at most 60 times a second and only when that changes. Also reads its battery, runs
 /// the mute button and the touchpad mouse when the settings ask for them.
 pub fn start(app: AppHandle) {
+    { use tauri::Manager; if let Ok(d) = app.path().app_data_dir() { crate::remap::keep_marker_in(d) } }
     crate::remap::recover();
     // a crash of the main thread must not leave the real pad hidden from games
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |i| { if std::thread::current().name() == Some("main") { crate::remap::recover() } prev(i) }));
     crate::battery::start(app.clone());
+    std::thread::spawn(watch_more);
     std::thread::spawn(move || {
         let mut buf = [0u8; 128];
         let mut last: Option<Touch> = None;
@@ -463,6 +589,8 @@ pub fn start(app: AppHandle) {
         let t0 = Instant::now();
         let mut prev_btns = Btns::default();
         let mut ps_was = false;
+        let mut tap = crate::gamebar::PsTap::default();
+        let mut heard = Instant::now() - Duration::from_secs(60);
         let mut mouse = crate::cursor::PadMouse::default();
         let mut session = crate::cursor::Session::default();
         let mut aim = crate::gyro::Aim::default();
@@ -472,22 +600,36 @@ pub fn start(app: AppHandle) {
         let mut front = (false, Instant::now() - Duration::from_secs(1));
         // a Bluetooth pad in the short report sends nothing while nothing changes
         let mut idle_is_normal = false;
+        // nothing has come over this handle yet
+        let mut mute = true;
+        // looked at again after 3, 6, 12, 24 and then every 48 seconds: a pad nobody touches is just as silent
+        let mut mute_tries = 0u32;
         loop {
-            // while a game runs the pad is let go, unless the gyro or the remapper needs its reports
-            if GAME_UP.load(Ordering::Relaxed) && !needs_handle() {
-                if let Ok(mut g) = PAD.lock() { if g.take().is_some() { if let Some(s) = publisher.lost() { let _ = app.emit("pad-state", s); } } }
+            // while a game runs the pad is let go, unless the gyro or the remapper needs its reports, a question
+            // of Obsydyn's is on screen or the PS button is to open the bar over the game (then it is only read)
+            if GAME_UP.load(Ordering::Relaxed) && !needs_handle() && !crate::gamebar::keep_pad() {
+                if let Ok(mut g) = PAD.lock() { if g.take().is_some() { if let Some(s) = publisher.lost() { crate::web::feed(&app, s); } } }
                 std::thread::sleep(Duration::from_millis(500));
                 continue;
             }
             if PAD.lock().map(|p| p.is_none()).unwrap_or(true) {
+                // just disconnected for the repair: not opened again before it is gone
+                if reset_holds() { std::thread::sleep(Duration::from_millis(100)); continue }
                 match open() {
-                    Some(c) => install(c),
-                    None => { crate::padmode::set_seen(None); crate::battery::set_hid("", None); if let Some(g) = publisher.lost() { let _ = app.emit("pad-state", g); } std::thread::sleep(Duration::from_secs(3)); continue }
+                    Some(c) => { heard = Instant::now(); mute = true; install(c) }
+                    None => {
+                        crate::padmode::set_seen(None); crate::battery::set_hid("", None); if let Some(g) = publisher.lost() { crate::web::feed(&app, g); }
+                        // looked for again within a second while somebody waits for it or it was there a moment ago
+                        let soon = crate::gamebar::keep_pad() || heard.elapsed() < Duration::from_secs(30);
+                        std::thread::sleep(Duration::from_millis(if soon { 600 } else { 3000 })); continue
+                    }
                 }
             }
+            // only read, never written to: a game runs and nothing of Obsydyn's translates the pad
+            let watch = GAME_UP.load(Ordering::Relaxed) && !needs_handle();
             // whether Obsydyn's window is in front: asked here, not under the pad's lock (the call waits for the main thread)
             let front_changed = if front.1.elapsed() >= Duration::from_millis(100) {
-                let f = crate::padin::window_in_front(&app);
+                let f = crate::padin::window_in_front(&app) || crate::web::in_front(&app).is_some();
                 let ch = f != front.0;
                 if ch { FRONT.store(f, Ordering::Relaxed) }
                 front = (f, Instant::now());
@@ -497,16 +639,22 @@ pub fn start(app: AppHandle) {
                 let mut g = PAD.lock().unwrap();
                 let Some(c) = g.as_mut() else { continue };
                 // behind another window Obsydyn writes nothing and leaves no rumble or trigger effect running
-                if front_changed && c.bt { if front.0 { sync_look(c) } else { stop_effects(c) } }
-                if DIRTY.swap(false, Ordering::Relaxed) { sync_look(c) }
+                if front_changed && c.bt && !watch { if front.0 { sync_look(c) } else { stop_effects(c) } }
+                if !watch && DIRTY.swap(false, Ordering::Relaxed) { sync_look(c) }
                 match read(c, &mut buf) {
+                    // a pad that reports all the time and went quiet: the handle is dead (Steam closing can do that), opened anew
+                    Ok(0) if (c.enhanced || !c.bt) && heard.elapsed() >= Duration::from_secs(2) => { *g = None; if let Some(s) = publisher.lost() { crate::web::feed(&app, s); } None }
+                    // opened while the pad was still coming back (the repair at a game's start): over Bluetooth such a handle
+                    // stays silent for good and looks like a pad nobody touches. Opened again until the first report came.
+                    Ok(0) if c.bt && mute && heard.elapsed() >= Duration::from_secs(3 << mute_tries.min(4)) => { mute_tries += 1; *g = None; None }
                     Ok(0) => None,
                     Ok(n) => {
+                        heard = Instant::now(); mute = false; mute_tries = 0;
                         let r = &buf[..n];
                         // the report shape tells whether the pad is in the enhanced mode (it was before, or the person turned it on)
                         let enh = crate::padmode::is_enhanced_report(r);
                         idle_is_normal = c.bt && !enh;
-                        if enh != c.enhanced { c.enhanced = enh; crate::padmode::set_seen(Some((c.bt, enh, c.addr.clone()))); if enh { sync_look(c) } }
+                        if enh != c.enhanced { c.enhanced = enh; crate::padmode::set_seen(Some((c.bt, enh, c.addr.clone()))); if enh && !watch { sync_look(c) } }
                         // the motion only 30 times a second: enough to draw, and no flood of events
                         if moved.elapsed() >= Duration::from_millis(33) {
                             if let Some(m) = motion_of(c.kind, c.bt, r) { let _ = app.emit("pad-motion", m); moved = Instant::now(); }
@@ -519,11 +667,14 @@ pub fn start(app: AppHandle) {
                         let xs = inp.map(|i| i.xstate());
                         if let Some(s) = xs { crate::remap::set_hid(s) }
                         if let Some(i) = &inp {
-                            if let Some(s) = publisher.report(Instant::now(), front.0, crate::padin::PadState::of(c.kind == Kind::Ds5, c.pid, c.bt, i)) { let _ = app.emit("pad-state", s); }
+                            if let Some(s) = publisher.report(Instant::now(), front.0 || crate::gamebar::open(), crate::padin::PadState::of(c.kind == Kind::Ds5, c.pid, c.bt, i)) { TOLD.fetch_add(1, Ordering::Relaxed); crate::web::feed(&app, s); }
                             // the PS button brings Obsydyn back from the desktop (XInput only sees Xbox pads' Guide)
                             let ps = i.b2 & 0x01 != 0;
-                            if ps && !ps_was && crate::homekey::on_desktop() && !kbm_active() { crate::homekey::fire() }
+                            if ps && !ps_was && crate::homekey::on_desktop() && !kbm_active() && !crate::gamebar::wanted() { crate::homekey::fire() }
                             ps_was = ps;
+                            // while a game runs: a short press opens the bar over it
+                            let others = i.standard_bits() & !(1 << 16) != 0;
+                            if tap.step(Instant::now(), ps, others, crate::gamebar::may_toggle(front.0)) { crate::gamebar::toggle() }
                         }
                         // gyro aiming: the turn since the last report, as mouse movement or a stick push
                         let dt = gyro_at.elapsed().as_secs_f32();
@@ -535,7 +686,7 @@ pub fn start(app: AppHandle) {
                         let (w, h) = if c.kind == Kind::Ds5 { (1920.0, 1080.0) } else { (1920.0, 943.0) };
                         Some((touch_of(c.kind, c.bt, r).map(|p| Touch { kind: if c.kind == Kind::Ds5 { "ds5" } else { "ds4" }, points: p }), buttons_of(c.kind, c.bt, r), h / w, gy))
                     }
-                    Err(_) => { *g = None; if let Some(s) = publisher.lost() { let _ = app.emit("pad-state", s); } None }
+                    Err(_) => { *g = None; if let Some(s) = publisher.lost() { crate::web::feed(&app, s); } None }
                 }
             };
             match got {
@@ -544,7 +695,7 @@ pub fn start(app: AppHandle) {
                     if gy.mouse != (0, 0) && crate::cursor::pad_mouse_wanted(&app) { session.raw_move(&app, gy.mouse.0, gy.mouse.1) }
                     // the mute button: the microphone of this PC, and the light on the button shows it
                     if let Some(b) = btns {
-                        if b.mute && !prev_btns.mute && MUTE_ON.load(Ordering::Relaxed) {
+                        if b.mute && !prev_btns.mute && !watch && MUTE_ON.load(Ordering::Relaxed) {
                             if let Some(m) = crate::mic::toggle() {
                                 let _ = app.emit("pad-mute", m);
                                 if let Ok(mut g) = PAD.lock() { if let Some(c) = g.as_mut() { if allowed(Op::Look, &ctx_of(c)) { c.seq = c.seq.wrapping_add(1); let r = output_report(c.kind, c.bt, c.seq, &Out { mute_led: Some(m), ..Out::default() }); write(c, &r); } } }
@@ -554,7 +705,7 @@ pub fn start(app: AppHandle) {
                     }
                     // the touchpad as a mouse (when Obsydyn's own screens are not the ones in front)
                     if let Some(t) = &touch {
-                        if MOUSE_ON.load(Ordering::Relaxed) && crate::cursor::pad_mouse_wanted(&app) {
+                        if !watch && MOUSE_ON.load(Ordering::Relaxed) && !crate::cursor::system_has_touchpad() && crate::cursor::pad_mouse_wanted(&app) {
                             for m in mouse.step(&t.points, btns.is_some_and(|b| b.touch), aspect, t0.elapsed().as_millis() as u64) { session.handle(&app, m); }
                         } else { mouse.reset(); session.release(); }
                     }
@@ -567,7 +718,7 @@ pub fn start(app: AppHandle) {
                         last = Some(t);
                     }
                 }
-                None => { if let Some(s) = publisher.quiet(Instant::now(), idle_is_normal) { let _ = app.emit("pad-state", s); } std::thread::sleep(Duration::from_millis(4)) }
+                None => { if let Some(s) = publisher.quiet(Instant::now(), idle_is_normal, front.0 || crate::gamebar::open()) { crate::web::feed(&app, s); } std::thread::sleep(Duration::from_millis(4)) }
             }
         }
     });
@@ -626,6 +777,12 @@ pub fn rumble(strong: f32, weak: f32, ms: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_pad_but_the_main_one_is_watched_for_the_ps_button() {
+        let all = vec!["b".to_string(), "a".into(), "a".into(), "main".into()];
+        assert_eq!(super::further(all, "main"), ["a", "b"]);
+    }
+
     use super::*;
 
     #[test]

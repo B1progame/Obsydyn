@@ -34,9 +34,11 @@
   async function setRole(id: number, v: string) {
     role[id] = v
     // the app owns these (with a parent PIN set up, they ask for it)
-    const pin = await askParent()
+    const pin = await askParent('Parent PIN', id)
     if (pin === null) return
     const q = pin || undefined
+    // the family manager is the parent; more parents can be added in Settings, Profiles
+    if (v !== 'adult' && manager?.id != null) await api.familySet(id, 'parents', String(manager.id), q)
     await api.familySet(id, 'child', String(v !== 'adult'), q)
     await api.familySet(id, 'limit', v === 'adult' ? 'off' : v, q)
     if (v !== 'adult') await api.familySet(id, 'limit_mode', 'quit', q)
@@ -44,6 +46,7 @@
   async function add() {
     const n = name.trim(); if (!n) return
     const idx = await addProfile(n, false)
+    if (idx < 0) return
     const p = app.profiles[idx]
     await setRole(p.id!, child ? '120' : 'adult')
     name = ''; mode = 'list'; toast(`${n} added`)
@@ -56,7 +59,7 @@
     if (cur === null) { mode = 'list'; return }
     const r = await api.pinSet(p.id!, pin, cur || undefined)
     if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); mode = 'list'; return }
-    p.pin = 'set'; await api.familySet(null, 'family_manager', String(p.id), pin).catch(() => {})
+    p.pin = 'set'; await api.familySet(null, 'pc_admin', String(p.id), pin).catch(() => {})
     mode = 'list'; toast('PIN set'); setTimeout(() => focusFirst('[data-default]'), 60)
   }
   async function clearPin() {

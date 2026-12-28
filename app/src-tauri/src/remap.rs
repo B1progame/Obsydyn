@@ -6,6 +6,8 @@
 //! the ViGEmBus driver. When HidHide is installed the real pad can be hidden from games so that only the
 //! remapped one is seen. Obsydyn never installs a driver; without ViGEmBus nothing is started and the
 //! interface says so.
+//!
+//! On Linux the same commands run Obsydyn's own virtual pad through /dev/uinput (`linuxpad.rs`).
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
@@ -20,6 +22,18 @@ pub const NAMES: [&str; 16] = ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "sele
 /// XInput's bit for each of them; the triggers are not buttons there.
 const BITS: [u16; 16] = [0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200, 0, 0, 0x0020, 0x0010, 0x0040, 0x0080, 0x0001, 0x0002, 0x0004, 0x0008];
 const TRIGGER_ON: u8 = 30;
+
+/// Keeps the bar's presses out of the game. The press that closes the bar is still held for a moment
+/// afterwards: the virtual pad rests until every button has been let go once.
+#[derive(Default)]
+pub struct Rest(bool);
+impl Rest {
+    /// True: the game sees nothing of this pad now.
+    pub fn now(&mut self, open: bool, s: &XState) -> bool {
+        if open { self.0 = true } else if self.0 && s.buttons == 0 && s.lt < TRIGGER_ON && s.rt < TRIGGER_ON { self.0 = false }
+        self.0
+    }
+}
 
 /// A controller's state in XInput's terms.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -133,34 +147,77 @@ fn hidhide(args: &[&str]) -> Option<String> {
 
 /// What was hidden, remembered in a file so a crash does not leave the pad hidden for good.
 #[cfg(windows)]
-fn marker() -> std::path::PathBuf { std::env::temp_dir().join("obsydyn-hidhide.json") }
-
+fn marker() -> std::path::PathBuf { MARKER.get().cloned().unwrap_or_else(old_marker) }
+/// Where versions before beta 28 kept it: a cleaned temp folder could leave a pad hidden. Read once more.
 #[cfg(windows)]
-fn hide_real_pads() -> Vec<String> {
-    let Some(list) = hidhide(&["--dev-gaming"]) else { return vec![] };
-    let devs = gaming_devices(&list);
+fn old_marker() -> std::path::PathBuf { std::env::temp_dir().join("obsydyn-hidhide.json") }
+static MARKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+/// The app's data folder, told at start (and by the uninstaller's call).
+pub fn keep_marker_in(dir: std::path::PathBuf) { let _ = std::fs::create_dir_all(&dir); let _ = MARKER.set(dir.join("hidden-pads.json")); }
+
+/// Sony pads are told by their vendor id in the device's path (USB `VID_054C`, Bluetooth `VID&0002054c`).
+pub fn is_sony_path(p: &str) -> bool { let p = p.to_ascii_lowercase(); p.contains("vid_054c") || p.contains("vid&0002054c") }
+
+/// Hides the pads (`only_sony`: the PlayStation ones; an Xbox pad next to them stays as it is) and lets this
+/// program go on seeing them. All or nothing: one failed step and everything is shown again, because a pad
+/// that is half hidden next to a virtual one would be two pads. `run` is HidHide's command line tool.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn hide_with(run: &dyn Fn(&[&str]) -> Option<String>, exe: &str, only_sony: bool, marker: &std::path::Path) -> Vec<String> {
+    let Some(list) = run(&["--dev-gaming"]) else { return vec![] };
+    // what the person had hidden already is theirs: it stays hidden afterwards
+    let theirs = run(&["--dev-list"]).unwrap_or_default().to_ascii_lowercase();
+    let devs: Vec<String> = gaming_devices(&list).into_iter().filter(|d| (!only_sony || is_sony_path(d)) && !theirs.contains(&d.to_ascii_lowercase())).collect();
     if devs.is_empty() { return vec![] }
-    let cloak_was_on = hidhide(&["--cloak-state"]).map(|s| s.to_ascii_lowercase().contains("true")).unwrap_or(true);
-    let _ = std::fs::write(marker(), serde_json::json!({ "devs": devs, "cloak_was_on": cloak_was_on }).to_string());
-    if let Ok(exe) = std::env::current_exe() { let _ = hidhide(&["--app-reg", &exe.to_string_lossy()]); }
-    for d in &devs { let _ = hidhide(&["--dev-hide", d]); }
-    let _ = hidhide(&["--cloak-on"]);
+    let cloak_was_on = run(&["--cloak-state"]).map(|s| s.to_ascii_lowercase().contains("true") || s.contains("--cloak-on")).unwrap_or(true);
+    // a pad that joins later is added to what is remembered; the cloak's first state stays
+    let before = std::fs::read_to_string(marker).ok();
+    let old: Value = before.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null);
+    let mut all: Vec<String> = old["devs"].as_array().into_iter().flatten().filter_map(|d| d.as_str().map(String::from)).collect();
+    all.extend(devs.iter().filter(|d| !all.contains(d)).cloned().collect::<Vec<_>>());
+    let cloak_was_on = old["cloak_was_on"].as_bool().unwrap_or(cloak_was_on);
+    if std::fs::write(marker, serde_json::json!({ "devs": all, "cloak_was_on": cloak_was_on }).to_string()).is_err() { return vec![] }
+    let done = run(&["--app-reg", exe]).is_some() && devs.iter().all(|d| run(&["--dev-hide", d]).is_some()) && run(&["--cloak-on"]).is_some();
+    if !done {
+        match before {
+            // the pads already behind a virtual one stay hidden
+            Some(text) => { for d in &devs { let _ = run(&["--dev-unhide", d]); } let _ = std::fs::write(marker, text); }
+            None => unhide_with(run, marker),
+        }
+        return vec![]
+    }
     devs
 }
 
-#[cfg(windows)]
-fn unhide_real_pads() {
-    let Ok(text) = std::fs::read_to_string(marker()) else { return };
+/// Shows again what the marker names. The marker stays while a step failed, so it is tried again.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn unhide_with(run: &dyn Fn(&[&str]) -> Option<String>, marker: &std::path::Path) {
+    let Ok(text) = std::fs::read_to_string(marker) else { return };
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-    for d in v["devs"].as_array().into_iter().flatten().filter_map(|d| d.as_str()) { let _ = hidhide(&["--dev-unhide", d]); }
-    if v["cloak_was_on"].as_bool() == Some(false) { let _ = hidhide(&["--cloak-off"]); }
-    let _ = std::fs::remove_file(marker());
+    let mut ok = true;
+    for d in v["devs"].as_array().into_iter().flatten().filter_map(|d| d.as_str()) { ok &= run(&["--dev-unhide", d]).is_some(); }
+    if v["cloak_was_on"].as_bool() == Some(false) { ok &= run(&["--cloak-off"]).is_some(); }
+    if ok { let _ = std::fs::remove_file(marker); }
 }
+
+#[cfg(windows)]
+fn hide_real_pads(only_sony: bool) -> Vec<String> {
+    let Ok(exe) = std::env::current_exe() else { return vec![] };
+    hide_with(&|a| hidhide(a), &exe.to_string_lossy(), only_sony, &marker())
+}
+
+#[cfg(windows)]
+fn unhide_real_pads() { unhide_with(&|a| hidhide(a), &marker()) }
+
+/// Unhides however the feeder's thread ends.
+#[cfg(windows)]
+struct Unhide;
+#[cfg(windows)]
+impl Drop for Unhide { fn drop(&mut self) { unhide_real_pads() } }
 
 /// At start: a pad hidden by a run that never ended comes back.
 pub fn recover() {
     #[cfg(windows)]
-    unhide_real_pads();
+    { unhide_with(&|a| hidhide(a), &old_marker()); unhide_real_pads(); }
 }
 
 // ------------------------------------------------------------------ the feeder
@@ -186,7 +243,7 @@ static HID: Mutex<Option<(std::time::Instant, XState)>> = Mutex::new(None);
 pub fn set_hid(s: XState) { if let Ok(mut g) = HID.lock() { *g = Some((std::time::Instant::now(), s)) } }
 
 #[cfg(windows)]
-struct Feeder { stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Arc<Mutex<Status>>, join: Option<std::thread::JoinHandle<()>> }
+struct Feeder { stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, bridge: bool, status: Arc<Mutex<Status>>, join: Option<std::thread::JoinHandle<()>> }
 #[cfg(windows)]
 static FEED: Mutex<Option<Feeder>> = Mutex::new(None);
 
@@ -194,18 +251,25 @@ static FEED: Mutex<Option<Feeder>> = Mutex::new(None);
 pub fn feeding() -> bool {
     #[cfg(windows)]
     { FEED.lock().map(|g| g.is_some()).unwrap_or(false) }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    { crate::linuxpad::feeding() }
+    #[cfg(not(any(windows, target_os = "linux")))]
     { false }
 }
 
 pub fn driver_found() -> bool {
     #[cfg(windows)]
     { vigem_client::Client::connect().is_ok() }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    { crate::linuxpad::uinput_ok() }
+    #[cfg(not(any(windows, target_os = "linux")))]
     { false }
 }
 
 pub fn status() -> Status {
+    #[cfg(target_os = "linux")]
+    return crate::linuxpad::status();
+    #[cfg_attr(target_os = "linux", allow(unreachable_code))]
     let mut s = Status { vigem: driver_found(), hidhide: hidhide_cli().is_some(), ..Status::default() };
     #[cfg(windows)]
     if let Some(f) = FEED.lock().ok().and_then(|g| g.as_ref().map(|f| f.status.lock().map(|s| s.clone()).unwrap_or_default())) {
@@ -235,13 +299,22 @@ fn xinput_rumble(i: u32, large: u8, small: u8) {
 }
 
 #[cfg(windows)]
-fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Arc<Mutex<Status>>) {
+fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, bridge: bool, status: Arc<Mutex<Status>>) {
     let fail = |why: &str| { if let Ok(mut s) = status.lock() { s.active = false; s.why = why.into() } };
     let Ok(client) = vigem_client::Client::connect() else { return fail("ViGEmBus is not installed, so games see your controller unchanged.") };
     // hide the real pads first, so the virtual one made next is not among them
-    let hidden = if hide { hide_real_pads() } else { vec![] };
+    let hidden = if hide { hide_real_pads(bridge) } else { vec![] };
+    let _unhide = (!hidden.is_empty()).then_some(Unhide);
+    // a bridge next to a visible real pad would be two pads
+    if bridge && hidden.is_empty() { return fail("The real controller could not be hidden, so no virtual controller was made.") }
+    // a bridge has a virtual pad for every PlayStation pad there is now, each fed by its own
+    let mut pads = if bridge { crate::padfeed::open() } else { vec![] };
+    let mut motors: Vec<Motors> = vec![];
+    let mut more: Vec<_> = pads.iter().skip(1).filter_map(|_| plug(vigem_client::Client::connect().ok()?, &mut motors)).collect();
+    let mut last_new = Instant::now();
+    let mut rest: [Rest; 5] = Default::default();
     let mut t = vigem_client::Xbox360Wired::new(client, vigem_client::TargetId::XBOX360_WIRED);
-    if t.plugin().is_err() || t.wait_ready().is_err() { unhide_real_pads(); return fail("The virtual controller could not be started.") }
+    if t.plugin().is_err() || t.wait_ready().is_err() { return fail("The virtual controller could not be started.") }
     let own = t.get_user_index().ok();
     let large = Arc::new(AtomicU8::new(0));
     let small = Arc::new(AtomicU8::new(0));
@@ -256,22 +329,53 @@ fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Ar
     let mut hid_rumble = false;
     while !stop.load(Ordering::Relaxed) {
         // the real pad: the first XInput slot that is not ours, else a DualSense read over HID
-        if src.is_none() && last_scan.elapsed() > Duration::from_secs(1) {
+        // a pad connected after the start: hidden first, then its own virtual one
+        if bridge && !pads.is_empty() && Instant::now() >= last_new + Duration::from_secs(1) {
+            last_new = Instant::now();
+            let new = crate::padfeed::newcomer(&pads) && more.len() < 3;
+            let hidden_now = new && !hide_real_pads(true).is_empty();
+            // one that cannot be hidden gets no second virtual pad, and HidHide is not asked every second
+            if new && !hidden_now { last_new += Duration::from_secs(30) }
+            if hidden_now {
+                for p in crate::padfeed::open() {
+                    if pads.iter().any(|q| q.same(&p)) { continue }
+                    let Some(v) = vigem_client::Client::connect().ok().and_then(|c| plug(c, &mut motors)) else { continue };
+                    pads.push(p);
+                    more.push(v);
+                }
+            }
+        }
+        // their rumble: written to a pad on a cable only (the short Bluetooth report is never written to)
+        for (i, m) in motors.iter_mut().enumerate() {
+            let want = (m.0.load(Ordering::Relaxed), m.1.load(Ordering::Relaxed));
+            if want != m.2 && crate::pad::rumble_allowed() { m.2 = want; if let Some(p) = pads.get(i + 1) { p.rumble(want.0, want.1) } }
+        }
+        // further players: pads two to four, straight through to their own virtual pad
+        for ((p, v), rest) in pads.iter_mut().skip(1).zip(more.iter_mut()).zip(rest.iter_mut().skip(1)) {
+            if let Some(s) = p.read() { let s = if rest.now(crate::gamebar::open(), &s) { XState::default() } else { s }; let _ = v.update(&gamepad(&apply(&layout.lock().map(|l| l.clone()).unwrap_or_else(|_| Layout::identity()), &s))); }
+        }
+        if !bridge && src.is_none() && last_scan.elapsed() > Duration::from_secs(1) {
             last_scan = Instant::now();
             src = (0..4).find(|i| Some(*i) != own && xinput_state(*i).is_some());
         }
         let mut real = src.and_then(|i| { let s = xinput_state(i); if s.is_none() { src = None } s });
         let mut kind = "xinput";
-        if real.is_none() {
+        if let Some(p) = pads.first_mut() {
+            // its own handle: every report, also while Obsydyn's reader has let the pad go
+            real = p.read();
+            kind = "dualsense";
+        } else if real.is_none() {
             real = HID.lock().ok().and_then(|g| g.filter(|(at, _)| at.elapsed() < Duration::from_millis(150)).map(|(_, s)| s));
             kind = "dualsense";
         }
-        if let Ok(mut s) = status.lock() { s.source = if real.is_some() { kind.into() } else { String::new() } }
+        if let Ok(mut s) = status.lock() { s.source = if real.is_some() || !pads.is_empty() { kind.into() } else { String::new() } }
         if let Some(s) = real {
+            // the bar is over the game: the virtual pad rests
+            let resting = rest[0].now(crate::gamebar::open(), &s);
+            let s = if resting { XState::default() } else { s };
             let mut o = apply(&layout.lock().map(|l| l.clone()).unwrap_or_else(|_| Layout::identity()), &s);
-            crate::gyro::add_to(&mut o);
-            let g = vigem_client::XGamepad { buttons: vigem_client::XButtons { raw: o.buttons }, thumb_lx: o.lx, thumb_ly: o.ly, thumb_rx: o.rx, thumb_ry: o.ry, left_trigger: o.lt, right_trigger: o.rt };
-            let _ = t.update(&g);
+            if !resting { crate::gyro::add_to(&mut o) }
+            let _ = t.update(&gamepad(&o));
         }
         // what the game asks the (virtual) pad to do goes on to the real one
         let want = (large.load(Ordering::Relaxed), small.load(Ordering::Relaxed));
@@ -288,8 +392,31 @@ fn run(stop: Arc<AtomicBool>, layout: Arc<Mutex<Layout>>, hide: bool, status: Ar
     if let Some(i) = src { xinput_rumble(i, 0, 0) }
     let _ = t.unplug();
     drop(t);
-    if !hidden.is_empty() { unhide_real_pads() }
+    drop(more);
+    drop(_unhide);
     if let Ok(mut s) = status.lock() { *s = Status::default() }
+}
+
+#[cfg(windows)]
+fn gamepad(o: &XState) -> vigem_client::XGamepad {
+    vigem_client::XGamepad { buttons: vigem_client::XButtons { raw: o.buttons }, thumb_lx: o.lx, thumb_ly: o.ly, thumb_rx: o.rx, thumb_ry: o.ry, left_trigger: o.lt, right_trigger: o.rt }
+}
+
+/// What a further player's virtual pad is asked to rumble, and what was passed on.
+#[cfg(windows)]
+type Motors = (Arc<AtomicU8>, Arc<AtomicU8>, (u8, u8));
+
+#[cfg(windows)]
+fn plug(client: vigem_client::Client, motors: &mut Vec<Motors>) -> Option<vigem_client::Xbox360Wired<vigem_client::Client>> {
+    let mut t = vigem_client::Xbox360Wired::new(client, vigem_client::TargetId::XBOX360_WIRED);
+    if t.plugin().is_err() || t.wait_ready().is_err() { return None }
+    let (l, s) = (Arc::new(AtomicU8::new(0)), Arc::new(AtomicU8::new(0)));
+    if let Ok(n) = t.request_notification() {
+        let (l2, s2) = (l.clone(), s.clone());
+        n.spawn_thread(move |_, d| { l2.store(d.large_motor, Ordering::Relaxed); s2.store(d.small_motor, Ordering::Relaxed); });
+    }
+    motors.push((l, s, (0, 0)));
+    Some(t)
 }
 
 /// Starts, changes or stops the virtual controller. `layout` is the saved JSON of the layout that
@@ -301,7 +428,8 @@ pub fn apply_layout(layout: Option<String>, hide: bool, bridge: bool) -> Status 
     #[cfg(windows)]
     {
         let mut g = FEED.lock().unwrap();
-        let same = g.as_ref().is_some_and(|f| f.hide == hide);
+        // a feeder that gave up is started afresh
+        let same = g.as_ref().is_some_and(|f| f.hide == hide && f.bridge == bridge && f.status.lock().map(|s| s.why.is_empty()).unwrap_or(false));
         match l {
             Some(l) if same => { if let Some(f) = g.as_ref() { *f.layout.lock().unwrap() = l; } }
             Some(l) => {
@@ -309,16 +437,25 @@ pub fn apply_layout(layout: Option<String>, hide: bool, bridge: bool) -> Status 
                 if driver_found() {
                     let (stop, lay, st) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(l)), Arc::new(Mutex::new(Status::default())));
                     let (s2, l2, st2) = (stop.clone(), lay.clone(), st.clone());
-                    let join = std::thread::spawn(move || run(s2, l2, hide, st2));
-                    *g = Some(Feeder { stop, layout: lay, hide, status: st, join: Some(join) });
+                    let join = std::thread::spawn(move || run(s2, l2, hide, bridge, st2));
+                    // hiding takes several calls of HidHide's tool: the answer waits for them
+                    for _ in 0..100 {
+                        if join.is_finished() || st.lock().map(|s| s.active || !s.why.is_empty()).unwrap_or(true) { break }
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                    *g = Some(Feeder { stop, layout: lay, hide, bridge, status: st, join: Some(join) });
                 }
             }
             None => { if let Some(mut old) = g.take() { old.stop.store(true, Ordering::Relaxed); if let Some(j) = old.join.take() { let _ = j.join(); } } }
         }
     }
-    #[cfg(not(windows))]
+    // Linux always keeps the real pad from the game: it is let go by itself, however Obsydyn ends
+    #[cfg(target_os = "linux")]
+    { let _ = (hide, bridge); crate::linuxpad::apply(l); }
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = (l, hide, bridge);
-    std::thread::sleep(std::time::Duration::from_millis(if cfg!(windows) { 250 } else { 0 }));
+    // the system takes a moment to show the new controller to programs
+    std::thread::sleep(std::time::Duration::from_millis(if cfg!(any(windows, target_os = "linux")) { 250 } else { 0 }));
     status()
 }
 
@@ -335,6 +472,16 @@ mod tests {
     use super::*;
 
     fn st(buttons: u16) -> XState { XState { buttons, ..XState::default() } }
+
+    #[test]
+    fn the_press_that_closes_the_bar_never_reaches_the_game() {
+        let mut r = Rest::default();
+        assert!(!r.now(false, &st(0x1000)));
+        assert!(r.now(true, &st(0x2000)));
+        assert!(r.now(false, &st(0x2000)), "still held");
+        assert!(!r.now(false, &st(0)));
+        assert!(!r.now(false, &st(0x2000)), "a new press counts");
+    }
 
     #[test]
     fn identity_changes_nothing() {
@@ -404,6 +551,57 @@ mod tests {
         assert_eq!(ds5_state(true, &b).unwrap().buttons, 0x2000);
         assert!(ds5_state(true, &r).is_none());
         assert!(ds5_state(false, &[1, 2]).is_none());
+    }
+
+    #[test]
+    fn hiding_is_all_or_nothing_and_leaves_the_xbox_pad_alone() {
+        use std::cell::RefCell;
+        let t = tempfile::tempdir().unwrap();
+        let marker = t.path().join("m.json");
+        let list = r#"[{"devices":[{"deviceInstancePath":"HID\\{00001124}_VID&0002054c_PID&0ce6\\a","gamingDevice":true},{"deviceInstancePath":"HID\\VID_045E&PID_0B13\\b","gamingDevice":true}]}]"#;
+        let calls = RefCell::new(Vec::<String>::new());
+        let tool = |fail: &'static str| { let calls = &calls; move |a: &[&str]| {
+            calls.borrow_mut().push(a.join(" "));
+            if a[0] == fail { return None }
+            Some(match a[0] { "--dev-gaming" => list.to_string(), "--cloak-state" => "--cloak-off".into(), _ => String::new() })
+        } };
+        let hidden = hide_with(&tool(""), "C:/x/obsydyn-app.exe", true, &marker);
+        assert_eq!(hidden.len(), 1, "only the PlayStation pad");
+        assert!(calls.borrow().iter().any(|c| c == "--app-reg C:/x/obsydyn-app.exe") && marker.is_file());
+        unhide_with(&tool(""), &marker);
+        assert!(!marker.is_file() && calls.borrow().iter().any(|c| c == "--cloak-off"));
+        for fail in ["--app-reg", "--dev-hide", "--cloak-on"] {
+            calls.borrow_mut().clear();
+            assert!(hide_with(&tool(fail), "x", true, &marker).is_empty(), "{fail}");
+            assert!(calls.borrow().iter().any(|c| c.starts_with("--dev-unhide")), "{fail}: shown again");
+        }
+        // a second pad joins: both are remembered, and its failure leaves the first one hidden
+        let second = list.replace("\\\\a", "\\\\c");
+        let both = |fail: &'static str| { let second = second.clone(); move |a: &[&str]| {
+            if a[0] == fail { return None }
+            Some(match a[0] { "--dev-gaming" => second.clone(), "--cloak-state" => "--cloak-on".into(), _ => String::new() })
+        } };
+        hide_with(&tool(""), "x", true, &marker);
+        assert_eq!(hide_with(&both(""), "x", true, &marker).len(), 1);
+        let kept: Value = serde_json::from_str(&std::fs::read_to_string(&marker).unwrap()).unwrap();
+        assert_eq!((kept["devs"].as_array().unwrap().len(), kept["cloak_was_on"].as_bool()), (2, Some(false)));
+        unhide_with(&tool(""), &marker);
+        hide_with(&tool(""), "x", true, &marker);
+        assert!(hide_with(&both("--dev-hide"), "x", true, &marker).is_empty() && marker.is_file());
+        unhide_with(&tool(""), &marker);
+        // showing again failed: it is remembered and tried the next time
+        hide_with(&tool(""), "x", true, &marker);
+        unhide_with(&tool("--dev-unhide"), &marker);
+        assert!(marker.is_file());
+    }
+
+    #[test]
+    fn the_short_bluetooth_report_reaches_the_bridge() {
+        // as Windows hands it over: id 0x01, padded with zeros to the long report's length
+        let mut r = [0u8; 78];
+        r[..10].copy_from_slice(&[0x01, 128, 128, 128, 128, 0x28, 0, 0, 0, 0]);
+        let s = crate::padin::parse(true, &r).unwrap().xstate();
+        assert_eq!((s.buttons, s.lt, s.rt), (0x1000, 0, 0), "cross, and no stuck D-pad");
     }
 
     #[test]

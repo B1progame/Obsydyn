@@ -100,6 +100,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
     let steam = ["steam://store/", "steam://install/", "steam://controllerconfig/", "steam://gameproperties/", "steam://nav/games/details/", "steam://friends/message/"].iter().any(|p| url.strip_prefix(p).is_some_and(|s| !s.is_empty() && s.len() < 20 && s.chars().all(|c| c.is_ascii_digit())))
         || url == "steam://open/friends"
         || url == "steam://open/storage"
+        || url == "steam://open/settings"
         || url.strip_prefix("com.epicgames.launcher://store/p/").is_some_and(|s| !s.is_empty() && s.len() < 120 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
     let web = url.starts_with("https://") && url.len() < 2000 && !url.chars().any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>' || c == '^' || c == '`');
     let ok = pack || steam || web || ["https://store.epicgames.com/", "https://store.steampowered.com/", "https://www.gog.com/", "https://www.youtube.com/results?", "https://en.wikipedia.org/w/index.php?", "https://www.pcgamingwiki.com/w/index.php?", "https://www.steamgriddb.com/profile/preferences/api", "https://store.steampowered.com/about/", "https://heroicgameslauncher.com/", "https://ubisoftconnect.com/", "https://www.gog.com/galaxy", "https://recomplauncher.com/", "https://modrinth.com/", "https://www.youtube.com/tv", "https://www.twitch.tv/", "https://www.netflix.com/", "https://www.disneyplus.com/", "https://open.spotify.com/", "https://kodi.tv/download/", "https://ko-fi.com/", "https://steamstore-a.akamaihd.net/news/", "https://store.steampowered.com/news/", "https://www.minecraft.net/", "https://www.curseforge.com/download/app", "https://www.lunarclient.com/download", "https://prismlauncher.org/download/", "https://flathub.org/apps/", "https://github.com/BedrockLauncher/BedrockLauncher/releases", "https://store.epicgames.com/download"].iter().any(|p| url.starts_with(p));
@@ -167,7 +168,10 @@ pub struct NewsItem {
 pub fn steam_news(appid: &str, count: u32) -> Result<Vec<NewsItem>, String> {
     if appid.is_empty() || !appid.chars().all(|c| c.is_ascii_digit()) { return Ok(vec![]) }
     let v = get(&format!("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appid}&count={}&maxlength=0&format=json", count.min(20)))?;
+    // the game's name, to tell a post about it from an advert for something else (not there: nothing is dropped for it)
+    let name = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic&l=english")).ok().and_then(|d| d[appid]["data"]["name"].as_str().map(String::from)).unwrap_or_default();
     Ok(v["appnews"]["newsitems"].as_array().into_iter().flatten()
+        .filter(|i| own_news(i, appid, &name))
         // the game's own posts first: press articles are often only a link
         .filter(|i| i["feedname"].as_str().map_or(true, |f| f.starts_with("steam_community") || f == "steam_updates" || !i["is_external_url"].as_bool().unwrap_or(false)))
         .map(|i| NewsItem {
@@ -178,6 +182,21 @@ pub fn steam_news(appid: &str, count: u32) -> Result<Vec<NewsItem>, String> {
             feed: i["feedlabel"].as_str().unwrap_or_default().into(),
             date: i["date"].as_u64().unwrap_or(0),
         }).collect())
+}
+
+/// Whether a news post belongs to this game. Dropped: posts filed under another app, and adverts for another game
+/// (a store page of another app, or "our new game", with this game's name nowhere in the post).
+fn own_news(i: &Value, appid: &str, name: &str) -> bool {
+    if i["appid"].as_u64().is_some_and(|a| a.to_string() != appid) { return false }
+    let fold = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let name = fold(name);
+    if name.is_empty() { return true }
+    let (title, body) = (i["title"].as_str().unwrap_or_default(), i["contents"].as_str().unwrap_or_default());
+    if fold(title).contains(&name) || fold(body).contains(&name) { return true }
+    let low = body.to_lowercase();
+    let other_page = low.split("store.steampowered.com/app/").skip(1).any(|rest| { let id: String = rest.chars().take_while(char::is_ascii_digit).collect(); !id.is_empty() && id != appid });
+    let head = title.to_lowercase();
+    !other_page && !["my new game", "our new game", "our next game", "my next game"].iter().any(|w| head.contains(w) || low.contains(w))
 }
 
 /// The newest Minecraft Java release and snapshot, from Mojang's version list.
@@ -307,6 +326,30 @@ pub fn adult(name: &str) -> bool {
     ["hentai", "brothel", "sex", "porn", "nsfw", "nude", "naked", "lewd", "erotic", "18+", "xxx", "strip"].iter().any(|w| n.contains(w))
 }
 
+/// The two-letter country of a locale name such as `de_DE.UTF-8`.
+pub fn region_of(locale: &str) -> Option<String> {
+    let r = locale.split(['.', '@']).next()?.split(['_', '-']).nth(1)?;
+    (r.len() == 2 && r.chars().all(|c| c.is_ascii_alphabetic())).then(|| r.to_ascii_lowercase())
+}
+
+/// The country set in the system's region settings (not the display language: a PC in Germany may run in English).
+pub fn user_region() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let code = windows::Globalization::GeographicRegion::new().ok()?.CodeTwoLetter().ok()?.to_string_lossy().to_ascii_lowercase();
+        (code.len() == 2 && code.chars().all(|c| c.is_ascii_alphabetic())).then_some(code)
+    }
+    #[cfg(not(windows))]
+    { ["LC_ALL", "LC_MONETARY", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find_map(|v| region_of(&v)) }
+}
+
+/// What one US dollar is worth in a currency, from the European Central Bank's daily rates (no key).
+pub fn usd_rate(currency: &str) -> Result<f64, String> {
+    if currency.len() != 3 || !currency.chars().all(|c| c.is_ascii_uppercase()) { return Err("no such currency".into()) }
+    let v = get(&format!("https://api.frankfurter.app/latest?from=USD&to={currency}"))?;
+    v["rates"][currency].as_f64().filter(|r| *r > 0.0).ok_or_else(|| "no rate".into())
+}
+
 /// Any game in the Steam store by name, with its price in the person's currency.
 pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
     let term: String = term.chars().take(60).collect();
@@ -430,6 +473,29 @@ pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adverts_for_other_games_are_not_the_games_news() {
+        let post = |appid: u64, title: &str, contents: &str| serde_json::json!({ "appid": appid, "title": title, "contents": contents });
+        let own = |p: Value| own_news(&p, "367450", "Poly Bridge");
+        assert!(own(post(367450, "Patch 1.2", "Fixed a crash.")));
+        assert!(own(post(367450, "Poly Bridge 3 is out", "[url=https://store.steampowered.com/app/1850160]Poly Bridge 3[/url]")), "it names the game");
+        assert!(!own(post(367450, "Wishlist today", "https://store.steampowered.com/app/999999/Carbonara_Crew/")));
+        assert!(!own(post(367450, "MY NEW GAME", "[img]x.png[/img]")));
+        // Poly Bridge's own feed, seen 2026-12
+        assert!(!own(post(367450, "Carbonara Crew", "[p]Excited to share the new thing[/p][dynamiclink href=\"https://store.steampowered.com/app/5051180/Carbonara_Crew/\"][/dynamiclink]")));
+        assert!(!own(post(367450, "Poly Bricks demo out now!", "I've just released the demo for my new game, Poly Bricks!")));
+        assert!(!own(post(111, "Patch", "Poly Bridge")), "filed under another app");
+        assert!(own_news(&post(367450, "MY NEW GAME", ""), "367450", ""));
+    }
+
+    #[test]
+    fn the_region_comes_from_the_locale_name() {
+        assert_eq!(region_of("de_DE.UTF-8").as_deref(), Some("de"));
+        assert_eq!(region_of("en-GB").as_deref(), Some("gb"));
+        assert_eq!(region_of("C"), None);
+        assert_eq!(region_of("POSIX.UTF-8"), None);
+    }
 
     #[test]
     fn iso_times_become_unix_seconds() {

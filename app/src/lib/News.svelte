@@ -3,10 +3,19 @@
   import Icon from './Icon.svelte'
   import { news, blocks } from './newsdata.svelte'
   import { api } from './api'
-  import { closeOv, toast, since } from './state.svelte'
+  import { closeOv, toast, since, pv, setP } from './state.svelte'
+  import { tr, tf, raw } from './lang.svelte'
   import { focusFirst } from './nav'
 
-  const item = $derived(news.items[news.at])
+  const list = (key: string): string[] => { try { return JSON.parse(pv(key, '[]')) } catch { return [] } }
+  const off = $derived(new Set(list('news_off')))
+  const read = $derived(new Set(list('news_read')))
+  const items = $derived(news.items.filter(n => !off.has(n.feed)))
+  const item = $derived(items[news.at])
+  const key = (n: { url: string; title: string }) => n.url || n.title
+  // what is on screen counts as read (the newest 200 are remembered)
+  $effect(() => { if (item && !read.has(key(item))) setP('news_read', JSON.stringify([...read, key(item)].slice(-200))) })
+  function hide(feed: string) { news.at = 0; setP('news_off', JSON.stringify([...off, feed])) }
   const body = $derived(item ? blocks(item.body) : [])
   let reader = $state<HTMLElement | null>(null)
   $effect(() => { news.at; reader?.scrollTo({ top: 0 }) })
@@ -21,14 +30,15 @@
   <aside class="list scroll">
     <div class="lg-cap">News</div>
     <div class="h2">{news.title}</div>
-    {#each news.items as n, i}
+    {#each items as n, i}
       <button class="it lg-inset quiet" class:on={i === news.at} data-f data-default={i === news.at ? '' : undefined} onclick={() => (news.at = i)}>
-        <b>{n.title}</b><small>{n.feed} · {since(n.date)}</small>
+        <b>{#if !read.has(key(n))}<i class="new" aria-label={tr('Unread')}></i>{/if}{n.title}</b><small>{n.feed} · {since(n.date)}</small>
       </button>
     {:else}
-      <div class="none lg-inset quiet"><span class="ni"><Icon name="note" size={44} sw={1.3} /></span><div class="lead">No news right now.</div>
+      <div class="none lg-inset quiet"><span class="ni"><Icon name="globe" size={44} sw={1.3} /></span><div class="lead">No news right now.</div>
       <button class="lg-pill pri" data-f data-default onclick={() => closeOv('news')}>Close</button></div>
     {/each}
+    {#if off.size}<button class="lg-pill sm quiet" data-f onclick={() => setP('news_off', '[]')}>{tf('Show hidden sources ({0})', off.size)}</button>{/if}
   </aside>
   <article class="read scroll" bind:this={reader}>
     {#if item}
@@ -44,6 +54,7 @@
       {/each}
       <div class="acts">
         {#if item.url}<button class="lg-pill pri" data-f data-default onclick={web}><Icon name="external" size={22} />Open in the browser</button>{/if}
+        {#if item.feed}<button class="lg-pill quiet" data-f onclick={() => hide(item.feed)}>{tf('Hide {0}', raw(item.feed))}</button>{/if}
         <button class="lg-pill quiet" data-f onclick={() => closeOv('news')}>Close</button>
       </div>
       </div>
@@ -52,8 +63,12 @@
 </div>
 
 <style>
+  .new { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ac); margin-right: 8px; }
   .none { border-radius: 34px; padding: 40px 28px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
   .ni { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+  /* nothing to read: the card sits in the middle of the screen, not in the list column */
+  .nw:has(.none) .list { grid-column: 1 / -1; width: 560px; justify-self: center; justify-content: center; }
+  .nw:has(.none) .read { display: none; }
   .eyebrow { letter-spacing: 0.14em; }
   .acts { padding-top: 26px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   .nw { position: absolute; inset: 0; z-index: 64; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: grid; grid-template-columns: minmax(340px, 520px) minmax(0, 1fr); gap: 40px; padding: 140px 96px 56px; animation: in 0.35s var(--ease); }

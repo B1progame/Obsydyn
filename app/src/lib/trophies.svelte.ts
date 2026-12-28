@@ -2,10 +2,12 @@
 // Steam (read on this PC), Steam emulator saves and RPCS3 (files on this PC), Epic and Xbox (signed in),
 // RetroAchievements (emulated games). A game none of them knows gets Obsydyn's own trophies for playing
 // it. Each one gets a trophy tier from how rare it is among all players, the way consoles grade them.
-import { api, type GameTrophies, type Trophy } from './api'
+import { api, type AccountData, type GameTrophies, type Trophy, type SaveFacts } from './api'
+import { forPlayer } from './whose'
 import type { Game } from './types'
-import { app, byId, gs, pid, pv, setG, setP, gbool, pbool, playSecs, toast } from './state.svelte'
+import { app, byId, gs, pid, pv, setG, setP, gbool, pbool, toast } from './state.svelte'
 import { tr } from './lang.svelte'
+import { countedGames, isGame } from './wrapcalc'
 
 export type Tier = 'platinum' | 'gold' | 'silver' | 'bronze'
 export const TIERS: Tier[] = ['platinum', 'gold', 'silver', 'bronze']
@@ -21,20 +23,35 @@ export const tro = $state({
   sessions: [] as [string, number, number][],
   /** the game open in the trophy room */
   open: '' as string,
+  /** what each game's save files say (names, sizes and dates only, nothing is opened), by game id */
+  facts: {} as Record<string, SaveFacts>,
 })
 
 let loadedFor = -1
+// whose unlocks are shown (see whose.ts), read again when another profile is chosen
+let spans: AccountData | null = null, spansFor: number | null = null
+async function loadSpans() {
+  const who = pid()
+  if (who == null || who === spansFor) return
+  spansFor = who
+  const d = await api.accountData(who).catch(() => null)
+  if (who !== pid()) return
+  spans = d
+  if (tro.list) { await loadSessions(); assemble() }
+}
 // what each source found, put together into tro.list
 let steamList: GameTrophies[] = [], localList: GameTrophies[] = [], recompList: GameTrophies[] = [], onlineList: GameTrophies[] = []
 function assemble() {
   // a service can list a game with no achievements at all: nothing to show for it
-  const real = [...steamList, ...localList, ...recompList, ...other(), ...onlineList].filter(g => g.list.length)
+  const real = [...steamList, ...localList, ...recompList, ...other(), ...onlineList].filter(g => g.list.length).map(g => forPlayer(g, spans))
   // one list per game: the first source wins (Steam's own over an emulator save of the same game)
   const seen = new Set<string>(), list = real.filter(g => !seen.has(g.game) && !!seen.add(g.game))
   tro.list = [...list, ...own(new Set(list.filter(g => g.source !== 'online').map(g => g.game)))]
 }
 /** Reads achievements once, and again when the library changes. */
 export async function loadTrophies(force = false) {
+  if (force) spansFor = null
+  await loadSpans()
   if (tro.loading || (tro.list && !force && loadedFor === app.games.length)) return
   tro.loading = true
   loadedFor = app.games.length
@@ -115,7 +132,7 @@ function match(list: GameTrophies[]): GameTrophies[] {
 }
 const cached = (k: string): GameTrophies[] => { try { return JSON.parse(gs('trocache:' + k, 'null'))?.list ?? [] } catch { return [] } }
 const other = () => match([...cached('epic'), ...cached('gog'), ...cached('xbox'), ...cached('retro')])
-export const trophyAccounts = $state({ xbox: '', retro: '', epic: '', gog: '' })
+export const trophyAccounts = $state({ xbox: '', retro: '', epic: '', gog: '', epicIn: false, epicGames: 0 })
 async function loadOther(force: boolean) {
   if (app.offline) return
   const due = (k: string) => { try { return force || Date.now() - (JSON.parse(gs('trocache:' + k, 'null'))?.t ?? 0) > 6 * 3600000 } catch { return true } }
@@ -128,7 +145,10 @@ async function loadOther(force: boolean) {
   if (u && k && due('retro')) jobs.push(api.trophiesRetro(u, k).then(list => { setG('trocache:retro', JSON.stringify({ t: Date.now(), list })); trophyAccounts.retro = `${list.length} games` }).catch(e => { trophyAccounts.retro = String(e) }))
   // Epic: the games' namespaces, from the Epic launcher (egl:<namespace>:...) or Heroic (app name)
   const epic = app.games.flatMap(g => { const n = g.native_id ?? ''; return n.startsWith('egl:') ? [[g.id, n.split(':')[1]] as [string, string]] : g.source === 'epic' && n ? [[g.id, 'app:' + (n.split(':').pop() ?? n)] as [string, string]] : [] })
-  if (epic.length && due('epic') && await api.epicAccount().catch(() => null)) jobs.push(api.trophiesEpic(epic, ({ de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', pl: 'pl-PL' } as Record<string, string>)[app.lang] ?? 'en-US').then(list => { setG('trocache:epic', JSON.stringify({ t: Date.now(), list })); trophyAccounts.epic = `${list.length} games` }).catch(e => { trophyAccounts.epic = String(e) }))
+  // Epic: signed in, the earned ones too; not signed in, the public list of each game (shown as not tracked)
+  trophyAccounts.epicGames = epic.length
+  trophyAccounts.epicIn = !!(await api.epicAccount().catch(() => null))
+  if (epic.length && due('epic')) jobs.push(api.trophiesEpic(epic, ({ de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', 'pt-BR': 'pt-BR', pl: 'pl-PL', nl: 'nl-NL', tr: 'tr-TR' } as Record<string, string>)[app.lang] ?? 'en-US').then(list => { setG('trocache:epic', JSON.stringify({ t: Date.now(), list })); trophyAccounts.epic = `${list.length} games` }).catch(e => { trophyAccounts.epic = String(e) }))
   // GOG: Galaxy's own file when it is on this PC, GOG's list when signed in
   const gogGames = app.games.flatMap(g => { const p = gogId(g); return p ? [[g.id, p, g.title] as [string, string, string]] : [] })
   if (due('gog') && (await api.gogGalaxy().catch(() => false) || await api.gogAccount().catch(() => null))) jobs.push(api.trophiesGog(gogGames).then(list => { setG('trocache:gog', JSON.stringify({ t: Date.now(), list })); trophyAccounts.gog = `${list.length} games` }).catch(e => { trophyAccounts.gog = String(e) }))
@@ -149,6 +169,14 @@ const OWN: [id: string, name: string, desc: string, rarity: number][] = [
   ['marathon', 'Marathon', 'Play for 4 hours in one go.', 12],
   ['days', 'Regular', 'Play on 7 different days.', 30],
   ['back', 'Welcome back', 'Come back to it after a month away.', 20],
+  ['visits5', 'Coming back', 'Play on 5 different occasions.', 55],
+  ['visits25', 'Regular visitor', 'Play on 25 different occasions.', 15],
+  ['streak', 'Three days running', 'Play on 3 days in a row.', 22],
+  ['finished', 'Finished', 'Mark the game as completed.', 30],
+  ['saves', 'Progress to keep', 'The game has saves of its own on this PC.', 65],
+  ['bigsave', 'A save that grows', 'Its saves reach 10 files or 5 MB.', 25],
+  ['backup', 'Safety net', 'Have a backup of its saves.', 20],
+  ['journey', 'Long journey', 'Play until its saves are a week old and still changing.', 12],
 ]
 export const OWN_SUFFIX = '#own'
 const OWN_RARITY = Object.fromEntries(OWN.map(o => [o[0], o[3]]))
@@ -156,20 +184,39 @@ const OWN_RARITY = Object.fromEntries(OWN.map(o => [o[0], o[3]]))
 export const OWN_ART: Record<string, [glyph: string, label: string]> = {
   first: ['play', ''], hour: ['clock', '1h'], '5h': ['clock', '5h'], '20h': ['clock', '20h'], '50h': ['clock', '50h'], '100h': ['clock', '100h'],
   long: ['hourglass', '2h'], marathon: ['bolt', '4h'], days: ['calendar', '7'], back: ['back', ''],
+  visits5: ['play', '5'], visits25: ['play', '25'], streak: ['calendar', '3'], finished: ['star', ''], saves: ['cube', ''], bigsave: ['cube', '10'], backup: ['cube', ''], journey: ['calendar', '7d'],
 }
 /** Minecraft's frame for an advancement, from the tier its type was given (challenge gold, goal silver). */
 export const mcFrame = (tier: Tier): 'task' | 'goal' | 'challenge' => (tier === 'gold' ? 'challenge' : tier === 'silver' ? 'goal' : 'task')
-/** A game's own trophies from its play sessions; `live` adds the session running right now. */
+const TIME_STEPS = [['hour', 1], ['5h', 5], ['20h', 20], ['50h', 50], ['100h', 100]] as const
+/** Where each of a game's own trophies stands: how much there is, and how much it takes (for the game page). */
+export function ownProgress(g: Game, live = 0): Record<string, [have: number, need: number]> {
+  const ses = tro.sessions.filter(s => s[0] === g.id)
+  const total = Math.max((app.own[g.id] ?? 0) + live, ses.reduce((n, s) => n + s[1], 0) + live)
+  const days = [...new Set(ses.map(s => Math.floor(s[2] / 86400)))].sort((a, b) => a - b)
+  let run = days.length ? 1 : 0, best = run
+  for (let i = 1; i < days.length; i++) { run = days[i] === days[i - 1] + 1 ? run + 1 : 1; best = Math.max(best, run) }
+  const f = tro.facts[g.id]
+  const span = f && f.oldest_ms && f.newest_ms ? (f.newest_ms - f.oldest_ms) / 86400000 : 0
+  const out: Record<string, [number, number]> = {
+    first: [total > 0 ? 1 : 0, 1], long: [Math.min(2, Math.max(0, ...ses.map(s => s[1] / 3600), live / 3600)), 2], marathon: [Math.min(4, Math.max(0, ...ses.map(s => s[1] / 3600), live / 3600)), 4],
+    days: [Math.min(7, days.length), 7], visits5: [Math.min(5, ses.length), 5], visits25: [Math.min(25, ses.length), 25], streak: [Math.min(3, best), 3],
+    finished: [pv('done:' + g.id) === 'true' ? 1 : 0, 1], saves: [f ? 1 : 0, 1], bigsave: [f ? Math.min(1, Math.max(f.files / 10, f.bytes / 5_242_880)) : 0, 1], backup: [f && f.backups > 0 ? 1 : 0, 1], journey: [Math.min(7, Math.floor(span)), 7],
+  }
+  for (const [id, h] of TIME_STEPS) out[id] = [Math.min(h, total / 3600), h]
+  return out
+}
+/** A game's own trophies from its play sessions and save files; `live` adds the session running right now. */
 export function ownFor(g: Game, live = 0): Trophy[] {
   const ses = tro.sessions.filter(s => s[0] === g.id).sort((a, b) => a[2] - b[2])
   if (live > 0) ses.push([g.id, live, Math.floor(Date.now() / 1000)])
-  const total = Math.max(playSecs(g) + live, ses.reduce((n, s) => n + s[1], 0))
+  const total = Math.max((app.own[g.id] ?? 0) + live, ses.reduce((n, s) => n + s[1], 0))
   if (!ses.length && total <= 0) return []
   const at: Record<string, number | null> = Object.fromEntries(OWN.map(o => [o[0], null]))
   const hit = (id: string, t: number) => { if (at[id] === null) at[id] = t }
-  let sum = 0, prev = 0
+  let sum = 0, prev = 0, run = 0, lastDay = -9
   const days = new Set<string>()
-  for (const [, secs, end] of ses) {
+  ses.forEach(([, secs, end], n) => {
     const start = end - secs
     hit('first', start > 0 ? start : 0)
     if (prev && start - prev > 30 * 86400) hit('back', end)
@@ -178,18 +225,33 @@ export function ownFor(g: Game, live = 0): Trophy[] {
     if (secs >= 4 * 3600) hit('marathon', end)
     days.add(new Date(end * 1000).toDateString())
     if (days.size >= 7) hit('days', end)
+    if (n + 1 >= 5) hit('visits5', end)
+    if (n + 1 >= 25) hit('visits25', end)
+    const day = Math.floor(end / 86400)
+    if (day !== lastDay) { run = day === lastDay + 1 ? run + 1 : 1; lastDay = day }
+    if (run >= 3) hit('streak', end)
     sum += secs
-    for (const [id, h] of [['hour', 1], ['5h', 5], ['20h', 20], ['50h', 50], ['100h', 100]] as const) if (sum >= h * 3600) hit(id, end)
-  }
+    for (const [id, h] of TIME_STEPS) if (sum >= h * 3600) hit(id, end)
+  })
   // play time from before Obsydyn counted sessions (Steam's own): earned, the time unknown
-  for (const [id, h] of [['hour', 1], ['5h', 5], ['20h', 20], ['50h', 50], ['100h', 100]] as const) if (total >= h * 3600) hit(id, 0)
+  for (const [id, h] of TIME_STEPS) if (total >= h * 3600) hit(id, 0)
   if (total > 0) hit('first', 0)
+  // what the game's save files say (names, sizes and dates only): earned, the time is the files' own
+  const f = tro.facts[g.id]
+  if (f) {
+    const when = Math.floor(f.newest_ms / 1000)
+    hit('saves', when)
+    if (f.files >= 10 || f.bytes >= 5_242_880) hit('bigsave', when)
+    if (f.backups > 0) hit('backup', when)
+    if (f.oldest_ms && f.newest_ms - f.oldest_ms >= 7 * 86400000) hit('journey', when)
+  }
+  if (pv('done:' + g.id) === 'true') hit('finished', 0)
   return OWN.map(([id, name, desc]) => ({ id, name: tr(name), desc: tr(desc), hidden: false, icon: '', icon_gray: '', earned: at[id] }))
 }
 function own(taken: Set<string>): GameTrophies[] {
   if (!gbool('own_trophies', true)) return []
   // launcher apps (Modrinth, Discord, ...) are not games of their own: Minecraft's real list covers Modrinth
-  return app.games.filter(g => !taken.has(g.id) && g.source !== 'app').flatMap(g => {
+  return countedGames(app.games, id => app.own[id] ?? 0).filter(g => !taken.has(g.id)).flatMap(g => {
     const list = ownFor(g)
     if (!list.some(t => t.earned !== null)) return []
     // next to a real (untracked) list the play-time trophies are their own group
@@ -212,10 +274,10 @@ export async function watchTrophies(g: Game) {
   watching = g.id
   const appid = g.native_id ?? ''
   const elapsed = () => app.running.find(r => r.game === g.id)?.elapsed_secs ?? 0
-  const ownNow = (live: number) => { if (!gbool('own_trophies', true)) return []; if (!tro.rarity[g.id]) tro.rarity[g.id] = OWN_RARITY; return ownFor(g, live) }
+  const ownNow = (live: number) => { if (!gbool('own_trophies', true) || !isGame(g)) return []; if (!tro.rarity[g.id]) tro.rarity[g.id] = OWN_RARITY; return ownFor(g, live) }
   let steam = steamGame
   const read = async (live: number) => {
-    if (steam) { const l = await api.trophiesSteamGame(appid, app.lang).catch(() => [] as Trophy[]); if (l.length) return l; if (src !== 'obsydyn') return l; steam = false }
+    if (steam) { const l = await api.trophiesSteamGame(appid, app.lang).catch(() => [] as Trophy[]); if (l.length) return forPlayer({ game: g.id, appid, list: l }, spans).list; if (src !== 'obsydyn') return l; steam = false }
     return ownNow(live)
   }
   // what was earned before this session started
@@ -250,6 +312,7 @@ export async function watchTrophies(g: Game) {
 
 export async function loadSessions() {
   try { tro.sessions = await api.playSessions(pid()) } catch {}
+  try { tro.facts = Object.fromEntries(await api.savexFacts(app.games.filter(g => g.source !== 'app').map(g => g.id), pid() ?? 0)) } catch {}
 }
 
 export const rarityOf = (game: string, t: Trophy) => tro.rarity[game]?.[t.id] ?? null

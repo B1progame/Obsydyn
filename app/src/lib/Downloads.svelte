@@ -130,7 +130,7 @@
   .sum small { color: var(--dim); font-size: 1rem; }
   .round { width: 68px; padding: 0; }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 560px); gap: 40px; }
-  .main, .side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px; margin: -6px; min-height: 0; }
+  .main, .side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 26px 38px; margin: -26px -38px; min-height: 0; }
   .main > :global(*), .side > :global(*) { flex: none; }
   .card { border-radius: 30px; padding: 22px 26px 20px; display: flex; flex-direction: column; gap: 16px; }
   .card.run { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 0 34px -10px color-mix(in srgb, var(--ac) 50%, transparent); }

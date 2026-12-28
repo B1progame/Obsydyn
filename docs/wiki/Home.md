@@ -28,6 +28,8 @@ from every launcher on your PC, shows them on one screen built for the sofa, and
 </tr>
 </table>
 
+**Obsydyn Online** (friends, chat, calls on your own server): [set-up guide](Online-Setup.md) · [auf Deutsch](Online-Einrichten.md). For a second computer there is **Obsydyn Lite**, the website as a small app without the launcher ([Installing](Installing.md#obsydyn-lite)).
+
 ## The first minute
 
 1. Install it ([Installing](Installing.md)) and start it.

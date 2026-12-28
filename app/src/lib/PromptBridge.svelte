@@ -13,6 +13,7 @@
     const style = (game && gs('buttons:' + game, '')) || gs('buttons', 'auto')
     api.promptOverlayConfig({
       active: on && !!game,
+      forced: own === 'on',
       target: style === 'default' ? 'auto' : style,
       mode: game ? gs('prompt_map:' + game, 'label') : 'label',
       family: game ? gs('prompt_family:' + game, 'auto') : 'auto',

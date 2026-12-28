@@ -42,7 +42,7 @@
 
 <style>
   .dl { z-index: 76; }
-  .panel { width: 1000px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 36px 44px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { width: 1000px; max-width: calc(1920px - 64px); box-sizing: border-box; padding: 36px 44px; display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; align-items: center; gap: 22px; }
   .cg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 760px; }
   .list { display: flex; flex-direction: column; gap: 10px; padding: 4px; max-height: 560px; overflow-y: auto; }

@@ -5,6 +5,8 @@
   import { focusFirst, backHandlers } from './nav'
   import { toast } from './state.svelte'
   import { tr } from './lang.svelte'
+  import AvatarDraw from './AvatarDraw.svelte'
+  let drawing = $state(false)
   let { value = '', onpick, oncancel }: { value?: string; onpick: (v: string) => void; oncancel: () => void } = $props()
 
   const STYLES = ['Planets', 'Mountains', 'Waves', 'Gems', 'Flowers', 'Shapes', 'Auroras', 'Creatures']
@@ -57,6 +59,7 @@
     <div class="acts">
       <div class="grp">
         <button class="lg-pill sm" data-f onclick={() => file?.click()}><Icon name="image" size={22} />Use a photo from this PC</button>
+        <button class="lg-pill sm" data-f onclick={() => (drawing = true)}><Icon name="pen" size={22} />{tr('Draw one')}</button>
         {#if value}<button class="lg-pill sm" data-f onclick={() => onpick('')}>Use my initial</button>{/if}
       </div>
       <button class="lg-pill sm quiet" data-f onclick={oncancel}>Cancel</button>
@@ -64,6 +67,7 @@
     <input bind:this={file} type="file" accept="image/*" hidden onchange={own} />
   </div>
 </div>
+{#if drawing}<AvatarDraw oncancel={() => (drawing = false)} onpick={v => { drawing = false; onpick(v) }} />{/if}
 
 <style>
   .ap { z-index: 72; }

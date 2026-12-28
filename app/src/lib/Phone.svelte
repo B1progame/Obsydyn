@@ -13,7 +13,7 @@
 
   onMount(() => { startPhone().then(i => (info = i)).catch(e => (err = String(e))) })
   // profiles added or renamed while the code is up reach the phones too
-  $effect(() => { app.profiles.map(p => p.name + p.pin).join(); if (phone.started) api.phoneProfiles(phoneProfiles()).catch(() => {}) })
+  $effect(() => { app.profiles.map(p => p.name + p.pin + (app.g['pcolor:' + p.id] ?? '')).join(); if (phone.started) api.phoneProfiles(phoneProfiles()).catch(() => {}) })
   $effect(() => { backHandlers.phone = () => closeOv('phone'); return () => { delete backHandlers.phone } })
   const kick = async (id: number, name: string) => { await api.phoneKick(id); toast(`${name}'s phone disconnected`) }
 </script>
@@ -39,8 +39,14 @@
         {#if info && !info.pad}
           <div class="note lg-inset quiet">
             <Icon name="pad" size={24} />
-            <span>{win ? 'Right now phones move through Obsydyn only. For games too, install ViGEmBus, a free driver that adds virtual Xbox controllers to Windows.' : 'On this system phones move through Obsydyn. Games need a real controller for now.'}</span>
+            <span>{win ? 'Right now phones move through Obsydyn only. For games too, install ViGEmBus, a free driver that adds virtual Xbox controllers to Windows.' : 'Right now phones move through Obsydyn only. Obsydyn has no access to /dev/uinput, so games and other programs get nothing from the phone.'}</span>
             {#if win}<button class="lg-pill sm" data-f onclick={() => api.openUrl('https://github.com/nefarius/ViGEmBus/releases/latest')}>Get ViGEmBus</button>{/if}
+          </div>
+        {/if}
+        {#if info?.pad && !info.types}
+          <div class="note lg-inset quiet">
+            <Icon name="phone" size={24} />
+            <span>Letters typed on the phone reach only Obsydyn and web apps on this desktop. Enter and the arrow keys work everywhere. Programs that can type them: wtype (not on KDE or GNOME), or xdotool in an X11 session.</span>
           </div>
         {/if}
       {/if}

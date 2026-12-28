@@ -14,12 +14,14 @@
     const el = video, url = src
     if (!el || !url || app.offline) return
     let hls: { destroy(): void } | null = null
-    let gone = false
+    let gone = false, told = false
     playing = false; failed = false; held = false
     const t = setTimeout(async () => {
       if (gone) return
       el.onerror = () => { if (!gone) { failed = true; playing = false } }
-      el.oncanplay = () => { if (!gone && !held) el.play().then(() => { if (!playing) onplay?.(); playing = true }).catch(() => {}) }
+      el.oncanplay = () => { if (!gone && !held) el.play().then(() => { if (!told) { told = true; onplay?.() } }, () => {}) }
+      // many trailers open on a black lead-in: the picture stays until the film is under way
+      el.ontimeupdate = () => { if (!gone && !playing && el.currentTime > 1) playing = true }
       if (url.includes('.m3u8') && !el.canPlayType('application/vnd.apple.mpegurl')) {
         const { default: Hls } = await import('hls.js')
         if (gone || !Hls.isSupported()) return
@@ -27,7 +29,7 @@
         h.loadSource(url); h.attachMedia(el); hls = h
       } else el.src = url
     }, delay)
-    return () => { gone = true; clearTimeout(t); hls?.destroy(); el.oncanplay = null; el.onerror = null; el.pause(); el.removeAttribute('src'); el.load(); playing = false }
+    return () => { gone = true; clearTimeout(t); hls?.destroy(); el.oncanplay = null; el.ontimeupdate = null; el.onerror = null; el.pause(); el.removeAttribute('src'); el.load(); playing = false }
   })
   function toggle() { if (!video || failed) return; if (video.paused) { held = false; video.play().then(() => { playing = true }).catch(() => {}) } else { held = true; video.pause() } }
   $effect(() => { if (video) video.muted = !sound })

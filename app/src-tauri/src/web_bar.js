@@ -120,15 +120,19 @@
       fire(e, 'pointerdown', PointerEvent); fire(e, 'mousedown'); fire(e, 'pointerup', PointerEvent); fire(e, 'mouseup')
       if (e.focus) e.focus({ preventScroll: true })
       e.click()
+      // a text field opens the keyboard: the one clicked, or the one the site put the cursor in
+      if (window.__obsOsk && !window.__obsTv) setTimeout(() => window.__obsOsk.open(window.__obsOsk.field(e) ? e : document.activeElement), 60)
     }
     const scrollAt = (dx, dy) => { let e = at(); while (e && e !== document.body) { const cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth)) { e.scrollBy(dx, dy); return } e = e.parentElement } scrollBy(dx, dy) }
     const poll = () => {
       requestAnimationFrame(poll)
-      const p = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected)
+      const p = window.__obsPad ? window.__obsPad() : [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected)
       if (!p) return
       const b = i => !!(p.buttons[i] && p.buttons[i].pressed)
       const edge = i => b(i) && !was[i]
       if (edge(16)) close()
+      // the on-screen keyboard has the pad (web_nav.js)
+      if (window.__obsOsk && window.__obsOsk.on()) { for (let i = 0; i < 17; i++) was[i] = b(i); return }
       if (edge(9) && !game) toggle()
       if (edge(9) && game) { if (bar.classList.contains('on')) hide(); else { show(0); navOn = true; navI = 3; paintNav() } }
       if (navOn) {
@@ -148,6 +152,12 @@
         const sy = m(p.axes[3] || 0), sx = m(p.axes[2] || 0)
         if (sy || sx) scrollAt(sx * 28, sy * 28)
         if (edge(0) && curOn && !navOn) { cur.classList.add('down'); clickAt() } else if (!b(0)) cur.classList.remove('down')
+      } else if (!game) {
+        // YouTube's TV view: the left stick is the remote, the right one a mouse
+        const m = v => Math.abs(v) < 0.18 ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - 0.18) / 0.82, 1.6)
+        const x = m(p.axes[2] || 0), y = m(p.axes[3] || 0)
+        if (x || y) { px = Math.max(0, Math.min(innerWidth - 1, px + x * 22)); py = Math.max(0, Math.min(innerHeight - 1, py + y * 22)); curShow(); hover() }
+        if (edge(0) && curOn && !navOn) { cur.classList.add('down'); clickAt() } else if (!b(0)) cur.classList.remove('down')
       }
       if (game) { if (b(8)) { if (!viewAt) { viewAt = performance.now(); show(0) } else if (performance.now() - viewAt > 1000) close() } else if (viewAt) { viewAt = 0; show(800) } }
       for (let i = 0; i < 17; i++) was[i] = b(i)
@@ -157,6 +167,7 @@
     window.__obsBarApi = { toggle, show, close }
     window.__obsBarOn = () => navOn
     window.__obsCurOn = () => curOn
+    window.__obsCurHide = () => { clearTimeout(curT); curOn = false; cur.classList.remove('on') }
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mount); else mount()
 })()

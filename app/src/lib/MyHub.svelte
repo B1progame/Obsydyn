@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countedGames } from './wrapcalc'
   const bad: Record<string, boolean> = $state({})
   import { locale } from './lang.svelte'
   // Below the Home greeting: how you play. Time played, games finished, your week, when you play,
@@ -7,7 +8,8 @@
   import Art from './Art.svelte'
   import Cup from './Cup.svelte'
   import TrophyArt from './TrophyArt.svelte'
-  import { app, byId, openGame, openOv, profile, toast } from './state.svelte'
+  import { tf } from './lang.svelte'
+  import { app, byId, openGame, openOv, profile, toast, totalSecs } from './state.svelte'
   import { duration } from './i18n'
   import { stats, loadLog, perDay, streakOf, eachHour, hrs, openStats } from './stats.svelte'
   import { tro, loadTrophies, loadSessions, counts, level, TIERS, recentTrophies, completed, titleOf, tierOf, OWN_ART, mcFrame, showcase, nextEasiest } from './trophies.svelte'
@@ -15,14 +17,17 @@
 
   $effect(() => { app.games.length; loadTrophies(); loadSessions(); loadLog() })
 
-  const total = $derived(Object.values(app.secs).reduce((n, s) => n + s, 0))
-  const played = $derived(app.games.filter(g => (app.secs[g.id] ?? 0) > 0))
+  const year = new Date().getFullYear()
+  const thisYear = $derived(app.games.reduce((n, g) => n + (app.year[g.id] ?? 0), 0))
+  const total = $derived(app.games.reduce((n, g) => n + totalSecs(g.id), 0))
+  const counted = $derived(countedGames(app.games, totalSecs))
+  const played = $derived(counted.filter(g => totalSecs(g.id) > 0))
   const done = $derived(completed())
   // plays Obsydyn saved (start, end, length): the launchers' own totals have no dates, so they are not in here
   const log = $derived(stats.log)
   const longest = $derived(Math.max(0, ...log.map(s => s.secs)))
-  const top = $derived([...played].sort((a, b) => (app.secs[b.id] ?? 0) - (app.secs[a.id] ?? 0)).slice(0, 5))
-  const topMax = $derived(Math.max(1, ...top.map(g => app.secs[g.id] ?? 0)))
+  const top = $derived([...played].sort((a, b) => totalSecs(b.id) - totalSecs(a.id)).slice(0, 5))
+  const topMax = $derived(Math.max(1, ...top.map(g => totalSecs(g.id))))
   const tracked = $derived(log.reduce((n, s) => n + s.secs, 0))
 
   // the last seven days, today last
@@ -52,8 +57,8 @@
   <div class="hh"><span class="eyebrow">Your play</span><div class="ht">{profile()?.name}</div>{#if tracked < total - 600}<div class="muted note">Obsydyn saw {duration(tracked)} of your {duration(total)}. The rest comes from your launchers, which do not say when you played.</div>{/if}<button class="btn det" data-f onclick={() => openStats()}><Icon name="chart" size={22} />Details</button></div>
 
   <div class="tiles6">
-    <button class="t glass plain" data-f data-up=".cards [data-f]" onclick={() => toast('Time played in all your games, as Obsydyn and Steam counted it.')}><Icon name="clock" size={24} /><b>{duration(total)}</b><span>Played in total</span></button>
-    <button class="t glass plain" data-f onclick={() => toast(`${played.length} of your ${app.games.length} games have been played.`)}><Icon name="play" size={24} /><b>{played.length}<small> / {app.games.length}</small></b><span>Games played</span></button>
+    <button class="t glass plain" data-f data-up=".cards [data-f]" onclick={() => toast('Time played in all your games, as Obsydyn and Steam counted it.')}><Icon name="clock" size={24} /><b>{duration(total)}</b><span>Played in total</span><span class="yr">{tf('In {0}', year)}: {duration(thisYear)}</span></button>
+    <button class="t glass plain" data-f onclick={() => toast(`${played.length} of your ${counted.length} games have been played.`)}><Icon name="play" size={24} /><b>{played.length}<small> / {counted.length}</small></b><span>Games played</span></button>
     <button class="t glass plain" data-f onclick={() => toast('A game counts as completed when you have all its achievements, or when you mark it completed on its page.', 5000)}><Icon name="check" size={24} /><b>{done.length}</b><span>Completed</span></button>
     <button class="t glass plain" data-f onclick={() => toast('Plays Obsydyn saw: games you started from Obsydyn, and games it noticed running on this PC.', 5000)}><Icon name="calendar" size={24} /><b>{log.length}</b><span>Sessions</span></button>
     <button class="t glass plain" data-f onclick={() => toast('Your longest single play that Obsydyn saw.')}><Icon name="bolt" size={24} /><b>{longest >= 30 ? hrs(longest) : '–'}</b><span>Longest session</span></button>
@@ -93,8 +98,8 @@
           <button class="mp plain" data-f onclick={() => openGame(g)}>
             <span class="n">{i + 1}</span>
             <span class="cv"><Art {g} /></span>
-            <span class="mt"><span class="tt">{g.title}</span><span class="pb"><i style:width="{((app.secs[g.id] ?? 0) / topMax) * 100}%"></i></span></span>
-            <b>{duration(app.secs[g.id] ?? 0)}</b>
+            <span class="mt"><span class="tt">{g.title}</span><span class="pb"><i style:width="{(totalSecs(g.id) / topMax) * 100}%"></i></span></span>
+            <b>{duration(totalSecs(g.id))}</b>
           </button>
         {:else}<div class="muted none">Nothing played yet.</div>{/each}
       </div>
@@ -122,6 +127,8 @@
   .hub.on { top: 0; bottom: 0; padding-top: 128px; background: linear-gradient(180deg, rgba(5, 6, 12, 0.55), rgba(5, 6, 12, 0.85) 40%); }
   /* what scrolls up fades out before the top bar, instead of running underneath it */
   .hub.on { -webkit-mask-image: linear-gradient(180deg, transparent 96px, #000 150px); mask-image: linear-gradient(180deg, transparent 96px, #000 150px); }
+  /* the faded strip takes no clicks either: the top bar's tabs stay reachable */
+  .hub.on { clip-path: inset(104px 0 0 0); }
   .peek { position: absolute; top: -52px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 1rem; font-weight: 650; color: var(--dim); }
   .hub.on .peek { display: none; }
   .hh { margin-bottom: 22px; position: relative; }
@@ -129,6 +136,7 @@
   .det { position: absolute; right: 0; top: 14px; }
   .ht { font-size: 3.4rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
   .tiles6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .yr { font-size: 0.875em; opacity: 0.8; }
   .t { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px 24px; border-radius: 28px; color: var(--dim); text-align: left; transition: transform 0.2s var(--ease), box-shadow 0.2s; }
   .t b { color: var(--ink); font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; margin-top: 4px; }
   .t b small { font-size: 1rem; color: var(--faint); font-weight: 600; }

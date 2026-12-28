@@ -1,11 +1,15 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   import { app } from './state.svelte'
   import Icon from './Icon.svelte'
+  import { st } from './start.svelte'
+  // the "Game ended" card sits at the bottom too: messages stack above it, not on it
+  const card = $derived(!!st.ended && !app.running.length)
 </script>
 
-<div class="toasts" class:up={app.ov.includes('control')} role="status" aria-live="polite" aria-atomic="false">
+<div class="toasts" class:over={card} class:up={app.ov.includes('control')} role="status" aria-live="polite" aria-atomic="false">
   {#each app.toasts as t (t.id)}
-    <div class="toast lg" class:ach={t.kind === 'ach'}>{#if t.kind === 'ach'}<span class="ic"><Icon name="trophy" size={30} /></span>{:else if t.kind === 'cap'}<span class="ic"><Icon name="camera" size={24} /></span>{/if}<span>{t.text}</span></div>
+    <div class="toast lg" class:ach={t.kind === 'ach'}>{#if t.kind === 'ach'}<span class="ic"><Icon name="trophy" size={30} /></span>{:else if t.kind === 'cap'}<span class="ic"><Icon name="camera" size={24} /></span>{/if}<span><HintText text={t.text} /></span></div>
   {/each}
 </div>
 
@@ -16,5 +20,6 @@
   .ach .ic { background: linear-gradient(140deg, #ffd88a, #f59e0b); color: #2a1a00; }
   .ach { padding-right: 36px; }
   @keyframes in { from { opacity: 0; transform: translateY(20px) scale(0.96); } }
+  .toasts.over { bottom: 158px; }
   .toasts.up { bottom: 484px; }
 </style>

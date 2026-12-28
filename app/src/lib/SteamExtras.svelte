@@ -4,7 +4,7 @@
   import Row from './Row.svelte'
   import { api, type WorkshopInfo, type StartOption } from './api'
   import { gs, setG, playGame, toast } from './state.svelte'
-  import { tr, locale } from './lang.svelte'
+  import { tr, tf, locale } from './lang.svelte'
   import type { Game } from './types'
 
   let { g, steamId }: { g: Game; steamId: string } = $props()
@@ -60,7 +60,7 @@
   {#if !ws.items.length}
     <div class="lead">No Workshop items are installed for this game.</div>
   {:else}
-    <Row label="{ws.items.length} {tr(ws.items.length === 1 ? 'item' : 'items')}" desc={[size(ws.size_on_disk), ws.last_updated ? tr('Steam updated them') + ' ' + day(ws.last_updated) : ''].filter(Boolean).join(' · ')} />
+    <Row label={ws.items.length === 1 ? tf('{0} item', String(ws.items.length)) : tf('{0} items', String(ws.items.length))} desc={[size(ws.size_on_disk), ws.last_updated ? tr('Steam updated them') + ' ' + day(ws.last_updated) : ''].filter(Boolean).join(' · ')} />
     {#each shown as it (it.id)}
       <Row label={it.title || tr('Workshop item') + ' ' + it.id} desc={[size(it.size), it.updated ? tr('Updated') + ' ' + day(it.updated) : '', it.pending ? tr('Update waiting in Steam') : ''].filter(Boolean).join(' · ')} kind="button" value="Open in Steam" onclick={() => open('item', it.id)} />
     {/each}

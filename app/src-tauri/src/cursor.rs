@@ -3,10 +3,13 @@
 //! Windows: real operating system input (`SendInput`): relative mouse moves, clicks, wheel, arrow keys
 //! and typed text. They reach whatever has the focus: Obsydyn's interface, the web view windows of
 //! web apps, games and the desktop, and the system cursor is the visible cursor.
-//! Everywhere else (or when Windows refuses the input, e.g. for an elevated window): a small overlay
-//! with a drawn arrow is injected into Obsydyn's web view (the web app window if one is open,
-//! otherwise the main interface). It finds the element under the arrow and sends it the events. That
-//! covers web apps and Obsydyn only. Linux uinput needs permissions that a normal install does not have.
+//! Linux: the same through one virtual mouse and keyboard on /dev/uinput (`linuxpad.rs`), where the seated
+//! user has access to it (Steam's device rules give it). A key code means whatever the desktop's layout says,
+//! so only keys that are the same everywhere are pressed; characters need wtype or xdotool.
+//! Without access or without such a program (or when Windows refuses the input, e.g. for an elevated
+//! window): a small overlay with a drawn arrow is injected into Obsydyn's web view (the web app window if one
+//! is open, otherwise the main interface). It finds the element under the arrow and sends it the events. That
+//! covers web apps and Obsydyn only.
 
 use serde_json::Value;
 use std::sync::Mutex;
@@ -162,7 +165,7 @@ pub fn route_key(app: &AppHandle, k: &str) -> bool {
 /// A pad state from a phone without a virtual controller, when Obsydyn's interface does not have the focus.
 pub fn route_pad(app: &AppHandle, keys: &mut PadKeys, st: &[i64; 7]) -> bool {
     if main_focused(app) || crate::pad::kbm_active() { return false }
-    if !cfg!(windows) && app.get_webview_window("web").is_none() { return false }
+    if !os::everywhere() && app.get_webview_window("web").is_none() { return false }
     for k in keys.feed(st[0], st[1], st[2], since_start()) { route_key(app, k); }
     true
 }
@@ -247,13 +250,20 @@ impl Drop for Session {
 
 // ---------------- the controller's touchpad as a mouse ----------------
 
-/// Whether the touchpad of a PlayStation controller should move the pointer now. On Windows that is
+/// Whether the controller (its touchpad or gyro) should move the pointer now. With real system input that is
 /// whenever Obsydyn's own screens are not the ones in front (the desktop, web apps, other windows: the
-/// pad moves the real pointer); elsewhere only in a web app window, where the overlay arrow is drawn.
+/// pad moves the real pointer); without it only in a web app window, where the overlay arrow is drawn.
 pub fn pad_mouse_wanted(app: &AppHandle) -> bool {
+    if !crate::gate::main_alive(app) { return false }
     let web = app.get_webview_window("web").is_some();
-    if cfg!(windows) { web || !main_focused(app) } else { web }
+    web || (os::everywhere() && !main_focused(app))
 }
+
+/// Linux desktops move the pointer with a PlayStation touchpad themselves; a second mouse would double it.
+pub fn system_has_touchpad() -> bool { os::own_touchpad() }
+
+/// Whether typed characters reach other programs (the phone page's keyboard).
+pub fn types_text() -> bool { os::types_text() }
 
 /// A DualSense or DualShock 4 touchpad turned into the same messages a phone's touchpad sends:
 /// one finger moves the pointer, a short tap is a click, two fingers scroll, pressing the pad down is
@@ -348,6 +358,9 @@ mod os {
         [keybd(code, scan, e), keybd(code, scan, e | KEYEVENTF_KEYUP)]
     }
     pub fn key(k: &str) -> bool { vk(k).is_some_and(|(c, e)| send(&press(c, e))) }
+    pub fn everywhere() -> bool { true }
+    pub fn own_touchpad() -> bool { false }
+    pub fn types_text() -> bool { true }
     pub fn type_text(bs: usize, s: &str) -> bool {
         let mut v = vec![];
         for _ in 0..bs { v.extend(press(0x08, false)) }
@@ -360,9 +373,57 @@ mod os {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod os {
     use super::Btn;
+    use crate::linuxpad as lp;
+    use std::process::{Command, Stdio};
+
+    pub fn mouse_move(dx: i32, dy: i32) -> bool { lp::desk_send(|_| lp::move_events(dx, dy)) }
+    pub fn button(b: Btn, down: bool) -> bool {
+        let code = match b { Btn::Left => lp::BTN_LEFT, Btn::Right => lp::BTN_RIGHT, Btn::Middle => lp::BTN_MIDDLE };
+        lp::desk_send(|_| lp::button_events(code, down))
+    }
+    pub fn wheel(x: i32, y: i32) -> bool { lp::desk_send(|w| w.events(x, y)) }
+    pub fn key(k: &str) -> bool { lp::key_code(k).is_some_and(|c| lp::desk_send(|_| lp::tap_events(c))) }
+    pub fn everywhere() -> bool { lp::desk_ok() }
+    pub fn own_touchpad() -> bool { lp::desk_ok() && lp::has_system_touchpad() }
+
+    fn run(tool: &str, args: &[String]) -> bool {
+        Command::new(tool).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    }
+
+    /// Asked once. wtype is tried with a run that types nothing: GNOME and KDE refuse its virtual keyboard.
+    fn typer() -> Option<&'static str> {
+        static TOOL: std::sync::OnceLock<Option<&str>> = std::sync::OnceLock::new();
+        *TOOL.get_or_init(|| {
+            let has = |n: &str| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(n).is_file()));
+            let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+            let x11 = std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "x11");
+            let wtype = has("wtype") && run("wtype", &["-s".into(), "0".into()]);
+            lp::typer_for(wtype, has("xdotool"), set("WAYLAND_DISPLAY"), x11)
+        })
+    }
+    pub fn types_text() -> bool { typer().is_some() }
+
+    /// All or nothing: without a program for the characters, nothing is deleted either (the letters would not
+    /// arrive where the deleting happens), and the overlay takes the whole message as before.
+    pub fn type_text(bs: usize, s: &str) -> bool {
+        let Some(tool) = typer() else { return false };
+        for (i, args) in lp::type_runs(tool, bs, s).iter().enumerate() {
+            // the first run failed: nothing was typed, the overlay may still take it
+            if !run(tool, args) { return i > 0 }
+        }
+        true
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+mod os {
+    use super::Btn;
+    pub fn everywhere() -> bool { false }
+    pub fn own_touchpad() -> bool { false }
+    pub fn types_text() -> bool { false }
     pub fn mouse_move(_: i32, _: i32) -> bool { false }
     pub fn button(_: Btn, _: bool) -> bool { false }
     pub fn wheel(_: i32, _: i32) -> bool { false }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Obsydyn Lite
+Comment=Chat, calls and screen sharing with your Obsydyn server
+Comment[de]=Chat, Anrufe und Bildschirm teilen mit deinem Obsydyn-Server
+Exec=obsydyn-lite-start
+Icon=dev.obsydyn.lite
+Categories=Network;InstantMessaging;
+Terminal=false
+StartupWMClass=obsydyn-lite

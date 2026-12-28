@@ -5,17 +5,32 @@
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
-  import { app, closeOv, toast, pbool, setP } from './state.svelte'
+  import { app, closeOv, toast, pbool, setP, pv, gs, setG, pid, profile } from './state.svelte'
   import { backHandlers } from './nav'
-  import { api } from './api'
-  import { tr, tf } from './lang.svelte'
+  import { api, type PadTemplate } from './api'
+  import { tr, tf, raw } from './lang.svelte'
   import { pairs } from './Opt'
-  import { CTL, NINTENDO, nameOf, changes, globalLayout, layoutFor, hasOwn, saveLayout, removeOwn, type Ctl, type Layout } from './remap'
+  import { CTL, NINTENDO, nameOf, changes, globalLayout, layoutFor, hasOwn, saveLayout, removeOwn, parseLayout, globalKey, gameKey, backupKey, backupText, readBackup, type Ctl, type Layout } from './remap'
+  import Sheet from './Sheet.svelte'
   import { remapState, buzz } from './padfx.svelte'
   import ControllerFx from './ControllerFx.svelte'
   import { glyphSvg } from './glyphs'
 
   let showWhere = $state(false)
+  // ready-made layouts (left-handed, easy reach, ...): each player keeps their own, per game if they like
+  let templates = $state<PadTemplate[]>([])
+  onMount(() => { api.padTemplates().then(t => (templates = t)).catch(() => {}) })
+  async function useTemplate(t: PadTemplate) {
+    const id = pid()
+    if (id == null) return
+    try {
+      await api.padTemplateApply(id, t.id, scope || null)
+      app.ps = await api.settingsGet(id)
+      toast(scope ? tf('{0} is set for {1}', tr(t.name), game?.title ?? '') : tf('{0} is set for {1}', tr(t.name), profile()?.name ?? ''))
+      buzz(0.2, 0.1, 90)
+    } catch (e) { toast(String(e)) }
+  }
+  async function setDefault(v: string) { await api.padDefaultSet(v); await setG('pad_default', v) }
   const GX: Record<string, string> = { select: 'view', start: 'menu' }
   const GP: Record<string, string> = { a: 'cross', b: 'circle', x: 'square', y: 'triangle', lb: 'l1', rb: 'r1', lt: 'l2', rt: 'r2', select: 'create', start: 'options' }
   const OK = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start']
@@ -90,7 +105,7 @@
     if (stage || settle) raf = requestAnimationFrame(loop)
   }
   onMount(() => { pressedNow(); api.remapStatus().then(s => (remapState.status = s)).catch(() => {}); return () => { cancelAnimationFrame(raf); app.padTest = false } })
-  $effect(() => { backHandlers.remap = () => { if (stage) stop(); else closeOv('remap') }; return () => { delete backHandlers.remap } })
+  $effect(() => { backHandlers.remap = () => { if (pending) pending = null; else if (stage) stop(); else closeOv('remap') }; return () => { delete backHandlers.remap } })
 
   // ---- layout files: one small .obsydyn-layout file per game and controller ----
   async function exportLayout() {
@@ -99,14 +114,28 @@
       if (p) toast('Layout saved')
     } catch (e) { toast(tr(String(e).replace(/^Error: /, ''))) }
   }
+  // a loaded file is shown first; nothing changes until "Apply"
+  let pending = $state<{ layout: Layout; game: string; controller: string } | null>(null)
   async function importLayout() {
     try {
       const i = await api.layoutImport()
-      if (!i) return
-      const l = JSON.parse(i.layout) as Layout
-      await save(l)
-      toast(i.game ? tf('Layout for {0} loaded', i.game) : 'Layout loaded')
+      if (i) pending = { layout: parseLayout(i.layout), game: i.game, controller: i.controller }
     } catch (e) { toast(tr(String(e).replace(/^Error: /, ''))) }
+  }
+  const before = $derived(readBackup(pv(backupKey(scope))))
+  async function applyPending() {
+    if (!pending) return
+    const l = pending.layout
+    pending = null
+    await setP(backupKey(scope), backupText(pv(scope ? gameKey(scope) : globalKey)))
+    await save(l)
+  }
+  async function putBack() {
+    if (before === null) return
+    await setP(scope ? gameKey(scope) : globalKey, before)
+    await setP(backupKey(scope), '')
+    toast('The layout from before is back')
+    buzz(0.2, 0.1, 90)
   }
   const undo = (f: Ctl) => { const l = { ...cur }; delete l[f]; save(l) }
   async function reset() {
@@ -117,9 +146,10 @@
   const ownToggle = async (on: boolean) => { if (!scope) return; if (on) await saveLayout(scope, globalLayout()); else await removeOwn(scope) }
   const where = $derived(
     !app.native ? 'Only in the Obsydyn app.'
+    : app.platform === 'linux' ? (!st?.vigem ? 'Obsydyn has no access to /dev/uinput, so games see your controller unchanged.' : st.active ? (st.hidden ? 'Running now. The real controller is hidden from games.' : 'Running now. Games see the remapped controller and your real one too.') : 'Ready. A remapped virtual controller starts with the game, only for games Obsydyn starts without Steam.')
     : app.platform !== 'windows' ? 'Games are not remapped on this system. Steam Input can do it for Steam games.'
     : !st?.vigem ? 'Needs the free ViGEmBus driver, which Obsydyn never installs by itself. Without it, games see your controller unchanged.'
-    : st.active ? (st.hidden ? 'Running now. The real controller is hidden from games.' : 'Running now. Games get a remapped virtual controller.')
+    : st.active ? (st.hidden ? 'Running now. The real controller is hidden from games.' : 'Running now. Games see the remapped controller and your real one too.')
     : 'Ready. A remapped virtual controller starts with the game, only for games Obsydyn starts.'
   )
 </script>
@@ -128,14 +158,14 @@
   <header>
     <div>
       <div class="h1">Remap buttons</div>
-      <div class="sub">{scope ? tf('Only for {0}', game?.title ?? '') : 'For you, in Obsydyn and in your games'}</div>
+      <div class="sub">{scope ? tf('Only for {0}, for {1}', raw(game?.title ?? ''), raw(profile()?.name ?? '')) : tf('For {0}, in Obsydyn and in their games', raw(profile()?.name ?? ''))}</div>
     </div>
     <div class="who lg-inset quiet"><Icon name="pad" size={22} />{ps ? 'PlayStation names' : 'Xbox names'}</div>
   </header>
 
   <div class="cols scroll">
     <section>
-      <Row label="Applies to" desc="Your layout for everything, or one game with its own" kind="cycle" value={scope} options={pairs([['', 'All games and Obsydyn'], ...games.map(g => [g.id, g.title] as [string, string])])} onchange={v => (scope = String(v))} />
+      <Row label="Applies to" desc="Your layout for everything, or one game with its own" kind="cycle" value={scope} options={pairs([['', tr('All games and Obsydyn')], ...games.map(g => [g.id, g.title] as [string, string])])} onchange={v => (scope = String(v))} />
       {#if scope}<Row label="Own layout for this game" desc="Off: the game uses your layout for everything" kind="toggle" on={own} onchange={v => ownToggle(!!v)} />{/if}
 
       <div class="card lg-inset">
@@ -148,6 +178,7 @@
             <button class="lg-pill" data-f onclick={reset}><Icon name="refresh" size={22} />{scope && own ? 'Use my layout' : 'Reset to default'}</button>
             <button class="lg-pill" data-f onclick={exportLayout}><Icon name="external" size={22} />Share layout</button>
             <button class="lg-pill" data-f onclick={importLayout}><Icon name="download" size={22} />Load layout</button>
+            {#if before !== null}<button class="lg-pill" data-f onclick={putBack}><Icon name="refresh" size={22} />Undo loaded layout</button>{/if}
           </div>
         {:else}
           <div class="cap lg-cap">{stage === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}</div>
@@ -157,10 +188,18 @@
             <Icon name="right" size={44} />
             <span class="bg"><i class="q">?</i></span>
           </div>
-          <p>{stage === 2 ? 'Press the same button again to take the change back. ' : ''}Esc stops without changing anything.</p>
+          <p>{stage === 2 ? 'Press the same button again to take the change back. ' : ''}Esc or a few seconds of waiting stops without changing anything.</p>
           <div class="pulse"></div>
         {/if}
       </div>
+
+      <div class="cap pad lg-cap">Ready-made layouts</div>
+      <div class="tpls" role="group" aria-label={tr('Ready-made layouts')}>
+        {#each templates as t (t.id)}
+          <button class="tpl lg-inset quiet" data-f onclick={() => useTemplate(t)}><b>{tr(t.name)}</b><span>{tr(t.note)}</span></button>
+        {/each}
+      </div>
+      <Row label="Layout for new players" desc="A player who is added later starts with this layout. Players who already have one keep theirs." kind="cycle" value={gs('pad_default', '')} options={[{ v: '', l: tr('None') }, ...templates.filter(t => t.id !== 'default').map(t => ({ v: t.id, l: tr(t.name) }))]} onchange={v => setDefault(String(v))} />
 
       <div class="cap pad lg-cap">Changes</div>
       <div class="chips">
@@ -171,12 +210,12 @@
       <ControllerFx {scope} {ps} />
     </section>
 
-    <aside class="card lg-inset">
+    <aside class="card lg-inset" data-col="side">
       <Row label="Where this works" desc="Obsydyn, games on this PC and Steam games" kind="toggle" on={showWhere} onchange={v => (showWhere = !!v)} />
       {#if showWhere}
       <div class="w"><b>Obsydyn</b><span>Menus, search and the control center follow the layout, on every controller.</span></div>
       <div class="w"><b>Games on this PC</b><span>{where}</span></div>
-      <Row label="Hide the real controller from games" desc={st?.hidhide ? 'Uses HidHide, which is installed, so games only see the remapped one.' : 'Needs HidHide, which is not installed. Without it a game may also see your real controller.'} kind="toggle" on={pbool('remap_hide', false) && !!st?.hidhide} disabled={!st?.hidhide} onchange={v => setP('remap_hide', String(v))} />
+      {#if app.platform !== 'linux'}<Row label="Hide the real controller from games" desc={!st?.hidhide ? 'Needs HidHide, which is not installed. Without it a game may also see your real controller.' : pbool('remap_hide', false) ? 'Uses HidHide, which is installed, so games only see the remapped one.' : 'Off: games see your real controller beside the remapped one. HidHide, which is installed, can hide it.'} kind="toggle" on={pbool('remap_hide', false) && !!st?.hidhide} disabled={!st?.hidhide} onchange={v => setP('remap_hide', String(v))} />{/if}
       <div class="w"><b>Steam games</b><span>Steam can remap per game with its own Steam Input. Obsydyn does not write Steam's files.</span></div>
       {#if steamId}<Row label="Open Steam Input for this game" kind="button" value="Open" onclick={() => api.openUrl('steam://controllerconfig/' + steamId).catch(e => toast(String(e)))} />{/if}
       {/if}
@@ -186,18 +225,46 @@
   <div class="foot"><button class="lg-pill pri" data-f onclick={() => closeOv('remap')}><Icon name="check" size={22} />Done</button></div>
 </div>
 
+{#if pending}
+  {@const inFile = changes(pending.layout)}
+  <Sheet eyebrow="Loaded file" title="Use this layout?" sub={scope ? tf('Only for {0}, for {1}', raw(game?.title ?? ''), raw(profile()?.name ?? '')) : tf('For {0}, in Obsydyn and in their games', raw(profile()?.name ?? ''))}>
+    {#snippet mark()}<Icon name="pad" size={54} />{/snippet}
+    {#snippet children()}
+      <div class="inside scroll">
+        {#if pending?.game}<p>{tf('Made for {0}', raw(pending.game))}</p>{/if}
+        {#each inFile as [f, t] (f)}
+          <p class="line lg-inset">{tf('{0} acts as {1}', nm(f), nm(t))}</p>
+        {:else}
+          <p>This file changes no button. Applying it puts every button back to normal.</p>
+        {/each}
+      </div>
+    {/snippet}
+    {#snippet actions()}
+      <button class="lg-pill pri" data-f data-default onclick={applyPending}>Apply</button>
+      <button class="lg-pill quiet" data-f onclick={() => (pending = null)}>Cancel</button>
+    {/snippet}
+  </Sheet>
+{/if}
+
 <style>
+  .inside { display: flex; flex-direction: column; gap: 8px; max-height: min(380px, 432px); overflow: hidden auto; scrollbar-width: none; }
+  .inside p { margin: 0; flex: none; }
+  .line { padding: 12px 20px; border-radius: 22px; font-weight: 600; }
   .rm { position: absolute; inset: 0; z-index: 95; background: radial-gradient(90% 80% at 32% 45%, #18204a 0%, #0a0d1f 55%, #05060d 100%); display: flex; flex-direction: column; padding: 72px 96px 56px; gap: 26px; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; transform: scale(1.02); } }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 30px; }
   .h1 { font-size: 3.25rem; }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
   .who { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.0625rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px; align-items: start; overflow-y: auto; padding-bottom: 8px; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px; align-items: start; overflow-y: auto; padding: 0 34px 8px; margin: 0 -34px; }
   section { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
   .card { border-radius: 34px; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
   .cap.pad { margin-top: 10px; padding-left: 6px; }
   p { color: var(--dim); font-size: 1.0625rem; line-height: 1.45; margin: 0; }
+  .tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; padding: 8px; margin: -8px; }
+  .tpl { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 22px; border-radius: 28px; text-align: left; min-width: 0; }
+  .tpl b { font-size: 1.25rem; font-weight: 680; }
+  .tpl span { font-size: 0.9375rem; line-height: 1.35; color: var(--dim); overflow-wrap: anywhere; }
   .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
   .acts .lg-pill { height: 60px; padding: 0 30px; font-size: 1.1875rem; }
   .ask { font-size: 1.875rem; font-weight: 720; letter-spacing: -0.01em; }

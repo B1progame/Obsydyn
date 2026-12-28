@@ -22,7 +22,7 @@ fn gpu_nvidia() -> Option<(f32, f32, String)> {
     let exe = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:/Windows".into())).join("System32").join("nvidia-smi.exe");
     #[cfg(not(windows))]
     let exe = std::path::PathBuf::from("nvidia-smi");
-    let mut c = std::process::Command::new(exe);
+    let mut c = obsydyn_core::host::command(exe);
     c.args(["--query-gpu=temperature.gpu,utilization.gpu,name", "--format=csv,noheader,nounits"]);
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }

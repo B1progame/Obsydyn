@@ -1,3 +1,4 @@
+import { nightGain } from './night.svelte'
 // Interface sounds: a quiet tick when focus moves, a soft chime on select, falling note on back. Fixed pitches, never random.
 import { dndHolds } from './dnd.svelte'
 import { pv } from './state.svelte'
@@ -47,7 +48,7 @@ export function sfx(kind: Kind) {
   const pack = pv('sound_pack', 'soft')
   const set = SOUNDS[pack]
   if (!set) return
-  const level = parseFloat(pv('vol_ui', '0.6')) * parseFloat(pv('vol_main', '0.8'))
+  const level = parseFloat(pv('vol_ui', '0.6')) * parseFloat(pv('vol_main', '0.8')) * nightGain()
   if (level <= 0.01) return
   const now = performance.now()
   if (kind === 'move') { if (now - lastMove < 45) return; lastMove = now }

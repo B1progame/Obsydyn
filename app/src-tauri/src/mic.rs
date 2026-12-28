@@ -20,7 +20,7 @@ pub fn muted() -> Option<bool> {
     { endpoint().ok().and_then(|ep| unsafe { ep.GetMute().ok() }).map(|b| b.as_bool()) }
     #[cfg(not(windows))]
     {
-        let o = std::process::Command::new("pactl").args(["get-source-mute", "@DEFAULT_SOURCE@"]).output().ok()?;
+        let o = obsydyn_core::host::command("pactl").args(["get-source-mute", "@DEFAULT_SOURCE@"]).output().ok()?;
         o.status.success().then(|| parse_pactl(&String::from_utf8_lossy(&o.stdout)))?
     }
 }
@@ -41,7 +41,7 @@ pub fn set_muted(on: bool) -> Option<bool> {
     }
     #[cfg(not(windows))]
     {
-        let ok = std::process::Command::new("pactl").args(["set-source-mute", "@DEFAULT_SOURCE@", if on { "1" } else { "0" }]).status().ok()?.success();
+        let ok = obsydyn_core::host::command("pactl").args(["set-source-mute", "@DEFAULT_SOURCE@", if on { "1" } else { "0" }]).status().ok()?.success();
         ok.then_some(on)
     }
 }

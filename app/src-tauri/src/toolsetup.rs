@@ -212,6 +212,17 @@ pub fn local(app_dir: &Path) -> Vec<Tool> {
         if mine { t.version = rec_of("ytdlp").map(|r| r.version).unwrap_or_default(); t.removable = true }
     }
     v.push(t);
+    // Whisper, speech typing (dictate.rs): the program with the small model, and the better model as its own line
+    if let Some(engine) = crate::dictate::engine_file() {
+        let there = crate::dictate::engine_there();
+        for (id, model, ready) in [("whisper", crate::dictate::BASE, crate::dictate::ready_here()), ("whisper-small", crate::dictate::SMALL, there && crate::dictate::model_there(&crate::dictate::SMALL))] {
+            let mut t = base(id, if there { 0 } else { engine.size } + model.size);
+            t.size_approx = false;
+            t.installable = true;
+            if ready { t.state = "ready"; t.source = "own"; t.version = crate::dictate::VERSION.into(); t.removable = rec_of(id).is_some() }
+            v.push(t);
+        }
+    }
     if let Some(r) = v.iter_mut().find(|t| t.id == "recorder") { crate::extrasx::refine_recorder(r) }
     crate::extrasx::add_local(&mut v);
     v
@@ -261,11 +272,16 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().redirects(0).timeout_connect(std::time::Duration::from_secs(12)).timeout_read(std::time::Duration::from_secs(40)).user_agent("Obsydyn-tools").build()
 }
 
-/// GET with the redirects followed by hand: every step stays on https and on GitHub's own hosts.
+/// Hugging Face and the places it serves model files from (only for the pinned Whisper models).
+pub fn model_host(host: &str) -> bool { host == "huggingface.co" || host.ends_with(".huggingface.co") || host.ends_with(".hf.co") }
+
+/// GET with the redirects followed by hand: every step stays on https and on GitHub's own hosts, or, for an
+/// address at Hugging Face, on Hugging Face's.
 fn get(url: &str) -> Result<ureq::Response, String> {
     let mut url = url.to_string();
+    let allowed: fn(&str) -> bool = if https_host(&url) == Some("huggingface.co") { model_host } else { github_host };
     for _ in 0..6 {
-        if !https_host(&url).is_some_and(github_host) { return fail("Not an address Obsydyn downloads from") }
+        if !https_host(&url).is_some_and(allowed) { return fail("Not an address Obsydyn downloads from") }
         match agent().get(&url).set("Accept", "application/octet-stream, application/vnd.github+json").call() {
             Ok(r) if (301..=308).contains(&r.status()) && r.status() != 304 => {
                 let loc = r.header("Location").ok_or("The redirect has no address")?;
@@ -338,7 +354,8 @@ pub fn plan(app_dir: &Path, ids: &[String]) -> Result<Vec<PlanItem>, String> {
         if !ids.iter().any(|i| i == t.id) || !t.installable { continue }
         let github = kind_of(t.id).is_some();
         if github && t.latest.is_empty() { return fail("GitHub could not be reached, so the size is not known yet.") }
-        out.push(PlanItem { id: t.id.into(), version: if github { t.latest } else { "Flathub".into() }, size: if github { t.size } else { 0 }, admin: t.admin });
+        let pinned = t.id.starts_with("whisper");
+        out.push(PlanItem { id: t.id.into(), version: if github { t.latest } else if pinned { crate::dictate::VERSION.into() } else { "Flathub".into() }, size: if github || pinned { t.size } else { 0 }, admin: t.admin });
     }
     Ok(out)
 }
@@ -374,7 +391,7 @@ fn download(url: &str, dest: &Path, max: u64, sha256: Option<&str>, sha512: Opti
     out.flush().map_err(e2s)?;
     if got == 0 || (total > 0 && got != total) { return fail("The download is incomplete") }
     (p.report)("verify", 0.0);
-    if let Some(w) = sha256 { if crate::hapcore::hex(&h256.finalize()) != w { return fail("The download does not match the checksum GitHub published, so it was not installed") } }
+    if let Some(w) = sha256 { if crate::hapcore::hex(&h256.finalize()) != w { return fail(if url.contains("huggingface.co") { "The download does not match the published checksum, so it was not installed" } else { "The download does not match the checksum GitHub published, so it was not installed" }) } }
     if let Some(w) = sha512 { if crate::hapcore::hex(&h512.finalize()) != w { return fail("The download does not match the published checksum, so it was not installed") } }
     Ok(got)
 }
@@ -532,7 +549,71 @@ fn put_in_place(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Whisper: the program (once) and one model, each against its pinned SHA-256, in one progress bar.
+fn install_whisper(id: &str, p: &Progress) -> Result<(), String> {
+    let engine = crate::dictate::engine_file().ok_or("This release has no file for this system")?;
+    let model = if id == "whisper-small" { crate::dictate::SMALL } else { crate::dictate::BASE };
+    let root = crate::dictate::dir().ok_or("No folder for the tools")?;
+    crate::update::private_dir(&root)?;
+    let with_engine = !crate::dictate::engine_there();
+    let total = if with_engine { engine.size } else { 0 } + model.size;
+    let mut before = 0u64;
+    let fetch = |f: crate::dictate::File, to: &Path, before: u64| {
+        let report = |phase: &str, part: f32| if phase == "download" { (p.report)(phase, (before as f32 + part * f.size as f32) / total as f32) } else { (p.report)(phase, part) };
+        download(&f.url(), to, f.size, Some(f.sha256), None, &Progress { report: &report })
+    };
+    let st = stage(&root, "whisper")?;
+    let r = (|| {
+        if with_engine {
+            let part = st.join("engine.part");
+            fetch(engine, &part, 0)?;
+            before = engine.size;
+            (p.report)("unpack", 0.0);
+            let out = st.join("out");
+            crate::update::private_dir(&out)?;
+            let top = if cfg!(windows) {
+                let data = std::fs::read(&part).map_err(e2s)?;
+                let (entries, delta) = crate::reshade::zip_entries(&data)?;
+                // only the program and its libraries; the other examples of the archive stay out
+                for e in &entries {
+                    let name = e.name.rsplit('/').next().unwrap_or("");
+                    if !safe_name(name) || !(name.ends_with(".dll") || name == crate::dictate::cli_name()) { continue }
+                    std::fs::write(out.join(name), crate::reshade::zip_read(&data, delta, e)?).map_err(e2s)?;
+                }
+                out.clone()
+            } else {
+                unpack_file(&part, true, &out, 512 * 1024 * 1024, p)?;
+                out.join(engine.name.trim_end_matches(".tar.gz"))
+            };
+            if !top.join(crate::dictate::cli_name()).is_file() { return fail("The download does not hold what was expected") }
+            put_in_place(&top, &root.join("engine"))?;
+            if !crate::dictate::engine_starts(&root.join("engine")) {
+                let _ = std::fs::remove_dir_all(root.join("engine"));
+                return fail(if cfg!(windows) { "The speech engine does not start. It needs the Microsoft Visual C++ Redistributable." } else { "The speech engine does not start on this system." });
+            }
+        }
+        let part = st.join("model.part");
+        fetch(model, &part, before)?;
+        (p.report)("place", 1.0);
+        let models = root.join("models");
+        crate::update::private_dir(&models)?;
+        let to = models.join(model.name);
+        let _ = std::fs::remove_file(&to);
+        std::fs::rename(&part, &to).map_err(e2s)?;
+        // "whisper" stands for the whole folder, "whisper-small" for the better model alone
+        remember("whisper", crate::dictate::VERSION, &root)?;
+        if id == "whisper-small" { remember(id, crate::dictate::VERSION, &to)? }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&st);
+    r
+}
+
+#[cfg(test)]
+pub(crate) fn install_for_test(id: &str) -> Result<(), String> { CANCEL.store(false, Ordering::Relaxed); install_whisper(id, &Progress { report: &|_, _| {} }) }
+
 fn install_one(id: &str, app_dir: &Path, p: &Progress) -> Result<(), String> {
+    if id.starts_with("whisper") { return install_whisper(id, p) }
     if id == "recorder" { (p.report)("place", 1.0); return crate::extrasx::flatpak_install(crate::extrasx::RECORDER_FLATPAK) }
     let k = kind_of(id).ok_or("Unknown tool")?;
     let rel = latest(repo_of(k))?;
@@ -627,7 +708,7 @@ pub fn job() -> Job { JOB.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 
 /// Fetches the tools one after the other, in the background. Progress and the end come as `obs-tools` events.
 pub fn start(h: tauri::AppHandle, app_dir: PathBuf, ids: Vec<String>) -> Result<(), String> {
-    let known = ["umu", "ge-proton", "ytdlp", "vigembus", "hidhide", "recorder"];
+    let known = ["umu", "ge-proton", "ytdlp", "vigembus", "hidhide", "recorder", "whisper", "whisper-small"];
     let ids: Vec<String> = ids.into_iter().filter(|i| known.contains(&i.as_str())).collect();
     if ids.is_empty() { return fail("Nothing to download") }
     {
@@ -680,7 +761,8 @@ pub fn remove(id: &str, app_dir: &Path) -> Result<(), String> {
         Ok(_) => std::fs::remove_file(&path).map_err(e2s)?,
         Err(_) => {}
     }
-    r.items.retain(|i| i.id != id);
+    // removing Whisper takes its better model along
+    r.items.retain(|i| i.id != id && !(id == "whisper" && i.id == "whisper-small"));
     save_record(&r)
 }
 

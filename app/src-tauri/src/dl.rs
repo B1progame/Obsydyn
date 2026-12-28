@@ -354,12 +354,7 @@ pub fn tools() -> Tools {
     }
 }
 
-fn steam_running() -> bool {
-    let Ok(mut s) = sysinfo::System::new() else { return false };
-    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    let found = s.processes().values().any(|p| { let n = p.name().to_string_lossy().to_lowercase(); n == "steam.exe" || n == "steam" });
-    found
-}
+fn steam_running() -> bool { obsydyn_core::host::program_running(&["steam.exe", "steam"]) }
 
 /// The command line that installs one game with the store's open-source tool, and the environment
 /// that points the tool at Heroic's sign-in. `workers` is 0 for the tool's own choice.
@@ -487,7 +482,7 @@ fn steam_quiet() {
     #[cfg(windows)]
     for r in sources::steam_roots() { let e = r.join("steam.exe"); if e.is_file() { let _ = quiet(Command::new(e).arg("-silent")).spawn(); return } }
     #[cfg(not(windows))]
-    { let _ = quiet(Command::new("steam").arg("-silent")).spawn(); }
+    { let _ = quiet(obsydyn_core::host::command("steam").arg("-silent")).spawn(); }
 }
 
 fn dir_size(p: &Path, depth: u32) -> u64 {
@@ -520,6 +515,9 @@ fn emit(h: &AppHandle, i: &mut Inner, force: bool) {
         let _ = h.emit("obs-dl", &i.q.jobs);
     }
 }
+
+/// Steam is downloading or updating something right now.
+pub(crate) fn steam_busy() -> bool { steam_manifests(true).iter().any(|(_, a)| steam_phase(a.flags) == SteamPhase::Working) }
 
 fn steam_manifests(all: bool) -> Vec<(PathBuf, Acf)> {
     let mut out = Vec::new();
@@ -605,7 +603,7 @@ fn metered() -> bool {
     }
     #[cfg(not(windows))]
     {
-        quiet(Command::new("nmcli").args(["-g", "GENERAL.METERED", "device", "show"])).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim().starts_with("yes"))).unwrap_or(false)
+        quiet(obsydyn_core::host::command("nmcli").args(["-g", "GENERAL.METERED", "device", "show"])).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim().starts_with("yes"))).unwrap_or(false)
     }
 }
 
@@ -649,8 +647,8 @@ fn start_cli(h: &AppHandle, inner: &mut Inner, id: &str) {
                     let text = String::from_utf8_lossy(&line).to_string();
                     let found = parse_cli_line(&text);
                     let stt = st();
-                    let mut g = stt.lock().unwrap();
-                    if found.is_empty() { if text.to_lowercase().contains("error") || text.to_lowercase().contains("critical") { *last.lock().unwrap() = text.trim().chars().take(160).collect(); } }
+                    let mut g = stt.lock().unwrap_or_else(|e| e.into_inner());
+                    if found.is_empty() { if text.to_lowercase().contains("error") || text.to_lowercase().contains("critical") { *last.lock().unwrap_or_else(|e| e.into_inner()) = text.trim().chars().take(160).collect(); } }
                     if let Some(j) = g.q.get(&id) {
                         for f in found {
                             match f {
@@ -670,14 +668,14 @@ fn start_cli(h: &AppHandle, inner: &mut Inner, id: &str) {
     let (h2, id2) = (h.clone(), id.to_string());
     std::thread::spawn(move || {
         let code = loop {
-            let r = child.lock().unwrap().try_wait();
+            let r = child.lock().unwrap_or_else(|e| e.into_inner()).try_wait();
             match r { Ok(Some(s)) => break Some(s.success()), Ok(None) => std::thread::sleep(Duration::from_millis(300)), Err(_) => break None }
         };
         for r in readers { let _ = r.join(); }
         let s = st();
-        let mut g = s.lock().unwrap();
+        let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         g.children.remove(&id2);
-        let why = last_line.lock().unwrap().clone();
+        let why = last_line.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(j) = g.q.get(&id2) {
             // paused or cancelled by the person: the state was set before the tool was stopped
             if j.state == State::Active {
@@ -696,7 +694,7 @@ fn stop_child(inner: &mut Inner, id: &str) {
 /// One second of work: follow Steam, start what waits, honour the holds, tell the window.
 fn tick(h: &AppHandle, n: u64) {
     let s = st();
-    let mut g = s.lock().unwrap();
+    let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
     steam_tick(&mut g, n % 5 == 0);
     // not enough space left for what is still to come: wait and say so
     let low: Vec<String> = g.q.jobs.iter().filter(|j| !j.external && j.state == State::Active && j.total > j.got).filter(|j| free_in(&j.dir).is_some_and(|f| !space_ok(f, j.total - j.got, 200_000_000))).map(|j| j.id.clone()).collect();
@@ -718,7 +716,7 @@ fn ensure(h: &AppHandle) {
     if ON.set(()).is_err() { return }
     {
         let s = st();
-        let mut g = s.lock().unwrap();
+        let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         g.file = h.path().app_local_data_dir().ok().map(|d| d.join("dl_queue.json"));
         if let Some(q) = g.file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Queue>(&t).ok()) {
             g.q = q;
@@ -736,10 +734,10 @@ fn ensure(h: &AppHandle) {
             tick(&h, n);
             // a metered connection is asked about once a minute, and only when the person wants that
             if n % 60 == 1 {
-                let want = st().lock().unwrap().cfg.pause_metered;
+                let want = st().lock().unwrap_or_else(|e| e.into_inner()).cfg.pause_metered;
                 let m = want && metered();
                 let s = st();
-                let mut g = s.lock().unwrap();
+                let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
                 g.holds.retain(|x| x != "metered");
                 if m { g.holds.push("metered".into()); }
             }
@@ -754,7 +752,7 @@ pub struct Request { pub store: String, pub app: String, pub title: String, #[se
 
 fn safe_app(a: &str) -> bool { !a.is_empty() && a.len() < 120 && a.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) }
 
-fn snapshot(h: &AppHandle) -> Vec<Job> { ensure(h); st().lock().unwrap().q.jobs.clone() }
+fn snapshot(h: &AppHandle) -> Vec<Job> { ensure(h); st().lock().unwrap_or_else(|e| e.into_inner()).q.jobs.clone() }
 
 /// Starts the manager (it follows Steam from then on) and returns the queue.
 #[tauri::command(async)]
@@ -792,7 +790,7 @@ pub async fn dl_install(h: AppHandle, r: Request) -> Result<(), String> {
             if !sources::steam_roots().iter().any(|p| p.is_dir()) { return Err("Steam is not installed on this PC".into()) }
             let mut j = Job::new("steam", &r.app, &r.title, &r.game, &r.dir, false, now_s());
             j.note = "Starting in Steam".into();
-            { let s = st(); let mut g = s.lock().unwrap(); if !g.q.enqueue(j) { return Err("It is already downloading".into()) } emit(&h, &mut g, true); }
+            { let s = st(); let mut g = s.lock().unwrap_or_else(|e| e.into_inner()); if !g.q.enqueue(j) { return Err("It is already downloading".into()) } emit(&h, &mut g, true); }
             steam_quiet();
             // Steam needs a moment to come up before it takes the link
             if !steam_running() { std::thread::sleep(Duration::from_secs(6)); }
@@ -811,7 +809,7 @@ pub async fn dl_install(h: AppHandle, r: Request) -> Result<(), String> {
         }
         let j = Job::new(&r.store, &r.app, &r.title, &r.game, &dir, r.dlcs, now_s());
         let s = st();
-        let mut g = s.lock().unwrap();
+        let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         if !g.q.enqueue(j) { return Err("It is already in the queue".into()) }
         emit(&h, &mut g, true);
         Ok(())
@@ -821,7 +819,7 @@ pub async fn dl_install(h: AppHandle, r: Request) -> Result<(), String> {
 fn with<F: FnOnce(&mut Inner) -> Result<(), String>>(h: &AppHandle, f: F) -> Result<(), String> {
     ensure(h);
     let s = st();
-    let mut g = s.lock().unwrap();
+    let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
     let r = f(&mut g);
     emit(h, &mut g, true);
     r
@@ -847,7 +845,7 @@ pub fn dl_clear(h: AppHandle) -> Result<(), String> { with(&h, |g| { g.q.tidy(0)
 pub fn dl_config(h: AppHandle, cfg: Config) -> Result<(), String> {
     ensure(&h);
     let s = st();
-    let mut g = s.lock().unwrap();
+    let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
     g.cfg = cfg;
     if !g.cfg.pause_metered { g.holds.retain(|x| x != "metered"); }
     if !g.cfg.pause_playing { g.holds.retain(|x| x != "game"); }
@@ -859,7 +857,7 @@ pub fn dl_config(h: AppHandle, cfg: Config) -> Result<(), String> {
 pub fn dl_playing(h: AppHandle, on: bool) {
     ensure(&h);
     let s = st();
-    let mut g = s.lock().unwrap();
+    let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
     g.holds.retain(|x| x != "game");
     if on && g.cfg.pause_playing { g.holds.push("game".into()); }
 }

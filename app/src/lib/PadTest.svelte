@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   // Live controller test: every button, both sticks, both triggers, rumble.
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
@@ -7,6 +8,7 @@
   import { api } from './api'
   import { tp } from './touchpad.svelte'
   import PadArt from './PadArt.svelte'
+  import Device3D from './Device3D.svelte'
   import { firstPad, padsrc, sourceLabel, padBlockers } from './padsrc.svelte'
   import { tr, tf } from './lang.svelte'
 
@@ -17,6 +19,8 @@
   let ps = $state(false)
   let ax = $state<number[]>([0, 0, 0, 0])
   let log = $state<string[]>([])
+  // which 3D model stands in for the controller
+  const kind = $derived(ps ? 'ps' : /057e|switch|pro controller/i.test(name) ? 'switch' : 'xbox')
   let hold = 0
   const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Guide', 'Share']
   const PS = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'PS', 'Touchpad']
@@ -125,7 +129,10 @@
 
   <div class="stage">
     <div class="art" class:idle={!on}>
-      <PadArt {ps} {b} {ax} idle={!on} tilt={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined} />
+      <Device3D items={[{ kind, pad: () => firstPad() ?? null }]} label={name}
+        tilt={() => (mo ? { pitch: mo.pitch, roll: mo.roll } : null)} touches={() => tp.points}>
+        {#snippet fallback()}<PadArt {ps} {b} {ax} idle={!on} tilt={mo ? `perspective(1600px) rotateX(${Math.max(-40, Math.min(40, mo.pitch))}deg) rotateZ(${Math.max(-40, Math.min(40, -mo.roll))}deg)` : undefined} />{/snippet}
+      </Device3D>
       {#if !on}
         <div class="wait lg">
           <span class="ring"><Icon name="pad" size={40} /></span>
@@ -185,7 +192,7 @@
     </aside>
   </div>
   <footer>
-    <div class="hint">Hold View and Menu for one second to leave with the controller.</div>
+    <div class="hint"><HintText text="Hold [view] and [menu] for one second to leave with the controller." /></div>
     <div class="acts">
         <button class="lg-pill sm" data-f data-default onclick={() => rumble(0.9, 0.2)}><Icon name="bolt" size={22} />Strong rumble</button>
         <button class="lg-pill sm" data-f onclick={() => rumble(0.2, 0.9)}>Light rumble</button>
@@ -195,24 +202,26 @@
 </div>
 
 <style>
-  .pt { position: absolute; inset: 0; z-index: 95; overflow: hidden; background: radial-gradient(90% 80% at 32% 45%, #18204a 0%, #0a0d1f 55%, #05060d 100%); display: flex; flex-direction: column; padding: clamp(28px, 6.5vh, 72px) clamp(32px, 5vw, 96px) clamp(24px, 5.5vh, 64px); gap: clamp(12px, 2.2vh, 24px); animation: in 0.4s var(--ease); }
+  .pt { position: absolute; inset: 0; z-index: 95; overflow: hidden; background: radial-gradient(90% 80% at 32% 45%, #18204a 0%, #0a0d1f 55%, #05060d 100%); display: flex; flex-direction: column; padding: clamp(28px, 70.2px, 72px) clamp(32px, 96px, 96px) clamp(24px, 59.4px, 64px); gap: clamp(12px, 23.8px, 24px); animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; transform: scale(1.02); } }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 30px; flex: none; min-width: 0; }
   header > div:first-child { min-width: 0; flex: 1; }
-  .h1 { font-size: clamp(2.2rem, 5.4vh, 3.25rem); }
+  .h1 { font-size: clamp(2.2rem, 58.3px, 3.25rem); }
   .sub { color: var(--dim); font-size: 1.125rem; margin-top: 8px; }
   .who { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 30px; font-size: 1.125rem; font-weight: 600; color: var(--dim); margin-top: 6px; }
   .who i { width: 11px; height: 11px; border-radius: 50%; background: #8a8fa8; animation: blink 1.4s ease-in-out infinite; }
   .who.ok { color: var(--ink); } .who.ok i { background: var(--lg-ok, #4ade80); box-shadow: 0 0 14px #4ade80; animation: none; }
   @keyframes blink { 50% { opacity: 0.3; } }
   /* the cards scroll inside the stage; the drawing stays in view beside them, and the buttons below never leave the screen */
-  .stage { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 600px); gap: clamp(24px, 3vw, 56px); align-items: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scroll-padding: 12px; padding: 4px 6px 4px 0; }
-  .art { position: sticky; top: 0; align-self: start; display: grid; place-items: center; min-width: 0; min-height: 0; height: min(100%, 72vh); }
+  .stage { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 652.8px, 600px); gap: clamp(24px, 57.6px, 56px); align-items: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scroll-padding: 12px; padding: 4px 6px 4px 0; }
+  .art { position: sticky; top: 0; align-self: start; display: grid; place-items: center; min-width: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: min(100%, 777.6px); min-height: 300px; }
+  .art :global(canvas) { grid-area: 1 / 1; }
+  .art.idle :global(canvas) { opacity: 0.45; }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 6px; }
   .side .who { margin-top: 0; }
   .via { color: var(--dim); font-size: 0.95rem; text-align: right; max-width: 460px; min-height: 1.3em; }
   .via.warn { color: #ffcf8a; }
-  footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 600px); gap: clamp(24px, 3vw, 56px); align-items: center; }
+  footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 652.8px, 600px); gap: clamp(24px, 57.6px, 56px); align-items: center; }
   .art :global(svg.pad) { width: 100%; height: 100%; max-height: 100%; }
   .tpv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
   .tpv span { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 0.95rem; }
@@ -221,13 +230,13 @@
   .ring { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 123, 255, 0.18); box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.5); animation: ping 2s ease-out infinite; margin-bottom: 6px; }
   @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(139, 123, 255, 0.45); } 100% { box-shadow: 0 0 0 26px rgba(139, 123, 255, 0); } }
   .h3 { font-size: 1.5rem; font-weight: 700; }
-  aside { display: flex; flex-direction: column; gap: clamp(8px, 1.5vh, 16px); min-width: 0; }
-  .card { border-radius: 32px; padding: clamp(12px, 2vh, 22px) clamp(18px, 1.6vw, 26px); display: flex; flex-direction: column; gap: clamp(8px, 1.3vh, 14px); }
+  aside { display: flex; flex-direction: column; gap: clamp(8px, 16.2px, 16px); min-width: 0; }
+  .card { border-radius: 32px; padding: clamp(12px, 21.6px, 22px) clamp(18px, 30.7px, 26px); display: flex; flex-direction: column; gap: clamp(8px, 14px, 14px); }
   .lvl { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .lvl .muted { font-size: 0.9rem; }
   .sticks { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .st { display: flex; align-items: center; gap: 16px; }
-  .radar { --sz: clamp(84px, 10.4vh, 112px); --tr: calc(var(--sz) * 0.41); position: relative; width: var(--sz); height: var(--sz); flex: none; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0 1px, transparent 1.5px) 0 0 / 14px 14px, rgba(8, 10, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.14); display: grid; place-items: center; }
+  .radar { --sz: clamp(84px, 112.3px, 112px); --tr: calc(var(--sz) * 0.41); position: relative; width: var(--sz); height: var(--sz); flex: none; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0 1px, transparent 1.5px) 0 0 / 14px 14px, rgba(8, 10, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.14); display: grid; place-items: center; }
   .radar::before, .radar::after { content: ''; position: absolute; background: rgba(255, 255, 255, 0.1); }
   .radar::before { left: 50%; top: 8px; bottom: 8px; width: 1px; } .radar::after { top: 50%; left: 8px; right: 8px; height: 1px; }
   .radar i { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, #8b7bff, #4fb6ff); box-shadow: 0 0 14px rgba(120, 150, 255, 0.8); z-index: 1; }

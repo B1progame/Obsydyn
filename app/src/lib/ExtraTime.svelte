@@ -12,19 +12,20 @@
 
   let pin = $state<string | null>(null)
   onMount(async () => {
-    const p = await askParent('Parent PIN')
+    const p = await askParent('Parent PIN', pid())
     if (p === null) { close(); return }
     pin = p
     setTimeout(() => focusFirst('[data-default]'), 60)
   })
-  function close() { extra.retry = null; closeOv('extra') }
+  function close() { extra.retry = null; extra.again = null; closeOv('extra') }
   async function add(min: number) {
     const r = await api.familyExtra(pid(), min, pin ?? '')
     if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return }
     await refreshFam(); app.warn = null
     toast(`${min} minutes added`, 3600, 'family')
-    const g = extra.retry; close()
+    const g = extra.retry, again = extra.again; close()
     if (g) playGame(g, false, pin ?? undefined)
+    else again?.()
   }
   $effect(() => { backHandlers.extra = close; return () => { delete backHandlers.extra } })
 </script>

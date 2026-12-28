@@ -1,17 +1,16 @@
 <script lang="ts">
-  import { firstPad } from './padsrc.svelte'
+  import PadBtn from './PadBtn.svelte'
   // Hold Y (Triangle): a calm glass card with what the buttons do on the screen in front. The actions come from
   // the same data-hint sets the Store's hint line uses, plus the buttons that work everywhere. The symbols are
   // drawn in the style of the controller in your hands.
+  import type { Btn } from './hints.svelte'
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
   import { app } from './state.svelte'
   import { help } from './help.svelte'
-  import { glyphSvg } from './glyphs'
   import { tr } from './lang.svelte'
 
   type Row = { keys: string[]; label: string }
-  const STYLE_PS = /054c|dualsense|dualshock|wireless controller|playstation/i
   const SETS: Record<string, [string, string][]> = {
     card: [['a', 'Open'], ['y', 'Wishlist'], ['b', 'Back']],
     pick: [['a', 'Choose'], ['b', 'Back']],
@@ -24,20 +23,10 @@
   }
   const TABNAMES: Record<string, string> = { home: 'Home', store: 'Store', library: 'Library', media: 'Media' }
 
-  let ps = $state(false)
   let title = $state('')
   let rows = $state<Row[]>([])
 
-  const symbol = (id: string) => {
-    const m: Record<string, string> = ps
-      ? { a: 'cross', b: 'circle', x: 'square', y: 'triangle', lb: 'l1', rb: 'r1', menu: 'options', view: 'create' }
-      : { a: 'a', b: 'b', x: 'x', y: 'y', lb: 'lb', rb: 'rb', menu: 'menu', view: 'view' }
-    return glyphSvg(ps ? 'ps' : 'xbox', m[id] ?? id, 52)
-  }
-
   function collect() {
-    const pad = firstPad()
-    ps = !!pad && STYLE_PS.test(pad.id)
     const top = app.ov[app.ov.length - 1]
     title = top ? (TITLES[top] ?? 'This screen') : (TABNAMES[app.tab as string] ?? 'This screen')
     const scope = (top ? [...document.querySelectorAll<HTMLElement>('[data-ov]')].pop() : document.querySelector<HTMLElement>('main')) ?? document.body
@@ -75,7 +64,7 @@
       <div class="rows">
         {#each rows as r}
           <div class="r">
-            <span class="ks">{#each r.keys as k, i}{#if k === 'guide'}<span class="gd">{tr('Guide')}</span>{:else}{#if i}<span class="and">+</span>{/if}<span class="sym">{@html symbol(k)}</span>{/if}{/each}</span>
+            <span class="ks">{#each r.keys as k, i}{#if i}<span class="and">+</span>{/if}<span class="sym"><PadBtn k={k as Btn} size={52} /></span>{/each}</span>
             <span class="lb">{tr(r.label)}</span>
           </div>
         {/each}
@@ -94,8 +83,7 @@
   .r + .r { border-top: 1px solid rgba(255, 255, 255, 0.07); }
   .ks { display: inline-flex; align-items: center; gap: 8px; }
   .sym { display: inline-flex; }
-  .and { color: var(--dim); font-size: 0.9375rem; }
-  .gd { font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; border-radius: 14px; border: 1.5px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.07); }
+  .and { color: var(--dim); font-size: 0.9375rem; }
   .lb { font-size: 1.5rem; font-weight: 600; }
   .foot { margin-top: 10px; color: var(--dim); font-size: 0.9375rem; }
 </style>

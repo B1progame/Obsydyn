@@ -43,15 +43,39 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - run: node --test lite/web/address.test.mjs lite/electron/rules.test.mjs lite/electron/badge.test.mjs lite/version.test.mjs
+        env: { RELEASE_TAG: '${{ env.TAG }}' }
       - run: npm ci
         working-directory: app
+      # Obsydyn Lite comes first: the full setup carries Lite's setup inside (the "Lite" / "both" choice)
+      - name: Build Obsydyn Lite
+        run: ../../app/node_modules/.bin/tauri build
+        shell: bash
+        working-directory: lite/src-tauri
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'true'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+          CARGO_PROFILE_RELEASE_STRIP: 'true'
+          CARGO_PROFILE_RELEASE_PANIC: abort
+      # its own download, under a name the full program's updater never takes (it takes "-setup.exe")
+      - name: Attach Obsydyn Lite to the release
+        shell: bash
+        run: |
+          out="Obsydyn-Lite_${TAG#v}_x64-installer.exe"
+          cp "target/release/bundle/nsis/Obsydyn Lite_${TAG#v}_x64-setup.exe" "$out"
+          gh release upload "$TAG" "$out" --clobber
+      # without this file the full setup would silently be built without the choice
+      - name: Lite's setup is there to be embedded
+        shell: bash
+        run: test -f "target/release/bundle/nsis/Obsydyn Lite_$(node -p "require('./app/src-tauri/tauri.conf.json').version")_x64-setup.exe"
       - run: npx tauri build --bundles nsis
         working-directory: app
         env:
           OBSYDYN_TELEMETRY_URL: ${{ vars.OBSYDYN_TELEMETRY_URL }}
           VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
       - shell: bash
-        run: gh release upload "$TAG" target/release/bundle/nsis/*-setup.exe --clobber
+        run: gh release upload "$TAG" target/release/bundle/nsis/Obsydyn_*-setup.exe --clobber
 
   linux:
     needs: release
@@ -70,7 +94,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
         working-directory: app
-      - run: npx tauri build --bundles appimage,deb,rpm
+      # the call engine (Electron) that goes inside the Linux packages: WebKitGTK has no WebRTC
+      - run: npx vite build -c vite.engine.config.ts
+        working-directory: app
+      - run: npm ci && npx electron-builder --config engine-builder.json --linux dir --publish never
+        working-directory: lite/electron
+      - run: node --test lite/electron/engine/pipe.test.mjs
+      # the licences of Electron, Chromium and ffmpeg ship with the engine
+      - run: test -f lite/electron/engine/dist/linux-unpacked/LICENSE.electron.txt && test -f lite/electron/engine/dist/linux-unpacked/LICENSES.chromium.html
+      - run: npx tauri build --bundles appimage,deb,rpm --config src-tauri/tauri.engine.conf.json
         working-directory: app
         env:
           OBSYDYN_TELEMETRY_URL: ${{ vars.OBSYDYN_TELEMETRY_URL }}
@@ -105,3 +137,55 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           f="Obsydyn_${TAG}_x86_64.flatpak"; mv "$f" "Obsydyn_${TAG#v}_x86_64.flatpak"
           gh release upload "$TAG" "Obsydyn_${TAG#v}_x86_64.flatpak" --clobber
+
+  # ------------------------------------------------------------------ Obsydyn Lite
+  # Its files must never look like the full program's: beta 27's updater takes the first
+  # asset ending in -setup.exe, .appimage or .flatpak.
+  lite-linux:
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - run: sudo apt-get update && sudo apt-get install -y rpm
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: lite/electron/package-lock.json }
+      - run: npm ci && npm test && npm run dist
+        working-directory: lite/electron
+        env: { RELEASE_TAG: '${{ env.TAG }}' }
+      - run: test -f lite/electron/dist/linux-unpacked/LICENSE.electron.txt && test -f lite/electron/dist/linux-unpacked/LICENSES.chromium.html
+      - name: Attach to the release
+        working-directory: lite/electron/dist
+        run: |
+          # an AppImage must not end in .AppImage here, see above
+          for f in *.AppImage; do tar -czf "$f.tar.gz" "$f"; done
+          gh release upload "$TAG" *.AppImage.tar.gz *.deb *.rpm --clobber
+      - run: tar -cf lite-unpacked.tar -C lite/electron/dist/linux-unpacked .
+      - uses: actions/upload-artifact@v4
+        with: { name: lite-unpacked, path: lite-unpacked.tar }
+
+  lite-flatpak:
+    needs: lite-linux
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: lite-unpacked }
+      - run: mkdir -p lite/flatpak/app && tar -xf lite-unpacked.tar -C lite/flatpak/app
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with:
+          bundle: Obsydyn-Lite.flatpak
+          manifest-path: lite/flatpak/dev.obsydyn.lite.yml
+          cache: false
+          upload-artifact: false
+      - name: Attach to the release
+        run: |
+          (command -v gh >/dev/null) || dnf install -y gh
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # not ".flatpak": the release holds exactly one of those, the full program's
+          f="Obsydyn-Lite_${TAG#v}_x86_64.lite-flatpak"; mv Obsydyn-Lite.flatpak "$f"
+          gh release upload "$TAG" "$f" --clobber

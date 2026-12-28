@@ -8,6 +8,7 @@
   import { toast, closeOv } from './state.svelte'
   import { tr, tf, raw } from './lang.svelte'
   import { api, type StorageOverview, type GameSize, type StoragePart } from './api'
+  import { askParent } from './parent.svelte'
   import { onDestroy, onMount } from 'svelte'
   import { backHandlers, focusFirst } from './nav'
   import { gb, partsByKind, KIND_LABEL, ago } from './storage-calc'
@@ -44,6 +45,17 @@
   const backToList = () => { sel = null; moving = null; setTimeout(() => focusFirst('[data-default]'), 60) }
   const back = () => { if (sel) backToList(); else close() }
   onMount(() => { setTimeout(() => focusFirst('[data-default]'), 80) })
+  // saves kept from removed profiles: listed here, removed only after a second press (and a parent's PIN)
+  let left = $state<Awaited<ReturnType<typeof api.savesLeft>>>([]), sureLeft = $state(0)
+  const loadLeft = () => api.savesLeft().then(v => (left = v)).catch(() => {})
+  loadLeft()
+  async function removeLeft(profile: number) {
+    if (sureLeft !== profile) { sureLeft = profile; return }
+    const pin = await askParent('Parent PIN')
+    if (pin === null) return
+    try { await api.savesLeftRemove(profile, pin || undefined); toast(tr('Saves deleted')) } catch (e) { toast(String(e) === 'parent' ? tr('That needs the PIN of a parent.') : String(e), 6000) }
+    sureLeft = 0; await loadLeft()
+  }
   $effect(() => { backHandlers.storage = () => back(); return () => { delete backHandlers.storage } })
 
   async function go() {
@@ -101,6 +113,12 @@
           {#if !prog}<Row label="Cancel" kind="button" value="Cancel" onclick={() => (moving = null)} />{/if}
         {/if}
       {:else}
+        {#if left.length}
+          <div class="sub">{tr('Saves of removed profiles')}</div>
+          {#each left as l (l.profile)}
+            <Row label={raw(l.name || tr('Removed profile'))} desc={raw(`${l.games.slice(0, 4).join(', ')}${l.games.length > 4 ? ', \u2026' : ''} · ${gb(l.bytes)}`)} kind="button" value={tr(sureLeft === l.profile ? 'Delete for good' : 'Delete')} onclick={() => removeLeft(l.profile)} />
+          {/each}
+        {/if}
         {#if ov?.drives.length}
           <div class="drives">
             {#each ov.drives as d (d.mount)}<StorageDrive {d} games={ov.games} />{/each}
@@ -146,7 +164,7 @@
   .prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--ac), var(--ac2)); transition: width 0.4s var(--ease); }
   .grp { font-size: 0.9375rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); padding: 14px 10px 2px; }
   .muted { font-size: 1.125rem; color: var(--dim); padding: 6px 8px; }
-  .foot { display: flex; padding: 16px 52px 24px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .foot { display: flex; padding: 16px 52px 34px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot .back { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; color: var(--dim); font-size: 1rem; font-weight: 600; cursor: pointer; }
   .foot .back:hover:not(:focus) { color: var(--ink, #fff); }
   .foot .back:focus { color: #0a0c14; }

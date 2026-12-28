@@ -10,7 +10,8 @@ const c = (i: number, id: string, title: string, sub: string, scene: Scene, extr
 /** A service card: its brand mark (LOGOS key) or, without one, the site's own icon; the card wears the brand's colours. */
 export interface Service { id: string; name: string; sub: string; icon: string; url: string; pal: Pal; logo?: string; bg: [string, string]; ink?: string }
 export const MEDIA: Service[] = [
-  { id: 'yt', name: 'YouTube', sub: 'TV view, works with a controller', icon: 'play', url: 'https://www.youtube.com/tv', pal: P[2], logo: 'youtube', bg: ['#ff1a1a', '#a50000'] },
+  { id: 'yt', name: 'YouTube', sub: 'Normal website, with pointer and keyboard', icon: 'play', url: 'https://www.youtube.com/', pal: P[2], logo: 'youtube', bg: ['#ff1a1a', '#a50000'] },
+  { id: 'yttv', name: 'YouTube TV', sub: 'TV view, works with a controller', icon: 'tv', url: 'https://www.youtube.com/tv', pal: P[2], logo: 'youtube', bg: ['#ff1a1a', '#a50000'] },
   { id: 'twitch', name: 'Twitch', sub: 'Live streams', icon: 'live', url: 'https://www.twitch.tv/', pal: P[3], logo: 'twitch', bg: ['#9146ff', '#4b1aa8'] },
   { id: 'nf', name: 'Netflix', sub: 'Films and series', icon: 'film', url: 'https://www.netflix.com/', pal: P[2], logo: 'netflix', bg: ['#2a2a2a', '#050505'], ink: '#e50914' },
   { id: 'disney', name: 'Disney+', sub: 'Films and series', icon: 'film', url: 'https://www.disneyplus.com/', pal: P[0], bg: ['#0a6bd6', '#0b1745'] },

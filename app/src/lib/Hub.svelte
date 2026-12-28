@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { locale } from './lang.svelte'
+  import { locale, tf, raw } from './lang.svelte'
   // Everything about one game, below its Home hero: links out, your captures, your stats and details.
   import Icon from './Icon.svelte'
 
@@ -8,6 +8,7 @@
   import { openWiki } from './wikidata.svelte'
   import { setTab } from './nav'
   import { duration } from './i18n'
+  import { isHeroic } from './types'
   import type { Game } from './types'
   let { g, on = false, ach = null }: { g: Game; on?: boolean; ach?: { u: number; n: number } | null } = $props()
 
@@ -59,7 +60,7 @@
         <span class="ct">{when(c.ts)}</span>
       </button>
     {:else}
-      <button class="empty glass plain" data-f onclick={() => toast('Captures you take while playing ' + g.title + ' show up here.')}>No screenshots of {g.title} yet. While playing, press the Home button and choose Screenshot.</button>
+      <button class="empty glass plain" data-f onclick={() => toast(tf('Captures you take while playing {0} show up here.', raw(g.title)))}>No screenshots of {g.title} yet. While playing, press the Home button and choose Screenshot.</button>
     {/each}
     {#if caps.length}<button class="cap more glass plain" data-f onclick={() => setTab('captures')}><Icon name="library" size={30} />All captures<small>{caps.length} of this game</small></button>{/if}
   </div>
@@ -75,7 +76,7 @@
   <div class="h2">Details</div>
   <div class="stats">
     <div class="st glass"><span class="eyebrow">Store</span><b>{srcLabel(g.source)}</b></div>
-    <div class="st glass"><span class="eyebrow">Status</span><b>{g.installed ? 'Installed' : 'Not found on disk'}</b></div>
+    <div class="st glass"><span class="eyebrow">Status</span><b>{g.installed ? 'Installed' : isHeroic(g) ? 'Not installed' : 'Not found on disk'}</b></div>
     {#if g.coop}<div class="st glass"><span class="eyebrow">Players</span><b>{g.coop ? 'Co-op, ' + (g.guestFriendly ? 'guests welcome' : 'account needed') : 'Single player'}</b></div>{/if}
   </div>
 </section>
@@ -85,6 +86,8 @@
   .hub.on { top: 0; bottom: 0; padding-top: 128px; background: linear-gradient(180deg, rgba(5, 6, 12, 0.55), rgba(5, 6, 12, 0.82) 40%); }
   /* what scrolls up fades out before the top bar, instead of running underneath it */
   .hub.on { -webkit-mask-image: linear-gradient(180deg, transparent 96px, #000 150px); mask-image: linear-gradient(180deg, transparent 96px, #000 150px); }
+  /* the faded strip takes no clicks either: the top bar's tabs stay reachable */
+  .hub.on { clip-path: inset(104px 0 0 0); }
   .peek { position: absolute; top: -52px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 1rem; font-weight: 650; color: var(--dim); }
   .hub.on .peek { display: none; }
   .hh { display: none; }

@@ -13,8 +13,18 @@
   import { backHandlers, focusFirst } from './nav'
   import { api, type Suggestion, type FolderReport, type FolderUnit } from './api'
   import { offerProton, isWindowsProgram } from './protonui.svelte'
+  import type { HeroicState } from './api'
   let busy = $state(false)
-  let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where' | 'review'>('list')
+  let mode = $state<'list' | 'folder' | 'game' | 'path' | 'where' | 'review' | 'heroic'>('list')
+  // Heroic on its own line: found or not, how many games, its folder and a fresh look
+  let hero = $state<HeroicState | null>(null)
+  const loadHeroic = () => api.heroicState().then(h => (hero = h)).catch(() => {})
+  loadHeroic()
+  const heroText = (h: HeroicState) => !h.found ? tr('Not found on this PC. If Heroic keeps its settings elsewhere, choose its folder.')
+    : h.installed + h.owned === 0 ? tr('Heroic is here, but lists no games yet. Sign in to your stores in Heroic.')
+    : tf('{0} installed, {1} more to install', h.installed, h.owned)
+  async function heroicFolder() { await setG('heroic_dir', path.trim()); path = ''; mode = 'list'; await heroicRefresh() }
+  async function heroicRefresh() { try { await rescan(); await loadHeroic(); (await import('./state.svelte')).enrichArt().catch(() => {}) } catch (e) { toast(String(e)) } }
   let where = $state<{ title: string; exe: string; dir: string; root: string } | null>(null)
   let moving = $state('')
   let path = $state('')
@@ -25,8 +35,9 @@
   const unsure = $derived(report.flatMap(r => r.units.filter(u => !u.sure)))
   const leftOut = $derived(report.reduce((n, r) => n + r.left_out, 0))
   const cut = $derived(report.some(r => r.truncated))
+  const deep = $derived(report.some(r => r.deep))
   const shy = $derived(report.some(r => r.shared))
-  const notes = $derived([leftOut ? tf('{0} setup, uninstall and helper programs were left out.', leftOut) : '', cut ? tr('Some folders are very large, so only the first part was searched.') : '', shy ? tr('One folder is a general place like Downloads, so only clear matches were taken.') : ''].filter(Boolean).join(' '))
+  const notes = $derived([leftOut ? tf('{0} setup, uninstall and helper programs were left out.', leftOut) : '', cut ? tr('Some folders are very large, so only the first part was searched.') : '', !cut && deep ? tr('Folders more than 5 levels down were not searched. If a game is missing, add its folder itself.') : '', shy ? tr('One folder is a general place like Downloads, so only clear matches were taken.') : ''].filter(Boolean).join(' '))
   const base = (p: string) => p.split(/[\\/]/).pop() ?? p
   async function loadReport() { report = await api.folderReport().catch(() => []) }
   loadReport()
@@ -179,6 +190,14 @@
           <span class="chips">{#each empty as r (r.i)}<span class="chip"><Icon name={r.icon} size={18} sw={1.5} />{tr(r.name)}</span>{/each}</span>
         </button>
       {/if}
+      {#if hero}
+        <div class="heroic lg-inset quiet">
+          <Icon name="bag" size={28} />
+          <div class="ht"><b>Heroic Games Launcher</b><small>{heroText(hero)}</small></div>
+          <button class="lg-pill sm" data-f onclick={() => { path = ''; mode = 'heroic' }}><Icon name="folder" size={20} />{tr("Choose Heroic's folder")}</button>
+          <button class="lg-pill sm" data-f onclick={heroicRefresh}><Icon name="search" size={20} />{tr('Look again')}</button>
+        </div>
+      {/if}
       <div class="tip">{tip ? tr(tip) : ''}</div>
       <div class="acts">
         <div class="grp">
@@ -190,6 +209,18 @@
         </div>
         <button class="lg-pill sm quiet" data-f onclick={() => closeOv('scan')}>Close</button>
       </div>
+    {:else if mode === 'heroic'}
+      <header class="lg-rise">
+        <span class="lg-orb"><Icon name="folder" size={30} sw={1.5} /></span>
+        <div class="ttl">
+          <div class="lg-title">{tr("Heroic's folder")}</div>
+          <div class="lg-sub">{tr("The folder where Heroic keeps its settings. Leave it empty to look in the usual places.")}{hero?.dir ? ' ' + hero.dir : ''}</div>
+        </div>
+      </header>
+      <div class="lg-field lg-rise" style:--i="1"><TextCaret value={path} placeholder={tr('Type or paste the folder path')} /></div>
+      <PathPick zone folder title={tr("Heroic's folder")} onpick={p => { path = p; heroicFolder() }} />
+      <Keys bind:value={path} onenter={heroicFolder} max={240} />
+      <div class="acts end"><button class="lg-pill sm" data-f onclick={() => (mode = 'list')}>Back</button></div>
     {:else if mode === 'review'}
       <header><span class="lg-orb"><Icon name="search" size={28} /></span><div class="ttl"><div class="lg-title">Which of these are games?</div></div></header>
       <div class="lg-sub lead">{tr('Obsydyn was not sure about these. Pick the program that starts the game, or say it is not a game.')} {notes}</div>
@@ -216,7 +247,7 @@
         <button class="lg-pill pri sm" data-f data-default onclick={() => (mode = 'path')}><Icon name="wrench" size={24} />Type a program path</button>
       </div>
     {:else if mode === 'where' && where}
-      <header><span class="lg-orb"><Icon name="folder" size={28} /></span><div class="ttl"><div class="lg-title">{moving ? moving + ' ' + (where.title || 'the game') : 'Where should it live?'}</div></div></header>
+      <header><span class="lg-orb"><Icon name="folder" size={28} /></span><div class="ttl"><div class="lg-title">{moving ? moving + ' ' + (where.title || tr('the game')) : tr('Where should it live?')}</div></div></header>
       {#if moving}{@const p = app.progress?.task === 'relocate' ? app.progress : null}<ProgressBar value={p && p.total ? p.done / p.total : null} label={moving + ' into ' + where.root} detail={p ? `${p.done} of ${p.total} MB` : ''} />
       {:else}
       <div class="lg-sub lead">The game is in {where.dir}. Obsydyn can keep its own copy in {where.root}.</div>
@@ -246,11 +277,14 @@
 <style>
   .sc { z-index: 65; animation: in 0.35s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1360px; max-width: calc(100vw - 64px); box-sizing: border-box; max-height: 1000px; max-height: calc(100vh - 64px); padding: 40px 52px 36px; display: flex; flex-direction: column; gap: 24px; }
+  .panel { width: 1360px; max-width: calc(1920px - 64px); box-sizing: border-box; max-height: 1000px; max-height: calc(1080px - 64px); padding: 40px 52px 36px; display: flex; flex-direction: column; gap: 24px; }
   header { display: flex; align-items: center; gap: 22px; }
   header .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .lead { max-width: 900px; }
+  .heroic { display: flex; align-items: center; gap: 18px; padding: 14px 22px; }
+  .heroic .ht { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .heroic small { color: var(--dim); font-size: 1rem; }
   .list { display: flex; flex-direction: column; gap: 10px; }
   .hero { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 0 8px; }
   .hero::before { content: ''; position: absolute; left: -40px; top: -50%; width: 760px; height: 200%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--ac) 20%, transparent), transparent); opacity: 0.8; }

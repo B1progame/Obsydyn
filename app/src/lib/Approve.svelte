@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, tf, raw } from './lang.svelte'
   import Pin from './Pin.svelte'
   import { app, closeOv, playGame } from './state.svelte'
   import { api } from './api'
@@ -22,9 +23,9 @@
 <div class="ap" data-ov role="dialog" aria-modal="true" aria-label={g?.title}>
   <div class="eyebrow">{g?.title}</div>
   {#if needs}
-    <Pin bind:this={cmp} {note} title={bed ? 'It is past bedtime. A parent can allow one more game.' : `${owner?.name} has to approve this game`} onsubmit={check} oncancel={() => closeOv('approve')} />
+    <Pin bind:this={cmp} {note} title={bed ? tr('It is past bedtime. A parent can allow one more game.') : tf('{0} has to approve this game', raw(owner?.name ?? ''))} onsubmit={check} oncancel={() => closeOv('approve')} />
   {:else}
-    <div class="h1">{bed ? 'It is past bedtime. A parent can allow one more game.' : `${owner?.name} has to approve this game`}</div>
+    <div class="h1">{bed ? tr('It is past bedtime. A parent can allow one more game.') : tf('{0} has to approve this game', raw(owner?.name ?? ''))}</div>
     <div class="acts"><button class="lg-pill pri" data-f data-default onclick={() => ok()}>Approve</button><button class="lg-pill" data-f onclick={() => closeOv('approve')}>Cancel</button></div>
   {/if}
 </div>

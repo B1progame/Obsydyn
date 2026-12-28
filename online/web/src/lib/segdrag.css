@@ -1,0 +1,14 @@
+/* The pill of a segmented control (lib/segdrag.ts). A control may set --sd-pill, --sd-ink and --sd-off. */
+.sd { position: relative; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sd.sd > :is(a, button) { position: relative; z-index: 1; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.sd.sd > :is(.on, [aria-pressed="true"], [aria-selected="true"], [aria-current="page"]) { background: transparent !important; box-shadow: none !important; }
+.sd > .sd-pill { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; pointer-events: none; opacity: 0;
+  background: var(--sd-pill, linear-gradient(180deg, var(--line-2), var(--line))); box-shadow: var(--shine);
+  transition: transform 0.42s var(--spring, cubic-bezier(0.3, 1.35, 0.5, 1)), width 0.32s var(--ease, ease), height 0.2s; }
+.sd-drag { cursor: grabbing; }
+.sd.sd-drag > :is(a, button) { cursor: grabbing; color: var(--sd-off, var(--muted)); }
+.sd.sd-drag > .sd-hot { color: var(--sd-ink, var(--ink)); }
+.sd-drag > .sd-pill { transition: width 0.18s; scale: 1.04; }
+/* dragging is meant for the pill, not for the page behind it */
+.sd:not(.tabs) { touch-action: pan-y; }
+@media (prefers-reduced-motion: reduce) { .sd > .sd-pill { transition: none; } .sd-drag > .sd-pill { scale: none; } }

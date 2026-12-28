@@ -2,8 +2,7 @@
 //! Windows: the offline speech recognizer of the system (Windows.Media.SpeechRecognition) with a list of the
 //! library's own game titles, which is far more accurate for names than free dictation. The microphone level
 //! comes from Core Audio so the screen can draw a live waveform.
-//! Linux: not available yet. Offline speech there needs the Vosk library and a model download that Obsydyn
-//! does not bundle, so voice search says so instead of pretending.
+//! Linux: Whisper through speech typing (dictate.rs), once the person has set that up.
 //! Nothing is recorded or kept: the recognizer listens until the person stops talking and hands back text.
 
 use serde::Serialize;
@@ -22,6 +21,8 @@ pub struct Heard {
     /// high, medium, low, rejected
     pub confidence: String,
     pub matches: Vec<TitleMatch>,
+    /// the sentence asks to start a game ("play X") and one title clearly fits: start it without asking
+    pub start: bool,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -58,7 +59,16 @@ pub fn tokens(s: &str) -> Vec<String> {
     flat.split_whitespace().map(|w| number_word(w).map(String::from).unwrap_or_else(|| w.to_string())).collect()
 }
 
-const LEAD: [&str; 8] = ["open", "play", "start", "launch", "find", "search", "run", "show"];
+const LEAD: [&str; 20] = ["open", "play", "start", "launch", "find", "search", "run", "show", "spiel", "spiele", "starte", "joue", "lance", "juega", "inicia", "avvia", "gioca", "jogar", "zagraj", "uruchom"];
+/// the words that mean "start it now"; "open", "find", "search" and "show" only look it up
+const START: [&str; 14] = ["play", "start", "launch", "spiel", "spiele", "starte", "joue", "lance", "juega", "inicia", "avvia", "gioca", "zagraj", "uruchom"];
+
+/// "play hollow skies" with one clear title. A near tie or a weak match asks first.
+pub fn clear_start(spoken: &str, matches: &[TitleMatch]) -> bool {
+    if !tokens(spoken).first().is_some_and(|w| START.contains(&w.as_str())) { return false }
+    let Some(best) = matches.first() else { return false };
+    best.score >= 0.9 && matches.get(1).map_or(true, |next| best.score - next.score >= 0.1)
+}
 
 /// "open the hollow skies please" -> the words that can be part of a title
 fn spoken_tokens(s: &str) -> Vec<String> {
@@ -119,6 +129,7 @@ pub fn phrases(titles: &[String]) -> Vec<String> {
         v.push(p.clone());
         v.push(format!("open {p}"));
         v.push(format!("play {p}"));
+        v.push(format!("start {p}"));
     }
     v
 }
@@ -224,10 +235,22 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    const WHY: &str = "Voice search works on Windows for now. On Linux it would need the Vosk speech library and a model download, which Obsydyn does not include yet.";
-    pub fn level() -> f32 { 0.0 }
-    pub fn info() -> VoiceInfo { VoiceInfo { supported: false, state: "unsupported".into(), detail: WHY.into() } }
-    pub fn listen(_p: Vec<String>, _free: bool) -> Result<(String, String), String> { Err(WHY.into()) }
+    const WHY: &str = "Set up speech typing first: press the microphone key on the on-screen keyboard.";
+    pub fn level() -> f32 { crate::dictate::level() }
+    /// Linux listens through speech typing (dictate.rs) once that is set up.
+    pub fn info() -> VoiceInfo {
+        if !crate::dictate::ready_here() { return VoiceInfo { supported: false, state: "unsupported".into(), detail: WHY.into() } }
+        if !crate::dictate::mic_there() { return VoiceInfo { supported: true, state: "no_mic".into(), detail: "No microphone found.".into() } }
+        VoiceInfo { supported: true, state: "ready".into(), detail: String::new() }
+    }
+    /// Whisper hears any words; the titles are matched afterwards. The "yes" and "no" words are English.
+    pub fn listen(phrases: Vec<String>, _free: bool) -> Result<(String, String), String> {
+        let answer = phrases.iter().any(|p| p == "yes");
+        let mut text = crate::dictate::listen_here(if answer { "en" } else { "auto" })?;
+        text = text.trim_end_matches(['.', '!', '?', ',']).to_string();
+        let confidence = if text.is_empty() { "rejected" } else { "medium" };
+        Ok((text, confidence.into()))
+    }
 }
 
 pub fn info() -> VoiceInfo { imp::info() }
@@ -243,10 +266,16 @@ pub fn listen(titles: Vec<String>, words: Vec<String>, free: bool) -> Result<Hea
     BUSY.store(false, Ordering::SeqCst);
     let (text, confidence) = r?;
     let matches = if text.is_empty() { vec![] } else { match_titles(&text, &titles) };
-    Ok(Heard { text, confidence, matches })
+    // a recogniser that is unsure never starts anything on its own
+    let start = confidence != "low" && confidence != "rejected" && clear_start(&text, &matches);
+    Ok(Heard { text, confidence, matches, start })
 }
 
-pub fn cancel() { CANCEL.store(true, Ordering::SeqCst) }
+pub fn cancel() {
+    CANCEL.store(true, Ordering::SeqCst);
+    #[cfg(not(windows))]
+    crate::dictate::cancel();
+}
 
 /// Text that was already recognized somewhere else (the phone's speech recognition), matched to the library.
 #[tauri::command(async)]
@@ -255,7 +284,8 @@ pub fn voice_match(text: String, titles: Vec<String>) -> Heard {
     let matches = if text.trim().is_empty() { vec![] } else { match_titles(&text, &titles) };
     // the phone's recognizer reports no confidence that is comparable: a clear match is "high"
     let confidence = match matches.first() { Some(m) if m.score >= 0.9 => "high", Some(_) => "medium", None => "rejected" };
-    Heard { text, confidence: confidence.into(), matches }
+    let start = clear_start(&text, &matches);
+    Heard { text, confidence: confidence.into(), matches, start }
 }
 
 #[cfg(test)]
@@ -308,8 +338,21 @@ mod tests {
     #[test]
     fn phrases_are_clean_and_not_repeated() {
         let p = phrases(&["Doom™: Eternal".to_string(), "doom eternal".to_string(), "".to_string()]);
-        assert_eq!(p, vec!["Doom Eternal", "open Doom Eternal", "play Doom Eternal"]);
+        assert_eq!(p, vec!["Doom Eternal", "open Doom Eternal", "play Doom Eternal", "start Doom Eternal"]);
         assert_eq!(phrase("Sid Meier's Civilization VI"), "Sid Meier's Civilization VI");
+    }
+
+    #[test]
+    fn one_sentence_starts_only_a_clear_match() {
+        let start = |said: &str| clear_start(said, &match_titles(said, &titles()));
+        assert!(start("play Hollow Skies"));
+        assert!(start("start the witcher three wild hunt please"));
+        assert!(start("starte Ember Court"));
+        assert!(!start("open Hollow Skies"), "open only shows the result");
+        assert!(!start("hollow skies"), "a bare name asks first");
+        assert!(!start("play hollow"), "two games fit");
+        assert!(!start("play banana smoothie"));
+        assert!(!start(""));
     }
 
     #[test]

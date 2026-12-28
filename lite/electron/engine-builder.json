@@ -1,0 +1,9 @@
+{
+  "appId": "dev.obsydyn.engine",
+  "productName": "Obsydyn",
+  "electronVersion": "45.8.2",
+  "electronLanguages": ["en-US"],
+  "directories": { "app": "engine", "output": "engine/dist" },
+  "files": ["package.json", "main.mjs", "pipe.mjs", "preload.cjs", "page/**"],
+  "linux": { "target": "dir", "executableName": "obsydyn-engine" }
+}

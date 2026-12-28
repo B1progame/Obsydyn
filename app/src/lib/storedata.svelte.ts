@@ -1,10 +1,14 @@
 // The Store's memory: the wishlist and recently viewed games (per profile), the network cache that lets
 // the Store open at once and keep working offline, and the wishlist alerts. See docs/design/store.md.
 import { api, type FreeGame, type Offer, type Rich, type StoreSection } from './api'
+import { targetHit } from './wishtarget'
+import { shopOffer, shopStep } from './shopwatch'
+import { speakable, addNotes, readLog, isChild, type WishNote } from './pricewatch'
 import { app, gs, pv, setG, setP, toast, storeCc, openStoreItem } from './state.svelte'
 import type { Card } from './catalog'
 import type { Scene } from './types'
 import { tr } from './lang.svelte'
+import { inRegion, price, loadRate, rateOf, currencyOf } from './money'
 import { notice } from './playing.svelte'
 
 // ---------- network cache ----------
@@ -52,18 +56,24 @@ export const loadFree = (onData: (d: FreeGame[], fresh: boolean) => void) => swr
   const seen = new Set<string>()
   return nonEmpty([...a, ...b].filter(g => !seen.has(g.id) && seen.add(g.id)))
 }, onData)
+/** Loads dollar prices together with the rate that turns them into the region's currency. */
+const withRate = async <T,>(p: Promise<T>) => (await Promise.all([p, loadRate(cc())]))[0]
+const rich = (onData: (d: Rich[], fresh: boolean) => void) => (d: Rich[], f: boolean) => onData(d.map(x => inRegion(x, cc())), f)
 /** The best deals in the other stores (CheapShark, US dollars). */
-export const loadDeals = (onData: (d: Rich[], fresh: boolean) => void) => swr('deals', HOUR, () => api.storeDeals('2,3,7,8,11,13,15,21,23,24,25,26,27,28,29,30,31,32,33,34,35', '', 'Deal Rating', -1, 40).then(nonEmpty), onData)
-export const loadGenre = (g: string, onData: (d: Rich[], fresh: boolean) => void) => swr('genre:' + g + cc(), 6 * HOUR, () => api.storeGenre(g, cc()).then(nonEmpty), onData)
+export const loadDeals = (onData: (d: Rich[], fresh: boolean) => void) => swr('deals', HOUR, () => withRate(api.storeDeals('2,3,7,8,11,13,15,21,23,24,25,26,27,28,29,30,31,32,33,34,35', '', 'Deal Rating', -1, 40).then(nonEmpty)), rich(onData))
+export const loadGenre = (g: string, onData: (d: Rich[], fresh: boolean) => void) => swr('genre:' + g + cc(), 6 * HOUR, () => withRate(api.storeGenre(g, cc()).then(nonEmpty)), rich(onData))
 export const loadDetails = (appid: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeDetails>>>>[3]) => swr('det:' + appid + cc(), 6 * HOUR, () => api.storeDetails(appid, cc()), onData)
 export const loadReviews = (appid: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeReviews>>>>[3]) => swr('rev:' + appid, 24 * HOUR, () => api.storeReviews(appid), onData)
-export const loadCompare = (appid: string, title: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeCompare>>>>[3]) => swr('cmp:' + cc() + (appid || norm(title)), 6 * HOUR, () => api.storeCompare(appid, title, cc()), onData)
+export const loadCompare = (appid: string, title: string, onData: Parameters<typeof swr<Awaited<ReturnType<typeof api.storeCompare>>>>[3]) => swr('cmp:' + cc() + (appid || norm(title)), 6 * HOUR, () => withRate(api.storeCompare(appid, title, cc())), (d, f) => {
+  const low = price(d.lowest, cc())
+  onData({ ...d, offers: d.offers.map(o => inRegion(o, cc())), lowest: low, lowest_cents: low.startsWith('≈') ? Math.round(d.lowest_cents * rateOf(cc())) : d.lowest_cents }, f)
+})
 /** Instant Gaming's price for this title (read from its product page by the app); null when it has no PC key for it. */
 export const loadIg = (title: string, onData: (d: Offer | null, fresh: boolean) => void) => swr('ig:' + norm(title), 3 * HOUR, () => api.storeIg(title), onData)
 /** Titles on PC Game Pass, as normalised names. */
 export const loadGamepass = (onData: (d: Set<string>, fresh: boolean) => void) => swr('gamepass', 3 * 24 * HOUR, () => api.storeGamepass().then(nonEmpty), (d, f) => onData(new Set(d.map(norm)), f))
 export const searchCached = (term: string, onData: (d: Rich[], fresh: boolean) => void) => swr('q:' + cc() + ':' + norm(term), 15 * MIN, () => api.storeSearch(term, cc()), onData)
-export const searchOthers = (term: string, stores: string, onData: (d: Rich[], fresh: boolean) => void) => swr('qd:' + stores + ':' + norm(term), 30 * MIN, () => api.storeDeals(stores, term, 'Deal Rating', -1, 30), onData)
+export const searchOthers = (term: string, stores: string, onData: (d: Rich[], fresh: boolean) => void) => swr('qd:' + stores + ':' + norm(term), 30 * MIN, () => withRate(api.storeDeals(stores, term, 'Deal Rating', -1, 30)), rich(onData))
 
 // ---------- helpers ----------
 
@@ -105,6 +115,10 @@ export interface Wish {
   rel?: number; seen?: number
   /** free right now in a store (Epic, GOG ...) */
   free?: boolean
+  /** tell me at this price (cents) or lower, and whether that was told already */
+  target?: number; told?: boolean; targetCur?: string
+  /** the currency of `cents` for a game from another shop than Steam (shopwatch.ts) */
+  shopCur?: string
 }
 
 function stub(id: string): Wish {
@@ -122,6 +136,10 @@ export function wishlist(): Wish[] {
   try { list = raw ? (JSON.parse(raw) as Wish[]) : leg.split(',').filter(Boolean).map(stub) } catch {}
   memo = { raw, leg, list }
   return list
+}
+/** Sets or (null) clears the target price of a wishlisted game; the next price check looks at it. */
+export async function setTarget(id: string, cents: number | null) {
+  await saveWish(wishlist().map(w => (w.id === id ? { ...w, target: cents ?? undefined, targetCur: cents ? currencyOf(cc()) : undefined, told: false } : w)))
 }
 export const isWished = (id: string) => wishlist().some(w => w.id === id)
 export const wishCount = () => wishlist().length
@@ -159,7 +177,8 @@ export const wishNews = () => wishlist().filter(w => { const b = badgeOf(w); ret
 // ---------- recently viewed ----------
 
 export function recent(): Pick[] {
-  try { return JSON.parse(pv('store_recent', '[]')) as Pick[] } catch { return [] }
+  // entries kept from before may still hold dollar prices
+  try { return (JSON.parse(pv('store_recent', '[]')) as Pick[]).map(p => inRegion(p, cc())) } catch { return [] }
 }
 export function viewed(p: Pick) {
   const slim: Pick = { id: p.id, title: p.title, store: p.store, img: p.img, small: p.small, url: p.url, price: p.price, was: p.was, tag: p.tag, cents: p.cents, off: p.off }
@@ -171,13 +190,25 @@ export const clearRecent = () => setP('store_recent', '[]')
 // ---------- alerts ----------
 
 const say = (title: string, desc: string) => { toast(tr(title) + (desc ? '. ' + tr(desc) : ''), 9000); if (app.running.length) notice(title, desc) }
-export type WishEvent = { w: Wish; kind: 'cheaper' | 'free' | 'released' }
+export type WishEvent = { w: Wish; kind: 'cheaper' | 'free' | 'released' | 'target' }
 
 /** The text of one alert, for the toast. */
 export function eventText(e: WishEvent): [string, string] {
+  if (e.kind === 'target') return [`${e.w.title} reached your target price: ${e.w.price}`, e.w.off ? e.w.off + '% off' : '']
   if (e.kind === 'free') return [`${e.w.title} is free now`, e.w.store ? 'On ' + e.w.store : '']
   if (e.kind === 'released') return [`${e.w.title} is out now`, e.w.price ? 'Price: ' + e.w.price : '']
   return [`${e.w.title} is cheaper: ${e.w.price}`, e.w.off ? e.w.off + '% off' : 'Lower than before']
+}
+
+/** Today's offer for wished games of other shops, a few at a time so the price services are not hammered. */
+async function shopPrices(list: Wish[]) {
+  const out = new Map<string, NonNullable<ReturnType<typeof shopOffer>>>()
+  for (const w of list.filter(w => !w.id.startsWith('steam:') && !w.soon).slice(0, 12)) {
+    const c = await api.storeCompare('', w.title, cc()).catch(() => null)
+    const o = c && shopOffer(w.store, c.offers, c.buy)
+    if (o) out.set(w.id, o)
+  }
+  return out
 }
 
 let busy = false
@@ -193,8 +224,15 @@ export async function refreshWishlist(free: FreeGame[] = []): Promise<WishEvent[
   try {
     const steam = list.filter(w => w.id.startsWith('steam:'))
     const now = steam.length ? await api.storeWishCheck(steam.map(w => ({ id: w.id, cents: w.cents, soon: w.soon })), cc()).catch(() => []) : []
+    const other = await shopPrices(list)
     const next = list.map(w => {
       let n = { ...w, seen: Date.now() }
+      const o = other.get(w.id)
+      if (o) {
+        const step = shopStep(n, o)
+        n = step.w
+        if (step.alert) events.push({ w: n, kind: step.alert })
+      }
       const r = now.find(x => x.id === w.id)
       if (r) {
         n = { ...n, cents: r.cents, off: r.off, soon: r.soon, price: r.cents === 0 ? tr('Free') : r.soon ? '' : r.text || w.price, peak: Math.max(w.peak, r.cents, r.was) }
@@ -205,15 +243,39 @@ export async function refreshWishlist(free: FreeGame[] = []): Promise<WishEvent[
       const f = free.find(g => g.when !== 'soon' && norm(g.title) === norm(w.title))
       if (f && !n.free) { n.free = true; if (!(r && r.alert === 'free')) events.push({ w: n, kind: 'free' }) }
       else if (!f && n.free && !(r && r.cents === 0)) n.free = false
+      const hit = targetHit(n, n.shopCur ?? currencyOf(cc()))
+      n.told = hit.told
+      if (hit.alert) events.push({ w: n, kind: 'target' })
       return n
     })
     await saveWish(next)
   } finally { busy = false }
-  return events
+  const shown = speakable(events, isChild(pv('child'), pv('age', 'all')))
+  if (shown.length) {
+    const at = Date.now()
+    const fresh: WishNote[] = shown.map(e => ({ id: e.w.id, title: e.w.title, price: e.w.price, kind: e.kind, at }))
+    await setP('wish_log', JSON.stringify(addNotes(readLog(pv('wish_log', '[]')), fresh, at)))
+    for (const e of shown) keepNote(eventText(e)[0], at)
+  }
+  return shown
+}
+
+/** A price line in the notifications (the bell), once. */
+function keepNote(title: string, at: number) {
+  const text = tr(title)
+  if (app.notes.some(n => n.text === text)) return
+  app.notes = [...app.notes, { text, at }].sort((a, b) => b.at - a.at).slice(0, 40)
+}
+/** The last days' price lines are back in the notifications after a restart. */
+function recallNotes() {
+  const child = isChild(pv('child'), pv('age', 'all'))
+  for (const n of speakable(readLog(pv('wish_log', '[]')).map(n => ({ ...n, w: { id: n.id } })), child))
+    if (Date.now() - n.at < 3 * 86400000) keepNote(eventText({ kind: n.kind, w: { title: n.title, price: n.price, off: 0, store: '' } as Wish })[0], n.at)
 }
 
 /** At startup, at most every 6 hours: look at the wishlist and say what got cheaper, free or released. */
 export async function wishAlerts() {
+  recallNotes()
   if (gs('wish_alert', 'true') !== 'true' || !wishlist().length) return
   if (Date.now() - parseInt(gs('store_wish_at', '0')) < 6 * HOUR) return
   await setG('store_wish_at', String(Date.now()))

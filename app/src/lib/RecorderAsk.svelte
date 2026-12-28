@@ -23,7 +23,7 @@
   $effect(() => { backHandlers.recask = () => answer(false); return () => { delete backHandlers.recask } })
 </script>
 
-<Sheet eyebrow="New" title="Note every game you play?" sub="A tiny helper starts when you sign in to this PC, with no window, and writes down which games run, from any launcher. It needs next to no power. You can change this any time in Settings, Startup." foot="Nothing leaves this PC." z={71}>
+<Sheet eyebrow="New" title="Note every game you play?" sub="A tiny helper starts when you sign in to this PC, with no window, and writes down which games run and how long programs are used. It needs next to no power. You can change this any time in Settings, Startup." foot="Nothing leaves this PC." z={71}>
   {#snippet mark()}<Icon name="clock" size={34} sw={1.5} />{/snippet}
   {#snippet actions()}
     <button class="lg-pill pri" data-f data-default disabled={busy} onclick={() => answer(true)}><Icon name="check" size={24} />Yes, record</button>

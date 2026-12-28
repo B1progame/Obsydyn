@@ -15,7 +15,7 @@ pub struct Audio {
     /// 0..1, None when it cannot be read
     pub volume: Option<f32>,
     pub muted: bool,
-    /// (id, name, is default). Empty where switching is not supported (Windows: use system settings).
+    /// (id, name, is default): the playback devices that are there now.
     pub outputs: Vec<(String, String, bool)>,
 }
 
@@ -89,7 +89,63 @@ mod imp {
                 a.muted = ep.GetMute().map(|b| b.as_bool()).unwrap_or(false);
             }
         }
+        a.outputs = outputs().unwrap_or_default();
         a
+    }
+
+    /// The active playback devices: (id, name, is the default).
+    fn outputs() -> windows::core::Result<Vec<(String, String, bool)>> {
+        use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let id_of = |d: &windows::Win32::Media::Audio::IMMDevice| -> windows::core::Result<String> {
+                let p = d.GetId()?;
+                let s = p.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(p.0 as _));
+                Ok(s)
+            };
+            let default = en.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| id_of(&d)).unwrap_or_default();
+            let all = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let mut v = Vec::new();
+            for i in 0..all.GetCount()? {
+                let d = all.Item(i)?;
+                let id = id_of(&d)?;
+                let name = d.OpenPropertyStore(STGM_READ).and_then(|s| s.GetValue(&PKEY_Device_FriendlyName)).map(|v| v.to_string()).unwrap_or_default();
+                let is = id == default;
+                v.push((id.clone(), if name.is_empty() { id } else { name }, is));
+            }
+            Ok(v)
+        }
+    }
+
+
+    fn endpoint_of(id: &str) -> windows::core::Result<windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume> {
+        use windows::core::PCWSTR;
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+        let wide: Vec<u16> = id.encode_utf16().chain([0]).collect();
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            en.GetDevice(PCWSTR(wide.as_ptr()))?.Activate(CLSCTX_ALL, None)
+        }
+    }
+
+    /// (volume 0..1, muted) of one device; None when it is gone.
+    pub fn volume_of(id: &str) -> Option<(f32, bool)> {
+        let ep = endpoint_of(id).ok()?;
+        unsafe { Some((ep.GetMasterVolumeLevelScalar().ok()?, ep.GetMute().ok()?.as_bool())) }
+    }
+
+    pub fn set_volume_of(id: &str, v: f32, mute: bool) -> Result<(), String> {
+        let ep = endpoint_of(id).map_err(|e| e.to_string())?;
+        unsafe {
+            ep.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null()).map_err(|e| e.to_string())?;
+            ep.SetMute(mute, std::ptr::null()).map_err(|e| e.to_string())
+        }
     }
 
     pub fn set_volume(v: f32) -> Result<(), String> {
@@ -101,8 +157,28 @@ mod imp {
         Ok(())
     }
 
-    pub fn set_output(_id: &str) -> Result<(), String> {
-        Err("Windows: pick the output in Sound settings".into())
+    /// Makes this device the default for games and media (the call device stays). Windows has no documented
+    /// function for it: this is the policy interface its own sound settings and the usual switchers use.
+    pub fn set_output(id: &str) -> Result<(), String> {
+        use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+        const CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+        const POLICY: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+        // only a device that is there now
+        if !outputs().map_err(|e| e.to_string())?.iter().any(|o| o.0 == id) { return Err("That sound device is not connected".into()) }
+        let wide: Vec<u16> = id.encode_utf16().chain([0]).collect();
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let unknown: IUnknown = CoCreateInstance(&CLIENT, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
+            let mut raw = std::ptr::null_mut();
+            unknown.query(&POLICY, &mut raw).ok().map_err(|e| e.to_string())?;
+            let policy = IUnknown::from_raw(raw); // released when it goes out of scope
+            // slot 13 of the interface: SetDefaultEndpoint(id, role)
+            let table = *(policy.as_raw() as *const *const usize);
+            let set: unsafe extern "system" fn(*mut core::ffi::c_void, PCWSTR, u32) -> HRESULT = std::mem::transmute(*table.add(13));
+            for role in [0u32, 1] { set(policy.as_raw(), PCWSTR(wide.as_ptr()), role).ok().map_err(|e| e.to_string())?; }
+        }
+        Ok(())
     }
 }
 
@@ -185,10 +261,32 @@ mod imp {
         Ok(())
     }
 
+    /// wpctl get-volume: "Volume: 0.40" or "Volume: 0.40 [MUTED]"
+    pub fn volume_of(id: &str) -> Option<(f32, bool)> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) { return None }
+        let s = out("wpctl", &["get-volume", id])?;
+        Some((s.split_whitespace().nth(1)?.parse().ok()?, s.contains("MUTED")))
+    }
+    pub fn set_volume_of(id: &str, v: f32, mute: bool) -> Result<(), String> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) { return Err("bad id".into()) }
+        out("wpctl", &["set-volume", id, &format!("{:.2}", v.clamp(0.0, 1.0))]).ok_or("wpctl failed")?;
+        out("wpctl", &["set-mute", id, if mute { "1" } else { "0" }]).map(|_| ()).ok_or_else(|| "wpctl failed".into())
+    }
     pub fn set_output(id: &str) -> Result<(), String> {
         if !id.chars().all(|c| c.is_ascii_digit()) { return Err("bad id".into()) }
         out("wpctl", &["set-default", id]).map(|_| ()).ok_or_else(|| "wpctl failed".into())
     }
 }
 
-pub use imp::{audio, display, set_mode, set_output, set_volume};
+pub use imp::{audio, display, set_mode, set_output, set_volume, set_volume_of, volume_of};
+
+// ------------------------------------------------------------ streaming helper
+
+/// Is Sunshine (the streaming server) installed? Only looked for, never installed or configured here.
+#[tauri::command(async)]
+pub fn sunshine_found() -> bool {
+    #[cfg(windows)]
+    { ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os).any(|p| std::path::Path::new(&p).join("Sunshine").join("sunshine.exe").is_file()) }
+    #[cfg(not(windows))]
+    { ["/usr/bin/sunshine", "/usr/local/bin/sunshine", "/var/lib/flatpak/app/dev.lizardbyte.app.Sunshine"].iter().any(|p| std::path::Path::new(p).exists()) }
+}

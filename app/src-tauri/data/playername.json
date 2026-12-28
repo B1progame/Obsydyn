@@ -1,4 +1,7 @@
 {
   "_note": "DRM-free games whose own settings file has a documented player name. Only entries verified on PCGamingWiki or the game's own documentation belong here; each names its source. anticheat must be false for Obsydyn to write. Shape: {title, aliases, store, ids, files (candidates, %APPDATA% and ~/ allowed), section, key, separator ('=' or ':'), quote, max, anticheat, online, source}.",
-  "games": []
+  "games": [
+    { "title": "0 A.D.", "aliases": ["0AD", "0 A.D. Empires Ascendant", "0 ad"], "files": ["%APPDATA%/0ad/config/user.cfg", "~/.config/0ad/config/user.cfg", "~/.var/app/com.play0ad.zeroad/config/0ad/config/user.cfg"], "section": "", "key": "playername.singleplayer", "separator": "=", "quote": true, "max": 20, "anticheat": false, "online": false,
+      "source": "Game code: gitea.wildfiregames.com/0ad/0ad, gui/gamesetup/Controllers/PlayerAssignmentsController.js (ConfigNameSingleplayer = playername.singleplayer) and gui/pregame/MainMenuItems.js; file places: source/ps/GameSetup/Paths.cpp. The single-player key only; the multiplayer name is not touched." }
+  ]
 }

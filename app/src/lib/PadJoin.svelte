@@ -8,7 +8,7 @@
   import { backHandlers } from './nav'
   import { api } from './api'
   import { lockText } from './parent.svelte'
-  import { tf, tr } from './lang.svelte'
+  import { tf, tr, raw } from './lang.svelte'
   import { players, join, cancelJoin, playerNumber } from './players.svelte'
   import { buzz } from './padfx.svelte'
   import type { Profile } from './types'
@@ -24,8 +24,8 @@
   }
   function done(p: Profile | null) {
     const pad = players.joining
-    join(pad, { id: p?.id ?? null, name: p?.name ?? tr('Guest'), guest: !p })
-    toast(tf('{0} joined as player {1}', p?.name ?? tr('Guest'), playerNumber(pad)))
+    join(pad, { id: p?.id ?? null, name: p ? raw(p.name) : tr('Guest'), guest: !p })
+    toast(tf('{0} joined as player {1}', p ? raw(p.name) : tr('Guest'), playerNumber(pad)))
     buzz(0.3, 0.15, 140)
   }
   let note = $state('')
@@ -37,7 +37,7 @@
   $effect(() => { backHandlers.padjoin = () => { if (ask) ask = null; else cancelJoin() }; return () => { delete backHandlers.padjoin } })
 </script>
 
-<Sheet eyebrow={tf('Player {0}', n)} title={ask ? tf('PIN for {0}', ask.name) : tr('Who is playing?')} sub={ask ? '' : tr('This controller joins as another player. Pick a profile, or play as a guest.')} z={90}>
+<Sheet eyebrow={tf('Player {0}', n)} title={ask ? tf('PIN for {0}', raw(ask.name)) : tr('Who is playing?')} sub={ask ? '' : tr('This controller joins as another player. Pick a profile, or play as a guest.')} z={90}>
   {#snippet mark()}<Icon name="pad" size={54} />{/snippet}
   {#snippet children()}
     {#if ask}
@@ -55,7 +55,7 @@
 </Sheet>
 
 <style>
-  .who { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: 330px; overflow: hidden auto; scrollbar-width: none; padding: 8px; margin: -4px; }
+  .who { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: 374px; overflow: hidden auto; scrollbar-width: none; padding: 30px; margin: -26px; }
   .pick { display: flex; align-items: center; gap: 18px; height: 84px; padding: 0 24px 0 16px; border-radius: 42px; font-size: 1.3125rem; font-weight: 650; color: var(--ink); }
   .av { position: relative; width: 56px; height: 56px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
   .av.guest { background: rgba(255, 255, 255, 0.14); }

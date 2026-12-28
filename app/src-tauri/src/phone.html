@@ -8,6 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Obsydyn controller</title>
 <style>
+  .krep { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; } .kr { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 18px; background: rgba(255,255,255,.06); } .kr small { opacity: .7 } .krb { display: flex; gap: 6px; align-items: flex-end; height: 48px; } .krb i { flex: 1; border-radius: 5px 5px 2px 2px; background: rgba(255,255,255,.45); } .krb i:last-child { background: #a9b6ff; }
   :root {
     --ac: #7aa2ff;
     --ink: #f4f6ff;
@@ -85,11 +86,12 @@
   .round { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 1.15rem; border-width: 1px; }
   .round:active { background: var(--fill-down); color: #0a0c14; }
 
-  #modes { grid-area: modes; position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; border-radius: 26px; }
+  #modes { grid-area: modes; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px; border-radius: 26px; }
   #modes .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 22px; background: var(--fill-down); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: transform .26s cubic-bezier(.3, .9, .3, 1); }
   #modes[data-i="1"] .thumb { transform: translateX(100%); } #modes[data-i="2"] .thumb { transform: translateX(200%); } #modes[data-i="3"] .thumb { transform: translateX(300%); }
   #modes button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; background: none; border: 0; color: var(--dim); font-size: .7rem; font-weight: 700; letter-spacing: .01em; transition: color .2s; }
   #modes button svg { font-size: 1.45rem; }
+  #modes button { min-width: 0; } #modes button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #modes button[aria-selected=true] { color: #0a0c14; }
 
   #stage { grid-area: stage; position: relative; min-height: 0; min-width: 0; }
@@ -177,11 +179,23 @@
   .rbtns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: min(86vw, 420px); }
   .rb { height: 62px; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 680; font-size: .95rem; }
   .rb svg.i { font-size: 1.4rem; }
+  .rcol { display: flex; flex-direction: column; gap: 12px; width: min(86vw, 420px); }
+  .rcol .rbtns { width: auto; }
+  @media (max-width: 360px) { #modes button span { font-size: .62rem; letter-spacing: -.02em; } }
+  .vrow { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 12px; }
+  .vrow .rb { min-width: 0; height: 52px; }
+  #gamesSheet .sheet { height: min(80vh, 620px); }
+  #gamesSheet h2 { display: flex; justify-content: space-between; align-items: center; }
+  #gamesQ { height: 50px; flex: none; border-radius: 18px; border: 1px solid var(--rim); background: rgba(255, 255, 255, .07); color: inherit; font: inherit; font-size: 16px; padding: 0 16px; min-width: 0; }
+  #gamesList { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; }
+  #gamesList button { flex: none; min-height: 52px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, .07); color: inherit; font: inherit; font-weight: 650; text-align: left; padding: 8px 16px; overflow-wrap: anywhere; }
+  #gamesList p { color: var(--dim); font-size: .85rem; text-align: center; padding: 8px; }
+  @media (orientation: portrait) and (max-height: 720px) { #p-remote { gap: 12px; } #p-remote .ring { width: min(68vw, 34vh); } #p-remote .rb { height: 46px; } .rcol { gap: 8px; } .rbtns, .vrow { gap: 8px; } }
   .rb.mic.on { background: var(--fill-down); color: #0a0c14; }
   @media (orientation: landscape) {
     #p-remote { flex-direction: row; gap: clamp(24px, 6vw, 70px); }
     .ring { width: min(78vh, 36vw); }
-    .rbtns { width: min(44vw, 380px); }
+    .rcol { width: min(44vw, 380px); }
     .rb { height: clamp(46px, 14vh, 62px); }
   }
 
@@ -209,11 +223,11 @@
   @media (orientation: landscape) { #p-keyboard { flex-direction: row; flex-wrap: wrap; align-content: flex-start; } #typeForm { flex: 1 1 100%; } .krow { flex: 1 1 100%; } .khint { display: none; } #typeIn, #typeForm .rb { height: 46px; } #typeForm .rb { width: 46px; } .krow .rb { height: 40px; } }
 
   /* ---- settings sheet ---- */
-  #sheet, #kcSheet { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(2, 3, 8, .55); }
-  #sheet.on, #kcSheet.on { display: flex; }
+  #sheet, #kcSheet, #gamesSheet { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(2, 3, 8, .55); }
+  #sheet.on, #kcSheet.on, #gamesSheet.on { display: flex; }
   .round[hidden] { display: none; }
   .sheet { width: min(100%, 460px); border-radius: 30px 30px 0 0; padding: 20px 20px max(20px, var(--sab)); display: flex; flex-direction: column; gap: 16px; background: rgba(18, 21, 34, .92); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--rim); border-bottom: 0; box-shadow: inset 0 1px 0 var(--rim-hi); max-height: 92%; overflow: auto; }
-  @media (orientation: landscape) { #sheet, #kcSheet { align-items: center; } .sheet { border-radius: 28px; border-bottom: 1px solid var(--rim); } }
+  @media (orientation: landscape) { #sheet, #kcSheet, #gamesSheet { align-items: center; } .sheet { border-radius: 28px; border-bottom: 1px solid var(--rim); } }
   .sheet h2 { font-size: 1.15rem; font-weight: 740; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .opt small { display: block; color: var(--dim); font-weight: 500; font-size: .8rem; margin-top: 2px; }
@@ -257,6 +271,10 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-voldn" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4zM15 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-volup" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4zM15 12h6M18 9v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4zm11 0 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -316,11 +334,19 @@
         <svg class="i ch up"><use href="#i-up"/></svg><svg class="i ch dn"><use href="#i-up"/></svg><svg class="i ch left"><use href="#i-up"/></svg><svg class="i ch right"><use href="#i-up"/></svg>
         <div class="ok">OK</div>
       </div>
+      <div class="rcol">
       <div class="rbtns">
         <button class="rb glass" data-k="b"><svg class="i"><use href="#i-back"/></svg>Back</button>
         <button class="rb glass" data-k="home"><svg class="i"><use href="#i-gem"/></svg>Home</button>
         <button class="rb glass" data-k="options"><svg class="i"><use href="#i-dots"/></svg>Options</button>
         <button class="rb glass" data-k="menu"><svg class="i"><use href="#i-menu"/></svg>Control center</button>
+      </div>
+      <div class="vrow">
+        <button class="rb glass" data-k="voldown" aria-label="Volume down"><svg class="i"><use href="#i-voldn"/></svg></button>
+        <button class="rb glass" data-k="mute" aria-label="Mute"><svg class="i"><use href="#i-mute"/></svg></button>
+        <button class="rb glass" data-k="volup" aria-label="Volume up"><svg class="i"><use href="#i-volup"/></svg></button>
+        <button class="rb glass" id="gamesBtn" type="button"><span>Games</span></button>
+      </div>
       </div>
     </section>
 
@@ -348,6 +374,14 @@
   </div>
 </main>
 
+<div id="gamesSheet" role="dialog" aria-label="Games">
+  <div class="sheet">
+    <h2><span id="gamesTitle">Games</span><button class="round glass" id="gamesDone" type="button" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></h2>
+    <input id="gamesQ" type="search" placeholder="Search your games" autocomplete="off" autocorrect="off" enterkeyhint="search">
+    <div id="gamesList"></div>
+  </div>
+</div>
+
 <div id="sheet" role="dialog" aria-label="Controller settings">
   <div class="sheet">
     <h2>Controller settings</h2>
@@ -369,10 +403,13 @@
     <div class="kcode" id="kcCode" hidden><b id="kcDigits"></b><small>Shown once. It works one time and expires after a day.</small></div>
     <div id="kcList"></div>
     <div class="krow2"><button class="sbtn glass" id="kcLock">Lock the console</button><button class="sbtn glass" id="kcWake" hidden>Wake the PC</button></div>
+    <div id="kcRep" class="krep"></div>
     <button class="sbtn glass" id="kcDone">Done</button>
   </div>
 </div>
 <div class="note" id="note" role="status"></div>
+<button id="prices" class="glass" hidden style="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;text-align:left;padding:14px 18px;border:0;border-radius:22px;color:inherit;font:inherit;background:rgba(20,24,36,.92)"></button>
+<a id="clipfile" class="glass" hidden download style="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:41;padding:14px 18px;border-radius:22px;color:inherit;text-decoration:none;background:rgba(20,24,36,.94)"></a>
 
 <script>
 (() => {
@@ -429,8 +466,14 @@
       chip(); applyStyle(); conn('on', 'Connected'); buzz([10, 40, 10])
       show('app'); enterMode(!entered); entered = true; wake()
     } else if (m.t === 'kc') kcView(m)
+    else if (m.t === 'kr') krView(m)
     else if (m.t === 'remote') setRemote(m.state, m.name)
     else if (m.t === 'field') tvField(m)
+    else if (m.t === 'games') gamesView(m)
+    else if (m.t === 'prices') pricesView(m)
+    else if (m.t === 'round') roundView(m)
+    else if (m.t === 'file') fileView(m)
+    else if (m.t === 'playing') note(L.starting.replace('{0}', m.title))
     else if (m.t === 'denied') { pin = ''; dots(); $('dots').classList.add('shake'); setTimeout(() => $('dots').classList.remove('shake'), 400); buzz(120); if (m.why) note(m.why) }
     else if (m.t === 'bye') { kicked = true; joined = false; chosen = null; me = null; $('app').classList.remove('on'); $('waitText').textContent = 'Disconnected on the TV. Scan the QR code to join again.'; show('wait'); try { ws.onclose = null; ws.close() } catch {} }
   }
@@ -793,6 +836,79 @@
   matchMedia('(orientation: portrait)').addEventListener('change', () => { if (joined && !explicit) setMode(portrait() ? 'remote' : 'gamepad', false, true) })
 
   // ---------------- settings ----------------
+  // ---------------- games: search, tap, the TV starts it ----------------
+  const gs = $('gamesSheet'), gq = $('gamesQ')
+  let gamesWait = null
+  const askGames = () => send({ t: 'games', q: gq.value })
+  function openGames(o) { gs.classList.toggle('on', o); if (o) { gq.value = ''; $('gamesList').textContent = ''; askGames() } else gq.blur() }
+  $('gamesBtn').onclick = () => { buzz(8); openGames(true) }
+  $('gamesDone').onclick = () => openGames(false)
+  gq.addEventListener('input', () => { clearTimeout(gamesWait); gamesWait = setTimeout(askGames, 250) })
+  gs.addEventListener('pointerdown', e => { if (e.target === gs) openGames(false) })
+  gs.addEventListener('touchstart', e => e.stopPropagation())
+  // news from this profile's wish list; a tap puts it away
+  // the clip the TV sent to this phone: one tap downloads it, once
+  function fileView(m) {
+    const a = $('clipfile'); a.textContent = ''; a.hidden = !m.token
+    if (a.hidden) return
+    a.href = '/clip/' + encodeURIComponent(m.token) + '?k=' + encodeURIComponent(key)
+    a.onclick = () => setTimeout(() => { a.hidden = true }, 500)
+    const head = document.createElement('b'); head.textContent = ({ de: 'Clip herunterladen', es: 'Descargar clip', fr: 'Télécharger le clip', it: 'Scarica la clip', pt: 'Baixar clipe', pl: 'Pobierz klip', nl: 'Clip downloaden', tr: 'Klibi indir' })[String(navigator.language || 'en').slice(0, 2)] || 'Download clip'
+    const name = document.createElement('div'); name.textContent = m.name
+    a.append(head, name)
+  }
+  function pricesView(m) {
+    const box = $('prices'); box.textContent = ''
+    box.hidden = !m.list.length
+    if (box.hidden) return
+    const head = document.createElement('b'); head.textContent = ({ de: 'Neues von deiner Wunschliste', es: 'Novedades de tu lista de deseos', fr: 'Du nouveau sur votre liste de souhaits', it: 'Novità dalla tua lista dei desideri', pt: 'Novidades da sua lista de desejos', pl: 'Nowości z listy życzeń', nl: 'Nieuws van je verlanglijst', tr: 'İstek listenden haberler' })[String(navigator.language || 'en').slice(0, 2)] || 'News from your wish list'
+    box.appendChild(head)
+    for (const x of m.list) { const p = document.createElement('div'); p.textContent = x.title + (x.price ? '  ·  ' + x.price : ''); box.appendChild(p) }
+    box.onclick = () => { box.hidden = true }
+  }
+  function roundView(m) {
+    const box = $('prices'); box.textContent = ''; box.hidden = false
+    const lang = String(navigator.language || 'en').slice(0, 2)
+    const head = document.createElement('b'); head.textContent = ({ de: 'Gleich geht die Spielrunde los', es: 'La partida empieza pronto', fr: 'La partie commence bientôt', it: 'La partita sta per iniziare', pt: 'A partida começa em breve', pl: 'Runda zaraz się zacznie', nl: 'De speelronde begint zo', tr: 'Oyun turu birazdan başlıyor' })[lang] || 'Your game round starts soon'
+    const line = document.createElement('div'); line.textContent = m.title + '  ·  ' + new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    box.append(head, line)
+    box.onclick = () => { box.hidden = true }
+    if (navigator.vibrate) navigator.vibrate(200)
+  }
+  function gamesView(m) {
+    if (m.q !== gq.value) return
+    const box = $('gamesList'); box.textContent = ''
+    const line = t => { const p = document.createElement('p'); p.textContent = t; box.appendChild(p) }
+    for (const g of m.list) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = g.title
+      b.onclick = () => { buzz(12); send({ t: 'play', id: g.id }); openGames(false) }
+      box.appendChild(b)
+    }
+    if (!m.list.length) line(L.none); else if (m.more) line(L.more)
+  }
+
+  // the remote's words in the phone's language; the rest of the page is English
+  const WORDS = {
+    en: ['Remote', 'Gamepad', 'Touchpad', 'Keyboard', 'Back', 'Home', 'Options', 'Control center', 'Games', 'Search your games', 'No game found', 'More games: type to narrow the list', 'Starting {0}', 'Volume down', 'Mute', 'Volume up', 'Close'],
+    de: ['Fernbedienung', 'Gamepad', 'Touchpad', 'Tastatur', 'Zurück', 'Start', 'Optionen', 'Kontrollzentrum', 'Spiele', 'Deine Spiele durchsuchen', 'Kein Spiel gefunden', 'Mehr Spiele: tippe, um die Liste einzugrenzen', '{0} wird gestartet', 'Leiser', 'Stumm', 'Lauter', 'Schließen'],
+    es: ['Remoto', 'Mando', 'Panel táctil', 'Teclado', 'Atrás', 'Inicio', 'Opciones', 'Centro de control', 'Juegos', 'Buscar tus juegos', 'No se encontró ningún juego', 'Hay más juegos: escribe para acotar la lista', 'Iniciando {0}', 'Bajar volumen', 'Silenciar', 'Subir volumen', 'Cerrar'],
+    fr: ['Télécommande', 'Manette', 'Pavé tactile', 'Clavier', 'Retour', 'Accueil', 'Options', 'Centre de contrôle', 'Jeux', 'Chercher dans vos jeux', 'Aucun jeu trouvé', 'D’autres jeux : tapez pour affiner la liste', 'Lancement de {0}', 'Baisser le volume', 'Couper le son', 'Monter le volume', 'Fermer'],
+    it: ['Telecomando', 'Gamepad', 'Touchpad', 'Tastiera', 'Indietro', 'Home', 'Opzioni', 'Centro di controllo', 'Giochi', 'Cerca nei tuoi giochi', 'Nessun gioco trovato', 'Altri giochi: scrivi per restringere l’elenco', 'Avvio di {0}', 'Abbassa volume', 'Muto', 'Alza volume', 'Chiudi'],
+    'pt-BR': ['Controle remoto', 'Gamepad', 'Touchpad', 'Teclado', 'Voltar', 'Início', 'Opções', 'Central de controle', 'Jogos', 'Buscar nos seus jogos', 'Nenhum jogo encontrado', 'Mais jogos: digite para filtrar a lista', 'Iniciando {0}', 'Diminuir volume', 'Mudo', 'Aumentar volume', 'Fechar'],
+    nl: ['Afstandsbediening', 'Gamepad', 'Touchpad', 'Toetsenbord', 'Terug', 'Start', 'Opties', 'Bedieningscentrum', 'Games', 'Zoek in je games', 'Geen game gevonden', 'Meer games: typ om de lijst te verkleinen', '{0} wordt gestart', 'Zachter', 'Dempen', 'Harder', 'Sluiten'],
+    tr: ['Kumanda', 'Oyun kolu', 'Dokunmatik', 'Klavye', 'Geri', 'Ana ekran', 'Seçenekler', 'Denetim merkezi', 'Oyunlar', 'Oyunlarında ara', 'Oyun bulunamadı', 'Daha fazla oyun: listeyi daraltmak için yaz', '{0} başlatılıyor', 'Sesi kıs', 'Sessiz', 'Sesi aç', 'Kapat'],
+    pl: ['Pilot', 'Gamepad', 'Touchpad', 'Klawiatura', 'Wstecz', 'Start', 'Opcje', 'Centrum sterowania', 'Gry', 'Szukaj w swoich grach', 'Nie znaleziono gry', 'Więcej gier: wpisz, aby zawęzić listę', 'Uruchamianie: {0}', 'Ciszej', 'Wycisz', 'Głośniej', 'Zamknij'],
+    pt: ['Comando', 'Gamepad', 'Touchpad', 'Teclado', 'Voltar', 'Início', 'Opções', 'Central de controle', 'Jogos', 'Procurar nos seus jogos', 'Nenhum jogo encontrado', 'Mais jogos: digite para filtrar a lista', 'Iniciando {0}', 'Diminuir volume', 'Silenciar', 'Aumentar volume', 'Fechar']
+  }
+  const words = WORDS[navigator.language] || WORDS[String(navigator.language || 'en').slice(0, 2)] || WORDS.en
+  const L = { none: words[10], more: words[11], starting: words[12] }
+  const lastText = (e, t) => { if (e && e.lastChild) e.lastChild.textContent = t }
+  document.querySelectorAll('#modes button span').forEach((e, i) => { e.textContent = words[i] })
+  ;['b', 'home', 'options', 'menu'].forEach((k, i) => lastText(document.querySelector('#p-remote .rb[data-k="' + k + '"]'), words[4 + i]))
+  $('gamesBtn').firstChild.textContent = words[8]; $('gamesTitle').textContent = words[8]; gs.setAttribute('aria-label', words[8])
+  gq.placeholder = words[9]; $('gamesDone').setAttribute('aria-label', words[16])
+  ;['voldown', 'mute', 'volup'].forEach((k, i) => document.querySelector('.rb[data-k="' + k + '"]').setAttribute('aria-label', words[13 + i]))
+
   const sheet = $('sheet')
   const openSheet = o => sheet.classList.toggle('on', o)
   $('gear').addEventListener('pointerdown', e => { e.preventDefault(); buzz(8); openSheet(true) })
@@ -809,7 +925,7 @@
   // ---------------- time codes (the family manager's phone only; the TV checks it again) ----------------
   const kcs = $('kcSheet')
   let kcMinutes = 30, kcOpen = false
-  const kcOpenSheet = o => { kcOpen = o; kcs.classList.toggle('on', o); if (o) send({ t: 'kc_state' }) }
+  const kcOpenSheet = o => { kcOpen = o; kcs.classList.toggle('on', o); if (o) { send({ t: 'kc_state' }); send({ t: 'kc_report' }) } }
   const clean = t => String(t == null ? '' : t)
   $('kcBtn').addEventListener('pointerdown', e => { e.preventDefault(); buzz(8); kcOpenSheet(true) })
   $('kcDone').onclick = () => kcOpenSheet(false)
@@ -820,6 +936,23 @@
   $('kcWake').onclick = () => { buzz(10); send({ t: 'kc_wake' }); note('Wake-up packet sent.') }
   let kcLocked = false, kcSession = false
   $('kcLock').onclick = () => { buzz(10); send({ t: kcLocked ? 'kc_unlock' : kcSession ? 'kc_end' : 'kc_lock' }) }
+  // the week of each of the parent's children, from the PC (home network only)
+  const hm = s => (s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min' : Math.round(s / 60) + ' min')
+  function krView(m) {
+    const box = $('kcRep'); box.textContent = ''
+    for (const k of m.kids || []) {
+      const c = document.createElement('div'); c.className = 'kr'
+      const h = document.createElement('b'); h.textContent = k.name + ' this week: ' + hm(k.week); c.appendChild(h)
+      const d = k.prev > 0 ? Math.round((k.week - k.prev) / k.prev * 100) : null
+      const t = document.createElement('small'); t.textContent = d === null ? 'Nothing to compare with last week.' : d === 0 ? 'The same as last week.' : Math.abs(d) + ' % ' + (d > 0 ? 'more' : 'less') + ' than last week'; c.appendChild(t)
+      const peak = Math.max(3600, ...k.days.map(x => x.secs)); const bars = document.createElement('div'); bars.className = 'krb'
+      for (const x of k.days) { const col = document.createElement('i'); col.style.height = Math.max(3, x.secs / peak * 44) + 'px'; col.title = x.date + ': ' + hm(x.secs); bars.appendChild(col) }
+      c.appendChild(bars)
+      for (const g of k.games) { const l = document.createElement('small'); l.textContent = g.title + ': ' + hm(g.secs); c.appendChild(l) }
+      if (k.limit_days) { const l = document.createElement('small'); l.textContent = 'Daily limit used up on ' + k.limit_days + ' day' + (k.limit_days === 1 ? '' : 's'); c.appendChild(l) }
+      box.appendChild(c)
+    }
+  }
   function kcView(m) {
     if (m.error) note(m.error)
     const v = m.view; if (!v) return

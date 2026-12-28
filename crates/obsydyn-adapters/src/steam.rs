@@ -6,12 +6,51 @@ use std::path::PathBuf;
 pub struct SteamAdapter {
     /// `steamapps` folders of each Steam library.
     libraries: Vec<PathBuf>,
+    /// Steam's own record of an app's name, for manifests that only say `appid_<n>`.
+    known_name: fn(&str) -> Option<String>,
 }
 
 impl SteamAdapter {
     pub fn new(libraries: Vec<PathBuf>) -> Self {
-        SteamAdapter { libraries }
+        SteamAdapter { libraries, known_name: steam_known_name }
     }
+}
+
+#[cfg(windows)]
+fn steam_known_name(appid: &str) -> Option<String> {
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(format!(r"Software\Valve\Steam\Apps\{appid}")).ok()?;
+    key.get_value::<String, _>("Name").ok()
+}
+
+/// Outside Windows Steam keeps the same record in `registry.vdf`.
+#[cfg(not(windows))]
+fn steam_known_name(appid: &str) -> Option<String> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [".steam/registry.vdf", ".var/app/com.valvesoftware.Steam/.steam/registry.vdf"].iter()
+        .find_map(|p| fs::read_to_string(home.join(p)).ok().and_then(|t| name_in_registry(&t, appid)))
+}
+
+/// The `name` of one app inside the text of `registry.vdf`: `"<appid>" { ... "name" "..." }`.
+#[cfg(any(test, not(windows)))]
+fn name_in_registry(text: &str, appid: &str) -> Option<String> {
+    let mut lines = text.lines().map(str::trim);
+    while let Some(line) = lines.next() {
+        if line != format!("\"{appid}\"") || lines.next() != Some("{") { continue }
+        let mut depth = 0;
+        for inner in lines.by_ref() {
+            match inner {
+                "{" => depth += 1,
+                "}" if depth == 0 => break,
+                "}" => depth -= 1,
+                _ if depth == 0 => {
+                    let p: Vec<&str> = inner.split('"').collect();
+                    if p.len() >= 4 && p[1].eq_ignore_ascii_case("name") { return Some(p[3].to_string()) }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
 }
 
 /// Reads `"key"  "value"` lines from a Valve .acf file.
@@ -32,7 +71,7 @@ fn is_tool(name: &str) -> bool {
     name.starts_with("Proton")
         || name.starts_with("Steam Linux Runtime")
         || name.starts_with("Steamworks Common Redistributables")
-        || EXACT.contains(&name)
+        || EXACT.iter().any(|t| t.eq_ignore_ascii_case(name))
         || PARTS.iter().any(|p| name.contains(p))
 }
 
@@ -52,6 +91,14 @@ impl Adapter for SteamAdapter {
                 }
                 let Ok(text) = fs::read_to_string(e.path()) else { continue };
                 let (Some(appid), Some(title)) = (acf_value(&text, "appid"), acf_value(&text, "name")) else { continue };
+                // Steam writes "appid_<n>" while it does not know the name yet (or something overwrote it): ask
+                // Steam's own record, and only then take the folder name
+                let placeholder = format!("appid_{appid}");
+                let title = if title == placeholder {
+                    (self.known_name)(&appid).map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && !n.starts_with("appid_"))
+                        .or_else(|| acf_value(&text, "installdir").map(|d| d.replace('_', " ")))
+                        .unwrap_or(title)
+                } else { title };
                 if is_tool(&title) {
                     continue;
                 }
@@ -156,6 +203,28 @@ mod tests {
         assert_eq!(steam_playtimes(text), vec![("11020".to_string(), 263, 1784397856)]);
     }
     use tempfile::tempdir;
+
+    #[test]
+    fn a_placeholder_name_falls_back_to_the_folder() {
+        let t = tempfile::tempdir().unwrap();
+        for (id, dir) in [("367450", "Poly Bridge"), ("431960", "wallpaper_engine")] {
+            fs::write(t.path().join(format!("appmanifest_{id}.acf")), format!("\"AppState\"\n{{\n\t\"appid\"\t\"{id}\"\n\t\"name\"\t\"appid_{id}\"\n\t\"installdir\"\t\"{dir}\"\n}}\n")).unwrap();
+        }
+        let games = SteamAdapter { libraries: vec![t.path().to_path_buf()], known_name: |_| None }.scan();
+        assert_eq!(games.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), ["Poly Bridge"]);
+    }
+
+    #[test]
+    fn steams_own_record_names_a_placeholder() {
+        let t = tempfile::tempdir().unwrap();
+        fs::write(t.path().join("appmanifest_255710.acf"), "\"AppState\"\n{\n\t\"appid\"\t\"255710\"\n\t\"name\"\t\"appid_255710\"\n\t\"installdir\"\t\"Cities_Skylines\"\n}\n").unwrap();
+        let adapter = SteamAdapter { libraries: vec![t.path().to_path_buf()], known_name: |id| (id == "255710").then(|| "Cities: Skylines".to_string()) };
+        assert_eq!(adapter.scan()[0].title, "Cities: Skylines");
+        let registry = "\"Registry\"\n{\n \"apps\"\n {\n  \"255710\"\n  {\n   \"Installed\" \"1\"\n   \"name\" \"Cities: Skylines\"\n  }\n  \"620\"\n  {\n   \"name\" \"Portal 2\"\n  }\n }\n}\n";
+        assert_eq!(name_in_registry(registry, "255710").as_deref(), Some("Cities: Skylines"));
+        assert_eq!(name_in_registry(registry, "620").as_deref(), Some("Portal 2"));
+        assert_eq!(name_in_registry(registry, "1"), None);
+    }
 
     #[test]
     fn steam_reads_appmanifest_acf_name_and_appid() {

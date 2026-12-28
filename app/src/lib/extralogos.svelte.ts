@@ -10,7 +10,7 @@ const BUNDLED: Record<string, string> = { reshade, hidhide, ytdlp }
 
 /** The drawn icon of a row, used when no logo is available. */
 export const FALLBACK_ICON: Record<string, string> = {
-  vigembus: 'pad', hidhide: 'eye', umu: 'play', 'ge-proton': 'gem', ytdlp: 'film', mangohud: 'gauge', gamescope: 'monitor',
+  vigembus: 'pad', hidhide: 'eye', umu: 'play', 'ge-proton': 'gem', ytdlp: 'film', whisper: 'mic', 'whisper-small': 'mic', mangohud: 'gauge', gamescope: 'monitor',
   gamemode: 'bolt', vkbasalt: 'wand', winetricks: 'wrench', protontricks: 'wrench', recorder: 'rec', reshade: 'sliders',
 }
 

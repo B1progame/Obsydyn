@@ -5,6 +5,15 @@
   import Icon from './Icon.svelte'
   import { look, isWished, owned, toggleWish, type Pick, type Badge } from './storedata.svelte'
   let { it, onpick, badge = null, narrow = false }: { it: Pick; onpick: (p: Pick) => void; badge?: Badge | null; narrow?: boolean } = $props()
+  let loaded = $state(false)
+  // the real picture is shown once it has loaded (also when the browser already had it)
+  function seen(img: HTMLImageElement) {
+    loaded = false
+    const ok = () => { if (img.naturalWidth) loaded = true }
+    if (img.complete) ok()
+    img.addEventListener('load', ok)
+    return { destroy() { img.removeEventListener('load', ok) } }
+  }
   const wished = $derived(isWished(it.id))
   const mine = $derived(owned(it.id, it.title))
   const lk = $derived(look(it.id))
@@ -14,7 +23,9 @@
 
 <button class="sc plain" class:narrow data-f data-hint="card" data-wished={wished} onclick={() => onpick(it)} onoptions={() => toggleWish(it)} aria-label={it.title}>
   <span class="pic">
-    {#if it.img}<img src={it.img} alt="" loading="lazy" draggable="false" use:fallback={it.small} />{:else}<Art scene={lk.scene} pal={lk.pal} seed={lk.seed} />{/if}
+    <!-- the drawn picture is always there; the real one fades in over it, so no card is ever an empty box -->
+    <Art scene={lk.scene} pal={lk.pal} seed={lk.seed} />
+    {#if it.img}{#key it.img}<img src={it.img} alt="" loading="lazy" decoding="async" draggable="false" class:ok={loaded} use:fallback={it.small} use:seen />{/key}{/if}
     {#if tag}<i class="tag {kind}">{tag}</i>{/if}
     {#if wished}<i class="wi"><Icon name="heart" size={20} /></i>{/if}
     {#if mine}<i class="own"><Icon name="check" size={16} sw={2.4} />In library</i>{/if}
@@ -30,7 +41,9 @@
   .sc.narrow { width: 300px; }
   .sc:focus { transform: scale(1.04); }
   .pic { position: relative; aspect-ratio: 460 / 215; border-radius: 24px; overflow: hidden; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); display: block; transition: box-shadow 0.28s var(--ease); }
-  .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.35s var(--ease); }
+  .pic img.ok { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .pic img { transition: none; } }
   .sc:focus .pic { box-shadow: 0 0 0 4px #fff, 0 0 0 9px rgba(255, 255, 255, 0.14), 0 26px 60px rgba(0, 0, 0, 0.55), 0 0 70px color-mix(in srgb, var(--ac) 30%, transparent); }
   .tag { position: absolute; top: 14px; left: 14px; font-style: normal; font-size: 0.9375rem; font-weight: 750; padding: 5px 13px; border-radius: 15px; background: #fff; color: #0a0c14; }
   .tag.free, .tag.new { background: var(--ac2, var(--ac)); color: #0a0c14; }

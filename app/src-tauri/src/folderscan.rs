@@ -43,8 +43,10 @@ pub struct Report {
     pub units: Vec<Unit>,
     /// setup, uninstall, crash reporter, redistributable and helper programs that were left out
     pub left_out: usize,
-    /// the limits stopped the search before the end
+    /// time or entry limit: only the first part was searched
     pub truncated: bool,
+    /// folders below `MAX_DEPTH` were not opened
+    pub deep: bool,
     /// this folder holds other things too (Documents, Downloads, a drive): only clear games are added by themselves
     pub shared: bool,
 }
@@ -137,7 +139,7 @@ struct Prog { path: PathBuf, stem: String, size: u64, kind: Kind, depth: usize }
 struct Dir { path: PathBuf, name: String, progs: Vec<Prog>, subs: Vec<usize>, /// files that say "this is a game's folder"
     signals: bool, depth: usize }
 
-struct Tree { dirs: Vec<Dir>, left_out: usize, truncated: bool }
+struct Tree { dirs: Vec<Dir>, left_out: usize, truncated: bool, deep: bool }
 
 fn signal_file(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -147,7 +149,7 @@ fn signal_file(name: &str) -> bool {
 
 fn build(root: &Path) -> Tree {
     let start = Instant::now();
-    let mut t = Tree { dirs: Vec::new(), left_out: 0, truncated: false };
+    let mut t = Tree { dirs: Vec::new(), left_out: 0, truncated: false, deep: false };
     let mut seen_dirs: HashSet<PathBuf> = HashSet::new();
     let mut entries = 0usize;
     let rname = root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| root.to_string_lossy().to_string());
@@ -169,7 +171,7 @@ fn build(root: &Path) -> Tree {
             // metadata follows a link to its target; a link that leads nowhere is skipped
             let Ok(m) = std::fs::metadata(&p) else { continue };
             if m.is_dir() {
-                if skip_dir(&name) || depth >= MAX_DEPTH { if depth >= MAX_DEPTH && !skip_dir(&name) { t.truncated = true } if name.to_lowercase().ends_with("_data") { signals = true } continue }
+                if skip_dir(&name) || depth >= MAX_DEPTH { if depth >= MAX_DEPTH && !skip_dir(&name) { t.deep = true } if name.to_lowercase().ends_with("_data") { signals = true } continue }
                 // a folder reached twice (a link up the tree, a junction) is read once
                 let canon = std::fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
                 if !seen_dirs.insert(canon) { continue }
@@ -264,6 +266,8 @@ fn make_unit(t: &Tree, node: usize, shown: &str, shared: bool) -> Option<Unit> {
     let single = mains == 1 && top.main && top.size >= 150_000;
     let mut sure = single || (top.main && top.score >= SURE_SCORE && top.score - second >= GAP);
     let mut why = top.why.clone();
+    // an empty program cannot start: whatever its name says, it is only offered
+    sure &= top.size > 0;
     if !sure { why = if !top.main || top.size < 150_000 { "only a launcher or tool, or a very small program".into() } else { "several programs look equally like the game".into() } }
     // in a folder that holds other things too, only a game folder with clear signs is added by itself
     if shared && sure && !(d.signals || top.why.contains("its name")) { sure = false; why = "this folder holds other things too".into() }
@@ -326,6 +330,7 @@ pub fn scan_root_with(root: &Path, shared: bool) -> Report {
     rep.units = units;
     rep.left_out = t.left_out;
     rep.truncated = t.truncated;
+    rep.deep = t.deep;
     rep
 }
 
@@ -375,6 +380,32 @@ impl Adapter for FolderScanAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Unusual install layouts, all made up here: nothing on this PC is read.
+    #[test]
+    fn odd_install_layouts_are_found_without_panicking() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path();
+        // the program deep down, among many data files
+        touch(r, "Truck Haulers 2/bin/win_x64/haulers2.exe", 40_000_000);
+        for i in 0..300 { touch(r, &format!("Truck Haulers 2/base_{i}.scs"), 4); touch(r, &format!("Truck Haulers 2/data/pak{i}.pak"), 4); }
+        // names that are not ASCII, and odd ones
+        touch(r, "Überfahrt – Ärger (v1.2) [final]/Überfahrt.exe", 2_000_000);
+        touch(r, "  __weird..name__ && %20/x/y/z/Game.exe", 2_000_000);
+        touch(r, "ゲーム/ゲーム.exe", 2_000_000);
+        // an empty program file, a folder called like a program, an empty folder
+        touch(r, "Broken/Broken.exe", 0);
+        std::fs::create_dir_all(r.join("Folder.exe")).unwrap();
+        std::fs::create_dir_all(r.join("Empty Game")).unwrap();
+        let rep = scan_root_with(r, false);
+        let has = |end: &str| rep.units.iter().find(|u| u.exe.replace('\\', "/").ends_with(end));
+        assert!(has("bin/win_x64/haulers2.exe").is_some_and(|u| u.sure), "{:?}", rep.units);
+        assert!(has("Überfahrt.exe").is_some() && has("ゲーム.exe").is_some() && has("x/y/z/Game.exe").is_some(), "{:?}", rep.units);
+        assert!(!has("Broken.exe").is_some_and(|u| u.sure), "an empty program is never added by itself");
+        assert!(rep.units.iter().all(|u| !u.title.trim().is_empty()), "{:?}", rep.units);
+        assert_eq!(candidates(&r.join("Truck Haulers 2")).len(), 1);
+        assert!(candidates(&r.join("Empty Game")).is_empty() && candidates(&r.join("not there")).is_empty());
+    }
 
     fn touch(root: &Path, rel: &str, size: usize) {
         let p = root.join(rel);
@@ -491,7 +522,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         touch(t.path(), "a/b/c/d/e/f/g/Hidden.exe", 3_000_000);
         let rep = scan_root_with(t.path(), false);
-        assert!(rep.truncated && rep.units.is_empty());
+        assert!(rep.deep && !rep.truncated && rep.units.is_empty());
     }
 
     #[test]

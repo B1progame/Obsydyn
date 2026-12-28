@@ -28,29 +28,29 @@ export async function volumeEnd(id: string) {
 
 // ---- bedtime and today's time: the app counts and decides (it knows the clock and what was played); this shows it ----
 /** Today's numbers for the active profile, from the app. Minutes to bedtime are zero or less once it has started. */
-export const fam = $state({ used: 0, limit: null as number | null, bonus: 0, bedLeft: null as number | null, bedOk: false, mode: 'quit' })
+export const fam = $state({ used: 0, limit: null as number | null, week: [] as (number | null)[], weekday: 0, bonus: 0, bedLeft: null as number | null, bedOk: false, mode: 'quit' })
 export async function refreshFam() {
   try {
     const s = await api.familyStatus(pid())
-    fam.used = s.used; fam.limit = s.limit; fam.bonus = s.bonus; fam.bedLeft = s.bed_left; fam.bedOk = s.bed_ok; fam.mode = s.mode
+    fam.used = s.used; fam.limit = s.limit; fam.week = s.week ?? []; fam.weekday = s.weekday ?? 0; fam.bonus = s.bonus; fam.bedLeft = s.bed_left; fam.bedOk = s.bed_ok; fam.mode = s.mode
     app.today = s.used
   } catch {}
 }
 /** Minutes until bedtime (zero or less once it has started), or null without one. */
 export const toBedtime = () => fam.bedLeft
 let told = ''
-/** Called every 5 s while a game runs, after refreshFam. A calm card over the game 10 minutes and 2 minutes before, then as the time limit says. */
+/** Called every 5 s while a game runs, after refreshFam. A calm card over the game 10 minutes and 1 minute before, then as the time limit says. */
 export function bedtimeTick() {
   const left = fam.bedLeft
   const run = app.running[0]
   if (left === null || !run || fam.bedOk) return
-  const stage = left > 10 ? 99 : left > 2 ? 10 : left > 0 ? 2 : 0
+  const stage = left > 10 ? 99 : left > 1 ? 10 : left > 0 ? 1 : 0
   if (stage === 99) return
   const key = pid() + ':' + new Date().toDateString() + ':' + stage
   if (told === key) return
   told = key
   if (stage === 10) { notice('Bedtime in 10 minutes', 'A good moment to find a save point'); toast('Bedtime in 10 minutes. A good moment to find a save point.', 8000, 'family') }
-  else if (stage === 2) { notice('Bedtime in 2 minutes', 'Save your game now'); toast('Bedtime in 2 minutes. Save your game now.', 8000, 'family') }
+  else if (stage === 1) { notice('Bedtime in 1 minute', 'Save your game now'); toast('Bedtime in 1 minute. Save your game now.', 8000, 'family') }
   else {
     if (fam.mode === 'warn') { notice('It is bedtime', 'Good night'); return }
     notice('It is bedtime', 'The game closes now. Good night.')

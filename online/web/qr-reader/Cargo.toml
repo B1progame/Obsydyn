@@ -1,0 +1,22 @@
+# The QR reader of the website, for browsers without BarcodeDetector (iPhone). Its built file is kept in
+# src/lib/qr/reader.wasm, so building the site needs no Rust. Rebuild: ./build.sh
+[package]
+name = "obsydyn-qr-reader"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rqrr = { version = "=0.11.0", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

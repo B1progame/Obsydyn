@@ -21,6 +21,9 @@ export interface Profile {
   pin: string | null
 }
 
+/** Owned or installed through Heroic (`native_id` is `heroic:<runner>:<app>`). */
+export const isHeroic = (g: { native_id: string | null }) => !!g.native_id?.startsWith('heroic:')
+
 /** A game as the UI shows it: core data plus presentation. */
 export interface Game extends CoreGame {
   /** real artwork: square cover, wide background, logo. Missing parts fall back to drawn art. */
@@ -49,4 +52,4 @@ export interface Bootstrap {
 
 export interface LaunchResult { ok: boolean; status: string; message: string }
 export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean; starting?: boolean }
-export type TabId = 'home' | 'library' | 'minecraft' | 'modrinth' | 'emulation' | 'media' | 'store' | 'captures'
+export type TabId = 'home' | 'library' | 'minecraft' | 'modrinth' | 'emulation' | 'media' | 'store' | 'apps' | 'captures'

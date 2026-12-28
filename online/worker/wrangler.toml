@@ -1,0 +1,50 @@
+name = "obsydyn-online"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# One deployment serves the static frontend (web/dist) and the API on the same origin:
+# cookies stay SameSite=Strict and no CORS is needed.
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "obsydyn-online"
+# Replace after `wrangler d1 create obsydyn-online` (local dev works with this placeholder).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+RP_ID = "localhost"
+RP_NAME = "Obsydyn Online"
+# Comma separated list of exact origins that may call the API (and that WebAuthn accepts).
+ORIGINS = "http://localhost:8787,http://localhost:5173"
+RETENTION_DAYS = "30"
+# Own cap for the call relay per month in GB (Cloudflare gives 1,000 free, then bills). 0 = no relay.
+RELAY_GB_LIMIT = "200"
+# Only for local development. In production: `wrangler secret put BOOTSTRAP_INVITE`.
+BOOTSTRAP_INVITE = "dev-bootstrap-invite"
+# This file is for local development only and holds nothing personal. The live server is described in
+# wrangler.prod.toml (git-ignored; see wrangler.prod.example.toml and scripts/setup.mjs).
+# Optional, set as secrets: TURN_KEY_ID, TURN_API_TOKEN (Cloudflare Realtime TURN),
+# DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET.
+# Optional public Firebase web config (see PLAN.md); provider buttons appear only when all four are set.
+# FIREBASE_API_KEY = ""
+# FIREBASE_AUTH_DOMAIN = ""
+# FIREBASE_PROJECT_ID = ""
+# FIREBASE_APP_ID = ""

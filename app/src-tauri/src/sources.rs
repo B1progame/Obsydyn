@@ -31,7 +31,45 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
 
 pub fn steam_roots() -> Vec<PathBuf> {
     let h = home();
-    vec![h.join(".local/share/Steam"), h.join(".steam/steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), PathBuf::from("C:/Program Files (x86)/Steam"), PathBuf::from("C:/Program Files/Steam")]
+    let mut v = vec![h.join(".local/share/Steam"), h.join(".steam/steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), PathBuf::from("C:/Program Files (x86)/Steam"), PathBuf::from("C:/Program Files/Steam")];
+    v.extend(registry_steam());
+    unique_dirs(v)
+}
+
+/// The same folder written twice (other slashes or letter case on Windows) is listed once.
+fn unique_dirs(mut v: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    v.retain(|p| {
+        let s = p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+        seen.insert(if cfg!(windows) { s.to_lowercase() } else { s })
+    });
+    v
+}
+
+/// Where Windows says Steam was installed (the person may have chosen another drive). Remembered for a
+/// minute: a scan asks several times.
+fn registry_steam() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        static LAST: std::sync::Mutex<Option<(std::time::Instant, Vec<PathBuf>)>> = std::sync::Mutex::new(None);
+        let Ok(mut last) = LAST.lock() else { return Vec::new() };
+        if let Some((at, v)) = last.as_ref() { if at.elapsed().as_secs() < 60 { return v.clone() } }
+        let v: Vec<PathBuf> = [(r"HKCU\Software\Valve\Steam", "SteamPath"), (r"HKLM\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath")].into_iter()
+            .filter_map(|(key, name)| {
+                use std::os::windows::process::CommandExt;
+                let o = std::process::Command::new("reg").args(["query", key, "/v", name]).creation_flags(0x0800_0000).output().ok()?;
+                steam_dir(&String::from_utf8_lossy(&o.stdout), name)
+            }).collect();
+        *last = Some((std::time::Instant::now(), v.clone()));
+        v
+    }
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn steam_dir(out: &str, name: &str) -> Option<PathBuf> {
+    crate::steamacc::parse_reg_value(out, name).filter(|p| !p.is_empty()).map(PathBuf::from)
 }
 
 /// Steam's own play time per game: (game id, seconds, last played Unix time), from every Steam
@@ -49,70 +87,6 @@ pub fn steam_play() -> Vec<(String, u64, u64)> {
         }
     }
     best.into_iter().map(|(app, (secs, last))| (format!("steam:{app}"), secs, last)).collect()
-}
-
-/// Play time other launchers counted themselves: (game id, seconds, last played Unix time).
-/// Modrinth App (all its profiles together), each Prism instance, Heroic (Epic and GOG) and Lutris.
-pub fn other_play() -> Vec<(String, u64, u64)> {
-    let h = home();
-    let roaming = env_dir("APPDATA", h.join("AppData/Roaming"));
-    let mut out = Vec::new();
-    let ro = |p: &Path| rusqlite::Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok();
-    // Modrinth App: only its instances table (the rest of that file is the account)
-    for db in [roaming.join("ModrinthApp/app.db"), h.join(".var/app/com.modrinth.ModrinthApp/data/ModrinthApp/app.db"), h.join(".local/share/ModrinthApp/app.db")] {
-        let Some(c) = db.is_file().then(|| ro(&db)).flatten() else { continue };
-        if let Ok((secs, last)) = c.query_row("SELECT COALESCE(SUM(submitted_time_played + recent_time_played), 0), COALESCE(MAX(last_played), 0) FROM instances", [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))) {
-            if secs > 0 { out.push(("app:modrinth".to_string(), secs as u64, last.max(0) as u64)) }
-        }
-    }
-    // Prism Launcher: totalTimePlayed (seconds) and lastLaunchTime (milliseconds) per instance
-    for root in [roaming.join("PrismLauncher/instances"), h.join(".local/share/PrismLauncher/instances"), h.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances")] {
-        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
-            let cfg = std::fs::read_to_string(e.path().join("instance.cfg")).unwrap_or_default();
-            let val = |k: &str| cfg.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
-            let secs = val("totalTimePlayed=");
-            if secs > 0 { out.push((format!("mcj:{}", e.file_name().to_string_lossy()), secs, val("lastLaunchTime=") / 1000)) }
-        }
-    }
-    // Heroic: store/timestamp.json, minutes per app name (Epic or GOG: both ids are given)
-    for r in heroic_roots() {
-        let Some(v) = std::fs::read_to_string(r.join("store/timestamp.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { continue };
-        for (app, g) in v.as_object().into_iter().flatten() {
-            let mins = g["totalPlayed"].as_f64().unwrap_or(0.0);
-            if mins > 0.0 { for s in ["epic", "gog"] { out.push((format!("{s}:{app}"), (mins * 60.0) as u64, 0)) } }
-        }
-    }
-    // Lutris: hours and the last start, per game
-    for db in [h.join(".local/share/lutris/pga.db"), h.join(".var/app/net.lutris.Lutris/data/lutris/pga.db")] {
-        let Some(c) = db.is_file().then(|| ro(&db)).flatten() else { continue };
-        let Ok(mut st) = c.prepare("SELECT id, COALESCE(playtime, 0), COALESCE(lastplayed, 0) FROM games") else { continue };
-        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?, r.get::<_, i64>(2)?)));
-        for (id, hours, last) in rows.into_iter().flatten().flatten() {
-            if hours > 0.0 { out.push((format!("lutris:{id}"), (hours * 3600.0) as u64, last.max(0) as u64)) }
-        }
-    }
-    // GOG Galaxy (Windows): only the table of game times, from a copy, since Galaxy keeps its database open
-    out.extend(galaxy_play());
-    out
-}
-
-/// GOG Galaxy 2.0 keeps minutes per game in its database (GameTimes: releaseKey such as gog_1207658924 and minutesInGame).
-/// Only that table is read, from a temporary copy that is deleted again; accounts, friends and tokens are never looked at.
-fn galaxy_play() -> Vec<(String, u64, u64)> {
-    let db = std::path::PathBuf::from(std::env::var_os("PROGRAMDATA").unwrap_or_default()).join("GOG.com/Galaxy/storage/galaxy-2.0.db");
-    if !db.is_file() { return Vec::new() }
-    let copy = std::env::temp_dir().join(format!("obsydyn-galaxy-{}.db", std::process::id()));
-    if std::fs::copy(&db, &copy).is_err() { return Vec::new() }
-    let out = galaxy_times(&copy);
-    let _ = std::fs::remove_file(&copy);
-    out
-}
-
-fn galaxy_times(path: &Path) -> Vec<(String, u64, u64)> {
-    let Ok(c) = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX) else { return Vec::new() };
-    let Ok(mut st) = c.prepare("SELECT releaseKey, SUM(minutesInGame) FROM GameTimes GROUP BY releaseKey") else { return Vec::new() };
-    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)));
-    rows.into_iter().flatten().flatten().filter_map(|(k, m)| k.strip_prefix("gog_").filter(|_| m > 0).map(|id| (format!("gog:{id}"), m as u64 * 60, 0))).collect()
 }
 
 /// Every Steam library, also on other drives, from libraryfolders.vdf.
@@ -134,9 +108,49 @@ pub fn steam_libraries() -> Vec<PathBuf> {
 
 pub fn heroic_roots_pub() -> Vec<PathBuf> { heroic_roots() }
 
+/// Heroic's config folder when the person chose one (the "heroic_dir" setting), else empty.
+pub static HEROIC_DIR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Linux (also the AppImage), flatpak and Windows; a chosen folder comes first.
 fn heroic_roots() -> Vec<PathBuf> {
     let h = home();
-    vec![h.join(".config/heroic"), h.join(".var/app/com.heroicgameslauncher.hgl/config/heroic"), env_dir("APPDATA", h.join("AppData/Roaming")).join("heroic")]
+    // `.config` too: inside a Flatpak XDG_CONFIG_HOME points into the sandbox, where a native Heroic is not
+    let mut v = vec![env_dir("XDG_CONFIG_HOME", h.join(".config")).join("heroic"), h.join(".config/heroic"), h.join(".var/app/com.heroicgameslauncher.hgl/config/heroic"), env_dir("APPDATA", h.join("AppData/Roaming")).join("heroic")];
+    let own = HEROIC_DIR.lock().map(|d| d.trim().to_string()).unwrap_or_default();
+    if !own.is_empty() { v.insert(0, PathBuf::from(own)) }
+    unique_dirs(v)
+}
+
+#[derive(Serialize, Clone, Default)]
+pub struct HeroicState {
+    /// Heroic itself or its folder is on this PC
+    pub found: bool,
+    pub dir: String,
+    pub installed: usize,
+    /// owned and not installed
+    pub owned: usize,
+    /// disk space of the installed games, as Heroic recorded it
+    pub bytes: u64,
+}
+
+pub fn heroic_state() -> HeroicState {
+    let roots = heroic_roots();
+    let dir = roots.iter().find(|r| r.is_dir());
+    let program = app_entries().into_iter().find(|a| a.key == "heroic").and_then(|a| a.find(&search_dirs()));
+    let games = HeroicAdapter::new(roots.clone()).read();
+    let installed = games.iter().filter(|g| g.game.installed).count();
+    HeroicState { found: dir.is_some() || program.is_some(), dir: dir.map(|d| d.display().to_string()).unwrap_or_default(), installed, owned: games.len() - installed, bytes: games.iter().map(|g| g.size).sum() }
+}
+
+/// "2026-01-02T10:11:12.345Z" (Heroic's lastPlayed) as seconds since 1970; 0 when it is something else.
+pub(crate) fn iso_secs(t: &str) -> u64 {
+    let n: Vec<i64> = t.split(['-', 'T', ':', '.', 'Z']).take(6).filter_map(|p| p.parse().ok()).collect();
+    let [y, m, d, hh, mm, ss] = n[..] else { return 0 };
+    if !(1970..3000).contains(&y) || !(1..=12).contains(&m) { return 0 }
+    // days since 1970, counting years from March so a leap day comes last
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1 - 719468;
+    (days * 86400 + hh * 3600 + mm * 60 + ss).max(0) as u64
 }
 
 /// RecompLauncher's data folders: its own, and the flatpak's.
@@ -147,7 +161,9 @@ pub fn recomplauncher_data() -> Vec<PathBuf> {
 
 /// Cover, background and logo for RecompLauncher's ports, by Obsydyn game id, from its cached catalog.
 pub fn local_art() -> Vec<(String, [Option<String>; 3])> {
-    catalog_art(&recomplauncher_data()).into_iter().map(|(id, a)| (format!("recomp:rl:{id}"), a)).collect()
+    let mut v: Vec<_> = catalog_art(&recomplauncher_data()).into_iter().map(|(id, a)| (format!("recomp:rl:{id}"), a)).collect();
+    v.extend(HeroicAdapter::new(heroic_roots()).read().into_iter().filter(|g| g.tile.is_some()).map(|g| (g.game.id.0, [g.tile, g.hero, g.logo])));
+    v
 }
 
 /// Folders where people keep AppImages, portable launchers and downloads.
@@ -239,7 +255,10 @@ pub fn all(extra: &str) -> Vec<Src> {
         v.push(Src { id: "lutris", name: "Lutris", present: lutris.iter().any(|d| d.is_file()), install: Some("https://flathub.org/apps/net.lutris.Lutris"), how: "Starts through Lutris, with its runner", adapter: Box::new(LutrisAdapter::new(lutris)) });
         // every game the system menu knows (Lutris, Bottles, itch, emulators, ...), minus launchers listed above
         let skip = ["steam", "heroic", "prism", "modrinth", "curseforge", "lunar", "recomplauncher", "lutris", "bottles", "itch", "minecraft launcher"].map(String::from).to_vec();
-        let dirs = vec![h.join(".local/share/applications"), PathBuf::from("/usr/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications"), h.join(".local/share/flatpak/exports/share/applications")];
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        let mut dirs = vec![h.join(".local/share/applications"), PathBuf::from("/usr/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications"), h.join(".local/share/flatpak/exports/share/applications")];
+        #[cfg(target_os = "linux")]
+        if obsydyn_core::host::in_flatpak() { dirs.extend(host_menu_copy()) }
         v.push(Src { id: "desktop", name: "Games in the system menu", present: true, install: None, how: "Starts the menu entry's command", adapter: Box::new(DesktopAdapter::new(dirs, skip)) });
     }
     if win {
@@ -340,6 +359,18 @@ pub fn scan(s: &Src) -> Vec<Game> {
     games
 }
 
+/// In a Flatpak `/usr` and the system Flatpaks are the sandbox's own. The host's game entries are copied,
+/// through the host bridge Obsydyn already uses to start games, into its own cache.
+#[cfg(target_os = "linux")]
+fn host_menu_copy() -> Option<PathBuf> {
+    let dir = env_dir("XDG_CACHE_HOME", home().join(".cache")).join("obsydyn-host-menu");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).ok()?;
+    let script = r#"for f in /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop; do if [ -f "$f" ] && grep -qE '^Categories=(.*;)?Game(;|$)' "$f"; then cp -L "$f" "$1/"; fi; done"#;
+    obsydyn_core::host::command("sh").args(["-c", script, "sh"]).arg(&dir).status().ok()?;
+    Some(dir)
+}
+
 /// Every game every source finds. A game two sources list (an old Legendary setup and the
 /// Epic launcher) is kept once, from the source that can start it.
 pub fn scan_all(extra: &str) -> Vec<Game> {
@@ -372,17 +403,35 @@ fn drop_known_pcapps(found: &mut Vec<Game>) {
 /// One tile per game across sources (see `scan_all`).
 fn merge(found: Vec<Game>) -> Vec<Game> {
     let mut out: Vec<Game> = Vec::new();
-    // the same game bought in two stores (Among Us on Steam and Epic) is one tile: the first store
-    // in the list (Steam) keeps it, as long as that copy can start
+    // the same game bought in two stores (Among Us on Steam and Epic) is one tile: an installed copy
+    // that can start wins, else the first store in the list (Steam) keeps it
     let key = |g: &Game| g.title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    // two folders that happen to hold a game of the same name are two games
+    let folder = |g: &Game| g.native_id.as_deref().is_some_and(|n| n.starts_with("folder:"));
     let store = |g: &Game| matches!(g.source, Source::Steam | Source::Epic | Source::Xbox | Source::Gog | Source::Lutris | Source::Ubisoft | Source::Native);
+    // looked up, not searched: libraries of thousands of owned games
+    let mut by_id = std::collections::HashMap::new();
+    let mut by_name = std::collections::HashMap::new();
     for g in found {
-        let same = |o: &Game| o.id == g.id || (store(o) && store(&g) && key(o) == key(&g));
-        match out.iter().position(same) {
-            Some(i) if startable(&out[i]).is_err() && startable(&g).is_ok() => out[i] = g,
-            Some(_) => {}
-            None => out.push(g),
-        }
+        let name = store(&g).then(|| key(&g));
+        let same_name = name.as_ref().and_then(|n| by_name.get(n).copied()).filter(|&i: &usize| !(folder(&g) && folder(&out[i])));
+        let at = by_id.get(&g.id).copied().into_iter().chain(same_name).min();
+        let i = match at {
+            Some(i) => {
+                let old: &Game = &out[i];
+                if (g.installed && !old.installed) || (g.installed == old.installed && startable(old).is_err() && startable(&g).is_ok()) {
+                    by_id.insert(g.id.clone(), i);
+                    out[i] = g;
+                }
+                i
+            }
+            None => {
+                by_id.insert(g.id.clone(), out.len());
+                out.push(g);
+                out.len() - 1
+            }
+        };
+        if let Some(n) = name { by_name.entry(n).or_insert(i); }
     }
     out
 }
@@ -451,7 +500,10 @@ pub fn analyze_with(extra: &str, progress: &dyn Fn(usize, usize, &str)) -> Vec<C
             continue;
         }
         let bad: Vec<(String, String)> = games.iter().filter(|g| !works.contains(&g.id.0)).filter_map(|g| startable(g).err().map(|e| (g.title.clone(), e))).collect();
-        let (status, detail) = if !games.is_empty() && bad.is_empty() {
+        let later = games.iter().filter(|g| !g.installed).count();
+        let (status, detail) = if later > 0 && bad.is_empty() {
+            ("ok", format!("{} installed, {} more to install", plural(games.len() - later, "game"), later))
+        } else if !games.is_empty() && bad.is_empty() {
             ("ok", format!("{} found, all can start", plural(games.len(), "game")))
         } else if !bad.is_empty() {
             let names: Vec<String> = bad.iter().take(3).map(|(t, e)| format!("{t} ({e})")).collect();
@@ -495,20 +547,45 @@ fn install_url(key: &str) -> Option<String> {
 #[cfg(test)]
 mod play_tests {
     #[test]
+    fn heroic_dates_and_one_tile_with_the_installed_copy() {
+        assert_eq!(super::iso_secs("1970-01-01T00:00:00.000Z"), 0);
+        assert_eq!(super::iso_secs("2024-02-29T12:00:00.000Z"), 1_709_208_000);
+        assert_eq!(super::iso_secs("soon"), 0);
+        let game = |s: obsydyn_core::Source, id: &str, title: &str, here: bool| { let mut g = obsydyn_core::Game::new(s, id, title); g.installed = here; g };
+        use obsydyn_core::Source::{Epic, Gog, Steam};
+        // an owned Heroic entry gives way to the installed copy, whichever comes first
+        let out = super::merge(vec![game(Epic, "a", "Hades", false), game(Steam, "1", "Hades", true), game(Gog, "9", "Prey", true), game(Gog, "9", "Prey", false), game(Epic, "b", "Prey", false)]);
+        assert_eq!(out.iter().map(|g| (g.id.0.as_str(), g.installed)).collect::<Vec<_>>(), vec![("steam:1", true), ("gog:9", true)]);
+        let many: Vec<_> = (0..2000).map(|i| game(Epic, &format!("g{i}"), &format!("Game {i}"), false)).collect();
+        let started = std::time::Instant::now();
+        assert_eq!(super::merge(many).len(), 2000);
+        assert!(started.elapsed().as_secs() < 3);
+    }
+
+    /// Read-only: which launchers this PC has and how many games each one finds.
+    /// `cargo test -p obsydyn-app real_library_scan -- --ignored --nocapture`
+    #[test]
     #[ignore]
-    fn prints_other_play_on_this_pc() {
-        for (id, s, l) in super::other_play() { println!("{id}: {} h, last {l}", s / 3600) }
+    fn real_library_scan() {
+        for s in super::all("") { println!("SRC {:<18} present={} games={}", s.id, s.present, s.adapter.scan().len()) }
     }
 }
 
 #[cfg(test)]
-mod galaxy_tests {
+mod place_tests {
+    use super::*;
+
     #[test]
-    fn galaxy_minutes_become_seconds_of_gog_games() {
-        let p = std::env::temp_dir().join(format!("obsydyn-galaxy-test-{}.db", std::process::id()));
-        { let c = rusqlite::Connection::open(&p).unwrap(); c.execute_batch("CREATE TABLE GameTimes (userId INTEGER, releaseKey TEXT, minutesInGame INTEGER); INSERT INTO GameTimes VALUES (1, 'gog_1207658924', 90), (1, 'steam_5', 10), (1, 'gog_7', 0);").unwrap(); }
-        let v = super::galaxy_times(&p);
-        let _ = std::fs::remove_file(&p);
-        assert_eq!(v, vec![("gog:1207658924".to_string(), 5400, 0)]);
+    fn steam_outside_its_default_folder_is_read_once() {
+        let out = "\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\n    SteamPath    REG_SZ    d:/my games/steam\n";
+        assert_eq!(steam_dir(out, "SteamPath"), Some(PathBuf::from("d:/my games/steam")));
+        assert_eq!(steam_dir("", "SteamPath"), None);
+        assert_eq!(unique_dirs(vec!["/a/Steam".into(), "/a/Steam/".into(), "/b".into()]).len(), 2);
+    }
+
+    #[test]
+    fn folder_games_of_the_same_name_stay_apart() {
+        let folder = |k: &str| { let mut g = Game::new(Source::Native, &format!("folder:{k}"), "DOOM"); g.native_id = Some(format!("folder:{k}")); g };
+        assert_eq!(merge(vec![folder("a"), folder("b"), folder("a")]).len(), 2);
     }
 }

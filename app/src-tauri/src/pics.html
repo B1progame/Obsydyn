@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Obsydyn</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 18px; padding: 24px; background: #07080d; color: #eef1fb; font: 17px/1.45 system-ui, sans-serif; text-align: center; }
+  h1 { font-size: 1.5rem; margin: 0; } p { margin: 0; color: #aab0c4; }
+  label { display: block; padding: 16px 26px; border-radius: 999px; background: #eef1fb; color: #0b0d14; font-weight: 700; }
+  input { display: none; } progress { width: 100%; height: 10px; }
+</style>
+<h1 id="h"></h1><p id="s"></p>
+<label><span id="b"></span><input id="f" type="file" accept="image/*" multiple></label>
+<progress id="p" max="1" value="0" hidden></progress><p id="r" role="status"></p>
+<script>
+  const W = {
+    en: ['Add your pictures', 'They appear on the TV at once. Location data is removed.', 'Choose pictures', '{0} added', '{0} could not be added', 'The code has expired. Open it again on the TV.', 'The picture space is full.'],
+    de: ['Eigene Bilder hinzufügen', 'Sie erscheinen sofort am Fernseher. Ortsdaten werden entfernt.', 'Bilder auswählen', '{0} hinzugefügt', '{0} ging nicht', 'Der Code ist abgelaufen. Öffne ihn am Fernseher neu.', 'Der Platz für Bilder ist voll.'],
+    es: ['Añade tus imágenes', 'Aparecen en la tele al momento. Se quitan los datos de ubicación.', 'Elegir imágenes', '{0} añadidas', '{0} no se pudieron añadir', 'El código ha caducado. Ábrelo de nuevo en la tele.', 'No queda espacio para imágenes.'],
+    fr: ['Ajoutez vos images', 'Elles apparaissent aussitôt sur la télé. La position est supprimée.', 'Choisir des images', '{0} ajoutées', '{0} impossibles à ajouter', 'Le code a expiré. Rouvrez-le sur la télé.', 'La place pour les images est pleine.'],
+    it: ['Aggiungi le tue immagini', 'Compaiono subito sulla TV. I dati di posizione vengono rimossi.', 'Scegli immagini', '{0} aggiunte', '{0} non aggiunte', 'Il codice è scaduto. Riaprilo sulla TV.', 'Lo spazio per le immagini è pieno.'],
+    nl: ['Voeg je foto’s toe', 'Ze staan meteen op de tv. Locatiegegevens worden verwijderd.', 'Foto’s kiezen', '{0} toegevoegd', '{0} niet gelukt', 'De code is verlopen. Open hem opnieuw op de tv.', 'De ruimte voor foto’s is vol.'],
+    pl: ['Dodaj swoje zdjęcia', 'Pojawią się od razu na telewizorze. Dane o miejscu są usuwane.', 'Wybierz zdjęcia', 'Dodano: {0}', 'Nie dodano: {0}', 'Kod wygasł. Otwórz go ponownie na telewizorze.', 'Brak miejsca na zdjęcia.'],
+    pt: ['Adicione as suas imagens', 'Aparecem logo na TV. Os dados de localização são removidos.', 'Escolher imagens', '{0} adicionadas', '{0} não foi possível adicionar', 'O código expirou. Abra-o de novo na TV.', 'O espaço para imagens está cheio.'],
+    tr: ['Resimlerini ekle', 'Hemen TV’de görünür. Konum bilgisi silinir.', 'Resim seç', '{0} eklendi', '{0} eklenemedi', 'Kodun süresi doldu. TV’de yeniden aç.', 'Resim alanı dolu.']
+  }
+  const L = W[String(navigator.language || 'en').slice(0, 2)] || W.en
+  const $ = id => document.getElementById(id)
+  $('h').textContent = L[0]; $('s').textContent = L[1]; $('b').textContent = L[2]
+  const token = new URLSearchParams(location.search).get('t')
+  // anything that is not a small JPEG, PNG or WebP (an iPhone's HEIC, a huge photo) is drawn anew as JPEG here
+  async function ready(file) {
+    if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 20e6) return file
+    const url = URL.createObjectURL(file)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const k = Math.min(1, 3840 / Math.max(img.naturalWidth, img.naturalHeight))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k)
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      return await new Promise(done => c.toBlob(done, 'image/jpeg', 0.92))
+    } finally { URL.revokeObjectURL(url) }
+  }
+  $('f').onchange = async () => {
+    const files = [...$('f').files]
+    let ok = 0, bad = 0, stop = ''
+    $('p').hidden = false
+    for (const [i, file] of files.entries()) {
+      try {
+        const body = await ready(file)
+        let a
+        // "wait": too many at once, so the same picture goes again after a pause
+        for (let again = 0; ; again++) {
+          a = await (await fetch('/pics/add?t=' + encodeURIComponent(token), { method: 'POST', body })).json()
+          if (a.why !== 'wait' || again >= 40) break
+          await new Promise(r => setTimeout(r, 1500))
+        }
+        if (a.ok) ok++
+        else { bad++; if (a.why === 'token') stop = L[5]; if (a.why === 'full') stop = L[6]; }
+      } catch { bad++ }
+      $('p').value = (i + 1) / files.length
+      $('r').textContent = L[3].replace('{0}', ok) + (bad ? ' · ' + L[4].replace('{0}', bad) : '')
+      if (stop) break
+    }
+    if (stop) $('r').textContent = stop
+    $('f').value = ''
+  }
+</script>

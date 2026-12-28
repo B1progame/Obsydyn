@@ -191,12 +191,7 @@ pub fn restore_manifest(p: &Path) -> Result<(), String> {
     std::fs::remove_file(&bak).map_err(err)
 }
 
-fn steam_running() -> bool {
-    let Ok(mut s) = sysinfo::System::new() else { return false };
-    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    let hit = s.processes().values().any(|p| { let n = p.name().to_string_lossy().to_lowercase(); n == "steam.exe" || n == "steam" });
-    hit
-}
+fn steam_running() -> bool { obsydyn_core::host::program_running(&["steam.exe", "steam"]) }
 
 fn steam_exe() -> Option<PathBuf> {
     if cfg!(windows) { crate::sources::steam_roots().into_iter().map(|r| r.join("steam.exe")).find(|p| p.is_file()) } else { crate::proton::on_path("steam") }
@@ -205,7 +200,7 @@ fn steam_exe() -> Option<PathBuf> {
 /// Steam ends itself cleanly (`steam -shutdown`); waits until its process is gone.
 fn shutdown_steam() -> Result<(), String> {
     let exe = steam_exe().ok_or("Steam was not found")?;
-    std::process::Command::new(&exe).arg("-shutdown").spawn().map_err(|e| format!("Could not ask Steam to close: {e}"))?;
+    steam_at(&exe).arg("-shutdown").spawn().map_err(|e| format!("Could not ask Steam to close: {e}"))?;
     for _ in 0..90 {
         std::thread::sleep(std::time::Duration::from_millis(1000));
         if !steam_running() { std::thread::sleep(std::time::Duration::from_millis(1500)); return Ok(()) }
@@ -213,7 +208,27 @@ fn shutdown_steam() -> Result<(), String> {
     Err("Steam did not close in time. Nothing was changed.".into())
 }
 
-fn start_steam() { if let Some(exe) = steam_exe() { let _ = std::process::Command::new(exe).spawn(); } }
+fn start_steam() { if let Some(exe) = steam_exe() { let _ = steam_at(&exe).spawn(); } }
+
+/// Steam's path is the host's: a Flatpak starts it there.
+fn steam_at(exe: &std::path::Path) -> std::process::Command {
+    if cfg!(windows) { std::process::Command::new(exe) } else { obsydyn_core::host::command(exe) }
+}
+
+/// Before a start: the player's own language in the manifest, but only while Steam is closed (Steam rewrites
+/// the file while it runs, and Obsydyn does not close Steam on its own). Ok(true): changed. Ok(false): already so.
+pub fn set_quietly(g: &obsydyn_core::Game, lang: &str) -> Result<bool, String> {
+    let appid = appid_of(g)?;
+    if !only_plain(lang) { return Err("not a Steam language name".into()) }
+    if crate::game_folder(g).as_deref().map(emu_found).unwrap_or(false) { return Err("Steam emulator files are never touched".into()) }
+    let path = manifest_in(&crate::sources::steam_libraries(), &appid).ok_or("no manifest found")?;
+    let text = std::fs::read_to_string(&path).map_err(err)?;
+    if current(&text).as_deref() == Some(lang) { return Ok(false) }
+    if steam_running() { return Err("Steam is running, so the language stays as it is".into()) }
+    let new = set_language(&text, lang)?;
+    write_manifest(&path, &new)?;
+    Ok(true)
+}
 
 // ---- commands ----
 

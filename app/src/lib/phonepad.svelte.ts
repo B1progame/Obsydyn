@@ -1,8 +1,11 @@
 // The phone controller in the interface: answers phones that want to join (the PIN is checked here,
 // where the profiles live), and turns a phone's input into menu moves when there is no virtual pad.
 import { api, type PhoneSeat } from './api'
-import { app, toast, profile } from './state.svelte'
+import { app, toast, profile, playGame } from './state.svelte'
+import { tf } from './lang.svelte'
 import { getPads } from './padsrc.svelte'
+import { playerColor } from './playerlook'
+import { phoneRoutines } from './ablaufrun.svelte'
 
 export const phone = $state({ seats: [] as PhoneSeat[], started: false })
 /** Which on-screen keyboard (the newest one) the phone's text box is filling. */
@@ -15,7 +18,7 @@ const colorOf = (i: number) => COLORS[i % COLORS.length]
 const symbolStyle = () => (getPads().some(p => /054c|dualsense|dualshock|playstation/i.test(p.id)) ? 'ps' : 'xbox')
 // the list a phone was shown: a join names a place in it, and the person is found by id even if the list changed since
 let sent: (number | null)[] = []
-export const phoneProfiles = () => { sent = app.profiles.map(p => p.id); return app.profiles.map((p, i) => ({ name: p.name, color: colorOf(i), pin: !!p.pin, style: symbolStyle() })) }
+export const phoneProfiles = () => { sent = app.profiles.map(p => p.id); return app.profiles.map((p, i) => ({ name: p.name, color: playerColor(p.id) || colorOf(i), pin: !!p.pin, style: symbolStyle() })) }
 
 let wired = false
 export async function startPhone() {
@@ -30,6 +33,8 @@ export async function startPhone() {
         const p = app.ov.includes('who') ? undefined : profile()
         api.phoneActive(p && p.id != null ? p.id : null, p?.name ?? '').catch(() => {})
       })
+      // the games the remote phone can start
+      $effect(() => { api.phoneGames([...phoneRoutines(), ...app.games.filter(g => g.installed).map(g => ({ id: g.id, title: g.title }))]).catch(() => {}) })
     })
     phone.seats = await api.phoneSeats().catch(() => [])
     api.onPhone<{ id: number; profile: number | 'guest'; pin: string; device: string }>('phone-join', j => join(j))
@@ -42,6 +47,7 @@ export async function startPhone() {
     api.onPhone<string>('phone-text', t => type(t))
     api.onPhone<{ v: string; submit: boolean }>('phone-field', d => window.dispatchEvent(new CustomEvent('obs-phone-field', { detail: d })))
     api.onPhone<string>('phone-voice', t => heard(t))
+    api.onPhone<string>('phone-play', id => play(id))
     api.onPhone<[number, number[]]>('phone-pad', ([, s]) => pad(s))
   }
   return info
@@ -62,19 +68,47 @@ function join(j: { id: number; profile: number | 'guest'; pin: string; device: s
 }
 
 // a key the menus understand, sent as if it was typed
-function press(key: string) { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })) }
+function press(key: string) {
+  for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }))
+}
 const KEYS: Record<string, string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'Enter', b: 'Escape', options: 'o', menu: 'c' }
 function key(k: string) {
+  if (k === 'volup' || k === 'voldown' || k === 'mute') { volume(k); return }
   if (k === 'home') { import('./nav').then(n => n.goHome()); return }
   if (KEYS[k]) press(KEYS[k])
+}
+
+/** Started from the phone: the same way as from the TV, so family rules, PINs and questions apply. */
+function play(id: string) {
+  if (app.ov.includes('who') || app.launching) return
+  if (id.startsWith('routine:')) { import('./ablaufrun.svelte').then(m => m.startRoutine(id.slice(8))); return }
+  const g = app.games.find(x => x.id === id)
+  if (g) playGame(g)
+}
+
+// the phone's volume keys; mute remembers how loud it was
+let before = 0
+async function volume(k: string) {
+  const a = await api.audioInfo().catch(() => null)
+  if (a?.volume == null) return
+  const now = a.volume
+  let v: number
+  if (k === 'mute') { if (now > 0) before = now; v = now > 0 ? 0 : before || 0.3 }
+  else v = Math.min(1, Math.max(0, Math.round((now + (k === 'volup' ? 0.05 : -0.05)) * 100) / 100))
+  await api.setVolume(v).then(() => toast(tf('Volume {0}%', Math.round(v * 100)), 1500)).catch(e => toast(String(e)))
 }
 
 /** Spoken on the phone (its browser recognised it): the Voice card takes it when it is open, otherwise it goes into Find. */
 function heard(t: string) {
   if (app.ov.includes('voice')) { window.dispatchEvent(new CustomEvent('obs-phone-voice', { detail: t })); return }
   const go = () => { app.findText = t.slice(0, 60) }
-  if (app.ov.includes('find')) { go(); return }
-  import('./nav').then(n => n.openFind()).then(go)
+  const show = () => { if (app.ov.includes('find')) go(); else import('./nav').then(n => n.openFind()).then(go) }
+  // "play X" with one clear game starts it, everything else goes into search
+  const games = app.games.filter(g => g.installed)
+  api.voiceMatch(t, games.map(g => g.title)).then(h => {
+    const g = h.start ? games[h.matches[0]?.index ?? -1] : undefined
+    if (g) play(g.id); else show()
+  }).catch(show)
 }
 
 /** Typed on the phone: into the field that has focus, otherwise into search. */

@@ -1,5 +1,6 @@
 //! Starting a game and watching it. Quit is polite first, force is separate.
 
+use crate::follow::{gave_up, Role, Target};
 use crate::Result;
 use std::path::{Path, PathBuf};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -26,14 +27,17 @@ pub fn ensure_steam(game_dir: &Path) {
     std::thread::sleep(Duration::from_secs(6));
 }
 
+/// See `RunHandle::gone_early`.
+const GONE_AFTER: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 6 });
+
 /// How long the real game has to run before its start is learned.
 const LEARN_AFTER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(40) };
 
 /// After this long without the game quitting, the UI offers Force close.
 pub const FORCE_AFTER: Duration = Duration::from_secs(10);
-/// A store started through its link may first update or sign in: this long, the game counts as starting.
-/// When its own program has not been seen by then, the start failed (no "Playing", no play time).
-pub const START_GRACE: Duration = Duration::from_secs(60);
+/// How long a start is waited for (see follow.rs): a game whose own program has not been seen by then
+/// did not start (no "Playing", no play time).
+pub use crate::follow::{START_GRACE, STORE_GRACE};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LaunchSpec {
@@ -56,12 +60,34 @@ pub struct Learned {
     pub args: Vec<String>,
 }
 
-/// Programs that run beside a game but are not the game.
-fn helper(name: &str) -> bool {
-    let n = name.to_lowercase();
-    ["launcher", "crash", "report", "helper", "easyanticheat", "eac", "battleye", "anticheat", "setup", "redist", "prereq",
-     "update", "unins", "install", "steam", "webhelper", "cefprocess", "dxsetup", "dowser", "protocolselector", "build"]
-        .iter().any(|w| n.contains(w))
+/// The words of a program name: split at signs, digits and capitals ("DivineKnockoutEAC" → divine, knockout, eac).
+fn words(name: &str) -> Vec<String> {
+    let c: Vec<char> = name.chars().collect();
+    let mut out = vec![String::new()];
+    for (i, &ch) in c.iter().enumerate() {
+        if !ch.is_alphanumeric() { out.push(String::new()); continue }
+        let prev = if i > 0 { c[i - 1] } else { ch };
+        let turn = (ch.is_uppercase() && (prev.is_lowercase() || (prev.is_uppercase() && c.get(i + 1).is_some_and(|n| n.is_lowercase()))))
+            || (prev.is_alphanumeric() && ch.is_numeric() != prev.is_numeric());
+        if turn { out.push(String::new()) }
+        out.last_mut().unwrap().extend(ch.to_lowercase());
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// Programs that run beside a game but are not the game. Whole words, so that SteamWorld, Crash
+/// Bandicoot or Peacemaker are games.
+pub(crate) fn helper(name: &str) -> bool {
+    const WORDS: [&str; 20] = ["launcher", "helper", "eac", "battleye", "anticheat", "setup", "redist", "prereq", "prereqs", "update", "updater", "unins", "uninstall", "uninstaller", "install", "installer", "report", "reporter", "dxsetup", "dowser"];
+    // names written as one word
+    const INSIDE: [&str; 13] = ["crashhandler", "crashreport", "crashpad", "crashsender", "webhelper", "easyanticheat", "anticheat", "battleye", "cefprocess", "dxsetup", "protocolselector", "vcredist", "redistributable"];
+    const ENDS: [&str; 5] = ["launcher", "helper", "setup", "updater", "installer"];
+    let w = words(name);
+    let all = w.concat();
+    w.iter().any(|x| WORDS.contains(&x.as_str()) || ENDS.iter().any(|e| x.ends_with(e)))
+        || INSIDE.iter().any(|x| all.contains(x))
+        || ["steam", "steamservice", "steamerrorreporter", "steamcmd", "crash", "beservice"].contains(&all.as_str())
 }
 
 /// Options that look like a sign-in or session: never kept.
@@ -76,10 +102,15 @@ pub struct RunHandle {
     quit_asked: Option<Instant>,
     /// the game's folder, for games a store starts (see LaunchSpec::watch)
     watch: Option<PathBuf>,
+    /// the folder of a game run through Proton or Wine: only Quit and Force close look there, the run itself
+    /// ends with the program that was started
+    folder: Option<PathBuf>,
     sys: Option<System>,
     /// when the game's own process was last seen
     seen: Option<Instant>,
     pids: Vec<u32>,
+    /// the program files in the watched folder (read once)
+    names: Option<Vec<String>>,
     /// the started program, when learning (see LaunchSpec::learn)
     learn: Option<PathBuf>,
     /// other programs from the folder: since when each runs, and its options
@@ -88,6 +119,15 @@ pub struct RunHandle {
     launcher_seen: bool,
     /// what was started has ended (a launcher handing over does that)
     handed_over: bool,
+    /// what tells the game's processes apart from the store's and its wrappers
+    target: Option<Target>,
+    /// a game's folder was to be followed (stays true after Force close)
+    watched: bool,
+    /// when the start was last seen to be still going on
+    preparing: Option<Instant>,
+    /// when the host's programs were last asked for (Flatpak)
+    looked: Option<Instant>,
+    forced: bool,
 }
 
 /// A path in its full form (no short 8.3 names, no `\\?\` prefix), as running programs report theirs.
@@ -100,9 +140,38 @@ fn full(p: &Path) -> PathBuf {
 
 /// Processes whose program lives in `dir` (case-insensitive on Windows).
 fn pids_in(sys: &mut System, dir: &Path) -> Vec<u32> {
+    pids_in_named(sys, dir, &[])
+}
+
+/// `names`: the program files in the game's folder (lower case). A game protected by anti-cheat (Easy
+/// Anti-Cheat, BattlEye) refuses to show its program path, so a process whose path can't be read counts
+/// when its name is one of the folder's programs.
+fn pids_in_named(sys: &mut System, dir: &Path, names: &[String]) -> Vec<u32> {
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_cmd(UpdateKind::OnlyIfNotSet));
     let wants: Vec<String> = [norm(dir), norm(&full(dir))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect();
-    sys.processes().iter().filter(|(_, pr)| pr.exe().map(|e| inside(e, &wants)).unwrap_or(false)).map(|(pid, _)| pid.as_u32()).collect()
+    sys.processes().iter().filter(|(_, pr)| match pr.exe() {
+        Some(e) if !e.as_os_str().is_empty() => inside(e, &wants),
+        _ => { let n = pr.name().to_string_lossy().to_lowercase(); !n.is_empty() && names.iter().any(|x| *x == n) }
+    }).map(|(pid, _)| pid.as_u32()).collect()
+}
+
+/// The program files in a game's folder, a few levels deep, lower case. Generic helper names are left out.
+pub fn programs_in(dir: &Path) -> Vec<String> {
+    fn walk(d: &Path, depth: u32, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() { if depth < 4 { walk(&p, depth + 1, out) } continue }
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if !n.ends_with(".exe") || out.len() > 400 { continue }
+            const GENERIC: [&str; 8] = ["launcher.exe", "setup.exe", "unins000.exe", "uninstall.exe", "crashreporter.exe", "unitycrashhandler64.exe", "vc_redist.x64.exe", "dxsetup.exe"];
+            if GENERIC.contains(&n.as_str()) || n.starts_with("easyanticheat") || n.starts_with("beservice") { continue }
+            if !out.contains(&n) { out.push(n) }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, 0, &mut out);
+    out
 }
 
 /// One running program, as much of it as is needed to tell which game it belongs to.
@@ -119,9 +188,9 @@ pub struct Proc {
 }
 
 /// A game's folder in the forms a program can show it in.
-struct Want { id: String, native: Vec<String>, wine: Vec<String> }
+pub(crate) struct Want { pub(crate) id: String, pub(crate) native: Vec<String>, pub(crate) wine: Vec<String> }
 
-fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
+pub(crate) fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
     folders.iter().map(|(id, d)| {
         let native: Vec<String> = [norm(d), norm(&full(d))].into_iter().map(|w| format!("{}/", w.trim_end_matches('/'))).collect();
         // Wine shows a game as a Windows path: Z:\home\... for a Linux folder, C:\... for one inside the prefix
@@ -130,6 +199,8 @@ fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
             let l = n.to_lowercase();
             wine.push(l.clone());
             if let Some(i) = l.find("/drive_c/") { wine.push(format!("c:/{}", &l[i + 9..])) }
+            // Proton maps S: to the Steam library that holds the game
+            if let Some(i) = l.find("/steamapps/common/") { wine.push(format!("s:{}", &l[i + 10..])); wine.push(format!("s:{}", &l[i..])) }
         }
         wine.sort(); wine.dedup();
         Want { id: id.clone(), native, wine }
@@ -137,14 +208,14 @@ fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
 }
 
 /// Whether a program is Wine's own (Proton runs the game's name as the command line of a wine preloader).
-fn is_wine(exe: &Path) -> bool {
+pub(crate) fn is_wine(exe: &Path) -> bool {
     let n = exe.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     n.contains("wine") || n.contains("proton") || n.contains("preloader")
 }
 
 /// A Windows path as Wine reports it, made comparable: `Z:\home\me\game.exe` becomes `/home/me/game.exe`,
 /// `C:\Games\x.exe` becomes `c:/games/x.exe`. Anything else is not a Windows path.
-fn wine_path(arg: &str) -> Option<String> {
+pub(crate) fn wine_path(arg: &str) -> Option<String> {
     let b = arg.as_bytes();
     if b.len() < 4 || !b[0].is_ascii_alphabetic() || b[1] != b':' || (b[2] != b'\\' && b[2] != b'/') { return None }
     let rest = arg[2..].replace('\\', "/").to_lowercase();
@@ -153,7 +224,7 @@ fn wine_path(arg: &str) -> Option<String> {
 
 /// The games one program belongs to: it runs from a game's folder (not a launcher, helper or crash reporter),
 /// or it is a Wine/Proton program whose Windows path lies in a game's folder.
-fn belongs_to(p: &Proc, wants: &[Want]) -> Vec<String> {
+pub(crate) fn belongs_to(p: &Proc, wants: &[Want]) -> Vec<String> {
     let mut out = Vec::new();
     let Some(exe) = p.exe.as_deref() else { return p.line.as_deref().map(|l| belongs_by_line(l, wants)).unwrap_or(out) };
     if is_wine(exe) {
@@ -174,10 +245,15 @@ fn belongs_to(p: &Proc, wants: &[Want]) -> Vec<String> {
 /// anything else starts with the program's own path, which may hold spaces.
 fn belongs_by_line(line: &str, wants: &[Want]) -> Vec<String> {
     let mut out = Vec::new();
-    let line = line.trim();
+    let mut line = line.trim();
+    // Wine's loader before it has renamed itself: the Windows path comes after it
+    let first = line.split_whitespace().next().unwrap_or("");
+    if first.rsplit('/').next().unwrap_or("").starts_with("wine") {
+        if let Some(i) = line.as_bytes().windows(3).position(|w| w[0].is_ascii_alphabetic() && w[1] == b':' && w[2] == b'\\').filter(|i| *i > 0 && line.as_bytes()[i - 1] == b' ') { line = &line[i..] }
+    }
     if let Some(w) = wine_path(line) {
-        let end = w.find(".exe").map(|i| i + 4).unwrap_or(w.len());
-        let stem = Path::new(&w[..end]).file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let end = line.to_ascii_lowercase().find(".exe").map(|i| i + 4).unwrap_or(line.len());
+        let stem = Path::new(&line[..end].replace('\\', "/")).file_stem().unwrap_or_default().to_string_lossy().to_string();
         if helper(&stem) { return out }
         for want in wants { if want.wine.iter().any(|f| w.starts_with(f.as_str())) { out.push(want.id.clone()) } }
         return out;
@@ -287,7 +363,7 @@ impl Scanner {
 }
 
 /// A path to compare: forward slashes, lowercase on Windows.
-fn norm(p: &Path) -> String {
+pub(crate) fn norm(p: &Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
     if cfg!(windows) { s.to_lowercase() } else { s }
 }
@@ -304,14 +380,31 @@ fn same(a: &Path, b: &Path) -> bool {
     norm(a) == norm(b) || norm(&full(a)) == norm(&full(b))
 }
 
+/// The game's own folder when `args` hand a Windows program to a runner (umu-run, proton, wine). None for a
+/// folder that holds more than one game: the home folder, one right in it (Downloads), a drive's top.
+fn runner_folder(program: &Path, args: &[String], home: Option<&Path>) -> Option<PathBuf> {
+    let runner = program.file_name()?.to_string_lossy().to_lowercase();
+    if runner != "umu-run" && runner != "proton" && !runner.starts_with("wine") { return None }
+    let dir = args.iter().map(Path::new).find(|a| a.has_root() && a.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))?.parent()?;
+    let depth = |p: &Path| p.components().filter(|c| matches!(c, std::path::Component::Normal(_))).count();
+    let homes = home.map(|h| vec![h.to_path_buf(), full(h)]).unwrap_or_default();
+    let own = match homes.iter().find_map(|h| dir.strip_prefix(h).ok()) { Some(rest) => depth(rest) >= 2, None => depth(dir) >= 4 };
+    own.then(|| dir.to_path_buf())
+}
+
 pub fn start(spec: &LaunchSpec) -> Result<RunHandle> {
     let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &spec.env);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // learning follows the game's folder too, so a launcher handing over to the game keeps it running
     let watch = spec.watch.clone().or_else(|| spec.learn.then(|| spec.program.parent().map(|p| p.to_path_buf())).flatten()).filter(|d| d.is_dir());
-    let sys = watch.as_ref().and_then(|_| System::new().ok());
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let folder = if watch.is_none() { runner_folder(&spec.program, &spec.args, home.as_deref()) } else { None };
+    let followed = watch.as_ref().or(folder.as_ref());
+    let target = followed.map(|d| Target::new(&spec.program, &spec.args, &spec.env, d));
+    let sys = followed.filter(|_| !crate::host::in_flatpak()).and_then(|_| System::new().ok());
+    let watched = watch.is_some();
     let learn = spec.learn.then(|| spec.program.clone());
-    Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, sys, seen: None, pids: Vec::new(), launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false })
+    Ok(RunHandle { child: cmd.spawn()?, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false })
 }
 
 impl RunHandle {
@@ -328,18 +421,74 @@ impl RunHandle {
         self.started.elapsed()
     }
 
+    /// Counts the play from now: for a game that showed up after its start had been given up on.
+    pub fn restart_clock(&mut self) {
+        self.started = Instant::now();
+    }
+
+    /// Looks for the game's processes. `fresh`: ask now, also where asking is costly.
+    fn look(&mut self, fresh: bool) {
+        let Some(dir) = self.watch.clone().or_else(|| self.folder.clone()) else { return };
+        let Some(target) = self.target.as_ref() else { return };
+        if target.steam.as_deref().is_some_and(|id| self.seen.is_none() && crate::follow::steam_downloading(&dir, id)) { self.preparing = Some(Instant::now()) }
+        if cfg!(windows) {
+            let Some(sys) = self.sys.as_mut() else { return };
+            if self.names.is_none() { self.names = Some(programs_in(&dir)) }
+            self.pids = pids_in_named(sys, &dir, self.names.as_deref().unwrap_or(&[]));
+            self.pids.retain(|p| *p != std::process::id());
+            return;
+        }
+        let mut found = Vec::new();
+        let mut preparing = false;
+        let mut sort = |p: &Proc, launcher: &mut bool| {
+            if p.pid == std::process::id() { return }
+            let environ = || std::fs::read(format!("/proc/{}/environ", p.pid)).ok().and_then(|b| crate::follow::env_app_id(&b));
+            match target.role(p, environ) {
+                Role::Game => found.push(p.pid),
+                Role::Preparing => {
+                    preparing = true;
+                    if p.exe.as_deref().is_some_and(|e| e.to_string_lossy().to_lowercase().contains("launcher")) { *launcher = true }
+                }
+                Role::Other => {}
+            }
+        };
+        if crate::host::in_flatpak() {
+            if !fresh && self.looked.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { return }
+            self.looked = Some(Instant::now());
+            // no list from the host: nothing is known, so nothing is signalled and nothing ends
+            let Some(text) = host_ps() else { if fresh { self.pids.clear() } return };
+            // the environment of a host program can't be read from here
+            for p in parse_ps(&text, crate::store::unix_now()) { sort(&p, &mut self.launcher_seen) }
+        } else {
+            let Some(sys) = self.sys.as_mut() else { return };
+            sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always));
+            for (pid, pr) in sys.processes() {
+                // Linux lists a program's threads too
+                if pr.thread_kind().is_some() { continue }
+                let p = Proc { pid: pid.as_u32(), start: pr.start_time() as i64, exe: pr.exe().map(|e| e.to_path_buf()), cmd: pr.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect(), line: None };
+                sort(&p, &mut self.launcher_seen);
+            }
+        }
+        self.pids = found;
+        if preparing { self.preparing = Some(Instant::now()) }
+    }
+
     /// Some once the game has ended. For a store-started game that is when its own process is gone
-    /// (or never came within START_GRACE), not when the store's link helper exits.
+    /// (or never came within the grace time), not when the store's link helper exits.
     pub fn try_wait(&mut self) -> Option<ExitStatus> {
         let exited = self.child.try_wait().ok().flatten();
         if exited.is_some() { self.handed_over = true }
-        let (Some(dir), Some(sys)) = (self.watch.clone(), self.sys.as_mut()) else { return exited };
-        self.pids = pids_in(sys, &dir);
+        if self.forced { return Some(exited.unwrap_or_else(finished)) }
+        if self.watch.is_none() { return exited }
+        self.look(false);
+        // a link's opener can be the store's client itself, which stays: its end says nothing about the game
+        let exited = exited.or_else(|| self.target.as_ref().is_some_and(|t| t.link).then(finished));
         if let Some(started) = self.learn.clone() {
             let mut now: Vec<(PathBuf, Vec<String>)> = Vec::new();
             for pid in &self.pids {
-                let Some(p) = sys.process(Pid::from_u32(*pid)) else { continue };
-                let Some(exe) = p.exe() else { continue };
+                let Some(p) = self.sys.as_ref().and_then(|s| s.process(Pid::from_u32(*pid))) else { continue };
+                // Wine's own loader is not the game's program
+                let Some(exe) = p.exe().filter(|e| !is_wine(e)) else { continue };
                 if exe.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false) { self.launcher_seen = true }
                 if same(exe, &started) || helper(&exe.file_stem().unwrap_or_default().to_string_lossy()) { continue }
                 let args: Vec<String> = p.cmd().iter().skip(1).map(|a| a.to_string_lossy().to_string()).collect();
@@ -355,7 +504,7 @@ impl RunHandle {
         match (exited, self.seen) {
             (None, _) => None,
             (Some(st), Some(_)) => Some(st),
-            (Some(st), None) => (self.started.elapsed() >= START_GRACE || self.quit_asked.is_some()).then_some(st),
+            (Some(st), None) => gave_up(self.started.elapsed(), self.preparing.map(|t| t.elapsed()), self.target.as_ref().is_some_and(|t| t.store), self.quit_asked.is_some()).then_some(st),
         }
     }
 
@@ -371,7 +520,7 @@ impl RunHandle {
 
     /// True when what ended was a store-started game whose own program was never seen: it did not start.
     pub fn never_started(&self) -> bool {
-        self.watch.is_some() && self.seen.is_none()
+        self.watched && self.seen.is_none()
     }
 
     /// True while a store-started game hasn't shown its own process yet.
@@ -379,28 +528,36 @@ impl RunHandle {
         self.watch.is_some() && self.seen.is_none()
     }
 
-    fn targets(&self) -> Vec<u32> {
-        if self.pids.is_empty() { vec![self.child.id()] } else { self.pids.clone() }
+    /// What was started is ours to signal: not a store's link opener or client, and still running.
+    fn own_child(&mut self) -> bool {
+        !self.target.as_ref().is_some_and(|t| t.link) && matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Asks the game to close so it can save. Does not kill anything.
+    /// What was started has ended and no program from the game's folder ever ran (a few seconds are
+    /// given for one to appear). For a program started directly, that is the end of it.
+    pub fn gone_early(&self) -> bool {
+        self.handed_over && self.seen.is_none() && self.started.elapsed() >= GONE_AFTER
+    }
+
+    /// What was started has ended (the game itself may still run from its folder).
+    pub fn handed_over(&self) -> bool {
+        self.handed_over
+    }
+
+    pub fn quit_was_asked(&self) -> bool {
+        self.quit_asked.is_some()
+    }
+
+    /// Asks the game to close so it can save. Does not kill anything. Only the game's processes, looked
+    /// up again right now, are signalled; without any, only a program Obsydyn started itself.
     pub fn request_quit(&mut self) -> Result<()> {
         self.quit_asked.get_or_insert_with(Instant::now);
-        for pid in self.targets() {
-            let pid = pid.to_string();
-            #[cfg(windows)]
-            let mut c = {
-                let mut c = Command::new("taskkill");
-                c.args(["/PID", &pid]);
-                c
-            };
-            #[cfg(not(windows))]
-            let mut c = {
-                let mut c = crate::host::command("kill");
-                c.args(["-TERM", &pid]);
-                c
-            };
-            c.stdout(Stdio::null()).stderr(Stdio::null()).status()?;
+        self.look(true);
+        if !self.pids.is_empty() {
+            for pid in self.pids.clone() { signal(pid, false, false)? }
+        } else if self.own_child() {
+            // flatpak-spawn passes the request on to the host program
+            signal(self.child.id(), false, true)?;
         }
         Ok(())
     }
@@ -411,21 +568,69 @@ impl RunHandle {
     }
 
     pub fn force_kill(&mut self) -> Result<()> {
-        if let Some(sys) = self.sys.as_ref() {
-            for pid in &self.pids {
-                if let Some(p) = sys.process(Pid::from_u32(*pid)) { p.kill(); }
-            }
+        self.look(true);
+        for pid in self.pids.clone() {
+            if crate::host::in_flatpak() { signal(pid, true, false)? }
+            else if let Some(p) = self.sys.as_ref().and_then(|s| s.process(Pid::from_u32(pid))) { p.kill(); }
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if self.own_child() {
+            // a kill is not passed on by flatpak-spawn: ask the host program to end first
+            if crate::host::in_flatpak() { signal(self.child.id(), false, true)?; std::thread::sleep(Duration::from_millis(300)) }
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
         // the game's own processes are gone: don't wait for them again
         self.watch = None;
+        self.forced = true;
         Ok(())
     }
 }
 
+/// The status of a run that is over although no program of ours says so.
+fn finished() -> ExitStatus {
+    #[cfg(windows)]
+    use std::os::windows::process::ExitStatusExt;
+    #[cfg(not(windows))]
+    use std::os::unix::process::ExitStatusExt;
+    ExitStatus::from_raw(0)
+}
+
+/// Sends a polite or a forced end to one process. `local`: a process of our own side (in a Flatpak the
+/// game's processes live on the host, the program we started in the sandbox).
+fn signal(pid: u32, force: bool, local: bool) -> Result<()> {
+    let pid = pid.to_string();
+    #[cfg(windows)]
+    let mut c = {
+        let _ = local;
+        let mut c = Command::new("taskkill");
+        if force { c.arg("/F"); }
+        c.args(["/PID", &pid]);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut c = {
+        let mut c = if local { std::process::Command::new("kill") } else { crate::host::command("kill") };
+        c.args([if force { "-KILL" } else { "-TERM" }, &pid]);
+        c
+    };
+    c.stdout(Stdio::null()).stderr(Stdio::null()).status()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn quitting_a_game_run_through_proton_looks_only_in_its_own_folder() {
+        let home = Some(Path::new("/home/player"));
+        let of = |runner: &str, exe: &str| runner_folder(Path::new(runner), &["waitforexitandrun".into(), exe.into()], home).map(|p| p.to_string_lossy().into_owned());
+        assert_eq!(of("/usr/bin/umu-run", "/home/player/Games/Storm/storm.exe").as_deref(), Some("/home/player/Games/Storm"));
+        assert_eq!(of("/x/proton", "/run/media/player/SD/Storm/Storm.EXE").as_deref(), Some("/run/media/player/SD/Storm"));
+        assert_eq!(of("/usr/bin/umu-run", "/home/player/Downloads/storm.exe"), None);
+        assert_eq!(of("/usr/bin/umu-run", "/home/player/storm.exe"), None);
+        assert_eq!(of("/usr/bin/wine", "/run/media/player/storm.exe"), None);
+        assert_eq!(of("/usr/bin/lutris", "/home/player/Games/Storm/storm.exe"), None, "not a runner");
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_launcher_handing_over_teaches_the_real_start() {
@@ -550,12 +755,30 @@ mod tests {
     #[test]
     fn helpers_and_secrets_are_told_apart() {
         for n in ["TmForeverLauncher", "UnityCrashHandler64", "DivineKnockoutEAC", "vc_redist.x64", "steamwebhelper", "kartrecomp-setup"] { assert!(super::helper(n), "{n}") }
-        for n in ["TmForever", "Cities", "wonder", "KSP_x64"] { assert!(!super::helper(n), "{n}") }
+        for n in ["gamelaunchhelper", "unins000", "EasyAntiCheat_EOS_Setup", "CrashReportClient", "steam", "TLauncher", "fortnitelauncher"] { assert!(super::helper(n), "{n}") }
+        for n in ["TmForever", "Cities", "wonder", "KSP_x64", "SteamWorldDig", "SteamWorld Heist", "CrashBandicoot", "Crash Bandicoot 4", "Peacemaker", "BeachBuggy", "Builder", "hollow_knight"] { assert!(!super::helper(n), "{n}") }
         assert!(super::secret("-AUTH_PASSWORD=abc") && super::secret("--session=1"));
         assert!(!super::secret("--play") && !super::secret("-dx11"));
     }
 
     use super::*;
+
+    #[test]
+    fn programs_and_running_games_in_odd_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Überfahrt (v1) ゲーム");
+        std::fs::create_dir_all(dir.join("bin/win_x64")).unwrap();
+        std::fs::create_dir_all(dir.join("a/b/c/d/e/f")).unwrap();
+        for f in ["bin/win_x64/Haulers2.exe", "Launcher.exe", "unins000.exe", "base.scs", "a/b/c/d/e/f/toodeep.exe", "empty.exe"] { std::fs::write(dir.join(f), b"").unwrap(); }
+        let mut got = programs_in(&dir);
+        got.sort();
+        assert_eq!(got, vec!["empty.exe".to_string(), "haulers2.exe".to_string()]);
+        assert!(programs_in(&dir.join("not there")).is_empty());
+        let proc = |pid, exe: PathBuf| Proc { pid, start: 10, exe: Some(exe), ..Default::default() };
+        let procs = [proc(1, dir.join("bin/win_x64/Haulers2.exe")), proc(2, t.path().join("Überfahrt (v1) ゲーム 2/other.exe"))];
+        let found = match_games(&procs, &[("g".into(), dir.clone()), ("none".into(), t.path().join("Empty"))]);
+        assert_eq!(found.into_keys().collect::<Vec<_>>(), vec!["g".to_string()]);
+    }
     use std::thread::sleep;
 
     fn sleeper() -> LaunchSpec {
@@ -632,6 +855,16 @@ mod tests {
     }
 
     #[test]
+    fn the_programs_of_a_game_folder_are_found_without_generic_helpers() {
+        let t = tempfile::tempdir().unwrap();
+        let w = t.path().join("Binaries").join("Win64");
+        std::fs::create_dir_all(w.join("EasyAntiCheat")).unwrap();
+        for f in ["RocketLeague.exe", "Launcher.exe", "EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"] { std::fs::write(w.join(f), "").unwrap() }
+        std::fs::write(t.path().join("readme.txt"), "").unwrap();
+        assert_eq!(programs_in(t.path()), vec!["rocketleague.exe".to_string()]);
+    }
+
+    #[test]
     fn a_store_game_counts_as_running_only_once_its_process_is_seen() {
         // the link helper exits at once and no program ever runs from the watched folder
         let t = tempfile::tempdir().unwrap();
@@ -650,5 +883,28 @@ mod tests {
     fn a_missing_program_is_an_error_not_a_panic() {
         let spec = LaunchSpec { program: "definitely-not-a-real-program-xyz".into(), ..Default::default() };
         assert!(start(&spec).is_err());
+    }
+}
+
+#[cfg(test)]
+mod direct_start_tests {
+    use super::*;
+
+    /// A program started from its folder that is gone at once: ended after a moment, not after the
+    /// long wait a store's link gets.
+    #[test]
+    fn a_direct_start_that_quits_at_once_is_over() {
+        let t = tempfile::tempdir().unwrap();
+        let (program, args) = if cfg!(windows) { ("cmd", vec!["/c", "exit", "0"]) } else { ("true", vec![]) };
+        let spec = LaunchSpec { program: program.into(), args: args.into_iter().map(String::from).collect(), watch: Some(t.path().into()), ..Default::default() };
+        let mut h = start(&spec).unwrap();
+        // on a busy PC the program may take a while to be gone
+        let t0 = Instant::now();
+        while !(h.try_wait().is_none() && h.handed_over() && h.gone_early()) && t0.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(h.try_wait().is_none(), "a store start would still be waiting");
+        assert!(h.handed_over() && h.gone_early());
+        assert!(!h.quit_was_asked());
     }
 }

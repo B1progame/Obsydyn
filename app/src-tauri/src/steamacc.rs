@@ -192,6 +192,14 @@ fn registry_vdf() -> Option<PathBuf> {
 
 const REG_PATH: [&str; 5] = ["Registry", "HKCU", "Software", "Valve", "Steam"];
 
+/// The Steam game running right now (0: none).
+pub fn running_app() -> u64 {
+    #[cfg(windows)]
+    { return reg(&["query", r"HKCU\Software\Valve\Steam", "/v", "RunningAppID"]).and_then(|o| parse_reg_value(&o, "RunningAppID")).and_then(|v| parse_dword(&v)).unwrap_or(0) }
+    #[cfg(not(windows))]
+    { registry_vdf().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| parse_vdf(&t).path(&["Registry", "HKCU", "Software", "Valve", "Steam", "RunningAppID"])?.text()?.parse().ok()).unwrap_or(0) }
+}
+
 /// The 32-bit account id Steam is signed in as right now (0 or None: nobody).
 pub fn active_user() -> Option<u64> {
     #[cfg(windows)]
@@ -203,12 +211,8 @@ pub fn active_user() -> Option<u64> {
     }
 }
 
-fn steam_running() -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let Ok(mut s) = System::new() else { return false };
-    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    let name = if cfg!(windows) { "steam.exe" } else { "steam" };
-    s.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
+pub(crate) fn steam_running() -> bool {
+    obsydyn_core::host::program_running(&[if cfg!(windows) { "steam.exe" } else { "steam" }])
 }
 
 /// What has to happen before a game of this account can start.

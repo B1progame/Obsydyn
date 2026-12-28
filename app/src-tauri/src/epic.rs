@@ -91,6 +91,22 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Seconds per game as Epic counted them (artifact id = the app name), from the library service the
+/// Epic launcher and Playnite use. A failed renewal does not sign out here (the PC may just be offline).
+pub fn playtime(p: &Path) -> Result<Vec<(String, u64)>, String> {
+    let mut s = load(p).ok_or("Not signed in to Epic")?;
+    if now() >= s.expires { s = token(&[("grant_type", "refresh_token"), ("refresh_token", &s.refresh), ("token_type", "eg1")], p)?; }
+    if !s.account.bytes().all(|b| b.is_ascii_alphanumeric()) { return Err("Not signed in to Epic".into()) }
+    let url = format!("https://library-service.live.use1a.on.epicgames.com/library/api/public/playtime/account/{}/all", s.account);
+    let v: Value = ureq::get(&url).set("Authorization", &format!("bearer {}", s.access)).set("User-Agent", AGENT).timeout(std::time::Duration::from_secs(10))
+        .call().map_err(|_| "Epic did not answer".to_string())?.into_json().map_err(|e| e.to_string())?;
+    Ok(times(&v))
+}
+
+fn times(v: &Value) -> Vec<(String, u64)> {
+    v.as_array().into_iter().flatten().filter_map(|g| Some((g["artifactId"].as_str()?.to_string(), g["totalTime"].as_u64().filter(|t| *t > 0)?))).collect()
+}
+
 fn graphql(q: &str, vars: Value, auth: Option<&str>) -> Result<Value, String> {
     let mut r = ureq::post(GRAPHQL).set("User-Agent", AGENT).timeout(std::time::Duration::from_secs(15));
     if let Some(a) = auth { r = r.set("Authorization", &format!("bearer {a}")) }
@@ -101,7 +117,7 @@ const LIST: &str = "query Achievement($SandboxId: String!, $Locale: String!) { A
 const MINE: &str = "query playerProfileAchievementsByProductId($EpicAccountId: String!, $ProductId: String!) { PlayerProfile { playerProfile(epicAccountId: $EpicAccountId) { productAchievements(productId: $ProductId) { ... on PlayerProductAchievementsResponseSuccess { data { playerAchievements { playerAchievement { achievementName unlocked unlockDate } } } } } } } }";
 
 /// One game's achievements: its list (public) and, signed in, which ones were earned.
-fn game(id: &str, ns: &str, locale: &str, s: &Saved) -> Option<GameTrophies> {
+fn game(id: &str, ns: &str, locale: &str, s: Option<&Saved>) -> Option<GameTrophies> {
     let v = graphql(LIST, json!({ "SandboxId": ns, "Locale": locale }), None).ok()?;
     let rec = &v["data"]["Achievement"]["productAchievementsRecordBySandbox"];
     let product = rec["productId"].as_str()?;
@@ -121,7 +137,7 @@ fn game(id: &str, ns: &str, locale: &str, s: &Saved) -> Option<GameTrophies> {
         }
     }).collect();
     if list.is_empty() { return None }
-    if let Ok(m) = graphql(MINE, json!({ "EpicAccountId": s.account, "ProductId": product }), Some(&s.access)) {
+    if let Some(Ok(m)) = s.map(|s| graphql(MINE, json!({ "EpicAccountId": s.account, "ProductId": product }), Some(&s.access))) {
         for w in m["data"]["PlayerProfile"]["playerProfile"]["productAchievements"]["data"]["playerAchievements"].as_array().into_iter().flatten() {
             let a = &w["playerAchievement"];
             if !a["unlocked"].as_bool().unwrap_or(false) { continue }
@@ -129,7 +145,7 @@ fn game(id: &str, ns: &str, locale: &str, s: &Saved) -> Option<GameTrophies> {
             if let Some(t) = list.iter_mut().find(|t| Some(t.id.as_str()) == a["achievementName"].as_str()) { t.earned = Some(when) }
         }
     }
-    Some(GameTrophies { game: id.into(), appid: ns.into(), list, source: "epic".into(), title: String::new(), image: String::new(), rarity })
+    Some(GameTrophies { game: id.into(), appid: ns.into(), list, source: if s.is_some() { "epic" } else { "online" }.into(), title: String::new(), image: String::new(), rarity })
 }
 
 /// A game's namespace from Legendary's game info (Heroic uses Legendary), for games known only by
@@ -148,21 +164,28 @@ fn namespace(app: &str) -> Option<String> {
 /// The achievements of the library's Epic games, given as (game id, Epic namespace, or "app:" and the
 /// app name when the namespace is not known).
 pub fn trophies(p: &Path, games: &[(String, String)], locale: &str) -> Result<Vec<GameTrophies>, String> {
-    let s = session(p)?;
+    // signed in: the earned ones too; not signed in: the public list only (shown as "not tracked")
+    let s = session(p).ok();
     let mut seen = std::collections::HashSet::new();
     Ok(games.iter()
         .filter_map(|(id, ns)| match ns.strip_prefix("app:") { Some(app) => namespace(app).map(|n| (id, n)), None => Some((id, ns.clone())) })
         .filter(|(_, ns)| !ns.is_empty() && seen.insert(ns.clone()))
-        .filter_map(|(id, ns)| game(id, &ns, locale, &s)).collect())
+        .filter_map(|(id, ns)| game(id, &ns, locale, s.as_ref())).collect())
 }
 
 #[cfg(test)]
 mod tests {
     /// Reaches Epic: run with `cargo test epic -- --ignored`.
     #[test]
+    fn reads_epics_play_time_list() {
+        let v = serde_json::json!([{ "artifactId": "Sugar", "totalTime": 795600 }, { "artifactId": "x", "totalTime": 0 }, { "bad": 1 }]);
+        assert_eq!(super::times(&v), vec![("Sugar".to_string(), 795600)]);
+    }
+
+    #[test]
     #[ignore]
     fn reads_a_public_achievement_list() {
-        let g = super::game("x", "9773aa1aa54f4f7b80e44bef04986cea", "en-US", &super::Saved::default()).expect("Among Us has achievements");
+        let g = super::game("x", "9773aa1aa54f4f7b80e44bef04986cea", "en-US", None).expect("Among Us has achievements");
         assert!(g.list.len() > 50 && !g.list[0].name.is_empty() && !g.rarity.is_empty());
         assert!(g.list.iter().all(|t| t.earned.is_none()));
     }

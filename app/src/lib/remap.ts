@@ -56,3 +56,11 @@ export function pressedMapped(pad: Gamepad, map: number[]): boolean[] {
 }
 /** Back to the profile's layout for this game. */
 export const removeOwn = (id: string) => setP(gameKey(id), '')
+
+// ---- before a loaded file replaces a layout, the old one is kept so it can be put back ----
+export const backupKey = (scope: string) => (scope ? 'remapbak:' + scope : 'remapbak')
+/** The stored text as it was, wrapped so that "there was none" can be put back too. */
+export const backupText = (stored: string) => JSON.stringify({ was: stored })
+export function readBackup(text: string): string | null {
+  try { const v = JSON.parse(text); return typeof v?.was === 'string' ? v.was : null } catch { return null }
+}

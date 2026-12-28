@@ -96,6 +96,22 @@ Object.assign(SC,{
 });
 
 const cache = new Map<string, string>()
+
+// Drawing one costs several milliseconds: a long grid draws them a few at a time, between frames.
+const waiting: (() => void)[] = []
+function draw() {
+  const until = performance.now() + 8
+  do waiting.shift()?.(); while (waiting.length && performance.now() < until)
+  if (waiting.length) setTimeout(draw, 16)
+}
+/** `artUrl` without holding up the screen: at once when drawn before, else soon. Returns how to give up. */
+export function artSoon(scene: Scene, pal: Pal, seed: number, done: (url: string) => void): () => void {
+  const hit = cache.get(scene + pal.join('') + seed + 'tile')
+  if (hit) { done(hit); return () => {} }
+  const job = () => done(artUrl(scene, pal, seed))
+  if (waiting.push(job) === 1) setTimeout(draw, 0)
+  return () => { const i = waiting.indexOf(job); if (i >= 0) waiting.splice(i, 1) }
+}
 /** size: 'tile' for small covers, 'full' for wallpapers and heroes */
 export function artUrl(scene: Scene, pal: Pal, seed: number, size: 'tile' | 'full' = 'tile'): string {
   const key = scene + pal.join('') + seed + size

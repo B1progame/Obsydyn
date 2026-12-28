@@ -2,9 +2,9 @@
   // Full cards: controller lost, game crashed, sign-in expired.
   import Icon from './Icon.svelte'
   import Sheet from './Sheet.svelte'
-  import { app, closeOv, openOv, byId, playGame, toast, setP } from './state.svelte'
+  import { app, closeOv, openOv, byId, playGame, playOtherWay, toast, setP } from './state.svelte'
   import { backHandlers } from './nav'
-  import { tf } from './lang.svelte'
+  import { tf, tr, raw } from './lang.svelte'
   import { getPads } from './padsrc.svelte'
   let { kind }: { kind: 'padoff' | 'crash' | 'signin' | 'btmode' } = $props()
   const g = $derived(app.crash ? byId(app.crash.id) : undefined)
@@ -14,6 +14,8 @@
   const code = 'KR7-4PQ2'
   const svc = $derived(app.signin || 'Epic Games')
   $effect(() => { backHandlers[kind] = () => closeOv(kind); return () => { delete backHandlers[kind] } })
+  // the game has ended meanwhile: there is nothing left to go on with
+  $effect(() => { if (kind === 'padoff' && !app.running.length) { app.padOff = false; closeOv('padoff') } })
   $effect(() => {
     if (kind !== 'padoff') return
     // a pad of either source: the web view's event or the native reader's 'obs-pads'
@@ -45,7 +47,7 @@
     {/snippet}
   </Sheet>
 {:else if kind === 'crash'}
-  <Sheet tone="warn" eyebrow={app.crash?.notStarted ? 'Game did not start' : 'Game stopped'} title={app.crash?.notStarted ? tf('{0} did not start', app.crash.title) : `${app.crash?.title ?? 'The game'} stopped`} sub={app.crash?.notStarted ? tf('{0} was asked to start it; check the {1}.', storeWord(app.crash.store), launcherWord(app.crash.store)) : 'It closed a few seconds after starting. Your saves are safe; the backup from before this start is kept.'} z={88}>
+  <Sheet tone="warn" eyebrow={app.crash?.notStarted ? 'Game did not start' : 'Game stopped'} title={app.crash?.notStarted ? tf('{0} did not start', app.crash.title) : tf('{0} stopped', app.crash?.title ? raw(app.crash.title) : tr('The game'))} sub={app.crash?.notStarted ? tf('{0} was asked to start it; check the {1}.', storeWord(app.crash.store), launcherWord(app.crash.store)) : 'It closed a few seconds after starting. Your saves are safe; the backup from before this start is kept.'} z={88}>
     {#snippet mark()}<Icon name="x" size={54} />{/snippet}
     <details class="more lg-inset">
       <summary data-f><Icon name="book" size={22} />Details<Icon name="down" size={20} /></summary>
@@ -55,6 +57,8 @@
     </details>
     {#snippet actions()}
       <button class="lg-pill pri" data-f data-default onclick={() => { closeOv('crash'); if (g) playGame(g) }}><Icon name="refresh" size={24} />Try again</button>
+      {#if g?.source === 'steam' && app.crash?.direct}<button class="lg-pill" data-f onclick={() => { closeOv('crash'); if (g) playOtherWay(g, 'with') }}>{tr('With Steam')}</button>
+      {:else if g?.source === 'steam'}<button class="lg-pill" data-f onclick={() => { closeOv('crash'); if (g) playOtherWay(g, 'without') }}>{tr('Without Steam')}</button>{/if}
       <button class="lg-pill" data-f onclick={() => closeOv('crash')}>Close</button>
     {/snippet}
   </Sheet>

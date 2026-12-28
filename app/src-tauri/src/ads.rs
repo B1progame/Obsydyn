@@ -3,6 +3,8 @@
 //! - Network requests are matched against filter lists with Brave's `adblock` engine and cancelled
 //!   inside WebView2 (`WebResourceRequested`). The lists are downloaded on first use into the data
 //!   folder and never shipped with Obsydyn.
+//! - On Linux (WebKitGTK) the same lists are turned into WebKit's content-blocking rules, compiled once
+//!   by WebKit itself and kept in the data folder.
 //! - Page-specific element hiding from the same lists is added as a style sheet after navigation.
 //! - YouTube's ads come from the same host as the video, so a small script of our own removes the ad
 //!   data from the player's answers (and skips what still gets through).
@@ -231,9 +233,111 @@ pub fn attach(w: &tauri::WebviewWindow, engine: Arc<Engine>) {
     });
 }
 
-/// Linux (WebKitGTK): only the page-level parts work (element hiding, YouTube); network blocking would
-/// need WebKit content-filter rules and is not done yet.
-#[cfg(not(windows))]
+/// WebKit takes at most 150 000 rules in one filter: block rules are cut into parts of this size.
+#[cfg(any(target_os = "linux", test))]
+const PART: usize = 50_000;
+
+/// The lists' network rules as WebKit content-blocking JSON, in parts. Exceptions and "a page itself is never
+/// blocked" (as `should_block`) go at the end of every part, since they only reach the rules of their own filter.
+/// Element hiding is left to `cosmetic_script`.
+#[cfg(any(target_os = "linux", test))]
+pub fn webkit_rules(texts: &[String]) -> Vec<String> {
+    use adblock::content_blocking::CbType;
+    let mut set = FilterSet::new(true);
+    for t in texts { set.add_filter_list(t.clone(), ParseOptions::default()); }
+    let Ok((rules, _)) = set.into_content_blocking() else { return vec![] };
+    let (mut block, mut keep) = (Vec::new(), Vec::new());
+    for r in rules {
+        let to = match r.action.typ { CbType::Block => &mut block, CbType::IgnorePreviousRules => &mut keep, _ => continue };
+        if let Ok(v) = serde_json::to_value(&r) { to.push(v) }
+    }
+    keep.push(serde_json::json!({"action": {"type": "ignore-previous-rules"}, "trigger": {"url-filter": ".*", "resource-type": ["document"]}}));
+    block.chunks(PART).filter_map(|c| serde_json::to_string(&c.iter().chain(keep.iter()).collect::<Vec<_>>()).ok()).collect()
+}
+
+#[cfg(target_os = "linux")]
+pub fn attach(w: &tauri::WebviewWindow, engine: Arc<Engine>) {
+    // the lists this engine was built from
+    let Some(ids) = CACHE.lock().unwrap().as_ref().filter(|(_, e)| Arc::ptr_eq(e, &engine)).map(|(k, _)| k.clone()) else { return };
+    let Ok(d) = dir(w.app_handle()) else { return };
+    webkit::attach(w.clone(), d, ids);
+}
+
+#[cfg(target_os = "linux")]
+mod webkit {
+    use std::ffi::CString;
+    use std::path::{Path, PathBuf};
+    use webkit2gtk::glib::translate::ToGlibPtr;
+    use webkit2gtk::{ffi, gio, glib, WebViewExt};
+
+    /// Which lists, in which state: a new download makes new rules.
+    fn stamp(d: &Path, ids: &str) -> String {
+        ids.split(',').map(|id| {
+            let t = std::fs::metadata(d.join(format!("{id}.txt"))).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |t| t.as_secs());
+            format!("{id}-{t}")
+        }).collect::<Vec<_>>().join("_")
+    }
+
+    pub fn attach(w: tauri::WebviewWindow, d: PathBuf, ids: String) {
+        std::thread::spawn(move || {
+            let all = d.join("webkit");
+            let store = all.join(stamp(&d, &ids));
+            let ready = store.join("parts");
+            let parts: Option<usize> = std::fs::read_to_string(&ready).ok().and_then(|s| s.parse().ok());
+            let json: Vec<String> = if parts.is_some() { vec![] } else {
+                let texts: Vec<String> = ids.split(',').filter_map(|id| std::fs::read_to_string(d.join(format!("{id}.txt"))).ok()).collect();
+                super::webkit_rules(&texts)
+            };
+            let n = parts.unwrap_or(json.len());
+            if n == 0 || std::fs::create_dir_all(&store).is_err() { return }
+            if parts.is_none() {
+                // rules of older downloads go; the other choices of lists are made again when asked for
+                for old in std::fs::read_dir(&all).into_iter().flatten().flatten() { if old.path() != store { let _ = std::fs::remove_dir_all(old.path()); } }
+                let _ = std::fs::write(&ready, n.to_string());
+            }
+            let _ = w.with_webview(move |pw| {
+                let view = pw.inner();
+                let Some(manager) = view.user_content_manager() else { return };
+                let Ok(path) = CString::new(store.to_string_lossy().as_bytes()) else { return };
+                unsafe {
+                    let filters = ffi::webkit_user_content_filter_store_new(path.as_ptr());
+                    for i in 0..n {
+                        let Ok(name) = CString::new(format!("obsydyn-{i}")) else { continue };
+                        let job = Box::into_raw(Box::new(Job { manager: manager.clone(), ready: ready.clone(), compiled: !json.is_empty() })) as glib::ffi::gpointer;
+                        match json.get(i) {
+                            Some(j) => {
+                                let bytes = glib::Bytes::from(j.as_bytes());
+                                ffi::webkit_user_content_filter_store_save(filters, name.as_ptr(), bytes.to_glib_none().0, std::ptr::null_mut(), Some(done), job);
+                            }
+                            None => ffi::webkit_user_content_filter_store_load(filters, name.as_ptr(), std::ptr::null_mut(), Some(done), job),
+                        }
+                    }
+                    // each running job holds its own reference
+                    glib::gobject_ffi::g_object_unref(filters as *mut _);
+                }
+            });
+        });
+    }
+
+    struct Job { manager: webkit2gtk::UserContentManager, ready: PathBuf, compiled: bool }
+
+    /// On the main loop, once a part is compiled or read again: it is switched on for this window.
+    unsafe extern "C" fn done(source: *mut glib::gobject_ffi::GObject, result: *mut gio::ffi::GAsyncResult, data: glib::ffi::gpointer) {
+        let job = Box::from_raw(data as *mut Job);
+        let store = source as *mut ffi::WebKitUserContentFilterStore;
+        let mut error: *mut glib::ffi::GError = std::ptr::null_mut();
+        let filter = if job.compiled { ffi::webkit_user_content_filter_store_save_finish(store, result, &mut error) } else { ffi::webkit_user_content_filter_store_load_finish(store, result, &mut error) };
+        if !error.is_null() {
+            eprintln!("ad block rules: {}", std::ffi::CStr::from_ptr((*error).message).to_string_lossy());
+            glib::ffi::g_error_free(error);
+        }
+        if filter.is_null() { let _ = std::fs::remove_file(&job.ready); return }
+        ffi::webkit_user_content_manager_add_filter(job.manager.to_glib_none().0, filter);
+        ffi::webkit_user_content_filter_unref(filter);
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn attach(_w: &tauri::WebviewWindow, _engine: Arc<Engine>) {}
 
 #[cfg(test)]
@@ -268,6 +372,19 @@ mod tests {
         assert!(s.contains(".banner") && s.contains("display:none!important"));
         assert!(!cosmetic_script(&e, "https://other.com/").contains(".banner"));
         assert!(cosmetic_script(&e, "about:blank").is_empty());
+    }
+
+    #[test]
+    fn webkit_rules_keep_exceptions_and_pages() {
+        let parts = webkit_rules(&["||ads.example.com^\n||tracker.net^$third-party\n@@||ads.example.com/ok.js\n##.sponsored".to_string()]);
+        assert_eq!(parts.len(), 1);
+        let v: Vec<serde_json::Value> = serde_json::from_str(&parts[0]).unwrap();
+        let kinds: Vec<&str> = v.iter().map(|r| r["action"]["type"].as_str().unwrap()).collect();
+        assert_eq!(&kinds[..2], ["block", "block"]);
+        assert!(kinds[2..].iter().all(|k| *k == "ignore-previous-rules") && kinds.len() >= 4);
+        assert_eq!(v.last().unwrap()["trigger"]["resource-type"][0], "document");
+        assert!(v.iter().any(|r| r["trigger"]["load-type"][0] == "third-party"));
+        assert!(webkit_rules(&[]).is_empty());
     }
 
     #[test]

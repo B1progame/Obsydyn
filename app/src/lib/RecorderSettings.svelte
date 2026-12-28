@@ -40,7 +40,7 @@
   }
 </script>
 
-<Row label="Record games in the background" desc="Notes which games you play, from any launcher, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={info?.on ?? gs('recorder') === 'on'} onchange={turn} />
+<Row label="Record games in the background" desc="Notes which games you play and how long programs are used, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={info?.on ?? gs('recorder') === 'on'} onchange={turn} />
 {#if info?.on}
   <Row label="Record for" desc="Plays are written to this profile. Family limits are not changed by this." kind="cycle" value={gs('recorder_for', 'last')} options={FOR} onchange={(v) => { setG('recorder_for', String(v)); load() }} />
   <Row label="Status" kind="info" value={status} />

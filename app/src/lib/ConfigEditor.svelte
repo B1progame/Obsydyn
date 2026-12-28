@@ -6,7 +6,7 @@
   import Entry from './Entry.svelte'
   import { api, type ConfigFile } from './api'
   import { parse, flip, isOn, type Parsed } from './cfgfile'
-  import { toast } from './state.svelte'
+  import { app, toast } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
   let { file, onclose }: { file: ConfigFile; onclose: () => void } = $props()
 
@@ -70,6 +70,7 @@
     </div>
     {#if asText}
       <textarea class="txt" spellcheck="false" data-f value={text} oninput={onText}></textarea>
+      {#if app.input === 'pad'}<div class="lead">{parsed && entries.length ? 'Editing the text itself needs a keyboard. With a controller, use the list of settings.' : 'This file can only be edited with a keyboard. Close leaves it as it is.'}</div>{/if}
     {:else}
       <div class="lead">{entries.length} settings. Changes are written to the file when you save; start the game again to see them.</div>
       {#if entries.length > 12}<input class="find" data-f placeholder="Find a setting" bind:value={filter} />{/if}

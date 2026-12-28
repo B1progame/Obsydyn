@@ -37,27 +37,38 @@ export function resolvePack(pack: string, theme: string): string {
   return ({ winter: 'winter', spring: 'spring', summer: 'summer', autumn: 'autumn', aurora: 'aurora', neon: 'glass', obsidian: 'deep' } as Record<string, string>)[theme] ?? 'aurora'
 }
 
-function impulse(c: AudioContext, secs = 4.2) {
-  // the room's tail is soft noise: built at half the sample rate (the engine resamples it) with the fade worked out every 32 samples, a fraction of the first start's work
-  const rate = c.sampleRate / 2, len = Math.round(rate * secs), b = c.createBuffer(2, len, rate)
+// the room's tail is soft noise. A convolver only takes a buffer at its context's own sample rate, so it
+// is built at that rate; the fade is worked out every 32 samples, a fraction of the first start's work
+export function impulse(c: BaseAudioContext, secs = 4.2) {
+  const rate = c.sampleRate, len = Math.round(rate * secs), b = c.createBuffer(2, len, rate)
   for (let ch = 0; ch < 2; ch++) {
     const d = b.getChannelData(ch); let env = 1
     for (let i = 0; i < len; i++) { if ((i & 31) === 0) env = Math.pow(1 - i / len, 2.6); d[i] = (Math.random() * 2 - 1) * env }
   }
   return b
 }
-function boot() {
+/** Set once the sound engine refused to start or play: the music then stays off instead of failing over and over. */
+let broken = false
+function fail(e: unknown) {
+  broken = true; playing = false; clearInterval(timer)
+  console.warn('Menu music is off:', e)
+}
+function boot(): AudioContext {
   if (ctx) return ctx
-  ctx = new AudioContext()
-  master = ctx.createGain(); master.gain.value = 0
-  const comp = ctx.createDynamicsCompressor()
+  // `ctx` is set only when every node is there, so a half-built room is never used
+  const c = new AudioContext()
+  master = c.createGain(); master.gain.value = 0
+  const comp = c.createDynamicsCompressor()
   // gentle: pads breathing through the old default (-24 dB, fast) made the level pump
   comp.threshold.value = -16; comp.ratio.value = 2.5; comp.knee.value = 18; comp.attack.value = 0.08; comp.release.value = 0.6
-  verb = ctx.createConvolver(); verb.buffer = impulse(ctx)
-  const wet = ctx.createGain(); wet.gain.value = 0.55
-  dry = ctx.createGain(); dry.gain.value = 0.6
-  dry.connect(master); verb.connect(wet); wet.connect(master); master.connect(comp); comp.connect(ctx.destination)
-  return ctx
+  verb = c.createConvolver()
+  // without the reverb the music still plays, only drier
+  try { verb.buffer = impulse(c) } catch (e) { console.warn('No reverb:', e) }
+  const wet = c.createGain(); wet.gain.value = 0.55
+  dry = c.createGain(); dry.gain.value = 0.6
+  dry.connect(master); verb.connect(wet); wet.connect(master); master.connect(comp); comp.connect(c.destination)
+  ctx = c
+  return c
 }
 
 function chord(p: Pack, at: number) {
@@ -146,6 +157,9 @@ function phrase(p: Pack, at: number) {
   }
 }
 function tick() {
+  try { schedule() } catch (e) { fail(e) }
+}
+function schedule() {
   if (!ctx || !playing) return
   const p = PACKS[packName]; if (!p) return
   const now = ctx.currentTime
@@ -162,6 +176,10 @@ export function setMusic(pack: string, volume: number, allowed: boolean) {
     if (ctx && playing) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => { if (want <= 0) { playing = false; clearInterval(timer); amb?.stop(); amb = null } }, 2500) }
     return
   }
+  if (broken) return
+  try { start(pack) } catch (e) { fail(e) }
+}
+function start(pack: string) {
   const c = boot()
   if (c.state === 'suspended') c.resume().catch(() => {})
   const changed = pack !== packName || !playing

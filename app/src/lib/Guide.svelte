@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { LANGS, setLanguage, tr } from './lang.svelte'
+  import PadBtn from './PadBtn.svelte'
+  import HintText from './HintText.svelte'
+  import { LANG_CHOICES, setLanguage, tr } from './lang.svelte'
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
+  import OnlineAccount from './OnlineAccount.svelte'
   import Logo from './Logo.svelte'
   import Row from './Row.svelte'
   import Keys from './Keys.svelte'
-  import { app, closeOv, setG, setP, pv, pbool, gbool, gs, toast, addProfile, chooseProfile, loadGames, rescan } from './state.svelte'
+  import { app, closeOv, openOv, setG, setP, pv, pbool, gbool, gs, toast, addProfile, chooseProfile, loadGames, rescan } from './state.svelte'
   import { THEMES, THEME_IDS } from './theme'
   import { api } from './api'
   import { backHandlers, focusFirst } from './nav'
@@ -17,12 +20,14 @@
   import SetupPc from './SetupPc.svelte'
   import Scene from './SetupScene.svelte'
   import Language from './SetupLanguage.svelte'
+  import { net, watchDevices } from './devices.svelte'
 
   type Step = { id: string; label: string; icon: string; title: string; text: string; tour?: string[] }
   const hasProfile = app.profiles.length > 0
   const all: Step[] = [
     { id: 'welcome', label: 'Welcome', icon: 'gem', title: t('guide.welcome'), text: t('guide.welcome.text') },
     { id: 'language', label: 'Language', icon: 'globe', title: '', text: '' },
+    { id: 'network', label: 'Network', icon: 'wifi', title: 'Connect to the internet', text: 'Needed for updates, stores and friends. A cable connects by itself; for Wi-Fi pick your network and type the password on the on-screen keyboard. You can also do this later.' },
     ...(hasProfile ? [] : [{ id: 'profile', label: 'Profile', icon: 'user', title: 'Who are you?', text: 'Every player has their own saves, look, favourites and play time. You can add more people later.' }]),
     { id: 'family', label: 'Family', icon: 'users', title: 'Your family', text: 'The first profile manages the family: a PIN keeps settings, approvals and extra time with you. Children get a daily time you can change any time.' },
     { id: 'access', label: 'Easy to see', icon: 'eye', title: 'Make it easy to see', text: 'Bigger text, colours that work for colour blindness, and calmer motion. A screen reader such as Narrator or Orca reads the item that is selected. You can change all of this later in Settings, Look.' },
@@ -30,9 +35,11 @@
     { id: 'startup', label: 'Startup', icon: 'power', title: 'How should Obsydyn start?', text: 'These are the settings people usually want first. You can change them later in Settings, Startup.' },
     { id: 'look', label: 'Look', icon: 'palette', title: 'Pick a look', text: 'Choose a theme. It can follow the seasons by itself.' },
     { id: 'tabs', label: 'Tabs', icon: 'home', title: 'Find your way around', text: 'The top bar holds your tabs. Move with the arrow keys or the D-pad, Q and E (or the shoulder buttons) switch tab.', tour: ['tab-home', 'tab-media', 'tab-store'] },
-    { id: 'tools', label: 'Tools', icon: 'sliders', title: 'Search, settings and profile', text: 'Search finds games and settings. The gear opens Settings. Your picture switches player. C or the guide button opens the control center. During a game on Windows, hold Esc for 3 seconds.', tour: ['search', 'settings', 'avatar'] },
+    { id: 'tools', label: 'Tools', icon: 'sliders', title: 'Search, settings and profile', text: 'Search finds games and settings. The gear opens Settings. Your picture switches player. [guide] opens the control center. During a game on Windows, hold Esc for 3 seconds.', tour: ['search', 'settings', 'avatar'] },
     { id: 'library', label: 'Games', icon: 'library', title: 'Bring in your games', text: 'Obsydyn looks for Steam, Epic, Minecraft, PC ports and emulator games, and starts them directly.' },
-    { id: 'done', label: 'Ready', icon: 'check', title: 'You are ready', text: 'Press A or Enter on a game to play. Press O on a game for options. You can run this guide again from Settings, Startup.' },
+    // optional: Next skips it
+    { id: 'online', label: 'Online', icon: 'users', title: 'Friends, if you like', text: 'Link an account to see which friends are online and to chat. You can skip this and do it later in Settings, Accounts.' },
+    { id: 'done', label: 'Ready', icon: 'check', title: 'You are ready', text: 'Press [a] on a game to play. Press [y] on a game for options. You can run this guide again from Settings, Startup.' },
   ]
   // opened from Settings for one part only
   const only = app.guideAt; app.guideAt = ''
@@ -78,11 +85,11 @@
     const sel = st.id === 'profile' && untrack(() => app.input) === 'pad' ? '.rhs [data-f]' : '[data-default]'
     setTimeout(() => focusFirst(sel), 120)
   })
-  onMount(() => () => { alive = false })
+  onMount(() => { const stop = watchDevices(); return () => { alive = false; stop?.() } })
 
   function go(n: number) { dir = n > i ? 'fwd' : 'back'; i = n }
   async function next() {
-    if (s.id === 'profile') { const idx = await addProfile(name.trim() || 'Player', false); await chooseProfile(idx) }
+    if (s.id === 'profile') { const idx = await addProfile(name.trim() || 'Player', false); if (idx < 0) return; await chooseProfile(idx) }
     if (s.id === 'language') await setG('lang', app.lang)
     if (s.id === 'library' && app.games.length === 0) await rescan()
     if (i < steps.length - 1) go(i + 1); else finish()
@@ -103,7 +110,7 @@
 
 {#snippet actions(primary: boolean)}
   <div class="acts">
-    <button class="lg-pill lg-float" class:pri={primary} data-f data-default={s.id === 'library' ? undefined : ''} onclick={next}>{primaryLabel}{#if !last}<Icon name="right" size={22} />{/if}</button>
+    <button class="lg-pill lg-float" class:pri={primary} data-f data-entry data-default={s.id === 'library' ? undefined : ''} onclick={next}>{primaryLabel}{#if !last}<Icon name="right" size={22} />{/if}</button>
   </div>
   <div class="sub">
     {#if i > 0}<button class="qb lg-pill sm quiet" data-f onclick={prev}><Icon name="left" size={20} />{t('back')}</button>{/if}
@@ -122,7 +129,7 @@
         <div class="dl">
           <div class="eyebrow">{tr(s.label)} · {i + 1} / {steps.length}</div>
           <div class="dt">{tr(s.title)}</div>
-          <p class="dp">{tr(s.text)}</p>
+          <p class="dp"><HintText text={s.text} /></p>
         </div>
         <div class="da">
           <button class="lg-pill pri" data-f data-default onclick={next}>{primaryLabel}<Icon name="right" size={22} /></button>
@@ -161,21 +168,26 @@
         <section class="mid {dir}">
           <svg class="okring" viewBox="0 0 120 120" width="150" height="150" aria-hidden="true"><circle cx="60" cy="60" r="54" /><path d="M38 62l16 16 30-34" /></svg>
           <h1 class="h1 big">{tr(s.title)}</h1>
-          <p class="lead">{tr(s.text)}</p>
+          <p class="lead"><HintText text={s.text} /></p>
           {@render actions(true)}
+          <button class="lg-pill" data-f onclick={() => openOv('calib')}>Set up picture (optional)</button>
         </section>
       {/key}
     {:else}
       {#key s.id}
         <section class="two {dir}">
-          <div class="lhs">
+          <div class="lhs" data-col="lhs">
             <div class="ico lg-orb"><Icon name={s.icon} size={34} /></div>
             <h1 class="h1">{tr(s.title)}</h1>
-            <p class="lead">{tr(s.text)}</p>
+            <p class="lead"><HintText text={s.text} /></p>
             {@render actions(s.id !== 'library' || !plain)}
           </div>
-          <div class="rhs scroll" class:center={s.id === 'library'}>
-            {#if s.id === 'profile'}
+          <div class="rhs scroll" data-col="rhs" class:center={s.id === 'library'}>
+            {#if s.id === 'network'}
+            <div class="rows">
+              <Row label={app.offline ? 'Offline mode' : net.online ? 'Connected' : 'No connection'} desc="Networks, passwords and signal" kind="button" value="Wi-Fi and cable" onclick={() => openOv('network')} />
+            </div>
+          {:else if s.id === 'profile'}
               <div class="field lg-field"><TextCaret value={name} placeholder="Your name" /></div>
               <Keys bind:value={name} onenter={next} max={16} />
             {:else if s.id === 'family'}
@@ -193,14 +205,16 @@
               <div class="rows">
                 <Row label="Log in automatically" desc="Opens into the last profile. Profiles with a PIN still ask." kind="toggle" on={gbool('auto_login', true)} onchange={(v) => setG('auto_login', String(!!v))} />
                 <Row label="Start when I sign in" desc="Obsydyn opens when this account signs in" kind="toggle" on={gbool('autostart')} onchange={(v) => autostart(!!v)} />
-                <Row label="Record games in the background" desc="Notes which games you play, from any launcher, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={gs('recorder') === 'on'} onchange={(v) => record(!!v)} />
+                <Row label="Record games in the background" desc="Notes which games you play and how long programs are used, also when Obsydyn is closed. Everything stays on this PC." kind="toggle" on={gs('recorder') === 'on'} onchange={(v) => record(!!v)} />
                 <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={(v) => fullscreen(!!v)} />
                 <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm'], ['fast', 'Fast'], ['off', 'Off']])} onchange={(v) => setG('startup_anim', String(v))} />
-                <Row label="Language" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => { setG('lang', String(v)); setLanguage(String(v)).then(() => (app.lang = String(v))) }} />
+                <Row label="Language" kind="cycle" value={app.lang} options={pairs(LANG_CHOICES)} onchange={(v) => { setG('lang', String(v)); setLanguage(String(v)).then(() => (app.lang = String(v))) }} />
               </div>
             {:else if s.id === 'look'}
               <div class="themes">{#each THEME_IDS as id}<button class="th lg-inset" class:on={pv('theme', 'obsidian') === id} data-f onclick={() => setP('theme', id)} style="--a:{THEMES[id].pal[1]};--b:{THEMES[id].pal[2]};--c:{THEMES[id].pal[3]}"><i></i><span>{THEMES[id].name}</span>{#if pv('theme', 'obsidian') === id}<b><Icon name="check" size={20} /></b>{/if}</button>{/each}</div>
               <Row label="Follow the seasons" kind="toggle" on={pbool('auto_season')} onchange={(v) => setP('auto_season', String(v))} />
+            {:else if s.id === 'online'}
+              <OnlineAccount setup />
             {:else if s.id === 'library'}
               <ul class="srcs">{#each SOURCES as [n, ic]}<li><Icon name={ic} size={26} /><span>{tr(n)}</span></li>{/each}</ul>
               <div class="scanrow">
@@ -214,8 +228,8 @@
     {/if}
 
     <footer class="keys" aria-hidden="true">
-      <span><kbd>{app.input === 'pad' ? 'A' : 'Enter'}</kbd>{t('select')}</span>
-      <span><kbd>{app.input === 'pad' ? 'B' : 'Esc'}</kbd>{t('back')}</span>
+      <span><PadBtn k="a" />{t('select')}</span>
+      <span><PadBtn k="b" />{t('back')}</span>
     </footer>
   {/if}
 
@@ -242,7 +256,6 @@
   /* hints for the main keys */
   .keys { position: absolute; left: 120px; bottom: 56px; display: flex; gap: 36px; font-size: 1.0625rem; color: var(--faint); }
   .keys span { display: flex; align-items: center; gap: 12px; }
-  kbd { font: inherit; font-size: 0.9375rem; font-weight: 650; min-width: 38px; height: 34px; padding: 0 10px; display: grid; place-items: center; border-radius: 17px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.25); color: var(--ink); }
 
   /* centred steps: welcome and ready */
   .mid { position: absolute; inset: 150px 0 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 26px; }

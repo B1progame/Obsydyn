@@ -1,7 +1,13 @@
 // The app's language. English is written in the pages themselves; every other language is one file in
 // src/lang with the English text as the key. The build wraps all visible text in tr() and tf()
 // (tools/translate.js), so a page needs nothing special. Text without a translation stays English.
-export const LANGS: [string, string][] = [['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pt', 'Português'], ['pl', 'Polski']]
+import found from 'virtual:languages'
+import { sound } from './langrules.js'
+import { pickLanguage } from './langpick'
+
+/** How much of each file is done, and whether a native speaker still has to look at it. */
+export const LANG_INFO: Record<string, { name: string; percent: number; machine: boolean }> = Object.fromEntries(found.map(l => [l.id, l]))
+export const LANGS: [string, string][] = [['en', 'English'], ...found.map(l => [l.id, l.name] as [string, string])]
 const files = import.meta.glob<Record<string, string>>('../lang/*.json', { import: 'default' })
 
 type Pattern = { re: RegExp; out: string }
@@ -10,7 +16,9 @@ const seen = new Map<string, string>()
 
 export async function setLanguage(id: string) {
   const load = files[`../lang/${id}.json`]
-  const dict = load ? await load().catch(() => null) : null
+  const all = load ? await load().catch(() => null) : null
+  // an empty text or one with other placeholders than the English is left out: English shows instead
+  const dict = all ? Object.fromEntries(Object.entries(all).filter(([k, v]) => sound(k, v))) : null
   // texts with parts in them, "{0} games found": recognised when they arrive already put together
   const patterns = Object.entries(dict ?? {})
     .filter(([k]) => /\{\d\}/.test(k) && k.replace(/\{\d\}|[^A-Za-z]/g, '').length >= 4)
@@ -45,6 +53,9 @@ export function tr<T>(v: T): T {
 /** A name that must never be translated (an account, a person): `tr` and `tf` pass it through as it is. */
 export const raw = (s: string): string => (s === null || s === undefined ? s : (new String(s) as unknown as string))
 
+/** The list for Settings, with how much of each language is translated. */
+export const LANG_CHOICES: [string, string][] = LANGS.map(([id, name]) => [id, raw(`${name} · ${LANG_INFO[id]?.percent ?? 100}%`)])
+
 export function tf(key: string, ...parts: unknown[]): string {
   const text = cur.dict?.[key] ?? key
   return text.replace(/\{(\d)\}/g, (_, i) => { const p = parts[+i]; return p === null || p === undefined ? '' : String(tr(p)) }).replace(/([^.])\.\.(\s|$)/g, '$1.$2')
@@ -53,4 +64,4 @@ export function tf(key: string, ...parts: unknown[]): string {
 /** For dates and times: the app's language, with the region of this PC when it speaks that language. */
 export const locale = () => (typeof navigator !== 'undefined' && navigator.language.startsWith(cur.id) ? navigator.language : cur.id === 'en' ? 'en-GB' : cur.id)
 /** What a fresh install starts with: the PC's own language when Obsydyn speaks it. */
-export const systemLang = () => { const l = (navigator.language || 'en').slice(0, 2); return LANGS.some(x => x[0] === l) ? l : 'en' }
+export const systemLang = () => pickLanguage(navigator.language || 'en', LANGS.map(x => x[0]))

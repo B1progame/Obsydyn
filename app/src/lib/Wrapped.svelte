@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   // Obsydyn Wrapped: your year in games as a full-screen show. Right or A for the next scene, Left or B for the one
   // before, and the show moves on by itself with a progress bar on top, like stories do. Hold to pause. The top
   // bars jump to a scene. Every scene is full-bleed art of one of your games under a calm headline, with one glass
@@ -348,6 +349,8 @@
     if (!w) return ''
     const dated = tf('Counted from the {0} plays Obsydyn saw in {1}.', w.sessions, year)
     const total = tf('Hours so far, over all the years, as your launchers count them.')
+    // the hours card says itself what is this year and what is all time
+    if (c === 'hours' && w.yearSecs !== undefined) return ''
     const launcher = w.all ? total : w.basis === 'dated' ? dated
       : w.basis === 'all' ? tf('Your launchers keep a total, not dates, so this is all-time.')
       : w.since && w.until ? tf('Your launchers keep totals, not dates. Counted from {0} to {1}, the days Obsydyn saved their totals.', day(w.since), day(w.until))
@@ -440,7 +443,7 @@
   })
   function replay() { sfx('open'); share = null; go(0) }
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-  const hintText = $derived(app.input === 'pad' ? tf('A next. B back. Hold the screen to pause.') : app.input === 'mouse' ? tf('Click for next, click the left edge for back. Hold to pause.') : tf('Right arrow next. Left arrow back.'))
+  const hintText = $derived(app.input === 'pad' ? tf('[a] next. [b] back. Hold the screen to pause.') : app.input === 'mouse' ? tf('Click for next, click the left edge for back. Hold to pause.') : tf('Right arrow next. Left arrow back.'))
   const barName = (_c: CardId, i: number) => tf('Scene {0} of {1}', i + 1, cards.length)
   /** Recording began late: said once, at the start, so the hours that follow are read right. */
   const recNote = $derived(!w || w.all ? '' : w.thin ? (w.recordedSince ? tf('Obsydyn has been noting your plays since {0}. Time before that is only known as a total.', dayYear(w.recordedSince)) : tf('Obsydyn has not recorded any plays yet, so your hours are totals from your launchers.')) : '')
@@ -515,27 +518,35 @@
           <section class="card c-{card}" in:swap={{}} out:swap={{ out: true }}>
             {#if card === 'intro'}
               <div class="introtxt">
-                {#if w.name}<p class="lead rise" style:--i="0">{w.all ? tf('Everything so far, {0}.', w.name) : tf('A look back, {0}.', w.name)}</p>{/if}
+                {#if w.name}<p class="lead rise" style:--i="0">{w.all ? tf('Everything so far, {0}.', raw(w.name)) : tf('A look back, {0}.', raw(w.name))}</p>{/if}
                 <h1 class="giant rise" style:--i="1">{#if w.all}{tf('Your time')}{:else}{tf('Your {0}', year)}{/if}<br />{tf('in games.')}</h1>
                 <p class="facts rise" style:--i="3">{[w.dated && w.sessions ? count(w.sessions, 'session') : '', w.played ? count(w.played, 'game') : '', w.tro.n ? count(w.tro.n, 'trophy') : ''].filter(Boolean).join(' · ') || tf('Your launchers and your trophies.')}</p>
                 {#if recNote}<p class="small rise" style:--i="5">{recNote}</p>{/if}
               </div>
 
             {:else if card === 'hours'}
-              <p class="lead rise" style:--i="0">{w.all || w.basis === 'all' ? tf('In total you have played') : w.since ? tf('Since {0} you played', day(w.since)) : tf('In {0} you played', year)}</p>
-              <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={big.n} still={reduced} /></span><span class="u">{unit(big.kind, big.n)}</span></div>
+              {#if w.yearSecs === undefined}
+                <p class="lead rise" style:--i="0">{w.all || w.basis === 'all' ? tf('In total you have played') : w.since ? tf('Since {0} you played', day(w.since)) : tf('In {0} you played', year)}</p>
+                <div class="num rise" style:--i="1"><span class="n"><WrapOdo value={big.n} still={reduced} /></span><span class="u">{unit(big.kind, big.n)}</span></div>
+              {:else}
+                <div class="pair rise" style:--i="0">
+                  <div><p class="lead">{tf('In {0}', year)}</p><span class="n lg-num">{hrs(w.yearSecs)}</span></div>
+                  <div><p class="lead">{tf('All time')}</p><span class="n lg-num">{hrs(w.allSecs ?? 0)}</span></div>
+                </div>
+                {#if w.yearSince}<p class="small rise" style:--i="2">{tf('{0} is recorded since {1}. Earlier play is only part of the all-time figure.', year, day(w.yearSince))}</p>{/if}
+              {/if}
               <div class="sub">
                 {#if bigSecs >= 86400}<p class="line rise" style:--i="3">{tf('That is {0} without a break.', fmt(days1, 1) + ' ' + tf('days'))}</p>{/if}
                 {#if w.dated}
                   <p class="line dim rise" style:--i="4">{tf('{0}, spread across {1}, {2} on average.', count(w.sessions, 'session'), count(w.days, 'day'), hrs(avgSes))}</p>
                   {#if vsPrev}<p class="chip lg-inset rise" style:--i="5">{vsPrev}</p>{/if}
-                {:else}
+                {:else if w.yearSecs === undefined}
                   <p class="line dim rise" style:--i="4">{tf('Launchers keep a total, not the days you played.')}</p>
                 {/if}
                 {#if w.human}<p class="chip lg-inset rise" style:--i="6">{tf('That is {0}.', humanLine(w.human))}</p>{/if}
               </div>
               {#if w.dated}<div class="lw rise" style:--i="7"><WrapLights {w} {acc} still={reduced} /></div>{/if}
-              {#if w.dated && w.lifetime - w.secs > 5 * 3600 && w.lifetime > w.secs * 1.2}<p class="small rise" style:--i="8">{tf('In total, over all the years, your launchers count {0}.', hrs(w.lifetime))}</p>{/if}
+              {#if w.yearSecs === undefined && w.dated && w.lifetime - w.secs > 5 * 3600 && w.lifetime > w.secs * 1.2}<p class="small rise" style:--i="8">{tf('In total, over all the years, your launchers count {0}.', hrs(w.lifetime))}</p>{/if}
 
             {:else if card === 'human' && w.humanTop[0]}
               <div class="split">
@@ -903,7 +914,7 @@
           </section>
         {/key}
       </div>
-      {#if hint && !last}<p class="hint" transition:fade={{ duration: 500 }}>{hintText}</p>{/if}
+      {#if hint && !last}<p class="hint" transition:fade={{ duration: 500 }}><HintText text={hintText} /></p>{/if}
     </div>
 
     {#if !last}
@@ -1199,4 +1210,7 @@
   :global([data-motion='reduced']) .wr .sheen { display: none; }
   :global([data-motion='reduced']) .wr .bgl, :global([data-motion='reduced']) .wr .fg, :global([data-motion='reduced']) .wr .pic0, :global([data-motion='reduced']) .wr .amb, :global([data-motion='reduced']) .wr .pcs, :global([data-motion='reduced']) .wr .pc { transition: opacity 0.2s; }
   @media (prefers-reduced-motion: reduce) { :global(.wr .rise), .bar, .orb2, .yr, .kb, .medal { animation: none; } .sheen { display: none; } .bgl, .fg, .pic0, .amb, .pcs, .pc { transition: opacity 0.2s; } }
+  .pair { display: flex; justify-content: flex-start; gap: 72px; }
+  .pair > div { display: flex; flex-direction: column; gap: 8px; }
+  .pair .n { font-size: 4.5rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 </style>

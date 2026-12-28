@@ -49,8 +49,15 @@ pub fn newer(a: &str, b: &str) -> bool {
     }
 }
 
+fn is_lite(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["obsydyn-lite", "obsydyn.lite", "obsydyn lite", "obsydyn_lite"].iter().any(|p| n.starts_with(p))
+}
+
 fn asset_for_this_system(name: &str) -> bool {
     let n = name.to_lowercase();
+    // Obsydyn Lite lives in the same releases and must never be taken for this program
+    if is_lite(&n) { return false }
     if cfg!(windows) { n.ends_with("-setup.exe") } else if obsydyn_core::host::in_flatpak() { n.ends_with(".flatpak") } else { n.ends_with(".appimage") }
 }
 
@@ -77,8 +84,21 @@ pub fn channel_allows(channel: &str, version: &str, prerelease: bool) -> bool {
     match channel { "nightly" => true, "beta" => !nightly, _ => !prerelease && !nightly }
 }
 
+/// Whether a release may be offered: its channel allows it and it is not a version that stopped responding.
+pub fn eligible(channel: &str, version: &str, prerelease: bool, bad: &[String]) -> bool {
+    channel_allows(channel, version, prerelease) && !bad.iter().any(|b| b == version)
+}
+
+/// The newest of (version, prerelease) pairs that is newer than `current` and eligible.
+pub fn newest_eligible(list: &[(String, bool)], channel: &str, current: &str, bad: &[String]) -> Option<String> {
+    list.iter().filter(|(v, pre)| eligible(channel, v, *pre, bad) && newer(v, current)).fold(None::<&String>, |best, (v, _)| match best { Some(b) if !newer(v, b) => Some(b), _ => Some(v) }).cloned()
+}
+
 /// The newest release that is newer than this version, or None when this is the newest.
 pub fn check(beta: bool) -> Result<Option<Release>, String> { check_channel(if beta { "beta" } else { "stable" }) }
+
+/// An installer downloaded in the background that waits for a quiet moment or for the app to close.
+pub static READY: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
 
 pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
     let resp = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
@@ -92,13 +112,14 @@ pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
         Err(e) => return Err(format!("GitHub could not be reached: {e}")),
     };
     let mut best: Option<Release> = None;
+    let bad = crate::guard::bad_versions();
     // the notes of every newer release, so skipping versions still shows all that is new
     let mut all: Vec<(String, String)> = Vec::new();
     for r in list.as_array().into_iter().flatten() {
         if r["draft"].as_bool().unwrap_or(false) { continue }
         let pre = r["prerelease"].as_bool().unwrap_or(false);
         let version = r["tag_name"].as_str().unwrap_or_default().trim_start_matches('v').to_string();
-        if !channel_allows(channel, &version, pre) { continue }
+        if !eligible(channel, &version, pre, &bad) { continue }
         if newer(&version, VERSION) { all.push((version.clone(), r["body"].as_str().unwrap_or_default().chars().take(4000).collect())) }
         if !newer(&version, VERSION) || best.as_ref().is_some_and(|b| !newer(&version, &b.version)) { continue }
         let asset = r["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default()));
@@ -114,7 +135,11 @@ pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
             versions: Vec::new(),
         });
     }
-    if let Some(b) = best.as_mut() { combine(b, all) }
+    if let Some(b) = best.as_mut() {
+        combine(b, all);
+        // installed from a .deb or .rpm: nothing Obsydyn could replace itself with, the card opens the release's page
+        if cfg!(target_os = "linux") && !obsydyn_core::host::in_flatpak() && std::env::var_os("APPIMAGE").is_none() { b.download = None }
+    }
     Ok(best)
 }
 
@@ -152,7 +177,7 @@ fn from_github(url: &str) -> bool {
 
 /// A folder only this user can use, for downloaded installers (never a shared /tmp: another account could
 /// plant a file there that would be run as this user).
-fn update_dir() -> Result<PathBuf, String> {
+pub(crate) fn update_dir() -> Result<PathBuf, String> {
     let dir = data_base().ok_or("No folder for the update")?.join("Obsydyn").join("update");
     private_dir(&dir)?;
     Ok(dir)
@@ -262,24 +287,38 @@ fn replace_file(file: &std::path::Path, current: &std::path::Path) -> Result<(),
 
 /// Starts a downloaded installer. Windows: the installer is per user, so it runs without
 /// administrator rights, silently (/S), and starts Obsydyn again (/R). Linux AppImage: the file is replaced.
-pub fn apply(file: &std::path::Path) -> Result<(), String> {
+pub fn apply(file: &std::path::Path) -> Result<(), String> { apply_with(file, true, true) }
+
+/// `restart`: the installer starts Obsydyn again (/R). `note`: guard.rs copies the database and notes the update,
+/// so a bad version can be left again (not for the way back itself).
+pub fn apply_with(file: &std::path::Path, restart: bool, note: bool) -> Result<(), String> {
     // only a file this program downloaded into the private update folder is ever run
     let inside = update_dir().ok().and_then(|d| Some(file.canonicalize().ok()?.starts_with(d.canonicalize().ok()?))).unwrap_or(false);
     if !inside || !file.is_file() { return Err("The update file is missing".into()) }
+    if note { crate::guard::before_update(file) }
     if cfg!(windows) {
         keep_installer(file);
         let mut cmd = std::process::Command::new(file);
-        cmd.args(["/S", "/R"]);
+        cmd.arg("/S");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
+            // Obsydyn starts again by itself once the installer is done. The installer's own /R did not do
+            // that reliably, so a hidden helper waits for the installer and then starts the new Obsydyn.
+            if restart {
+                if let Ok(exe) = std::env::current_exe() {
+                    let line = format!("/C start \"\" /wait \"{}\" /S & start \"\" \"{}\"", file.display(), exe.display());
+                    cmd = std::process::Command::new("cmd");
+                    cmd.raw_arg(line).creation_flags(0x0800_0000 | 0x0000_0008);
+                }
+            }
         }
         return match cmd.spawn() {
             Ok(_) => Ok(()),
             // an older all-users installation can still ask for administrator rights: Windows asks
             #[cfg(windows)]
-            Err(e) if e.raw_os_error() == Some(740) => run_as_admin(file, "/S /R"),
+            Err(e) if e.raw_os_error() == Some(740) => run_as_admin(file, if restart { "/S /R" } else { "/S" }),
             Err(e) => Err(format!("The installer could not start: {e}")),
         };
     }
@@ -305,7 +344,7 @@ pub(crate) fn data_base() -> Option<PathBuf> {
     { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))) }
 }
 
-fn keep_dir() -> Option<PathBuf> { Some(data_base()?.join("Obsydyn").join("installers")) }
+pub(crate) fn keep_dir() -> Option<PathBuf> { Some(data_base()?.join("Obsydyn").join("installers")) }
 
 /// The version a installer file name carries: Obsydyn_0.2.0_x64-setup.exe gives 0.2.0.
 pub fn version_in_name(name: &str) -> Option<String> {
@@ -321,6 +360,21 @@ fn keep_installer(file: &std::path::Path) {
     let mut all: Vec<(String, PathBuf)> = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| Some((version_in_name(&e.file_name().to_string_lossy())?, e.path()))).collect();
     all.sort_by(|a, b| if newer(&a.0, &b.0) { std::cmp::Ordering::Less } else if newer(&b.0, &a.0) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
     for (_, p) in all.into_iter().skip(3) { let _ = std::fs::remove_file(p); }
+}
+
+/// The kept installer of exactly this version.
+pub fn kept_installer(version: &str) -> Option<PathBuf> {
+    let dir = keep_dir()?;
+    std::fs::read_dir(&dir).ok()?.flatten().find(|e| version_in_name(&e.file_name().to_string_lossy()).as_deref() == Some(version)).map(|e| e.path())
+}
+
+/// The download address of this version's installer on the project's releases (any release, pre-releases too).
+pub fn release_installer_url(version: &str) -> Result<String, String> {
+    let v: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases/tags/v{version}"))
+        .set("User-Agent", "Obsydyn-updater").set("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(12)).call().map_err(|e| format!("GitHub could not be reached: {e}"))?.into_json().map_err(|e| e.to_string())?;
+    v["assets"].as_array().into_iter().flatten().find(|a| asset_for_this_system(a["name"].as_str().unwrap_or_default()))
+        .and_then(|a| a["browser_download_url"].as_str()).map(String::from).ok_or_else(|| "no installer for the earlier version".into())
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -384,6 +438,23 @@ pub fn rollback_apply(r: &Rollback) -> Result<(), String> {
     Ok(())
 }
 
+/// Windows: the installer of a downloaded update starts a few seconds after Obsydyn has closed, silently and
+/// without starting Obsydyn again. Elsewhere nothing happens (the update is installed while Obsydyn is open).
+pub fn apply_after_exit(file: &std::path::Path) -> Result<(), String> {
+    let inside = update_dir().ok().and_then(|d| Some(file.canonicalize().ok()?.starts_with(d.canonicalize().ok()?))).unwrap_or(false);
+    if !inside || !file.is_file() { return Err("The update file is missing".into()) }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        crate::guard::before_update(file);
+        keep_installer(file);
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & \"{}\" /S", file.display());
+        return std::process::Command::new("cmd").raw_arg(line).creation_flags(0x0800_0000 | 0x0000_0008).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    #[allow(unreachable_code)]
+    Ok(())
+}
+
 /// Downloads and starts the installer in one go.
 pub fn install(url: &str, progress: impl Fn(f32)) -> Result<(), String> {
     if obsydyn_core::host::in_flatpak() { progress(1.0); return flatpak_update() }
@@ -431,6 +502,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_lite_file_is_never_this_program() {
+        for n in ["Obsydyn-Lite_1.0.0_x64-installer.exe", "Obsydyn.Lite_1.0.0_x64-setup.exe", "Obsydyn-Lite_1.0.0_x86_64.AppImage", "Obsydyn Lite_1.0.0.flatpak"] {
+            assert!(!asset_for_this_system(n), "{n}");
+        }
+        // what Lite's release files are called must also be safe for beta 27, whose updater only looks at the ending
+        for n in ["Obsydyn-Lite_1.0.0_x64-installer.exe", "Obsydyn-Lite_1.0.0_x86_64.AppImage.tar.gz", "Obsydyn-Lite_1.0.0.lite-flatpak", "Obsydyn-Lite_1.0.0_amd64.deb", "Obsydyn-Lite_1.0.0_x86_64.rpm"] {
+            let n = n.to_lowercase();
+            assert!(!n.ends_with("-setup.exe") && !n.ends_with(".appimage") && !n.ends_with(".flatpak"), "{n}");
+        }
+    }
+
+    #[test]
     fn versions_compare_like_semver() {
         assert!(newer("0.2.0", "0.1.0"));
         assert!(newer("0.2.0", "0.2.0-beta.3"));
@@ -463,6 +546,28 @@ mod tests {
         assert!(!channel_allows("beta", "0.3.0-nightly.20261214", true));
         assert!(channel_allows("nightly", "0.3.0-nightly.20261214", true));
         assert!(newer("0.3.0-nightly.20261215", "0.3.0-nightly.20261214"));
+    }
+
+    #[test]
+    fn a_version_that_stopped_responding_is_skipped_until_a_newer_one_is_out() {
+        let list: Vec<(String, bool)> = vec![("0.2.0-beta.28".into(), true), ("0.2.0-beta.27.1".into(), true), ("0.2.0-beta.26".into(), true)];
+        let bad = vec!["0.2.0-beta.28".to_string()];
+        // 28 is bad: from 27.1 nothing is offered, from 26 the good 27.1 is
+        assert_eq!(newest_eligible(&list, "beta", "0.2.0-beta.27.1", &bad), None);
+        assert_eq!(newest_eligible(&list, "beta", "0.2.0-beta.26", &bad).as_deref(), Some("0.2.0-beta.27.1"));
+        // a newer release than the bad one is offered again
+        let mut next = list.clone();
+        next.push(("0.2.0-beta.28.1".into(), true));
+        assert_eq!(newest_eligible(&next, "beta", "0.2.0-beta.27.1", &bad).as_deref(), Some("0.2.0-beta.28.1"));
+        assert_eq!(newest_eligible(&list, "beta", "0.2.0-beta.27.1", &[]).as_deref(), Some("0.2.0-beta.28"));
+    }
+
+    #[test]
+    fn a_newer_prerelease_is_offered_on_the_beta_channel_only() {
+        let list: Vec<(String, bool)> = vec![("0.2.0-beta.28".into(), true), ("0.1.9".into(), false)];
+        assert_eq!(newest_eligible(&list, "beta", "0.1.9", &[]).as_deref(), Some("0.2.0-beta.28"));
+        assert_eq!(newest_eligible(&list, "stable", "0.1.8", &[]).as_deref(), Some("0.1.9"));
+        assert_eq!(newest_eligible(&list, "stable", "0.1.9", &[]), None);
     }
 
     #[test]

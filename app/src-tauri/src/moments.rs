@@ -35,7 +35,7 @@ fn grab_game() -> Result<(u32, u32, Vec<u8>), String> {
 
 #[cfg(not(windows))]
 fn grab_game() -> Result<(u32, u32, Vec<u8>), String> {
-    let tmp = std::env::temp_dir().join("obsydyn-moment.png");
+    let tmp = crate::shots::exchange_file("obsydyn-moment.png");
     let _ = std::fs::remove_file(&tmp);
     let t = tmp.to_string_lossy().to_string();
     let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
@@ -43,12 +43,12 @@ fn grab_game() -> Result<(u32, u32, Vec<u8>), String> {
         if obsydyn_core::host::command(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
     }
     let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
+    let _ = std::fs::remove_file(&tmp);
     let mut dec = png::Decoder::new(std::io::BufReader::new(file));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
     let mut r = dec.read_info().map_err(|e| e.to_string())?;
     let mut buf = vec![0; r.output_buffer_size().unwrap_or(0)];
     let info = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&tmp);
     let rgba: Vec<u8> = match info.color_type {
         png::ColorType::Rgba => buf[..info.buffer_size()].to_vec(),
         png::ColorType::Rgb => buf[..info.buffer_size()].chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),

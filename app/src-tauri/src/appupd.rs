@@ -109,7 +109,7 @@ pub fn list() -> Result<Vec<AppUpdate>, String> {
     }
     #[cfg(not(windows))]
     {
-        let o = quiet(Command::new("flatpak").args(["remote-ls", "--updates", "--app", "--columns=application,name,version"]))
+        let o = quiet(obsydyn_core::host::command("flatpak").args(["remote-ls", "--updates", "--app", "--columns=application,name,version"]))
             .stderr(Stdio::null()).output().map_err(|_| "Flatpak is not on this system".to_string())?;
         Ok(parse_flatpak(&String::from_utf8_lossy(&o.stdout)))
     }
@@ -250,7 +250,7 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     #[cfg(windows)]
     cmd.args(["upgrade", "--id", id, "--exact", "--silent", "--include-unknown", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
     #[cfg(not(windows))]
-    let mut cmd = Command::new("flatpak");
+    let mut cmd = obsydyn_core::host::command("flatpak");
     #[cfg(not(windows))]
     cmd.args(["update", "-y", "--noninteractive", id]);
     let mut child = quiet(&mut cmd).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;

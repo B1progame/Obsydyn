@@ -38,7 +38,16 @@ fn next_url(from_host: &str, loc: &str) -> String {
     if loc.starts_with('/') && !loc.starts_with("//") { format!("https://{from_host}{loc}") } else { loc.to_string() }
 }
 
+fn data_url(kind: &str, bytes: &[u8]) -> String {
+    format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 pub fn fetch(url: &str) -> Result<String, String> {
+    let (bytes, kind) = fetch_bytes(url)?;
+    Ok(data_url(kind, &bytes))
+}
+
+fn fetch_bytes(url: &str) -> Result<(Vec<u8>, &'static str), String> {
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(12)).user_agent("Obsydyn/0.2 (game launcher)").build();
     let mut cur = url.to_string();
     for _ in 0..=MAX_HOPS {
@@ -57,14 +66,89 @@ pub fn fetch(url: &str) -> Result<String, String> {
         res.into_reader().take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         if bytes.len() as u64 > MAX_BYTES { return Err("the picture is too large".into()); }
         let kind = sniff(&bytes).ok_or("that is not a picture")?;
-        return Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
+        return Ok((bytes, kind));
     }
     Err("too many redirects".into())
+}
+
+/// Pictures at least this wide are shown as they are.
+const SHARP_ENOUGH: u32 = 2560;
+const SHARP_LOGO: u32 = 1200;
+
+/// Steam keeps a double size of many pictures next to the normal one.
+fn steam_2x(url: &str) -> Option<String> {
+    if !url.contains("steamstatic.com/") { return None }
+    let clean = url.split('?').next()?;
+    let stem = clean.strip_suffix("/library_hero.jpg").map(|s| format!("{s}/library_hero_2x.jpg"));
+    stem.or_else(|| clean.strip_suffix("/logo.png").map(|s| format!("{s}/logo_2x.png")))
+}
+
+/// A picture too small for a background or title logo, enlarged once (Lanczos, then a light sharpening).
+/// `None` when it is large enough already. Logos (PNG) keep their transparency.
+fn enlarge(bytes: &[u8], png: bool) -> Result<Option<(Vec<u8>, &'static str)>, String> {
+    use image::{imageops, GenericImageView};
+    let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let (w, h) = img.dimensions();
+    let enough = if png { SHARP_LOGO } else { SHARP_ENOUGH };
+    if w >= enough || w == 0 || h == 0 { return Ok(None) }
+    let nw = (w * 2).min(3840);
+    let nh = (h as u64 * nw as u64 / w as u64) as u32;
+    if nh > 4320 { return Ok(None) }
+    let mut up = imageops::resize(&img.to_rgba8(), nw, nh, imageops::FilterType::Lanczos3);
+    let soft = imageops::fast_blur(&up, 1.0);
+    for (p, s) in up.pixels_mut().zip(soft.pixels()) {
+        for c in 0..3 {
+            let d = p[c] as i32 - s[c] as i32;
+            if d.abs() > 2 { p[c] = (p[c] as i32 + d / 2).clamp(0, 255) as u8 }
+        }
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    let up = image::DynamicImage::ImageRgba8(up);
+    if png {
+        up.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        return Ok(Some((out.into_inner(), "image/png")));
+    }
+    up.to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)).map_err(|e| e.to_string())?;
+    Ok(Some((out.into_inner(), "image/jpeg")))
+}
+
+/// A better version of a background or logo as a data URL, kept in `cache`; "" when the picture at `url`
+/// is good as it is. Steam's double size wins over enlarging.
+pub fn sharp(url: &str, cache: &std::path::Path) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut h);
+    let file = cache.join(format!("{:016x}", h.finish()));
+    if let Ok(b) = std::fs::read(&file) {
+        // an empty file: nothing to improve
+        return Ok(sniff(&b).map(|k| data_url(k, &b)).unwrap_or_default());
+    }
+    let better = match steam_2x(url).and_then(|u| fetch_bytes(&u).ok()) {
+        Some(x) => Some(x),
+        None => {
+            let (bytes, kind) = fetch_bytes(url)?;
+            enlarge(&bytes, kind == "image/png")?
+        }
+    };
+    let _ = std::fs::create_dir_all(cache);
+    let _ = std::fs::write(&file, better.as_ref().map(|b| b.0.as_slice()).unwrap_or(&[]));
+    Ok(better.map(|(b, k)| data_url(k, &b)).unwrap_or_default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_picture_is_enlarged_once_and_a_large_one_left_alone() {
+        let png = |w: u32, h: u32| { let mut o = std::io::Cursor::new(Vec::new()); image::DynamicImage::new_rgba8(w, h).write_to(&mut o, image::ImageFormat::Png).unwrap(); o.into_inner() };
+        let (big, kind) = enlarge(&png(640, 100), true).unwrap().unwrap();
+        assert_eq!(kind, "image/png");
+        assert_eq!(image::load_from_memory(&big).unwrap().to_rgba8().dimensions(), (1280, 200));
+        assert!(enlarge(&png(1280, 100), true).unwrap().is_none());
+        assert_eq!(steam_2x("https://cdn.cloudflare.steamstatic.com/steam/apps/1/library_hero.jpg").unwrap(), "https://cdn.cloudflare.steamstatic.com/steam/apps/1/library_hero_2x.jpg");
+        assert!(steam_2x("https://cdn2.steamgriddb.com/hero/x.jpg").is_none());
+    }
 
     #[test]
     fn only_https_art_hosts() {

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 pub const LIFE: Duration = Duration::from_secs(600);
 const KINDS: [(&str, &str); 7] = [("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("mp4", "video/mp4"), ("mkv", "video/x-matroska"), ("webm", "video/webm")];
 
-struct Share { token: String, path: PathBuf, until: Instant }
+/// `bound`: only the phone page's own server route hands it out, and only with the pairing key (clipedit.rs)
+struct Share { token: String, path: PathBuf, until: Instant, bound: bool }
 static SHARES: Mutex<Vec<Share>> = Mutex::new(Vec::new());
 
 #[derive(Serialize)]
@@ -38,7 +39,15 @@ fn mime(p: &Path) -> Option<&'static str> {
 }
 
 /// Makes a one-time token for a capture. Fails for a file outside the capture folders or of another kind.
-pub fn create(path: &str) -> Result<(String, String), String> {
+pub fn create(path: &str) -> Result<(String, String), String> { make(path, false) }
+
+/// A token that works only together with the phone's pairing key.
+pub fn create_bound(path: &str) -> Result<(String, String), String> { make(path, true) }
+
+/// Whether a token can still be used (not downloaded, not expired).
+pub fn alive(token: &str) -> bool { SHARES.lock().is_ok_and(|all| all.iter().any(|x| x.token == token && x.until > Instant::now())) }
+
+fn make(path: &str, bound: bool) -> Result<(String, String), String> {
     let p = PathBuf::from(path);
     if mime(&p).is_none() { return Err("Only pictures and clips can be shared".into()) }
     if !folders().iter().any(|d| crate::moments::inside(&p, d)) { return Err("That file is not one of your captures".into()) }
@@ -48,7 +57,7 @@ pub fn create(path: &str) -> Result<(String, String), String> {
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut all = SHARES.lock().map_err(|e| e.to_string())?;
     all.retain(|s| s.until > Instant::now());
-    all.push(Share { token: token.clone(), path: p, until: Instant::now() + LIFE });
+    all.push(Share { token: token.clone(), path: p, until: Instant::now() + LIFE, bound });
     Ok((token, name))
 }
 
@@ -64,9 +73,14 @@ fn plain(s: &mut TcpStream, code: &str, text: &str) {
 }
 
 /// Answers a request for /share/<token>: the file once, else a short refusal.
-pub fn serve(s: &mut TcpStream, token: &str) {
+pub fn serve(s: &mut TcpStream, token: &str) { answer(s, token, false) }
+
+/// The same for a bound token; the caller has checked the pairing key.
+pub fn serve_bound(s: &mut TcpStream, token: &str) { answer(s, token, true) }
+
+fn answer(s: &mut TcpStream, token: &str, bound: bool) {
     if !s.peer_addr().map(|a| lan(a.ip())).unwrap_or(false) { return plain(s, "403 Forbidden", "Only on the home network.") }
-    let found = SHARES.lock().ok().and_then(|all| all.iter().find(|x| x.token == token && x.until > Instant::now()).map(|x| x.path.clone()));
+    let found = SHARES.lock().ok().and_then(|all| all.iter().find(|x| x.token == token && x.bound == bound && x.until > Instant::now()).map(|x| x.path.clone()));
     let Some(path) = found else { return plain(s, "404 Not Found", "This link has expired. Share the capture again on the TV.") };
     let (Some(kind), Ok(mut f)) = (mime(&path), std::fs::File::open(&path)) else { return plain(s, "404 Not Found", "The file is gone.") };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);

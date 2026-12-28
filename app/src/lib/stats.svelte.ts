@@ -2,7 +2,7 @@
 // A launcher's own total (Steam and others) is kept apart: it has no dates, so it only counts toward totals.
 
 import { api } from './api'
-import { app, byId, openOv, pid } from './state.svelte'
+import { app, byId, openOv, pid, totalSecs } from './state.svelte'
 
 /** One value of a chart: its height, the sentence read out for it, and (bars) the label under it or (time) when. */
 export type Item = { v: number; tip: string; tick?: string; at?: number }
@@ -98,12 +98,12 @@ export function gameStat(log: Ses[], id: string): GameStat {
   let last30 = 0
   for (const s of mine) eachHour(s, (h, secs) => { if (h >= cut - 3600) last30 += secs })
   const longest = Math.max(0, ...mine.map(s => s.secs))
-  return { id, total: Math.max(app.secs[id] ?? 0, tracked), tracked, last30: Math.min(last30, tracked), sessions: mine.length, avg: mine.length ? tracked / mine.length : 0, longest, last: Math.max(0, ...mine.map(s => s.end)) }
+  return { id, total: Math.max(totalSecs(id), tracked), tracked, last30: Math.min(last30, tracked), sessions: mine.length, avg: mine.length ? tracked / mine.length : 0, longest, last: Math.max(0, ...mine.map(s => s.end)) }
 }
 
 /** Every game with any time, most played first. */
 export function allStats(log: Ses[]): GameStat[] {
-  const ids = new Set<string>([...Object.keys(app.secs), ...log.map(s => s.g)])
+  const ids = new Set<string>([...Object.keys(app.secs), ...Object.keys(app.ps).filter(k => k.startsWith('prior:')).map(k => k.slice(6)), ...log.map(s => s.g)])
   return [...ids].filter(id => byId(id)).map(id => gameStat(log, id)).filter(g => g.total > 0).sort((a, b) => b.total - a.total)
 }
 

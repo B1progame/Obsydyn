@@ -2,7 +2,8 @@
 // profile (player 1). When another controller presses A or Start on the Home screen, a card asks who
 // is playing with it, a profile or a guest. Those seats are for split screen and family play; the
 // switch "Join with a controller" in Settings turns the whole thing off.
-import { app, gbool, openOv, closeOv } from './state.svelte'
+import { app, gbool, openOv, closeOv, pv } from './state.svelte'
+import { couchKey, parseCouch, toPlayers } from './padcouch'
 
 export type Seat = { pad: number; id: number | null; name: string; guest: boolean }
 export const players = $state({
@@ -30,12 +31,25 @@ export function leave(pad: number) { players.seats = players.seats.filter(s => s
 export function cancelJoin() { players.joining = -1; closeOv('padjoin') }
 
 const was: Record<number, boolean> = {}
+let couchFor = ''
+/** A game that has its own note of who holds which controller gets it back as it starts. */
+function applyCouch(pads: Gamepad[]) {
+  const id = app.launching?.id ?? ''
+  if (id === couchFor) return
+  couchFor = id
+  const saved = id ? parseCouch(pv(couchKey(id))) : []
+  if (!saved.length) return
+  const r = toPlayers(saved, pads)
+  if (r.owner >= 0) players.owner = r.owner
+  players.seats = r.seats
+}
 /**
  * Called every frame with the connected controllers. A controller that is not player 1 and has no seat
  * asks to join when it presses A or Start on the Home screen with nothing else open and no game running.
  */
 export function watchJoin(pads: Gamepad[]): boolean {
   let opened = false
+  applyCouch(pads)
   if (players.owner >= 0 && !pads.some(p => p.index === players.owner)) { leave(players.owner); players.owner = -1 }
   for (const s of players.seats) if (!pads.some(p => p.index === s.pad)) leave(s.pad)
   const home = app.ready && !app.intro && app.tab === 'home' && !app.detailFor && app.ov.length === 0 && !app.running.length && !app.launching

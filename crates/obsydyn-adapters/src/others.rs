@@ -111,7 +111,7 @@ impl DesktopAdapter {
 }
 
 /// The [Desktop Entry] group of a .desktop file, as key → value (no translations).
-fn desktop_entry(text: &str) -> std::collections::HashMap<String, String> {
+pub(crate) fn desktop_entry(text: &str) -> std::collections::HashMap<String, String> {
     let mut m = std::collections::HashMap::new();
     let mut inside = false;
     for line in text.lines() {
@@ -130,6 +130,22 @@ pub fn exec_parts(exec: &str) -> Option<(String, Vec<String>)> {
     let parts: Vec<String> = split_args(exec).into_iter().filter(|p| !(p.len() == 2 && p.starts_with('%'))).collect();
     let (prog, args) = parts.split_first()?;
     Some((prog.clone(), args.to_vec()))
+}
+
+/// `words` appears in `name` as whole words: "itch" is in "itch.io", not in "Witcher".
+fn has_words(name: &str, words: &str) -> bool {
+    let split = |s: &str| format!(" {} ", s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+    split(name).contains(&split(words))
+}
+
+#[cfg(test)]
+mod name_filter_tests {
+    #[test]
+    fn launchers_are_skipped_by_whole_words_only() {
+        use super::has_words;
+        assert!(has_words("itch", "itch") && has_words("Steam (Runtime)", "steam") && has_words("Minecraft Launcher", "minecraft launcher"));
+        assert!(!has_words("The Witcher 3", "itch") && !has_words("Lunarlander", "lunar") && !has_words("Minecraft", "minecraft launcher"));
+    }
 }
 
 impl Adapter for DesktopAdapter {
@@ -152,7 +168,7 @@ impl Adapter for DesktopAdapter {
                 let (Some(name), Some(exec)) = (m.get("Name"), m.get("Exec")) else { continue };
                 let low = name.to_lowercase();
                 // a store's own shortcut to one of its games is found by that store already
-                if self.skip.iter().any(|s| low.contains(s.as_str())) || exec.contains("steam://") || exec.contains("heroic://") { continue }
+                if self.skip.iter().any(|s| has_words(&low, s)) || exec.contains("steam://") || exec.contains("heroic://") { continue }
                 let Some((prog, args)) = exec_parts(exec) else { continue };
                 let key = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| low.clone());
                 if out.iter().any(|g| g.title.eq_ignore_ascii_case(name)) { continue }

@@ -20,6 +20,10 @@ pub struct Store {
     db: Connection,
 }
 
+/// One recorded play: see `Store::plays_detail`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayRow { pub id: i64, pub game: String, pub secs: u64, pub started: i64, pub at: i64, pub open: bool }
+
 impl Store {
     pub fn open(path: &Path) -> Result<Store> {
         if let Some(dir) = path.parent() {
@@ -122,7 +126,10 @@ impl Store {
                  bonus INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (profile, day));
              CREATE TABLE IF NOT EXISTS family_log (
                  id INTEGER PRIMARY KEY AUTOINCREMENT, profile INTEGER NOT NULL, day INTEGER NOT NULL,
-                 at INTEGER NOT NULL, kind TEXT NOT NULL, game TEXT NOT NULL DEFAULT '');",
+                 at INTEGER NOT NULL, kind TEXT NOT NULL, game TEXT NOT NULL DEFAULT '');
+             CREATE TABLE IF NOT EXISTS app_time (
+                 profile INTEGER NOT NULL, day INTEGER NOT NULL, app TEXT NOT NULL, secs INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (profile, day, app));",
         )?;
         // when each play ended (Unix time), for the weekly stats; older plays have none
         let has_at: bool = db.prepare("SELECT 1 FROM pragma_table_info('plays') WHERE name = 'at'")?.exists([])?;
@@ -139,7 +146,14 @@ impl Store {
         // plays that still looked open when the app last stopped (crash, power loss): they keep what the last heartbeat wrote.
         // One whose heartbeat is fresh stays open: the background recorder (or this app, restarted) is still on it and continues it.
         db.execute("UPDATE plays SET open = 0 WHERE open != 0 AND at < ?1", params![unix_now() - OPEN_FRESH])?;
+        Self::give_uids(&db)?;
         Ok(Store { db })
+    }
+
+    /// Every profile has an identity that stays when it is renamed: a restore finds its PIN by it.
+    fn give_uids(db: &Connection) -> Result<()> {
+        db.execute("INSERT OR IGNORE INTO settings (profile, key, value) SELECT id, 'profile_uid', lower(hex(randomblob(16))) FROM profiles", [])?;
+        Ok(())
     }
 
     // ---- games ----
@@ -186,7 +200,9 @@ impl Store {
             "INSERT INTO profiles (name, kind, pin) VALUES (?1, ?2, ?3)",
             params![p.name, serde_json::to_string(&p.kind)?, p.pin],
         )?;
-        Ok(ProfileId(self.db.last_insert_rowid()))
+        let id = ProfileId(self.db.last_insert_rowid());
+        Self::give_uids(&self.db)?;
+        Ok(id)
     }
 
     pub fn list_profiles(&self) -> Result<Vec<Profile>> {
@@ -198,7 +214,7 @@ impl Store {
         for row in rows {
             let (id, name, kind, pin) = row?;
             // the hash never leaves the store: the interface only learns that a PIN is set
-            let pin = pin.filter(|p| !p.is_empty()).map(|_| crate::family::PIN_MARK.to_string());
+            let pin = pin.filter(|p| !p.is_empty()).map(|p| if p == crate::family::PIN_LOCKED { p } else { crate::family::PIN_MARK.to_string() });
             out.push(Profile { id: Some(ProfileId(id)), name, kind: serde_json::from_str(&kind)?, pin });
         }
         Ok(out)
@@ -216,6 +232,12 @@ impl Store {
         Ok(())
     }
 
+    /// Marks a PIN as lost (see `family::PIN_LOCKED`).
+    pub fn put_locked_pin(&self, id: &ProfileId) -> Result<()> {
+        self.db.execute("UPDATE profiles SET pin = ?2 WHERE id = ?1", params![id.0, crate::family::PIN_LOCKED])?;
+        Ok(())
+    }
+
     /// Older versions kept PINs as plain text, in the profile and in the settings. Hashes them all.
     pub fn migrate_pins(&self) -> Result<usize> {
         let mut n = 0;
@@ -224,7 +246,7 @@ impl Store {
         drop(st);
         for (id, pin) in rows {
             let from_settings = self.get_setting(Some(&ProfileId(id)), "pin")?.filter(|p| !p.is_empty());
-            let plain = pin.filter(|p| !p.is_empty() && !crate::family::is_hashed(p)).or_else(|| from_settings.clone().filter(|_| true).filter(|_| self.profile_pin(&ProfileId(id)).ok().flatten().is_none()));
+            let plain = pin.filter(|p| !p.is_empty() && p != crate::family::PIN_LOCKED && !crate::family::is_hashed(p)).or_else(|| from_settings.clone().filter(|_| true).filter(|_| self.profile_pin(&ProfileId(id)).ok().flatten().is_none()));
             if let Some(p) = plain { self.set_profile_pin(&ProfileId(id), &p)?; n += 1 }
             if from_settings.is_some() { self.db.execute("DELETE FROM settings WHERE profile = ?1 AND key = 'pin'", params![id])?; }
         }
@@ -251,6 +273,29 @@ impl Store {
         let r = st.query_map(params![profile.0, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))?;
         Ok(r.collect::<std::result::Result<_, _>>()?)
     }
+    // ---- time in programs (the window in front), per profile, day and program ----
+
+    /// Adds seconds to a program's day. `app` is the program's key (see `appusage::app_key`).
+    pub fn add_app_time(&self, profile: &ProfileId, day: i64, app: &str, secs: u64) -> Result<()> {
+        self.db.execute("INSERT INTO app_time (profile, day, app, secs) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(profile, day, app) DO UPDATE SET secs = secs + excluded.secs", params![profile.0, day, app, secs as i64])?;
+        Ok(())
+    }
+    /// (day, program, seconds) from `from` to `to`, both included.
+    pub fn app_time_between(&self, profile: &ProfileId, from: i64, to: i64) -> Result<Vec<(i64, String, u64)>> {
+        let mut st = self.db.prepare("SELECT day, app, secs FROM app_time WHERE profile = ?1 AND day >= ?2 AND day <= ?3 ORDER BY day, secs DESC")?;
+        let r = st.query_map(params![profile.0, from, to], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?.max(0) as u64)))?;
+        Ok(r.collect::<std::result::Result<_, _>>()?)
+    }
+    /// Drops the time of days before `keep_from` (the history is kept for a limited time).
+    pub fn prune_app_time(&self, keep_from: i64) -> Result<()> {
+        self.db.execute("DELETE FROM app_time WHERE day < ?1", params![keep_from])?;
+        Ok(())
+    }
+    /// Forgets all program time of one profile.
+    pub fn clear_app_time(&self, profile: &ProfileId) -> Result<()> {
+        self.db.execute("DELETE FROM app_time WHERE profile = ?1", params![profile.0])?;
+        Ok(())
+    }
     /// Notes a limit that was hit or a start that was refused, once per kind, game and day.
     pub fn log_family(&self, profile: &ProfileId, day: i64, kind: &str, game: &str) -> Result<()> {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -265,13 +310,39 @@ impl Store {
         Ok(r.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Removes a profile with everything that is only its own, and every reference to it, in one write.
     pub fn delete_profile(&self, id: &ProfileId) -> Result<()> {
-        self.db.execute("DELETE FROM daily WHERE profile = ?1", params![id.0])?;
-        self.db.execute("DELETE FROM family_log WHERE profile = ?1", params![id.0])?;
-        self.db.execute("DELETE FROM plays WHERE profile = ?1", params![id.0])?;
-        self.db.execute("DELETE FROM settings WHERE profile = ?1", params![id.0])?;
-        self.db.execute("DELETE FROM profiles WHERE id = ?1", params![id.0])?;
-        Ok(())
+        self.batch(|s| {
+            // the platform accounts counted for this player (chosen, or as the first one): they must not
+            // pass to the next profile
+            let owner = s.get_setting(None, "accounts_owner")?.unwrap_or_default();
+            let first = s.list_profiles()?.into_iter().find(|p| !matches!(p.kind, ProfileKind::Guest { .. })).and_then(|p| p.id);
+            if owner == id.0.to_string() || (owner.is_empty() && first.as_ref() == Some(id)) {
+                s.set_setting(None, "accounts_owner", "none")?;
+            }
+            for table in ["daily", "app_time", "family_log", "plays", "settings"] {
+                s.db.execute(&format!("DELETE FROM {table} WHERE profile = ?1"), params![id.0])?;
+            }
+            s.db.execute("DELETE FROM profiles WHERE id = ?1", params![id.0])?;
+            for key in ["pinlock", "avatar", "pcolor"] {
+                s.db.execute("DELETE FROM settings WHERE profile = ?1 AND key = ?2", params![GLOBAL, format!("{key}:{}", id.0)])?;
+            }
+            s.db.execute("DELETE FROM settings WHERE profile = ?1 AND key IN ('pc_admin', 'family_manager', 'recorder_for') AND value = ?2", params![GLOBAL, id.0.to_string()])?;
+            let mut st = s.db.prepare("SELECT profile, value FROM settings WHERE key = 'parents'")?;
+            let lists: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?;
+            drop(st);
+            for (child, list) in lists {
+                let old = crate::accounts::parse_ids(&list);
+                let new: Vec<i64> = old.iter().copied().filter(|p| *p != id.0).collect();
+                if new.len() != old.len() { s.db.execute("UPDATE settings SET value = ?2 WHERE profile = ?1 AND key = 'parents'", params![child, crate::accounts::join_ids(&new)])?; }
+            }
+            Ok(())
+        })
+    }
+
+    /// How much play one profile has: (seconds, number of games), for the removal question.
+    pub fn play_totals(&self, id: &ProfileId) -> Result<(u64, u64)> {
+        Ok(self.db.query_row("SELECT COALESCE(SUM(secs), 0), COUNT(DISTINCT game) FROM plays WHERE profile = ?1", params![id.0], |r| Ok((r.get::<_, i64>(0)?.max(0) as u64, r.get::<_, i64>(1)?.max(0) as u64)))?)
     }
 
     /// Removes guests that were created as temporary, together with their data.
@@ -422,6 +493,19 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Every play of one profile with its row, start and end (Unix seconds; a start of 0 means "not known"), oldest first.
+    pub fn plays_detail(&self, profile: &ProfileId) -> Result<Vec<PlayRow>> {
+        let mut st = self.db.prepare("SELECT id, game, secs, started, at, open FROM plays WHERE profile = ?1 ORDER BY id")?;
+        let rows = st.query_map(params![profile.0], |r| Ok(PlayRow { id: r.get(0)?, game: r.get(1)?, secs: r.get::<_, i64>(2)?.max(0) as u64, started: r.get(3)?, at: r.get(4)?, open: r.get::<_, i64>(5)? != 0 }))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Removes one play of this profile (not one that still runs). True when a row went.
+    pub fn delete_play(&self, profile: &ProfileId, row: i64) -> Result<bool> {
+        let n = self.db.execute("DELETE FROM plays WHERE id = ?1 AND profile = ?2 AND open = 0", params![row, profile.0])?;
+        Ok(n > 0)
+    }
+
     pub fn total_play_time(&self, profile: &ProfileId) -> Result<u64> {
         let n: i64 = self.db.query_row(
             "SELECT COALESCE(SUM(secs), 0) FROM plays WHERE profile = ?1",
@@ -472,7 +556,8 @@ impl Store {
     /// Every setting of one profile (or the global ones when `profile` is None).
     pub fn all_settings(&self, profile: Option<&ProfileId>) -> Result<std::collections::BTreeMap<String, String>> {
         let p = profile.map(|p| p.0).unwrap_or(GLOBAL);
-        let mut st = self.db.prepare("SELECT key, value FROM settings WHERE profile = ?1")?;
+        // the profile's identity is not a setting of it
+        let mut st = self.db.prepare("SELECT key, value FROM settings WHERE profile = ?1 AND key != 'profile_uid'")?;
         let rows = st.query_map(params![p], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         let mut out = std::collections::BTreeMap::new();
         for r in rows {
@@ -663,5 +748,28 @@ mod tests {
         assert_eq!(s.get_setting(None, "theme").unwrap(), None);
         assert_eq!(s.all_settings(Some(&p)).unwrap().len(), 1);
         assert_eq!(s.all_settings(None).unwrap().get("autostart").map(String::as_str), Some("true"));
+    }
+}
+
+#[cfg(test)]
+mod delete_owner_tests {
+    use super::*;
+
+    /// The platform accounts of a removed player do not count for the next one.
+    #[test]
+    fn the_platform_accounts_do_not_pass_on() {
+        let owner = |s: &Store| s.get_setting(None, "accounts_owner").unwrap();
+        let s = Store::open_memory().unwrap();
+        let [a, b, c] = ["A", "B", "C"].map(|n| s.add_profile(&Profile::full(n)).unwrap());
+        s.delete_profile(&c).unwrap();
+        assert_eq!(owner(&s), None, "somebody else's: nothing changes");
+        s.delete_profile(&a).unwrap();
+        assert_eq!(owner(&s).as_deref(), Some("none"), "the first profile owned them by default");
+        let d = s.add_profile(&Profile::full("D")).unwrap();
+        assert!(d.0 > c.0, "numbers are not used again");
+        s.set_setting(None, "accounts_owner", &d.0.to_string()).unwrap();
+        s.delete_profile(&d).unwrap();
+        assert_eq!(owner(&s).as_deref(), Some("none"));
+        let _ = b;
     }
 }

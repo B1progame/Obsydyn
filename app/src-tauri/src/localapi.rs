@@ -37,11 +37,11 @@ static CURRENT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The interface tells which game is being played (none when it closed).
 pub fn set_current(game: Option<(String, String)>) {
-    *CURRENT.lock().unwrap() = game;
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = game;
 }
 
 pub fn info() -> Option<ApiInfo> {
-    RUNNING.lock().unwrap().as_ref().map(|r| r.info.clone())
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.info.clone())
 }
 
 pub fn new_token() -> String {
@@ -60,13 +60,13 @@ fn advert_start() {
     let name = "Obsydyn";
     let info = mdns_sd::ServiceInfo::new("_obsydyn._tcp.local.", name, "obsydyn-pc.local.", "", PORT, &[("api", "1"), ("path", "/kid")][..]);
     match info.map(|i| i.enable_addr_auto()) {
-        Ok(i) => { let full = i.get_fullname().to_string(); if d.register(i).is_ok() { *ADVERT.lock().unwrap() = Some((d, full)) } else { let _ = d.shutdown(); } }
+        Ok(i) => { let full = i.get_fullname().to_string(); if d.register(i).is_ok() { *ADVERT.lock().unwrap_or_else(|e| e.into_inner()) = Some((d, full)) } else { let _ = d.shutdown(); } }
         Err(_) => { let _ = d.shutdown(); }
     }
 }
 
 fn advert_stop() {
-    if let Some((d, full)) = ADVERT.lock().unwrap().take() {
+    if let Some((d, full)) = ADVERT.lock().unwrap_or_else(|e| e.into_inner()).take() {
         if let Ok(rx) = d.unregister(&full) { let _ = rx.recv_timeout(Duration::from_secs(1)); }
         if let Ok(rx) = d.shutdown() { let _ = rx.recv_timeout(Duration::from_secs(2)); }
     }
@@ -128,7 +128,7 @@ script:
 
 pub fn stop() {
     advert_stop();
-    let old = RUNNING.lock().unwrap().take();
+    let old = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(r) = old {
         r.stop.store(true, Ordering::SeqCst);
         // wake the accept loop so it sees the flag
@@ -165,7 +165,7 @@ pub fn start(app: AppHandle, lan: bool, token: String) -> Result<ApiInfo, String
             std::thread::spawn(move || { let _ = serve(s, &app, &token, lan); });
         }
     });
-    *RUNNING.lock().unwrap() = Some(Running { stop: stop_flag, info: info.clone(), thread });
+    *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Running { stop: stop_flag, info: info.clone(), thread });
     Ok(info)
 }
 
@@ -222,7 +222,7 @@ fn serve(mut s: TcpStream, app: &AppHandle, token: &str, lan: bool) -> Option<()
             reply(&mut s, 200, json!({"games": list}));
         }
         ("GET", "/current") => {
-            let c = CURRENT.lock().unwrap().clone();
+            let c = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone();
             reply(&mut s, 200, json!({"current": c.map(|(id, title)| json!({"id": id, "title": title}))}));
         }
         ("POST", p) if p.starts_with("/start/") => {

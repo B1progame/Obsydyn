@@ -62,16 +62,16 @@
       <div class="head">
         <div class="lg-cap">System</div>
         <div class="title">{tr('This PC')}</div>
-        <div class="sub"><i class="pulse" class:on={online}></i>{online ? tr('Online') : tr('Offline')} · {pads.list.length ? tf('{0} controllers', pads.list.length) : tr('No controller')}</div>
+        <div class="sub"><i class="pulse" class:on={online}></i>{online ? tr('Online') : tr('Offline')} · {pads.list.length === 1 ? tr('1 controller') : pads.list.length ? tf('{0} controllers', pads.list.length) : tr('No controller')}</div>
       </div>
     </header>
     <div class="cols">
-      <nav class="rail">
+      <nav class="rail" data-col="rail">
         {#each TABS as t, i (t[0])}
-          <button class="tab lg-pill quiet" class:on={tab === t[0]} data-f data-default={i === 0 ? '' : undefined} onclick={() => pick(t[0])} onfocus={() => (tab = t[0])}><Icon name={t[1]} size={26} />{tr(t[2])}</button>
+          <button class="tab lg-pill quiet" class:on={tab === t[0]} data-f data-default={i === 0 ? '' : undefined} data-entry={tab === t[0] ? '' : undefined} onclick={() => pick(t[0])} onfocus={() => (tab = t[0])}><Icon name={t[1]} size={26} />{tr(t[2])}</button>
         {/each}
       </nav>
-      <section class="pane" data-pane>
+      <section class="pane" data-pane data-col="pane">
         {#if tab === 'overview'}
           <button class="hero lg-inset" data-f onclick={() => pick('storage')}>
             <div class="hn">{#if drive}<b>{big(drive.free)[0]}</b><span>{big(drive.free)[1]}</span>{:else}<b>–</b>{/if}</div>
@@ -80,7 +80,7 @@
           </button>
           <div class="sums">
             <button class="sum lg-inset" data-f onclick={() => pick('network')}><Icon name={net?.wired.connected && !net?.ssid ? 'ethernet' : 'wifi'} size={30} /><span class="tx">{link}<small>{online ? tr('Online') : tr('Offline')}</small></span></button>
-            <button class="sum lg-inset" data-f onclick={() => pick('controllers')}><Icon name="pad" size={30} /><span class="tx">{pads.list.length ? tf('{0} controllers', pads.list.length) : tr('No controller')}<small>{pads.list.length && lowBatt ? (lowBatt.charging ? tf('{0}%, charging', lowBatt.pct ?? '?') : lowBatt.pct + '%') : '\u00a0'}</small></span></button>
+            <button class="sum lg-inset" data-f onclick={() => pick('controllers')}><Icon name="pad" size={30} /><span class="tx">{pads.list.length === 1 ? tr('1 controller') : pads.list.length ? tf('{0} controllers', pads.list.length) : tr('No controller')}<small>{pads.list.length && lowBatt ? (lowBatt.charging ? tf('{0}%, charging', lowBatt.pct ?? '?') : lowBatt.pct + '%') : '\u00a0'}</small></span></button>
             <button class="sum lg-inset" data-f onclick={() => pick('perf')}><Icon name="gauge" size={30} /><span class="tx">{tr('Performance')}<small>CPU {pc(rd?.cpu ?? null)} · GPU {pc(rd?.gpu ?? null)}</small></span></button>
             <button class="sum lg-inset" data-f onclick={() => pick('about')}><Icon name="gem" size={30} /><span class="tx">Obsydyn {app.version}<small>{upd}</small></span></button>
           </div>
@@ -112,7 +112,7 @@
             <div class="m lg-inset"><small>GPU</small><b>{pc(rd?.gpu ?? null)}</b><span>{deg(rd?.gpu_temp ?? null) || '\u00a0'}</span></div>
             <div class="m lg-inset"><small>{tr('Memory')}</small><b>{rd ? (rd.mem_used / 1e9).toFixed(1) + ' GB' : '–'}</b><span>{rd ? tf('of {0} GB', Math.round(rd.mem_total / 1e9)) : '\u00a0'}</span></div>
           </div>
-          {#if pf?.hdr?.supported}<Row label="HDR" desc="Windows turns HDR on for the screen" kind="toggle" on={pf.hdr.enabled} onchange={v => hdr(!!v)} />{/if}
+          {#if pf?.hdr?.supported}<Row label="HDR" desc={app.platform === 'linux' ? 'Turns HDR on for the screen' : 'Windows turns HDR on for the screen'} kind="toggle" on={pf.hdr.enabled} onchange={v => hdr(!!v)} />{/if}
         {:else if tab === 'profiles'}
           <div class="sub2">{tr('Display and sound presets')}</div>
           <Presets />
@@ -139,7 +139,7 @@
   .pulse { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
   .pulse.on { background: #5be39b; box-shadow: 0 0 0 7px rgba(91, 227, 155, 0.14), 0 0 26px rgba(91, 227, 155, 0.6); }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px 1fr; gap: 36px; padding: 24px 52px 8px; }
-  .rail { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; padding: 4px; margin: -4px; }
+  .rail { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; padding: 30px 38px; margin: -30px -38px; }
   .tab { justify-content: flex-start; gap: 18px; height: 60px; flex: none; padding: 0 24px; border-radius: 40px; font-size: 1.3125rem; font-weight: 620; }
   .tab.on:not(:focus) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)); }
   .pane { overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 24px; margin: 0 -14px; }
@@ -176,7 +176,7 @@
   .m small { font-size: 1rem; font-weight: 560; color: var(--dim); }
   .m b { font-size: 2.125rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .m span { font-size: 0.9375rem; color: var(--dim); }
-  .foot { display: flex; gap: 34px; padding: 16px 52px 24px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .foot { display: flex; gap: 34px; padding: 16px 52px 34px; color: var(--dim); font-size: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.09); }
   .foot .back { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; color: var(--dim); font-size: 1rem; font-weight: 600; cursor: pointer; }
   .foot .back:hover:not(:focus) { color: var(--ink, #fff); }
   .foot .back:focus { color: #0a0c14; }

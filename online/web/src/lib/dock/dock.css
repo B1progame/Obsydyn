@@ -1,0 +1,47 @@
+/* The bar that can be slid on and carried. At its usual place nothing here changes the layout. */
+.dock { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dock a { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.dock-lens { transform: translateX(calc(var(--i, 0) * 100%)); }
+.dock a.hot { color: var(--ink); }
+.dock a.hot .ic { color: var(--accent); }
+.dock a .dock-ic { transition: transform 0.25s var(--spring); }
+.dock a.hot .dock-ic { transform: translateY(-3px) scale(1.18); }
+.dock.scrubbing a:active { transform: none; }
+.dock.lifted { scale: 1.05; box-shadow: var(--shine), 0 26px 60px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--line-2); cursor: grabbing; transition: scale 0.25s var(--spring); }
+.dock.lifted a:active { transform: none; }
+
+/* phones: a little higher */
+html[data-dock="lifted"] .dock { bottom: calc(8px + env(safe-area-inset-bottom) + var(--dock-space)); }
+html[data-dock="lifted"] main#main { padding-bottom: calc(148px + var(--dock-space)); }
+html[data-dock="lifted"] .live-bar { bottom: calc(92px + env(safe-area-inset-bottom) + var(--dock-space)); }
+html[data-dock="lifted"] .party-bar { bottom: calc(92px + env(safe-area-inset-bottom) + var(--dock-space)); }
+html[data-dock="lifted"].has-live:has(.dock.in-thread) .live-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+
+/* wide screens: a rail at the left or right edge */
+@media (min-width: 761px) {
+  html[data-dock="left"] .dock, html[data-dock="right"] .dock {
+    grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; width: 78px; height: min(380px, 100dvh - 24px);
+    top: 50%; bottom: auto; transform: translateY(-50%); border-radius: 40px;
+  }
+  html[data-dock="left"] .dock { left: calc(10px + env(safe-area-inset-left)); }
+  html[data-dock="right"] .dock { left: auto; right: calc(10px + env(safe-area-inset-right)); }
+  html[data-dock="left"] .dock a, html[data-dock="right"] .dock a { min-height: 0; }
+  html[data-dock="left"] .dock-lens, html[data-dock="right"] .dock-lens {
+    left: 6px; right: 6px; top: 6px; bottom: auto; width: auto; height: calc((100% - 12px) / 5); transform: translateY(calc(var(--i, 0) * 100%));
+  }
+  html[data-dock="left"] .top, html[data-dock="left"] main#main {
+    width: min(1120px, 100% - 40px - var(--dock-space)); margin-left: max(var(--dock-space) + 20px, (100% - 1120px) / 2); margin-right: auto;
+  }
+  html[data-dock="right"] .top, html[data-dock="right"] main#main {
+    width: min(1120px, 100% - 40px - var(--dock-space)); margin-right: max(var(--dock-space) + 20px, (100% - 1120px) / 2); margin-left: auto;
+  }
+  html[data-dock="left"] main#main, html[data-dock="right"] main#main { padding-bottom: 40px; }
+  html[data-dock="left"] .live-bar, html[data-dock="right"] .live-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
+  html[data-dock="left"] .party-bar, html[data-dock="right"] .party-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+/* a phone on its side: no room for the words */
+@media (min-width: 761px) and (max-height: 500px) {
+  html[data-dock="left"] .dock, html[data-dock="right"] .dock { width: 62px; }
+  html[data-dock="left"] .dock-label, html[data-dock="right"] .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (prefers-reduced-motion: reduce) { .dock a .dock-ic, .dock.lifted { transition: none; } .dock a.hot .dock-ic { transform: none; } }

@@ -1,14 +1,14 @@
 <script lang="ts">
-  // A path three ways: typed, picked in the system's file picker (Explorer), or dropped onto the
-  // window from Explorer or a file manager. While something is dragged over Obsydyn, the field glows.
+  // A path three ways: typed, picked in Obsydyn's file browser (which also offers the system's picker),
+  // or dropped onto the window from Explorer or a file manager. While something is dragged over Obsydyn, the field glows.
   import Icon from './Icon.svelte'
-  import { api } from './api'
+  import { browseFor } from './picker.svelte'
   import { app } from './state.svelte'
   let { folder = false, title = 'Choose', zone = false, onpick }: { folder?: boolean; title?: string; zone?: boolean; onpick: (p: string) => void } = $props()
   let over = $state(false)
 
   async function browse() {
-    const p = await api.pickPath(folder, title).catch(() => null)
+    const p = await browseFor(folder, title)
     if (p) onpick(p)
   }
 

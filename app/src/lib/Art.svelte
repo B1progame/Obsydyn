@@ -1,10 +1,15 @@
 <script lang="ts">
   // Drawn artwork underneath, real artwork (SteamGridDB, Steam, a launcher's catalog) on top once it
   // has loaded. If every real image fails, the drawn one simply stays.
-  import { artUrl } from './art'
+  import { artUrl, artSoon } from './art'
+  import { api } from './api'
   import type { Game, Scene } from './types'
-  let { g, scene, pal, seed = 1, pos = '60% 50%', full = false }: { g?: Game; scene?: Scene; pal?: [string, string, string, string]; seed?: number; pos?: string; full?: boolean } = $props()
-  const url = $derived(g ? artUrl(g.scene, g.palette, g.seed, full ? 'full' : 'tile') : artUrl(scene ?? 'peaks', pal ?? ['#06070c', '#1b2340', '#3b4a8a', '#9fb4ff'], seed, full ? 'full' : 'tile'))
+  let { g, scene, pal, seed = 1, pos = '60% 50%', full = false, soon = false }: { g?: Game; scene?: Scene; pal?: [string, string, string, string]; seed?: number; pos?: string; full?: boolean; soon?: boolean } = $props()
+  // `soon`: the drawn picture follows a moment later (long grids)
+  const now = $derived(soon ? '' : g ? artUrl(g.scene, g.palette, g.seed, full ? 'full' : 'tile') : artUrl(scene ?? 'peaks', pal ?? ['#06070c', '#1b2340', '#3b4a8a', '#9fb4ff'], seed, full ? 'full' : 'tile'))
+  let later = $state('')
+  $effect(() => { if (soon && g) return artSoon(g.scene, g.palette, g.seed, u => (later = u)) })
+  const url = $derived(soon ? later : now)
 
   // Images to try in turn, as one string: the game list is rebuilt on every scan with new objects but
   // the same addresses, and only a real change of address may start the image over.
@@ -34,7 +39,13 @@
 
   /** Marks the image shown when it has loaded, also when the browser already had it. */
   function loaded(img: HTMLImageElement) {
-    const ok = () => { if (img.naturalWidth) shown = img.src }
+    const ok = () => {
+      if (!img.naturalWidth) return
+      shown = img.dataset.u ?? ''
+      // a background too small for the screen: swapped for the larger or sharpened copy
+      const u = img.getAttribute('src') ?? ''
+      if (full && img.naturalWidth < 2560 && u.startsWith('https://')) api.artSharp(u).then(d => { if (d && img.getAttribute('src') === u) img.src = d })
+    }
     const bad = () => { at += 1 }
     if (img.complete) { img.naturalWidth ? ok() : bad() }
     img.addEventListener('load', ok)
@@ -43,13 +54,13 @@
   }
 </script>
 
-<div class="art" style:background-image="url({url})" style:background-position={pos}>
+<div class="art" style:background-image={url ? `url(${url})` : null} style:background-position={pos}>
   {#if icon}
     <div class="ico" class:full style:--i="url({icon})"><img src={icon} alt="" draggable="false" /></div>
   {/if}
   {#if real}
     {#key real}
-      <img src={real} alt="" class:on={shown === real} style:object-position={realPos} use:loaded draggable="false" />
+      <img src={real} data-u={real} alt="" class:on={shown === real} style:object-position={realPos} use:loaded draggable="false" />
     {/key}
   {/if}
 </div>
@@ -65,5 +76,5 @@
   .ico::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, transparent 20%, rgba(6, 7, 12, 0.55)); }
   .ico img { position: relative; z-index: 1; width: 46%; height: auto; max-height: 56%; object-fit: contain; opacity: 1; inset: auto; filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.5)); border-radius: 0; }
   .ico.full { place-items: center end; padding-right: 14%; }
-  .ico.full img { width: 22vh; max-height: none; }
+  .ico.full img { width: 237.6px; max-height: none; }
 </style>

@@ -182,6 +182,11 @@ pub fn game_of(f: &Found) -> Game {
 
 /// What a Windows shortcut (.lnk) starts: (program, arguments). Reads the file format directly.
 pub fn read_lnk(bytes: &[u8]) -> Option<(PathBuf, Vec<String>)> {
+    lnk_parts(bytes).map(|(t, a, _)| (t, crate::split_args(&a)))
+}
+
+/// (program, arguments as written, working folder or empty) of a shortcut.
+pub(crate) fn lnk_parts(bytes: &[u8]) -> Option<(PathBuf, String, String)> {
     let u16le = |o: usize| bytes.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
     let u32le = |o: usize| bytes.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
     if u32le(0)? != 0x4c { return None }
@@ -229,7 +234,7 @@ pub fn read_lnk(bytes: &[u8]) -> Option<(PathBuf, Vec<String>)> {
         };
         strings.push(s);
     }
-    Some((PathBuf::from(target?), crate::split_args(&strings[3])))
+    Some((PathBuf::from(target?), strings[3].clone(), strings[2].clone()))
 }
 
 /// Start menu shortcuts of this PC.

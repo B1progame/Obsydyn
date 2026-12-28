@@ -1,16 +1,23 @@
 // One navigation model for keyboard, mouse and gamepad: move focus between [data-f] elements.
+import { barFresh } from './gamebar.svelte'
 import { app, closeOv, openOv, topOv, hasOv, pv, pbool } from './state.svelte'
+import { rowsOf } from './navrows'
+import { holdStep } from './holdpress'
 import { help } from './help.svelte'
 import { players, watchJoin } from './players.svelte'
 import { indexMap, pressedMapped } from './remap'
+import { watchSwitch } from './switcher.svelte'
 import { remapState } from './padfx.svelte'
 import { TABS } from './tabs'
+import { padType } from './padkeys.svelte'
 import { sfx } from './sfx'
 import { api } from './api'
-import { getPads, padWake, startPadSource } from './padsrc.svelte'
+import { getPads, nativeFresh, padWake, startPadSource } from './padsrc.svelte'
+import { notePads } from './hints.svelte'
 
 type Dir = 'left' | 'right' | 'up' | 'down'
 export const backHandlers: Record<string, () => void> = {}
+let heldOut = false
 export const tabHandlers: Record<string, (d: number) => void> = {}
 let lastPointer = { x: -1, y: -1 }
 
@@ -20,16 +27,37 @@ function scope(): ParentNode {
 }
 const visible = (el: HTMLElement) => {
   if (el.closest('[inert]')) return false
+  // what a closed "Details" holds is not on the screen, whatever its rectangle says
+  if (el.closest('details:not([open])') && el.tagName !== 'SUMMARY') return false
   const r = el.getBoundingClientRect()
   return r.width > 2 && r.height > 2 && getComputedStyle(el).visibility !== 'hidden'
 }
-const items = () => [...scope().querySelectorAll<HTMLElement>('[data-f]')].filter(visible)
+// a disabled button cannot take the selection: counting it would leave the controller with nothing selected
+const items = () => [...scope().querySelectorAll<HTMLElement>('[data-f]')].filter(e => visible(e) && !e.matches(':disabled'))
 
 const kscale = () => { const st = document.querySelector('.stage') as HTMLElement | null; return st ? st.getBoundingClientRect().width / 1920 || 1 : 1 }
 
+/** The list this element scrolls in: marked `.scroll`, or a panel that in fact scrolls at this screen and text size. */
+function scroller(el: HTMLElement): HTMLElement | null {
+  for (let e: HTMLElement | null = el.parentElement; e && e !== document.body; e = e.parentElement) {
+    if (e.classList.contains('scroll')) return e
+    if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e
+  }
+  return null
+}
+
+/** A sideways strip (`.scroll-x`, the Library filters) follows the focus too, with room for the glow and its faded ends. */
+function revealX(el: HTMLElement) {
+  const sc = el.closest<HTMLElement>('.scroll-x')
+  if (!sc) return
+  const er = el.getBoundingClientRect(), sr = sc.getBoundingClientRect(), k = kscale(), m = 64 * k
+  if (er.left < sr.left + m) sc.scrollTo({ left: sc.scrollLeft + (er.left - sr.left - m) / k, behavior: 'smooth' })
+  else if (er.right > sr.right - m) sc.scrollTo({ left: sc.scrollLeft + (er.right - sr.right + m) / k, behavior: 'smooth' })
+}
+
 /** Scroll only the nearest scroll container, never the page or the scaled stage. */
 function reveal(el: HTMLElement) {
-  const sc = el.closest<HTMLElement>('.scroll')
+  const sc = scroller(el)
   if (!sc) return
   const er = el.getBoundingClientRect(), sr = sc.getBoundingClientRect(), k = kscale(), m = 90 * k
   // a list that runs under the floating top bar (the game page) keeps its items clear of the bar and its fade
@@ -47,6 +75,7 @@ export function focusEl(el: HTMLElement | null | undefined) {
   if (!el) return
   el.focus({ preventScroll: true })
   reveal(el)
+  revealX(el)
   // also tell listeners when the window itself has no focus, so focus-driven layouts still follow
   window.dispatchEvent(new CustomEvent('obs-focus', { detail: el }))
 }
@@ -65,19 +94,7 @@ function current(): HTMLElement | null {
 // Items are grouped into visual rows (per column). Left and right walk along a row, up and down jump to the
 // neighbouring row and land on its [data-entry] item if it has one, otherwise on the item closest in x.
 type It = { el: HTMLElement; r: DOMRect; cx: number; cy: number; col: string }
-type Row = { top: number; bot: number; its: It[] }
 const colOf = (el: HTMLElement) => el.closest<HTMLElement>('[data-col]')?.dataset.col ?? ''
-
-function rowsOf(list: It[]): Row[] {
-  const rows: Row[] = []
-  for (const it of [...list].sort((a, b) => a.cy - b.cy)) {
-    const row = rows.find(r => it.cy >= r.top - 2 && it.cy <= r.bot + 2)
-    if (row) { row.its.push(it); row.top = Math.min(row.top, it.r.top); row.bot = Math.max(row.bot, it.r.bottom) }
-    else rows.push({ top: it.r.top, bot: it.r.bottom, its: [it] })
-  }
-  for (const r of rows) r.its.sort((a, b) => a.cx - b.cx)
-  return rows
-}
 
 /** Home and End: the first or last item of the row that has focus. */
 function edge(end: boolean) {
@@ -102,12 +119,19 @@ export function move(dir: Dir) {
   }
   const upTo = dir === 'up' ? cur.getAttribute('data-up') : null
   if (upTo) { const t = els.find(e => e.matches(upTo)); if (t) { focusEl(t); return } }
-  const all: It[] = els.map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
+  let all: It[] = els.map(el => { const r = el.getBoundingClientRect(); return { el, r, cx: r.left + r.width / 2, cy: r.top + r.height / 2, col: colOf(el) } })
+  // What a page has scrolled up under the floating top bar is not beside the bar: without this, Left and
+  // Right along the bar jumped into the page and its last buttons could not be reached.
+  const under = document.querySelector<HTMLElement>('[data-top]')?.getBoundingClientRect().bottom
+  if (under && scope() === document) {
+    const own = scroller(cur)
+    all = all.filter(i => i.el === cur || i.el.closest('[data-top]') || i.r.top >= under - 4 || (!!own && own.contains(i.el)) || !scroller(i.el))
+  }
   const me = all.find(i => i.el === cur)!
   // a list that scrolls has things floating over it (the top bar, Home's game row). While it is still
   // scrolling, its rows pass right under them and would be taken for the same row. So up and down stay
   // inside the list, and only leave it when nothing is left above or below in it.
-  const box = dir === 'up' || dir === 'down' ? cur.closest<HTMLElement>('.scroll') : null
+  const box = dir === 'up' || dir === 'down' ? scroller(cur) : null
   // outside a list, only what is on the screen counts: rows a list scrolled out of view are not "above"
   const onScreen = (i: It) => i.r.top >= -2 && i.r.bottom <= window.innerHeight + 2
   const inBox = (i: It) => (box ? box.contains(i.el) : onScreen(i))
@@ -122,7 +146,10 @@ export function move(dir: Dir) {
     if (i >= 0 && i < row.its.length) { focusEl(row.its[i].el); return }
     // leave the column: nearest item by height in the other column
     const side = all.filter(o => o.col !== me.col && (dir === 'right' ? o.cx > me.cx : o.cx < me.cx))
-    if (side.length) focusEl(side.reduce((b, o) => (Math.abs(o.cy - me.cy) < Math.abs(b.cy - me.cy) ? o : b)).el)
+    if (!side.length) return
+    const near = side.reduce((b, o) => (Math.abs(o.cy - me.cy) < Math.abs(b.cy - me.cy) ? o : b))
+    // a column with its own way in (the open tab of a rail) is entered there, so coming back changes nothing
+    focusEl((side.find(o => o.col && o.col === near.col && o.el.hasAttribute('data-entry')) ?? near).el)
     return
   }
   const target = rows[ri + (dir === 'down' ? 1 : -1)]
@@ -130,6 +157,8 @@ export function move(dir: Dir) {
     // nothing further in this column: hop to the closest item above or below in another column
     // (the top bar counts again here: it is what lies above the page)
     const beyond = all.filter(o => (o.col !== me.col || !inBox(o)) && (inBox(o) || onScreen(o)) && (dir === 'down' ? o.cy > me.r.bottom - 4 : o.cy < me.r.top + 4))
+    // the last row of a list that is to be stayed in (the right side of Settings): Down ends here
+    if (dir === 'down' && cur.closest('[data-stay]')) return
     if (beyond.length) focusEl(beyond.reduce((b, o) => (Math.abs(o.cy - me.cy) + Math.abs(o.cx - me.cx) * 0.4 < Math.abs(b.cy - me.cy) + Math.abs(b.cx - me.cx) * 0.4 ? o : b)).el)
     return
   }
@@ -149,6 +178,8 @@ export function focusKey(key: string) {
 export function goBack() {
   sfx('back')
   const top = topOv()
+  // a text question lies over everything, also over a page that has its own step back
+  if (backHandlers.asktext) { backHandlers.asktext(); return }
   if (top) { (backHandlers[top] ?? (() => closeOv(top)))(); return }
   // a view inside a page (the screenshot viewer) closes before the page
   if (backHandlers._page) { backHandlers._page(); return }
@@ -168,10 +199,11 @@ export function setTab(id: (typeof TABS)[number]['id']) {
   setTimeout(() => focusFirst(), 60)
 }
 /** a screen can claim the shoulder buttons while focus is inside it (the Library uses them to switch filters) */
-export const shoulderHook: { fn?: (d: number) => boolean } = {}
+/** `over`: the claim is by something inside an overlay (the chat's sticker and effect pickers) */
+export const shoulderHook: { fn?: (d: number) => boolean; over?: boolean } = {}
 export function stepTab(d: number) {
-  if (app.ov.length) return
-  if (shoulderHook.fn?.(d)) return
+  if (app.ov.length && !shoulderHook.over) return
+  if (shoulderHook.fn?.(d) || app.ov.length) return
   const i = TABS.findIndex(t => t.id === app.tab)
   const n = Math.max(0, Math.min(TABS.length - 1, i + d))
   if (n !== i) setTab(TABS[n].id)
@@ -179,7 +211,7 @@ export function stepTab(d: number) {
 
 function activate() {
   const c = current() ?? (document.activeElement as HTMLElement)
-  if (c && c.hasAttribute('data-f')) c.click()
+  if (c && c.hasAttribute('data-f')) { if (app.input !== 'pad' || !padType(c)) c.click() }
 }
 function options() {
   const c = current()
@@ -191,7 +223,9 @@ export function openFind() { app.findText = ''; openOv('find') }
 export function goHome() {
   // Obsydyn's browser open: the Home button closes it first
   api.webClose().catch(() => {})
-  if (app.ov.some(o => ['startup', 'who'].includes(o)) || app.intro) return
+  // the lock of a child's time stays: only a code or a parent opens it
+  if (hasOv('kidlock')) return
+  if (app.ov.some(o => ['startup', 'who', 'padfull'].includes(o)) || app.intro) return
   if (app.running.length) { toggleControl(); return }
   while (app.ov.length) closeOv(app.ov[app.ov.length - 1])
   app.detailFor = null
@@ -229,6 +263,12 @@ export function initNav() {
       return
     }
     if (document.body.dataset.noKeys) return
+    // Wrapped: one press goes one scene back, holding Back leaves it, and the repeats go no further
+    if (!e.repeat) heldOut = false
+    else if (k === 'Escape' || k === 'Backspace') {
+      if (topOv() === 'wrapped') { heldOut = true; closeOv('wrapped') }
+      if (heldOut) { e.preventDefault(); return }
+    }
     const map: Record<string, () => void> = {
       ArrowLeft: () => move('left'), ArrowRight: () => move('right'), ArrowUp: () => move('up'), ArrowDown: () => move('down'),
       Home: () => edge(false), End: () => edge(true), Enter: activate, ' ': activate, Escape: escape, Backspace: goBack,
@@ -286,7 +326,7 @@ export function initNav() {
     move(dy > 0 ? 'down' : dy < 0 ? 'up' : dx > 0 ? 'right' : 'left')
   }, { passive: false })
   // gamepad
-  const held: Record<string, { t: number; n: number }> = {}
+  const held: Record<string, { t: number; n: number; el?: unknown }> = {}
   let stickOn = false, flicked = false, last = performance.now()
   let yHold: { t: number; shown: boolean } | null = null
   // The pad in use is the one whose buttons were pressed last: virtual or extra devices (wheels,
@@ -334,18 +374,52 @@ export function initNav() {
     const v = pad.axes[i] ?? 0
     return Math.abs(v) < 0.2 ? 0 : v
   }
+  // the focused control fills while A is held
+  let holding: HTMLElement | null = null
+  const holdMark = (ms: number) => {
+    holding?.classList.remove('holding'); holding = null
+    const el = ms ? (document.activeElement as HTMLElement | null) : null
+    if (el && el !== document.body) { el.style.setProperty('--hold', ms + 'ms'); el.classList.add('holding'); holding = el }
+  }
   const acts: Record<string, () => void> = {
     left: () => move('left'), right: () => move('right'), up: () => move('up'), down: () => move('down'),
     a: activate, b: goBack, x: () => window.dispatchEvent(new Event('obs-pad-x')), y: options,
     lb: () => stepTab(-1), rb: () => stepTab(1), guide: goHomeOrControl, start: () => openFind(), select: () => openFind(),
   }
+  // The selection is never lost for a controller: a page changed from a list, a button that removed itself or a
+  // sheet whose opener is gone leaves nothing selected, and A would do nothing. After a moment it is put back.
+  let lostAt = 0
+  const keepFocus = (t: number) => {
+    if (app.input !== 'pad' || current() || (document.activeElement as HTMLElement | null)?.matches?.('input, textarea, select')) { lostAt = 0; return }
+    if (!lostAt) lostAt = t
+    else if (t - lostAt > 450) { lostAt = 0; focusFirst() }
+  }
+  // another program is in front (a browser, a game started elsewhere): the web view still hears the controller. The
+  // page's own focus is not enough to know, so the window is asked, only while a controller is there.
+  let away = false, askedAt = 0
+  const askFront = (t: number) => {
+    // the page's own word is not enough: started behind another program, the web view still says it has the focus
+    if (askedAt && t - askedAt < 300) return
+    askedAt = t
+    api.inFront().then(f => { away = !f }).catch(() => { away = false })
+  }
+  window.addEventListener('blur', () => { askedAt = 0; askFront(performance.now()) })
+  // a game has the screen: its presses are not Obsydyn's, although the web view still hears the controller behind it.
+  // The native reader only speaks while Obsydyn is in front, or its bar lies over the game.
+  const inGame = () => (away || (app.running.length > 0 && !document.hasFocus())) && document.documentElement.dataset.bar === undefined && !nativeFresh()
+  let wasInGame = false
   let seenAt = 0
   const padSeen = () => { if (performance.now() - seenAt < 2000) return true; return false }
   const loop = (t: number) => {
     const dt = Math.min(64, t - last); last = t
     const pad = pick()
-    if (pad) seenAt = performance.now()
-    if (pad && !app.padTest && !app.intro) {
+    if (pad) { seenAt = performance.now(); notePads(getPads()) }
+    if (pad) askFront(t)
+    const playing = !!pad && inGame()
+    // coming back from a game (or its bar opens): the web view still shows the buttons as they were when it lost the screen
+    const back = wasInGame && !playing
+    wasInGame = playing
+    if (pad && !playing && !app.padTest && !app.intro && !document.body.dataset.noPad) {
       // the person's own layout for Obsydyn's screens (a running remap for games already did it)
       const lg = pressedMapped(pad, indexMap(remapState.feeding ? '' : pv('remap')))
       const b = (i: number) => lg[i]
@@ -359,6 +433,8 @@ export function initNav() {
         a: b(0) || b(17), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), select: b(8), start: b(9), guide: b(16),
       }
       if (Object.values(st).some(Boolean)) app.input = 'pad'
+      // both shoulder buttons held: the quick player switch (switcher.svelte.ts)
+      watchSwitch(st.lb, st.rb, t)
       // in use: any button, or a stick or trigger off its rest (Steam's mouse is the right stick)
       if (pad.buttons.some((x, i) => i < 18 && x.value > 0.15) || [0, 1, 2, 3].some(i => Math.abs(axis(pad, i)) > 0.2)) padUntil = performance.now() + 250
       // Y held for a moment shows what the buttons do on this screen; a short press is still "options",
@@ -370,13 +446,20 @@ export function initNav() {
         } else if (yHold) { const was = yHold; yHold = null; if (was.shown) help.show = false; else acts.y?.() }
         st.y = false
       } else if (yHold) { yHold = null; help.show = false }
-      if (joinOpened) { joinOpened = false; for (const k of Object.keys(st)) if (st[k]) held[k] = { t, n: 0 } }
+      if (joinOpened || back) { joinOpened = false; for (const k of Object.keys(st)) if (st[k]) held[k] = { t, n: k === 'a' ? 1 : 0 } } // that press is used up, holding it confirms nothing
       for (const k of Object.keys(st)) {
-        if (!st[k]) { delete held[k]; continue }
+        if (!st[k]) { delete held[k]; if (k === 'a') holdMark(0); continue }
         const h = held[k]
-        if (!h) { held[k] = { t, n: 0 }; acts[k]?.(); continue }
+        // "hold instead of press" (per profile): confirm only once A has been held that long
+        const hold = k === 'a' ? Number(pv('hold_ms', '0')) || 0 : 0
+        if (!h) { held[k] = { t, n: 0, el: document.activeElement }; if (hold) holdMark(hold); else acts[k]?.(); continue }
+        const step = hold ? holdStep(h, t, hold, document.activeElement) : 'wait'
+        if (step === 'restart') holdMark(hold)
+        else if (step === 'fire') { holdMark(0); acts[k]?.() }
+        if (k === 'b' && topOv() === 'wrapped' && t - h.t > 500) closeOv('wrapped')
         if (['left', 'right', 'up', 'down'].includes(k) && t - h.t > (h.n === 0 ? 420 : Math.max(70, 150 - h.n * 12))) { h.t = t; h.n++; acts[k]?.() }
       }
+      keepFocus(t)
       // a flick of the right stick to the side shakes the snow off
       const rx = axis(pad, 2)
       if (Math.abs(rx) > 0.75 && !flicked) { flicked = true; window.dispatchEvent(new CustomEvent('obs-shake', { detail: Math.sign(rx) })) }
@@ -384,11 +467,15 @@ export function initNav() {
       // right stick scrolls the list under the focus
       const ry = axis(pad, 3)
       if (Math.abs(ry) > 0.3) {
-        const sc = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.scroll') ?? document.querySelector<HTMLElement>('.scroll')
+        // the list under the focus; where that one has nothing to scroll (the category list in Settings),
+        // the long list of the same screen, never one of the page lying behind it
+        const tall = (e?: HTMLElement | null) => !!e && e.scrollHeight > e.clientHeight + 1
+        let sc = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.scroll, .catscroll')
+        if (!tall(sc)) sc = [...scope().querySelectorAll<HTMLElement>('.scroll')].find(tall)
         sc?.scrollBy({ top: ry * dt * 1.4 })
         app.input = 'pad'
       }
-    } else for (const k of Object.keys(held)) delete held[k]
+    } else { holdMark(0); for (const k of Object.keys(held)) delete held[k] }
     // with no controller seen, look five times a second instead of every frame (a first press is still noticed within 200 ms)
     if (pad || padSeen()) requestAnimationFrame(loop)
     else sleeping = setTimeout(() => { sleeping = 0; requestAnimationFrame(loop) }, 200)
@@ -399,4 +486,5 @@ export function initNav() {
   requestAnimationFrame(loop)
 }
 
-function goHomeOrControl() { app.running.length ? toggleControl() : hasOv('control') ? closeOv('control') : openOv('control') }
+// the press that brings a disconnected pad back (PadFull.svelte) must not open anything over the start
+function goHomeOrControl() { if (barFresh() || hasOv('padfull') || (app.launching && !app.running.length)) return; app.running.length ? toggleControl() : hasOv('control') ? closeOv('control') : openOv('control') }

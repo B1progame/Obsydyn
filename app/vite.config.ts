@@ -20,6 +20,7 @@ function webkitBackdrop() {
 
 export default defineConfig({
   plugins: [translate(), svelte(), webkitBackdrop()],
+  define: { __APP_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   build: { target: 'es2022' },

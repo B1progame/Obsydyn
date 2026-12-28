@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { api } from './api'
+  import { steamIdOf } from './steamid'
   import { pv } from './state.svelte'
   import type { Game } from './types'
   // trailers asked once per game and session (their addresses carry tokens that expire)
@@ -8,7 +9,7 @@
     if (known.has(x.id)) return known.get(x.id) ?? null
     let url: string | null = null
     // Steam's own trailer first, YouTube (through yt-dlp) when Steam has none; or the other way round
-    const steam = async () => { const appid = x.source === 'steam' ? x.native_id : await api.steamFind(x.title); return appid ? api.steamTrailer(String(appid)) : null }
+    const steam = async () => { const appid = await steamIdOf(x); return appid ? api.steamTrailer(String(appid)) : null }
     const yt = () => api.youtubeTrailer(x.title.replace(/[™®©]/g, ''))
     const order = pv('trailer_src', 'steam') === 'youtube' ? [yt, steam] : [steam, yt]
     for (const f of order) { try { url = await f() } catch { url = null } if (url) break }
@@ -23,13 +24,14 @@
   // push with a moving light and drifting dust).
   import Art from './Art.svelte'
   import { app } from './state.svelte'
-  let { g, mode, onended = undefined }: { g: Game; mode: string; onended?: () => void } = $props()
+  // `live`: false for a picture that is being faded away, its trailer stops at once
+  let { g, mode, live = true, onended = undefined }: { g: Game; mode: string; live?: boolean; onended?: () => void } = $props()
 
   let video = $state<HTMLVideoElement | null>(null)
   let playing = $state(false)
 
   $effect(() => {
-    if (mode !== 'trailer' || app.offline || !video) return
+    if (mode !== 'trailer' || !live || app.offline || !video) return
     const el = video
     const game = g
     let hls: { destroy(): void } | null = null
@@ -63,7 +65,8 @@
 </script>
 
 <div class="bd" data-mode={mode}>
-  <div class="layer art"><Art {g} pos="60% 45%" full /></div>
+  <!-- with the game's logo drawn on top, a logo painted into the left of its wide art is moved out of view -->
+  <div class="layer art"><Art {g} pos={g.img?.logo ? '85% 45%' : '60% 45%'} full /></div>
   {#if mode === 'scene'}
     <div class="rays"></div>
     <div class="dust a"></div>
@@ -71,7 +74,7 @@
   {/if}
   {#if mode === 'trailer'}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video bind:this={video} class:on={playing} muted loop={!onended} playsinline disablepictureinpicture onended={() => onended?.()}></video>
+    <video bind:this={video} class:on={playing} muted loop={!onended} playsinline disablepictureinpicture onended={() => { if (live) onended?.() }}></video>
   {/if}
 </div>
 

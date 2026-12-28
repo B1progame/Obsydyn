@@ -6,3 +6,13 @@ anim/out/
 *.log
 .env
 anim/public/
+
+# Obsydyn Lite build output
+lite/electron/node_modules/
+lite/electron/dist/
+lite/flatpak/app/
+lite/src-tauri/gen/
+lite/electron/engine/page/
+lite/electron/engine/dist/
+__pycache__/
+serve.out

@@ -130,10 +130,10 @@
   .ghost u { display: block; height: 14px; width: 34%; border-radius: 7px; background: rgba(255, 255, 255, 0.11); }
   .ghost u.s { width: 62%; height: 11px; background: rgba(255, 255, 255, 0.06); }
   @keyframes pulse { 50% { opacity: 0.5; } }
-  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 4px 8px 4px 0; margin-right: -8px; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 16px 24px 16px 0; margin: -12px -24px -12px 0; }
   section { display: flex; flex-direction: column; gap: 10px; }
   .lg-cap { margin-left: 6px; }
-  .rows { display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; }
+  .rows { display: flex; flex-direction: column; border-radius: 28px; }
   .row { display: flex; align-items: center; gap: 18px; padding: 16px 22px; }
   .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.07); }
   .row.dim .nm { color: var(--dim); }

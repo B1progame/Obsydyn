@@ -5,6 +5,9 @@ id: dev.obsydyn.app
 runtime: org.gnome.Platform
 runtime-version: '47'
 sdk: org.gnome.Sdk
+# for zypak only: the call engine (Chromium) needs it to keep its sandbox inside the Flatpak
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
 command: obsydyn-app
 finish-args:
   - --share=ipc
@@ -15,10 +18,18 @@ finish-args:
   - --device=all
   - --filesystem=host
   - --talk-name=org.freedesktop.Flatpak
+  # "Use this account?": where Obsydyn Lite puts its socket (as a Flatpak; as AppImage, .deb or .rpm)
+  - --filesystem=xdg-run/app/dev.obsydyn.lite:create
+  - --filesystem=xdg-run/obsydyn-lite:create
   - --talk-name=org.freedesktop.Notifications
+  # program time and borderless on KDE (a KWin script reports the window in front), and "is the screen locked"
+  - --talk-name=org.kde.KWin
+  - --talk-name=org.freedesktop.ScreenSaver
 modules:
   - name: obsydyn
     buildsystem: simple
+    build-options:
+      strip: false
     sources:
       - type: file
         path: obsydyn.deb
@@ -29,6 +40,8 @@ modules:
       - tar -xf data.tar.*
       - install -Dm755 usr/bin/obsydyn-app /app/bin/obsydyn-app
       - cp -r usr/lib/. /app/lib/ 2>/dev/null || true
+      # calls need the engine; inside the Flatpak Chromium's sandbox runs through zypak (from the base app)
+      - test -x /app/lib/Obsydyn/engine/obsydyn-engine && test -x /app/bin/zypak-wrapper
       - desktop=$(ls usr/share/applications/*.desktop | head -n1); sed -e 's/^Icon=.*/Icon=dev.obsydyn.app/' -e 's/^Exec=.*/Exec=obsydyn-app/' "$desktop" > dev.obsydyn.app.desktop
       - install -Dm644 dev.obsydyn.app.desktop /app/share/applications/dev.obsydyn.app.desktop
       - for s in 32x32 128x128 256x256@2; do f=$(ls usr/share/icons/hicolor/$s/apps/*.png 2>/dev/null | head -n1); [ -n "$f" ] && install -Dm644 "$f" /app/share/icons/hicolor/${s%@2}/apps/dev.obsydyn.app.png; done; true

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PadBtn from './PadBtn.svelte'
   // Search: one field, and under it what matches, in groups (games, settings, stores, actions).
   // With nothing typed: the last searches and a few places to go. Everything is a focusable row,
   // so the D-pad, the arrow keys and the mouse all move through it the same way.
@@ -45,6 +46,7 @@
     { id: 'library', label: 'Library', icon: 'library', go: () => { app.tab = 'library' } },
     { id: 'media', label: 'Media', icon: 'media', go: () => { app.tab = 'media' } },
     { id: 'store', label: 'Store', icon: 'bag', go: () => { app.tab = 'store' } },
+    { id: 'apps', label: 'All apps', icon: 'box', go: () => { app.tab = 'apps' } },
     { id: 'storefind', label: 'Search the stores', icon: 'search', go: () => openOv('storefind') },
     { id: 'downloads', label: 'Downloads', icon: 'download', go: () => openOv('downloads') },
     { id: 'trophies', label: 'Trophies', icon: 'trophy', go: () => openOv('trophies') },
@@ -85,8 +87,8 @@
 
 <div class="find" data-ov onoptions={speak}>
   <div class="col">
-    <div class="field lg-field"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} />{#if canVoice}<button class="mic lg-pill sm" tabindex="-1" aria-label={tr('Voice search')} onclick={speak}><Icon name="mic" size={28} /><span class="yk">Y</span></button>{/if}</div>
-    <div class="kb"><Keys bind:value={app.findText} onenter={() => { if (first) first(); else closeOv('find') }} max={30} /></div>
+    <div class="field lg-field"><Icon name="search" size={30} /><TextCaret value={app.findText} placeholder={t('search')} />{#if canVoice}<button class="mic lg-pill sm" data-f aria-label={tr('Voice search')} onclick={speak}><Icon name="mic" size={28} /><span class="yk"><PadBtn k="y" size={18} /></span></button>{/if}</div>
+    <div class="kb"><Keys y={!canVoice} bind:value={app.findText} onenter={() => { if (first) first(); else closeOv('find') }} max={30} /></div>
 
     <div class="res scroll">
       {#if !q && recent.length}
@@ -114,7 +116,7 @@
       {#if store.length}
         <div class="eyebrow">In the store</div>
         <div class="grid">{#each store as it (it.id)}
-          <button class="row lg-inset" data-f onclick={() => openStore(it)}><span class="th"><img class="sti" src={it.img} alt="" loading="lazy" use:fallback={it.small} /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
+          <button class="row lg-inset" data-f onclick={() => openStore(it)}><span class="th wide"><img class="sti" src={it.img} alt="" loading="lazy" use:fallback={it.small} /></span><span class="tt">{it.title}<small>{it.price}{it.tag ? ' · ' + it.tag : ''}</small></span></button>
         {/each}</div>
       {/if}
 
@@ -150,10 +152,11 @@
   .row { display: flex; align-items: center; gap: 20px; padding: 10px 22px 10px 10px; border-radius: 28px; min-width: 0; text-align: left; }
   .th { position: relative; width: 72px; height: 72px; border-radius: 18px; overflow: hidden; flex: none; }
   .th.ic { border-radius: 50%; overflow: visible; }
+  /* store pictures are wide headers: shown whole, not cut to a square */
+  .th.wide { width: 150px; height: 70px; border-radius: 14px; }
   .row:focus .th.ic { color: #0a0c14; }
   .tt { display: flex; flex-direction: column; gap: 3px; font-size: 1.3125rem; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
   .tt small { font-size: 0.9375rem; font-weight: 550; color: var(--lg-sub); }
   .none { font-size: 1.375rem; padding: 40px 10px; color: var(--dim); }
   .sti { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-  @media (max-height: 800px) { .find { padding-top: 96px; } .field { height: 72px; } }
 </style>

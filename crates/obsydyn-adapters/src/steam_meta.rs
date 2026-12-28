@@ -208,6 +208,8 @@ fn binary_obj(c: &mut Cur, table: Option<&[String]>, depth: usize) -> Option<Vec
 pub const APPINFO_V27: u32 = 0x0756_4427;
 pub const APPINFO_V28: u32 = 0x0756_4428;
 pub const APPINFO_V29: u32 = 0x0756_4429;
+/// one file of the split app info in `appcache/appinfo/`
+pub const APPINFO_SHARD: u32 = 0x0756_442A;
 
 /// The whole `appinfo` tree of one app out of the bytes of `appinfo.vdf`. See `appinfo_apps`.
 pub fn appinfo_app(data: &[u8], appid: u32) -> Result<Option<Kv>, String> {
@@ -223,6 +225,7 @@ pub fn appinfo_app(data: &[u8], appid: u32) -> Result<Option<Kv>, String> {
 pub fn appinfo_apps(data: &[u8], wanted: &[u32]) -> Result<Vec<(u32, Kv)>, String> {
     let mut c = Cur { d: data, p: 0 };
     let magic = c.u32().ok_or("empty file")?;
+    if magic == APPINFO_SHARD { return shard_apps(data, wanted) }
     if !matches!(magic, APPINFO_V27 | APPINFO_V28 | APPINFO_V29) {
         return Err(format!("appinfo version {:#x} is not supported", magic));
     }
@@ -252,6 +255,54 @@ pub fn appinfo_apps(data: &[u8], wanted: &[u32]) -> Result<Vec<(u32, Kv)>, Strin
     }
 }
 
+/// One file of the newer split app info, `appcache/appinfo/appinfo_XX.vdf` (little endian):
+/// - header (44 bytes): magic, universe, file number, file count, app count, app table size, string
+///   count, string table size, data size (u32 each), 8 more bytes
+/// - app table, 80 bytes per app: appid u32, offset into the data u32, size u32, further facts
+/// - string table (C strings), then the data: per app a SHA-1 (20) and the binary key-value data
+fn shard_apps(data: &[u8], wanted: &[u32]) -> Result<Vec<(u32, Kv)>, String> {
+    let at = |p: usize| Cur { d: data, p }.u32().map(|v| v as usize).ok_or("short file");
+    let (count, apps, strings) = (at(16)?, at(20)?, at(28)?);
+    let strings_at = 44usize.checked_add(apps).ok_or("short file")?;
+    let data_at = strings_at.checked_add(strings).ok_or("short file")?;
+    if count.checked_mul(80) != Some(apps) || data_at > data.len() { return Err("bad entry".into()) }
+    let mut t = Cur { d: &data[strings_at..data_at], p: 0 };
+    let mut table = Vec::new();
+    while let Some(s) = t.cstr() { table.push(s) }
+    let mut out = Vec::new();
+    for i in 0..count {
+        let id = at(44 + i * 80)? as u32;
+        if !wanted.contains(&id) { continue }
+        let (off, size) = (at(44 + i * 80 + 4)?, at(44 + i * 80 + 8)?);
+        let body = Cur { d: data, p: data_at.saturating_add(off) }.take(size).ok_or("short file")?;
+        // an app Steam has only a token for carries no readable data: leave it out
+        let Some(root) = body.get(20..).and_then(|d| binary_obj(&mut Cur { d, p: 0 }, Some(&table), 0)) else { continue };
+        out.push((id, Kv::Obj(root)));
+    }
+    Ok(out)
+}
+
+/// Where this Steam installation keeps its app info: the folder of newer versions, else the one file.
+pub fn appinfo_path(steam_root: &Path) -> Option<std::path::PathBuf> {
+    let cache = steam_root.join("appcache");
+    let dir = cache.join("appinfo");
+    if dir.join("appinfo_00.vdf").is_file() { return Some(dir) }
+    Some(cache.join("appinfo.vdf")).filter(|p| p.is_file())
+}
+
+/// The trees of several apps from what `appinfo_path` found (read-only).
+pub fn read_apps(path: &Path, wanted: &[u32]) -> Result<Vec<(u32, Kv)>, String> {
+    if !path.is_dir() { return appinfo_apps(&fs::read(path).map_err(|e| e.to_string())?, wanted) }
+    let mut out = Vec::new();
+    for f in fs::read_dir(path).map_err(|e| e.to_string())?.flatten() {
+        let name = f.file_name().to_string_lossy().to_lowercase();
+        if !name.starts_with("appinfo_") || !name.ends_with(".vdf") { continue }
+        // one file that Steam is rewriting must not hide the others
+        if let Ok(found) = fs::read(f.path()).map_err(|e| e.to_string()).and_then(|d| appinfo_apps(&d, wanted)) { out.extend(found) }
+    }
+    Ok(out)
+}
+
 /// What Steam's app info says about controllers for one app.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ControllerInfo {
@@ -273,8 +324,7 @@ pub fn controller_info(app: &Kv) -> ControllerInfo {
 
 /// The controller facts of several apps from `appinfo.vdf` (read-only), by app id.
 pub fn read_controller_info(appinfo_vdf: &Path, appids: &[u32]) -> Result<Vec<(u32, ControllerInfo)>, String> {
-    let data = fs::read(appinfo_vdf).map_err(|e| e.to_string())?;
-    Ok(appinfo_apps(&data, appids)?.into_iter().map(|(id, k)| (id, controller_info(&k))).collect())
+    Ok(read_apps(appinfo_vdf, appids)?.into_iter().map(|(id, k)| (id, controller_info(&k))).collect())
 }
 
 fn entry_of(k: &str, v: &Kv) -> LaunchEntry {
@@ -311,8 +361,7 @@ pub fn launch_entries(app: &Kv) -> Vec<LaunchEntry> {
 /// Reads one app's launch entries from `appinfo.vdf` (read-only).
 pub fn read_launch_entries(appinfo_vdf: &Path, appid: &str) -> Result<Vec<LaunchEntry>, String> {
     let id: u32 = appid.parse().map_err(|_| "bad app id".to_string())?;
-    let data = fs::read(appinfo_vdf).map_err(|e| e.to_string())?;
-    Ok(appinfo_app(&data, id)?.map(|a| launch_entries(&a)).unwrap_or_default())
+    Ok(read_apps(appinfo_vdf, &[id])?.first().map(|(_, a)| launch_entries(a)).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -423,6 +472,30 @@ mod tests {
         assert_eq!(e[1].oslist, "windows");
         assert_eq!(app.get("appinfo").unwrap().get("appid").unwrap().num(), Some(620));
         assert!(appinfo_app(&data, 7).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_split_app_info_folder_is_read() {
+        let mut table = Some(Vec::new());
+        let data = [vec![0u8; 20], vdf(&mut table)].concat();
+        let strings: Vec<u8> = table.unwrap().iter().flat_map(|s| [s.as_bytes(), &[0]].concat()).collect();
+        let mut f: Vec<u8> = [APPINFO_SHARD, 1, 0, 1, 2, 160, 9, strings.len() as u32, data.len() as u32, 0, 0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        // app 10 has a token only, app 620 everything
+        for (id, off, size) in [(10u32, 0u32, 0u32), (620, 0, data.len() as u32)] {
+            let mut rec = [0u8; 80];
+            for (i, v) in [id, off, size].iter().enumerate() { rec[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes()) }
+            f.extend(rec);
+        }
+        f.extend(strings);
+        f.extend(data);
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(t.path().join("appcache/appinfo")).unwrap();
+        std::fs::write(t.path().join("appcache/appinfo/appinfo_00.vdf"), &f).unwrap();
+        let path = appinfo_path(t.path()).unwrap();
+        assert!(path.is_dir());
+        assert_eq!(read_apps(&path, &[10, 620]).unwrap().len(), 1);
+        assert_eq!(read_launch_entries(&path, "620").unwrap()[0].executable, "game.exe");
+        assert!(appinfo_apps(&f[..100], &[620]).is_err());
     }
 
     #[test]

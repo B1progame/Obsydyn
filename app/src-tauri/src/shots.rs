@@ -191,9 +191,24 @@ pub fn grab(title: &str) -> Result<PathBuf, String> {
 }
 
 /// Linux: Spectacle (KDE, Bazzite) or grim (wlroots), whichever is there; then reads the file back.
+/// Where a screenshot tool writes its picture for Obsydyn to read. In the Flatpak the tool runs on the host, whose
+/// `/tmp` the sandbox can not see: the app's cache folder has the same path on both sides.
+#[cfg_attr(windows, allow(dead_code))]
+pub(crate) fn exchange_file(name: &str) -> PathBuf {
+    let dir = exchange_dir(obsydyn_core::host::in_flatpak(), std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"), std::env::temp_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(name)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn exchange_dir(flatpak: bool, cache: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>, temp: PathBuf) -> PathBuf {
+    if !flatpak { return temp }
+    cache.filter(|c| !c.is_empty()).map(PathBuf::from).or_else(|| home.map(|h| PathBuf::from(h).join(".cache"))).unwrap_or(temp)
+}
+
 #[cfg(not(windows))]
 pub fn grab(title: &str) -> Result<PathBuf, String> {
-    let tmp = std::env::temp_dir().join("obsydyn-shot.png");
+    let tmp = exchange_file("obsydyn-shot.png");
     let _ = std::fs::remove_file(&tmp);
     let t = tmp.to_string_lossy().to_string();
     let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
@@ -201,6 +216,8 @@ pub fn grab(title: &str) -> Result<PathBuf, String> {
         if obsydyn_core::host::command(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
     }
     let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
+    // open files stay readable: nothing is left behind, whatever fails from here
+    let _ = std::fs::remove_file(&tmp);
     let mut dec = png::Decoder::new(std::io::BufReader::new(file));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
     let mut r = dec.read_info().map_err(|e| e.to_string())?;
@@ -234,6 +251,18 @@ pub fn list() -> Vec<Shot> {
     }).collect();
     v.sort_by(|a, b| b.ts.cmp(&a.ts));
     v
+}
+
+/// Every capture without its picture: (path, title, Unix milliseconds). Cheap, for matching them to plays.
+pub(crate) fn index_light() -> Vec<(String, String, u64)> {
+    folders().into_iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>())
+        .filter(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case("png")))
+        .map(|p| { let (t, ts) = title_of(&p); (p.to_string_lossy().into(), t, ts) }).collect()
+}
+
+/// The small gallery copy of one capture as a data URL (empty when there is none).
+pub(crate) fn thumb_data(path: &str) -> String {
+    std::fs::read(thumb_path(Path::new(path))).map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))).unwrap_or_default()
 }
 
 /// The full image as a data URL, for the viewer. Only files inside the capture folders.
@@ -284,6 +313,15 @@ pub fn save_card(year: u32, kind: &str, data_url: &str) -> Result<PathBuf, Strin
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_flatpak_exchanges_pictures_in_its_cache_not_in_tmp() {
+        let tmp = std::path::PathBuf::from("/tmp");
+        let dir = super::exchange_dir;
+        assert_eq!(dir(false, Some("/c".into()), None, tmp.clone()), tmp);
+        assert_eq!(dir(true, Some("/h/.var/app/x/cache".into()), None, tmp.clone()), std::path::PathBuf::from("/h/.var/app/x/cache"));
+        assert_eq!(dir(true, None, Some("/h".into()), tmp), std::path::PathBuf::from("/h").join(".cache"));
+    }
     use super::*;
 
     #[test]

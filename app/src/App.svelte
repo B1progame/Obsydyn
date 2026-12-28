@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getPads } from './lib/padsrc.svelte'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { setMusic, resolvePack } from './lib/music'
   import { gm } from './lib/libmeta.svelte'
   import { initSfx, sfx } from './lib/sfx'
@@ -9,6 +9,10 @@
   import Fx from './lib/Fx.svelte'
   import WeatherPanel from './lib/WeatherPanel.svelte'
   import Wallpaper from './lib/Wallpaper.svelte'
+  import OwnWall from './lib/OwnWall.svelte'
+  import RoomOffer from './lib/RoomOffer.svelte'
+  import { initLiving, nightPc, sharePrices } from './lib/living.svelte'
+  import { safeScale } from './lib/rooms'
   import TrophyRoom from './lib/TrophyRoom.svelte'
   import StatsPage from './lib/StatsPage.svelte'
   import Wrapped from './lib/Wrapped.svelte'
@@ -18,18 +22,28 @@
   import StartCards from './lib/StartCards.svelte'
   import { initStart, maybeBootGame, handheld } from './lib/start.svelte'
   import PadTest from './lib/PadTest.svelte'
+  import PadFull from './lib/PadFull.svelte'
   import Phone from './lib/Phone.svelte'
   import Network from './lib/Network.svelte'
   import System from './lib/System.svelte'
   import Storage from './lib/Storage.svelte'
+  import ClipStudio from './lib/ClipStudio.svelte'
+  import MakeSpace from './lib/MakeSpace.svelte'
+  import PicturePick from './lib/PicturePick.svelte'
   import AppleHome from './lib/AppleHome.svelte'
   import HomeSetup from './lib/HomeSetup.svelte'
   import Bluetooth from './lib/Bluetooth.svelte'
   import Voice from './lib/Voice.svelte'
   import Remap from './lib/Remap.svelte'
+  import SwitchClose from './lib/SwitchClose.svelte'
+  import PlayerLook from './lib/PlayerLook.svelte'
+  import PlayerGames from './lib/PlayerGames.svelte'
+  import SwitchRing from './lib/SwitchRing.svelte'
   import HelpHold from './lib/HelpHold.svelte'
   import PadJoin from './lib/PadJoin.svelte'
+  import CouchHelper from './lib/CouchHelper.svelte'
   import { initPadFx } from './lib/padfx.svelte'
+  import { initGameBar } from './lib/gamebar.svelte'
   import Hud from './lib/Hud.svelte'
   import PromptBridge from './lib/PromptBridge.svelte'
   import Notices from './lib/Notices.svelte'
@@ -41,6 +55,7 @@
   import Minecraft from './lib/Minecraft.svelte'
   import Modrinth from './lib/Modrinth.svelte'
   import Media from './lib/Media.svelte'
+  import Apps from './lib/Apps.svelte'
   import Store from './lib/Store.svelte'
   import StoreItem from './lib/StoreItem.svelte'
   import Who from './lib/Who.svelte'
@@ -56,8 +71,31 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import Approve from './lib/Approve.svelte'
   import ToolsSheet from './lib/ToolsSheet.svelte'
   import ParentPin from './lib/ParentPin.svelte'
+  import RestoreNotice from './lib/RestoreNotice.svelte'
+  import ShelfView from './lib/ShelfView.svelte'
+  import Turnier from './lib/Turnier.svelte'
+  import Ablauf from './lib/Ablauf.svelte'
+  import Saver from './lib/Saver.svelte'
+  import OwnPics from './lib/OwnPics.svelte'
+  import Calibrate from './lib/Calibrate.svelte'
+  import { initFrame } from './lib/rahmenstate.svelte'
+  import DriveBackup from './lib/DriveBackup.svelte'
+  import Friends from './lib/Friends.svelte'
+  import CallLayer from './lib/chat/CallLayer.svelte'
+  import VoiceParty from './lib/chat/VoiceParty.svelte'
+  import { night, nightGain } from './lib/night.svelte'
+  import PlayNext from './lib/PlayNext.svelte'
+  import RoundDue from './lib/RoundDue.svelte'
+  import { arm as armRounds } from './lib/rounds.svelte'
+  import HelpPage from './lib/HelpPage.svelte'
+  import IdleSleep from './lib/IdleSleep.svelte'
+  import { initReadAloud, pageOpened } from './lib/readaloud.svelte'
+  import { initCouch } from './lib/couch.svelte'
+  import { startOnline } from './lib/online.svelte'
   import ExtraTime from './lib/ExtraTime.svelte'
+  import TimeUp from './lib/TimeUp.svelte'
   import Parental from './lib/Parental.svelte'
+  import History from './lib/History.svelte'
   import KidTime from './lib/KidTime.svelte'
   import KidCode from './lib/KidCode.svelte'
   import KidLock from './lib/KidLock.svelte'
@@ -69,6 +107,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import Guide from './lib/Guide.svelte'
   import Startup from './lib/Startup.svelte'
   import Launch from './lib/Launch.svelte'
+  import SaveOwner from './lib/SaveOwner.svelte'
   import Reports from './lib/Reports.svelte'
   import GameWiki from './lib/GameWiki.svelte'
   import StoreFind from './lib/StoreFind.svelte'
@@ -76,6 +115,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import WhichGame from './lib/WhichGame.svelte'
   import UpdateScreen from './lib/UpdateScreen.svelte'
   import Downloads from './lib/Downloads.svelte'
+  import LanParty from './lib/LanParty.svelte'
+  import Browse from './lib/Browse.svelte'
   import { initDownloads } from './lib/dl.svelte'
   import UpdateNote from './lib/UpdateNote.svelte'
   import RecorderAsk from './lib/RecorderAsk.svelte'
@@ -84,12 +125,16 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import ScanBar from './lib/ScanBar.svelte'
   import News from './lib/News.svelte'
   import { startBackground } from './lib/state.svelte'
-  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, playGame, profile, autoUpdates, setG, updateArrived, toast } from './lib/state.svelte'
+  import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, playGame, profile, autoUpdates, setG, updateArrived, toast, pid } from './lib/state.svelte'
+  import LiteSheet from './lib/LiteSheet.svelte'
+  import { offerSoon } from './lib/litelogin.svelte'
   // development only: lets tests open cards and set state from the browser console
   if (import.meta.env.DEV) import('./lib/trophies.svelte').then(t => ((window as any).__obs = { app, openOv, tro: t.tro }))
   import { api } from './lib/api'
+  import { tf } from './lib/lang.svelte'
   import { fxLow, initFxLevel } from './lib/fxlevel.svelte'
-  import { THEMES, activeTheme, activeFx, accentColor } from './lib/theme'
+  import { THEMES, activeTheme, activeFx, accentColor, OWN_WALLS } from './lib/theme'
+  import PadText from './lib/PadText.svelte'
   import { initNav, focusFirst, lastFocusKey, focusKey, goHome } from './lib/nav'
   import { t } from './lib/i18n'
   import { fly } from 'svelte/transition'
@@ -98,9 +143,10 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   let k = $state(1)
   let ox = $state(0), oy = $state(0)
   function fit() {
-    k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080)
-    ox = (window.innerWidth - 1920 * k) / 2
-    oy = (window.innerHeight - 1080 * k) / 2
+    const f = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * safeScale(parseInt(gs('safe_area', '0'), 10))
+    k = f
+    ox = (window.innerWidth - 1920 * f) / 2
+    oy = (window.innerHeight - 1080 * f) / 2
   }
 
   const theme = $derived(activeTheme())
@@ -129,6 +175,8 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
 
   let back = $state(false)
   let started = false
+  // "Use this account?" (Obsydyn Lite is signed in, this profile is not): once nothing else is on screen
+  $effect(() => { if (!app.intro && !app.ov.length && pid() != null && gbool('guide_done')) untrack(offerSoon) })
   function afterStart() {
     app.intro = ''
     if (started) return
@@ -140,10 +188,16 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     import('./lib/alerts.svelte').then(m => m.dailyAlerts())
     setTimeout(maybeAsk, 6000)
     if (!gbool('guide_done') && !app.profiles.length) openOv('guide')
-    else if (!gbool('guide_done') && !app.games.length) openOv('guide')
+    else if (!gbool('guide_done') && !app.games.length && !app.pinPending) openOv('guide')
     // like the console: open straight into the last profile unless auto login is off or that profile has a PIN
-    else if (!app.profiles.length || !gbool('auto_login', true) || profile()?.pin) openOv('who')
+    else if (!app.profiles.length || !gbool('auto_login', true) || app.pinPending || gs('last_profile') === 'none') {
+      // after the signed-in profile was removed, someone has to pick
+      // a PIN profile is never entered by closing the picker
+      app.mustPick = gs('last_profile') === 'none' || app.pinPending
+      openOv('who')
+    }
     setTimeout(() => focusFirst(), 150)
+    api.backupNotice().then(why => { if (why) { app.restoreFailed = why; openOv('restorefail') } }).catch(() => {})
     // a game chosen to start with the PC (only when Obsydyn itself was started by the system)
     setTimeout(() => maybeBootGame().catch(() => {}), 600)
   }
@@ -151,6 +205,17 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   // whatever goes wrong with the start video (missing, stalled, never shown): on after 9 seconds
   $effect(() => { if (!app.intro) return; const t = setTimeout(afterStart, 9000); return () => clearTimeout(t) })
 
+  $effect(() => initCouch())
+  $effect(() => initFrame())
+  $effect(() => { gs('safe_area'); untrack(fit) })
+  $effect(() => { if (app.ready) return untrack(initLiving) })
+  $effect(() => { if (app.ready) nightPc() })
+  $effect(() => { if (app.ready) sharePrices() })
+  // the game whose art is the background when the profile chose "Game art"
+  const artGame = $derived(focusGame ?? app.games.find(g => g.id === app.recent[0]) ?? app.games[0])
+  // text size: rem counts from the root element, so the step is set there
+  $effect(() => { document.documentElement.style.setProperty('--ts', pv('text_scale', '1')) })
+  $effect(() => { app.detailFor?.id; app.ov.length; app.tab; return untrack(pageOpened) })
   let detailKey = ''
   $effect.pre(() => { const d = app.detailFor; if (d) detailKey = lastFocusKey(); else if (detailKey) { const k = detailKey; detailKey = ''; setTimeout(() => focusKey(k), 70) } })
   let ovN = 0
@@ -178,15 +243,22 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     if (!(await playStartup())) pend = true
   }
   $effect(() => { if (pend && gesture) { pend = false; if (app.intro || back) { hushFor(); playStartup() } } })
-  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')) * (hasOv('wrapped') ? 0.45 : 1), gesture && front && !hush && !app.running.length && !gm.active) })
-  $effect(() => { const n = app.ov.length; if (n > ovN) { sfx('open'); setTimeout(() => focusFirst(), 90) } ovN = n })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')) * (hasOv('wrapped') ? 0.45 : 1) * nightGain(), gesture && front && !hush && !app.running.length && !gm.active) })
+  // the optional online account: connects only when the signed-in profile linked one
+  const signedIn = $derived(profile()?.id)
+  // the next accepted game round of whoever plays now
+  $effect(() => { if (app.ready && signedIn !== undefined) { void app.ps.rounds; untrack(armRounds) } })
+  $effect(() => { if (app.ready && signedIn !== undefined) untrack(startOnline) })
+  $effect(() => { const n = app.ov.length; const more = n > ovN; ovN = n; if (!more) return; sfx('open'); const first = setTimeout(() => focusFirst(), 90); return () => clearTimeout(first) })
 
   onMount(() => {
-    initSfx(); initScrollFade(); initAccess()
+    initSfx(); initScrollFade(); initAccess(); initReadAloud()
     fit(); window.addEventListener('resize', fit)
     initNav(); initFxLevel()
     boot().catch(e => { app.ready = true; toast(String(e), 8000) }).then(() => {
       initPadFx()
+      initGameBar()
+      api.guardNotice().then(n => { if (n) toast(tf('Obsydyn went back to {0} because {1} stopped responding. A fixed version installs by itself when it is out.', n.version, n.other), 15000) }).catch(() => {})
       initStart(() => k)
       initDownloads().catch(() => {})
       if (app.native) { api.setFullscreen(gbool('fullscreen', true)); api.setHomeKey(gbool('homekey')); api.setEscHold(gbool('esc_hold', true)) }
@@ -213,7 +285,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
   <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
     <div class="wall" aria-hidden="true">
-      {#if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
+      {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall !== 'plain'}{#key wallScene + th.pal.join('')}<Wallpaper scene={wallScene} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/key}{/if}
       {#if lightOn}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
       <div class="wallshade"></div>
     </div>
@@ -232,16 +304,31 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
         {:else if app.tab === 'media'}<Media />
         {:else if app.tab === 'captures'}<Captures />
         {:else if app.tab === 'store'}<Store />
+        {:else if app.tab === 'apps'}<Apps />
         {:else}<Home />{/if}
        </div>
        {/key}
       </main>
       <TopBar />
       {#if hasOv('control')}<ControlCenter />{/if}
+      {#if hasOv('friends')}<Friends />{/if}
+      {#if hasOv('talk')}<VoiceParty />{/if}
+      <CallLayer />
+      {#if hasOv('playnext')}<PlayNext />{/if}
+      {#if hasOv('shelves')}<ShelfView />{/if}
+      {#if hasOv('turnier')}<Turnier />{/if}
+      {#if hasOv('ablauf')}<Ablauf />{/if}
+      {#if hasOv('rahmen')}<Saver />{/if}
+      {#if hasOv('ownpics')}<OwnPics />{/if}
+      <DriveBackup />
+      {#if hasOv('round')}<RoundDue />{/if}
+      {#if hasOv('help')}<HelpPage />{/if}
+      {#if hasOv('idlesleep')}<IdleSleep />{/if}
       {#if hasOv('settings')}<Settings />{/if}
       {#if hasOv('news')}<News />{/if}
       {#if hasOv('wiki')}<GameWiki />{/if}
       {#if hasOv('storefind')}<StoreFind />{/if}
+      {#if hasOv('room')}<RoomOffer />{/if}
       {#if hasOv('look') && app.pic}<LookPicker />{/if}
       {#if hasOv('which') && app.which}<WhichGame />{/if}
       {#if hasOv('find')}<Find />{/if}
@@ -256,33 +343,47 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('approve')}<Approve />{/if}
       {#if hasOv('tools')}<ToolsSheet />{/if}
       {#if hasOv('extra')}<ExtraTime />{/if}
+      {#if hasOv('timeup')}<TimeUp />{/if}
       {#if hasOv('parental')}<Parental />{/if}
+      {#if hasOv('history')}<History />{/if}
       {#if hasOv('kidtime')}<KidTime />{/if}
       {#if hasOv('wakeup')}<WakeUp />{/if}
       {#if hasOv('kidlock')}<KidLock />{/if}
       {#if hasOv('kidcode')}<KidCode />{/if}
       {#if hasOv('parentpin')}<ParentPin />{/if}
+      {#if hasOv('restorefail')}<RestoreNotice />{/if}
       {#if hasOv('who')}<Who />{/if}
+      {#if hasOv('litelogin')}<LiteSheet />{/if}
       {#if hasOv('launch')}<Launch />{/if}
+      {#if hasOv('saveowner')}<SaveOwner />{/if}
       {#if hasOv('guide')}<Guide />{/if}
       {#if hasOv('padoff')}<Notices kind="padoff" />{/if}
       {#if hasOv('btmode')}<Notices kind="btmode" />{/if}
       {#if hasOv('crash')}<Notices kind="crash" />{/if}
       {#if hasOv('signin')}<Notices kind="signin" />{/if}
       {#if hasOv('padtest')}<PadTest />{/if}
+      {#if hasOv('padfull')}<PadFull />{/if}
       {#if hasOv('phone')}<Phone />{/if}
       {#if hasOv('network')}<Network />{/if}
       {#if hasOv('system')}<System />{/if}
       {#if hasOv('storage')}<Storage />{/if}
+      {#if hasOv('clipstudio')}<ClipStudio />{/if}
+      {#if hasOv('makespace')}<MakeSpace />{/if}
+      {#if hasOv('picpick')}<PicturePick />{/if}
       {#if hasOv('applehome')}<AppleHome />{/if}
       {#if hasOv('applesetup')}<HomeSetup kind="apple" />{/if}
       {#if hasOv('googlesetup')}<HomeSetup kind="google" />{/if}
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}
+      {#if hasOv('switchclose')}<SwitchClose />{/if}
+      {#if hasOv('playerlook')}<PlayerLook />{/if}
+      {#if hasOv('playergames')}<PlayerGames />{/if}
+      <SwitchRing />
       {#if hasOv('buttons')}<ButtonOverview />{/if}
       {#if hasOv('bhelper')}<ButtonHelper />{/if}
       {#if hasOv('padjoin')}<PadJoin />{/if}
+      {#if hasOv('couch')}<CouchHelper />{/if}
       {#if hasOv('trophies')}<TrophyRoom />{/if}
       {#if hasOv('stats')}<StatsPage />{/if}
       {#if hasOv('wrapped')}<Wrapped />{/if}
@@ -290,10 +391,15 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('recask')}<RecorderAsk />{/if}
       {#if hasOv('weather')}<WeatherPanel />{/if}
       {#if hasOv('downloads')}<Downloads />{/if}
+      {#if hasOv('lan')}<LanParty />{/if}
+      <!-- last: it opens on top of the sheets that ask for a folder -->
+      {#if hasOv('browse')}<Browse />{/if}
       <Hud />
       <PromptBridge />
       {#if askReports}<Reports ask onclose={() => (askReports = false)} />{/if}
       <Toasts />
+      <PadText />
+      <div class="nightlayer" class:on={night()} aria-hidden="true"></div>
       <HelpHold />
       <StartCards />
       <ScanBar />
@@ -305,8 +411,14 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     <div class="grain"></div>
   </div>
 </div>
+<!-- outside the scaled stage: its test pictures sit on the screen's own pixels -->
+{#if hasOv('calib')}<Calibrate />{/if}
 
 <style>
+  /* warmer and darker, fading in and out gently; takes no clicks */
+  .nightlayer { position: absolute; inset: 0; z-index: 9000; pointer-events: none; background: #d9965f; mix-blend-mode: multiply; opacity: 0; visibility: hidden; transition: opacity 12s linear, visibility 0s 12s; }
+  .nightlayer.on { opacity: 0.55; visibility: visible; transition: opacity 12s linear; }
+  .stage[data-motion='reduced'] .nightlayer { transition-duration: 0.6s; transition-delay: 0s; }
   .frame { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; }
   .stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg0); }
   .wall { position: absolute; inset: 0; filter: saturate(1.05); }

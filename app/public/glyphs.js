@@ -23,13 +23,22 @@ const PS = {
 }
 const arrowOf = { cu: 'M24 21V10.5M20 14.2l4-4 4 4', cd: 'M24 11v10.5M20 17.8l4 4 4-4', cl: 'M29.5 16H18.5M22.2 12l-4 4 4 4', cr: 'M18.5 16h11M25.8 12l4 4-4 4' }
 
+// neutral: the four face buttons by their place, for any other controller
+const place = i => [[24, 6.5], [33.5, 16], [24, 25.5], [14.5, 16]].map(([x, y], n) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${n === i ? INK : FILL}" stroke="${INK}" stroke-opacity="${n === i ? 1 : 0.55}" stroke-width="1.3"/>`).join('')
+const home = () => `${ring(INK)}<circle cx="24" cy="16" r="4.5" fill="${INK}"/>`
+
 const SETS = {
+  any: {
+    a: () => place(2), b: () => place(1), x: () => place(3), y: () => place(0),
+    lb: () => pill('L1'), rb: () => pill('R1'), menu: () => menu(), view: () => view(), guide: home,
+  },
   xbox: {
+    guide: home,
     a: () => disc('A', XB.a), b: () => disc('B', XB.b), x: () => disc('X', XB.x), y: () => disc('Y', XB.y),
     lb: () => pill('LB'), rb: () => pill('RB'), lt: () => pill('LT'), rt: () => pill('RT'), view, menu, rs: stick,
   },
   ps: {
-    cross: () => PS.cross, circle: () => PS.circle, square: () => PS.square, triangle: () => PS.triangle, l1: () => pill('L1'), r1: () => pill('R1'), l2: () => pill('L2'), r2: () => pill('R2'),
+    guide: () => pill('PS'), cross: () => PS.cross, circle: () => PS.circle, square: () => PS.square, triangle: () => PS.triangle, l1: () => pill('L1'), r1: () => pill('R1'), l2: () => pill('L2'), r2: () => pill('R2'),
     create: () => pillWith(line('M18 12.5h12M18 19.5h12') + T(24, 16.2, '', 1)), options: menu, rs: stick,
   },
   ns: {

@@ -1,7 +1,7 @@
 (() => {
   // Controller navigation inside a page of Obsydyn's browser (main frame only). Two modes:
   //  - TV (window.__obsTv): YouTube's TV view is built for a remote. The pad becomes a remote: the
-  //    d-pad and left stick send arrow keys, A Enter, B Escape, X play/pause, LB/RB rewind/fast
+  //    d-pad and left stick send arrow keys, A Enter, B Escape, the right stick a mouse, X play/pause, LB/RB rewind/fast
   //    forward, Y the search. The TV view's own focus handling does the rest.
   //  - everything else: a small spatial navigation. The d-pad moves focus to the nearest link or
   //    button in that direction, with a visible ring, and A presses it. The left stick still moves the
@@ -101,7 +101,7 @@
   const activate = () => {
     const e = cur()
     if (!e) return
-    if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(button|submit|checkbox|radio|reset|file|image)$/.test(e.type || '')) return // typing field: the keyboard types here
+    if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(button|submit|checkbox|radio|reset|file|image)$/.test(e.type || '') || e.isContentEditable) { if (window.__obsOsk) window.__obsOsk.open(e); return }
     e.click()
   }
 
@@ -174,25 +174,32 @@
     return false
   }
   const dirs = ['up', 'down', 'left', 'right']
+  const dirOf = (p, b) => {
+    const i = [12, 13, 14, 15].findIndex(n => b(n)), x = p.axes[0] || 0, y = p.axes[1] || 0
+    if (i >= 0) return dirs[i]
+    return Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up')
+  }
   function poll() {
     requestAnimationFrame(poll)
-    const p = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected)
+    const p = window.__obsPad ? window.__obsPad() : [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(x => x && x.connected)
     if (!p) return
     const b = i => !!(p.buttons[i] && p.buttons[i].pressed)
     // while the bar is open, the d-pad and A belong to it
     const barOn = window.__obsBarOn && window.__obsBarOn()
+    if (window.__obsOsk && window.__obsOsk.on()) return window.__obsOsk.pad(b, dirOf(p, b), tick)
     if (barOn) { tick('a', b(0)); for (const [k, i] of [['dup', 12], ['ddown', 13], ['dleft', 14], ['dright', 15]]) tick(k, b(i)); return }
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0
     const stick = ptrOn ? '' : Math.abs(ax) < 0.55 && Math.abs(ay) < 0.55 ? '' : Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'right' : 'left') : (ay > 0 ? 'down' : 'up')
     const pad = { up: b(12), down: b(13), left: b(14), right: b(15) }
     for (const d of dirs) {
       if (!tick('d' + d, pad[d] || stick === d, true)) continue
-      if (tv) press(d); else move(d)
+      if (tv) { if (window.__obsCurHide) window.__obsCurHide(); press(d) } else move(d)
     }
     if (tick('a', b(0), false)) {
       // with the pointer on screen, the bar's A press clicks where it points
-      if (tv) press('enter')
-      else if (!(window.__obsCurOn && window.__obsCurOn())) activate()
+      if (window.__obsCurOn && window.__obsCurOn()) { /* clicked there */ }
+      else if (tv) press('enter')
+      else activate()
     }
     if (tv) {
       if (tick('x', b(2), false)) press('play')

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   // A full-screen card for one important moment (an update, a lost controller, a crash): a lit
   // header with the mark or an icon, the message, then the choices. Used by every such card so
   // they look like one family.
@@ -17,7 +18,7 @@
       <div class="head">
         {#if eyebrow}<div class="eyebrow">{eyebrow}</div>{/if}
         <div class="title">{title}</div>
-        {#if sub}<div class="sub">{sub}</div>{/if}
+        {#if sub}<div class="sub"><HintText text={sub} /></div>{/if}
       </div>
     </header>
     {#if children}<div class="body">{@render children()}</div>{/if}
@@ -43,7 +44,7 @@
   .title { font-size: 2.5rem; font-weight: 760; line-height: 1.1; margin-top: 8px; letter-spacing: -0.01em; }
   .sub { font-size: 1.1875rem; color: var(--dim); margin-top: 8px; line-height: 1.4; }
   .body { padding: 30px 52px 0; }
-  .acts { display: flex; gap: 14px; padding: 34px 52px 0; }
+  .acts { display: flex; flex-wrap: wrap; gap: 14px; padding: 34px 52px 0; }
   .acts :global(.lg-pill) { flex: 1; justify-content: center; height: 68px; font-size: 1.1875rem; padding: 0 20px; }
   .acts :global(.lg-pill.quiet) { flex: 0 0 auto; padding: 0 36px; }
   .acts :global(.lg-pill.pri) { flex: 1.6; }

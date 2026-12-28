@@ -58,7 +58,7 @@ fn folder_of(g: &obsydyn_core::model::Game) -> Option<PathBuf> {
 
 fn load(file: &Path) {
     if LOADED.swap(true, Ordering::Relaxed) { return }
-    if let Some(m) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<HashMap<String, Cached>>(&t).ok()) { *cache().lock().unwrap() = m }
+    if let Some(m) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<HashMap<String, Cached>>(&t).ok()) { *cache().lock().unwrap_or_else(|e| e.into_inner()) = m }
 }
 
 fn cache_file(h: &tauri::AppHandle) -> Result<PathBuf, String> { Ok(h.path().app_local_data_dir().map_err(err)?.join("storage_parts.json")) }
@@ -165,7 +165,7 @@ pub async fn storage_overview(app: Shared<'_>, h: tauri::AppHandle) -> Result<Ov
     tauri::async_runtime::spawn_blocking(move || {
         load(&file);
         let d = drives();
-        let c = cache().lock().unwrap().clone();
+        let c = cache().lock().unwrap_or_else(|e| e.into_inner()).clone();
         let (roots, idx) = root_plan(&ents);
         let mut first: HashMap<usize, usize> = HashMap::new();
         let mut users: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -200,7 +200,7 @@ pub async fn storage_scan(app: Shared<'_>, h: tauri::AppHandle, force: bool) -> 
         load(&file);
         let (roots, _) = root_plan(&ents);
         let keys: Vec<String> = roots.iter().map(|r| diskscan::norm(&r.path)).collect();
-        let c = cache().lock().unwrap().clone();
+        let c = cache().lock().unwrap_or_else(|e| e.into_inner()).clone();
         let mut todo: Vec<usize> = (0..roots.len()).filter(|&i| force || c.get(&keys[i]).is_none_or(|x| now().saturating_sub(x.at) > 3600)).collect();
         // new folders first, then the small ones: the page fills up quickly
         todo.sort_by_key(|&i| c.get(&keys[i]).map(|x| x.bytes + 1).unwrap_or(0));
@@ -212,12 +212,12 @@ pub async fn storage_scan(app: Shared<'_>, h: tauri::AppHandle, force: bool) -> 
             let res = diskscan::measure(&rs, &CANCEL, &|_| {});
             if CANCEL.load(Ordering::Relaxed) { break }
             {
-                let mut m = cache().lock().unwrap();
+                let mut m = cache().lock().unwrap_or_else(|e| e.into_inner());
                 for (&i, s) in chunk.iter().zip(&res) { if !s.missing { m.insert(keys[i].clone(), Cached { bytes: s.bytes, files: s.files, partial: s.partial, at: now() }); } }
             }
             DONE.fetch_add(chunk.len(), Ordering::Relaxed);
             if let Some(p) = file.parent() { let _ = std::fs::create_dir_all(p); }
-            if let Ok(t) = serde_json::to_string(&*cache().lock().unwrap()) { let _ = std::fs::write(&file, t); }
+            if let Ok(t) = serde_json::to_string(&*cache().lock().unwrap_or_else(|e| e.into_inner())) { let _ = std::fs::write(&file, t); }
         }
         SCANNING.store(false, Ordering::Relaxed);
     });
@@ -273,7 +273,9 @@ pub fn saves_folder(app: Shared, game: String) -> Option<String> {
         let p = crate::sources::home().join(".minecraft").join("saves");
         if p.is_dir() { return Some(p.display().to_string()) }
     }
-    None
+    // recomp ports (Output next to the program) and the small list of known single-player games
+    let g = app.lock().ok()?.store.get_game(&GameId(game)).ok().flatten()?;
+    crate::spielerspiel::guess(&g).map(|p| p.display().to_string())
 }
 
 /// A save folder is never a drive, the home folder or a folder holding other things (same rule as moving games).

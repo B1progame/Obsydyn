@@ -24,7 +24,8 @@
     // every way a controller can come or go (the web view's events and the native reader's 'obs-pads') ends here; the count of pads tells which it was, so none is told twice
     let prevN = getPads().length
     const on = (name: string) => { gpName = name.replace(/\(.*\)/, '').slice(0, 40); app.padOff = false; toast('Controller connected') }
-    const off = () => { if (running) { app.padOff = true; openOv('padoff') } else toast('Controller disconnected') }
+    // another controller is still there (also Steam's second, virtual one going away): the game is not interrupted
+    const off = () => { if (running && !getPads().length) { app.padOff = true; openOv('padoff') } else toast('Controller disconnected') }
     const check = () => {
       const l = getPads()
       if (l.length > prevN) on(l[l.length - 1].id)
@@ -75,7 +76,7 @@
   .hud { position: absolute; top: 132px; right: 96px; z-index: 70; display: flex; align-items: center; gap: 16px; padding: 12px 26px; border-radius: 30px; pointer-events: none; }
   .n { font-size: 1.75rem; font-weight: 760; font-variant-numeric: tabular-nums; } .n small { font-size: 0.9rem; font-weight: 600; margin-left: 6px; color: var(--dim); }
   .s { font-size: 1rem; line-height: 1.35; color: var(--dim); max-width: 420px; }
-  .warn { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 85; display: flex; align-items: center; gap: 20px; padding: 18px 22px 18px 26px; border-radius: 40px; max-width: calc(100vw - 96px); box-shadow: 0 0 0 1px rgba(255, 180, 80, 0.35), 0 22px 60px rgba(0, 0, 0, 0.5); }
+  .warn { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 85; display: flex; align-items: center; gap: 20px; padding: 18px 22px 18px 26px; border-radius: 40px; max-width: calc(1920px - 96px); box-shadow: 0 0 0 1px rgba(255, 180, 80, 0.35), 0 22px 60px rgba(0, 0, 0, 0.5); }
   .tx { min-width: 0; }
   .warn .btn.quiet { background: transparent; border-color: transparent; color: var(--dim); }
   .ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: rgba(255, 180, 80, 0.28); }

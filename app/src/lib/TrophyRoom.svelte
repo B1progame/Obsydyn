@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { locale } from './lang.svelte'
+  import { locale, tr } from './lang.svelte'
   // The trophy room: your trophy level and every game's achievements, graded into platinum, gold,
   // silver and bronze by how rare they are.
   import Icon from './Icon.svelte'
@@ -57,7 +57,7 @@
   <header>
     <button class="lg-pill round" data-f onclick={back} aria-label="Back"><Icon name="left" size={26} /></button>
     <div class="ttl">
-      <span class="eyebrow">{cur ? 'Trophies' : profile()?.name ?? ''}</span>
+      <span class="eyebrow">{cur ? tr('Trophies') : profile()?.name ?? ''}</span>
       <div class="h1">{cur ? titleOf(cur) : 'Trophies'}</div>
     </div>
     <div class="lvl lg-inset">
@@ -130,6 +130,7 @@
           </div>
         {/if}
         {#if !tro.rarity[cur.game] && !cur.list.some(t => t.tier)}<div class="hint">{app.offline ? 'Offline: trophy grades need the internet once.' : 'Grades follow how rare each one is among Steam players.'}</div>{/if}
+        {#if cur.source === 'epic'}<div class="hint">Epic achievements come from Epic's unofficial service and can stop working without notice.</div>{/if}
       </aside>
       <div class="list scroll">
         {#each shown as t (t.id)}
@@ -266,7 +267,7 @@
   /* percent on the left, name above game on the right: every chip gets the same share of the strip, so no name shrinks to a letter */
   .ni { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'p n' 'p g'; column-gap: 12px; align-items: center; text-align: left; height: auto; min-height: 56px; padding: 7px 20px; white-space: nowrap; min-width: 0; }
   .ni b { grid-area: p; font-variant-numeric: tabular-nums; }
-  .ni span { grid-area: n; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1.0625rem; line-height: 1.25; }
+  .ni span { grid-area: n; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: 1.0625rem; line-height: 1.25; }
   .ni small { grid-area: g; min-width: 0; color: var(--faint); overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem; line-height: 1.2; }
   .ni:focus small, .ni:focus-visible small { color: var(--lg-sub, #3b4256); }
   .nh { display: flex; gap: 10px; align-items: baseline; font-size: 0.95rem; } .nh b { font-variant-numeric: tabular-nums; flex: none; } .nh span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

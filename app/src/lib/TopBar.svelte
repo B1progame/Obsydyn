@@ -32,7 +32,7 @@
   <div role="group" class="tabs tab-capsule" aria-label="Tabs" bind:this={wrap}>
     <i class="lens" style:left="{lens.x}px" style:width="{lens.w}px" style:opacity={lens.on ? 1 : 0}></i>
     {#each TABS as tb, i (tb.id)}
-      <button class="tab plain" data-tour={"tab-" + tb.id} data-entry={app.tab === tb.id ? "" : undefined} class:act={app.tab === tb.id} data-f bind:this={els[i]} onclick={() => setTab(tb.id)}>{t('tab.' + tb.id)}</button>
+      <button class="tab plain" data-tour={"tab-" + tb.id} data-entry={app.tab === tb.id ? "" : undefined} class:act={app.tab === tb.id} data-f bind:this={els[i]} onclick={() => setTab(tb.id)}>{tb.id === 'apps' ? tr('All apps') : t('tab.' + tb.id)}</button>
     {/each}
   </div>
   <div class="right tab-capsule">

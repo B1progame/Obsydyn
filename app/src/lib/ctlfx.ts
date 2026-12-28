@@ -9,6 +9,8 @@ export const RUMBLES: [string, string][] = [['', 'As the game asks'], ['0', 'Off
 export const trigKey = (id: string) => 'trig:' + id
 export const rumbleKey = (id: string) => 'rumble:' + id
 export const kbmKey = (id: string) => 'kbm:' + id
+/** A game's own gyro sensitivity; '' follows the player's. */
+export const gyroSensKey = (id: string) => 'gyrosens:' + id
 
 /** Per game over Bluetooth on Windows: '' automatic, 'bridge' always through the virtual controller, 'original' the real pad, no bridge. */
 export const btGameKey = (id: string) => 'btgame:' + id
@@ -23,7 +25,8 @@ export type GameFx = { trig: string; rumble: number; kbm: boolean }
 export const NO_FX: GameFx = { trig: 'off', rumble: 100, kbm: false }
 export function gameFx(id: string | null | undefined): GameFx {
   if (!id) return NO_FX
-  const t = pv(trigKey(id)), r = pv(rumbleKey(id))
+  // the game's own strength, else the one in the player's layout (`rumble`, set with a layout template)
+  const t = pv(trigKey(id)), r = pv(rumbleKey(id)) || pv('rumble')
   return { trig: TRIGGERS.some(x => x[0] === t) ? t : 'off', rumble: r === '' ? 100 : Math.max(0, Math.min(150, Number(r) || 0)), kbm: pbool(kbmKey(id), false) }
 }
 
@@ -33,10 +36,10 @@ export const GYRO_SENS: [string, string][] = [['0.5', '0.5x'], ['0.75', '0.75x']
 
 export type GyroCfg = { mode: 'off' | 'mouse' | 'stick'; hold: string; sens: number; invX: boolean; invY: boolean }
 /** `gyro` is the switch, `gyro_mode` says what it steers, `gyro_hold` is the button that has to be held. */
-export function gyroCfg(): GyroCfg {
+export function gyroCfg(game?: string | null): GyroCfg {
   const on = pbool('gyro', false)
   const m = pv('gyro_mode', 'mouse')
   const hold = pv('gyro_hold', '')
-  const s = Number(pv('gyro_sens', '1'))
+  const s = Number((game && pv(gyroSensKey(game))) || pv('gyro_sens', '1'))
   return { mode: on ? (m === 'stick' ? 'stick' : 'mouse') : 'off', hold: (GYRO_HOLD as readonly string[]).includes(hold) ? hold : '', sens: Number.isFinite(s) && s > 0 ? s : 1, invX: pbool('gyro_invx', false), invY: pbool('gyro_invy', false) }
 }

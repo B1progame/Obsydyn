@@ -52,7 +52,7 @@
 
 <style>
   .ts { z-index: 80; }
-  .panel { width: 1000px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
+  .panel { width: 1000px; max-width: calc(1920px - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
   header { display: flex; align-items: center; gap: 22px; }
   .wait { padding: 36px 8px 18px; }
   .res { padding: 24px 28px; border-radius: 28px; display: flex; flex-direction: column; gap: 12px; }

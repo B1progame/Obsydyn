@@ -29,7 +29,7 @@
 {/if}
 {#if !linux}<Row label="Numbers over the game" desc="A small window with the frame rate (when PresentMon is there), CPU, GPU and memory. It takes no clicks." kind="toggle" on={ov} onchange={v => overlay(!!v)} />{/if}
 <Row label="Frame overlay in every game" desc={linux ? 'MangoHud in games Obsydyn starts. Each game can choose on its page.' : 'The numbers window opens with games Obsydyn starts. Each game can choose on its page.'} kind="toggle" on={gbool('perf_hud', false)} onchange={v => setG('perf_hud', String(!!v))} />
-{#if info?.hdr?.supported}<Row label="HDR" desc="Windows turns HDR on for the screen. Games that support it look brighter; the desktop can look washed out." kind="toggle" on={info.hdr.enabled} onchange={v => hdr(!!v)} />{/if}
+{#if info?.hdr?.supported}<Row label="HDR" desc={linux ? 'Turns HDR on for the screen. Games that support it look brighter; the desktop can look washed out.' : 'Windows turns HDR on for the screen. Games that support it look brighter; the desktop can look washed out.'} kind="toggle" on={info.hdr.enabled} onchange={v => hdr(!!v)} />{/if}
 {#if info}
   {#if linux}<div class="note">{tr('HDR and variable refresh rate are set where the session starts (gamescope --hdr-enabled, --adaptive-sync), so they cannot be switched live here. On Bazzite game mode use its Display settings.')}</div>
   {:else}<Row label="Variable refresh rate" desc="Windows has no documented switch for it. It is in Windows settings, Display, Graphics." kind="button" value="Open" onclick={() => api.perfOpenVrr().catch(e => toast(String(e)))} />{/if}

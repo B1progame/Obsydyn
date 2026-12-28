@@ -6,7 +6,7 @@ use obsydyn_core::run::LaunchSpec;
 use std::path::{Path, PathBuf};
 
 pub fn is_windows_program(p: &Path) -> bool {
-    p.extension().map(|e| { let e = e.to_string_lossy().to_lowercase(); e == "exe" || e == "bat" || e == "msi" }).unwrap_or(false)
+    p.extension().map(|e| { let e = e.to_string_lossy().to_lowercase(); e == "exe" || e == "bat" || e == "cmd" || e == "msi" }).unwrap_or(false)
 }
 
 /// A program on the machine Obsydyn starts games on. Inside the Flatpak that is the host, which the
@@ -105,6 +105,7 @@ mod tests {
     #[test]
     fn only_windows_programs_are_wrapped() {
         assert!(is_windows_program(Path::new("/g/Game.EXE")));
+        assert!(is_windows_program(Path::new("/g/start.cmd")));
         assert!(!is_windows_program(Path::new("/g/game.x86_64")));
     }
 }

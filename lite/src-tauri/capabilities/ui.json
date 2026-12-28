@@ -1,0 +1,6 @@
+{
+  "identifier": "ui",
+  "description": "Only the title bar and the two own pages. The server's page has no capability at all.",
+  "webviews": ["ui"],
+  "permissions": ["core:window:allow-start-dragging"]
+}

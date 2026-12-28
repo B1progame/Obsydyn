@@ -1,10 +1,11 @@
 # Features
 
-Everything Obsydyn can do in **0.2.0 beta 22**, in groups. "Windows" means the feature is Windows only today. Items marked "unverified" are built and compile on Linux but have not run on real hardware. What is planned is in the [roadmap](../ROADMAP.md).
+Everything Obsydyn can do in **0.2.0 beta 28**, in groups. "Windows" means the feature is Windows only today. Items marked "unverified" are built and compile on Linux but have not run on real hardware. What is planned is in the [roadmap](../ROADMAP.md).
 
 ## Library and launching
 
 - **One library.** Steam (including non-Steam shortcuts), Epic and Legendary, GOG, Amazon, Ubisoft, Xbox and Game Pass, Heroic, Lutris, Prism, the Linux app menu, emulators, PC ports and recomps, and any program or folder you add.
+- **Heroic, completely** (beta 28). Installed and owned games from Heroic, with covers and play time; games not installed yet have "Install with Heroic". Not yet tried on a PC with Heroic.
 - **Direct starts.** Games start the real program, not the launcher, wherever the game allows it. A per-game switch "Skip the game's launcher" is on by default.
 - **Learns unknown launchers.** For launchers it has no adapter for, it learns how the game starts and remembers it; stubborn ones get a button auto-press.
 - **Add a game or folder.** Pick with Explorer, drag a path in or type it. Obsydyn asks whether to move, copy or leave the game.
@@ -122,6 +123,81 @@ Everything Obsydyn can do in **0.2.0 beta 22**, in groups. "Windows" means the f
 - **Desktop mode.** A button to step back to the desktop and return with Guide.
 - **Start-up options.** Start with the system, fullscreen, after sleep, auto login.
 
+## New in this round (built, not yet tested in the running app)
+
+- **A setup window of its own** (Windows): installer and uninstaller in Obsydyn's look, one borderless window, German and English, keyboard and high contrast; silent and self-update work as before. Tried with a test build only, not yet with the full build.
+- **Cut and send clips** (Captures): start and end set with the controller, preview, saved as a new file; the original is only read. Windows cuts with its own media engine, Linux needs an installed ffmpeg and says so otherwise. "Send to phone" shows the download on the phone joined as this profile: one file, one download, 10 minutes, only with the pairing key.
+- **Make space** (Settings, Storage): big games not played for 1 to 12 months, unknown size or last play marked as unknown. Saves can be backed up first; removing only opens the launcher's own uninstall, after a confirmation.
+- **Does it run on my PC?** on Steam store pages: Windows, processor, graphics card, memory and free space line by line against the published requirements (German and English). Unknown cards and processors are never guessed. The PC data stays on the PC.
+- **Screens** are noticed the moment they change; the 20 second look stays as a fallback.
+- **Own background** with the controller: browse the Pictures folder and Obsydyn's screenshots (Settings, Look, Browse your pictures).
+- **Wishlist price alert** also for games from other shops, on the prices the app already gets (CheapShark and GOG, at most 12 games per look).
+- **Profiles** can be removed from a visible options button, a right click, O or Y, and from Settings. The question names what is deleted; PINs and family rules are enforced by the app itself.
+- **Your own server.** No address is built in: type your own or a friend's Obsydyn Online site in Settings, Accounts.
+- **Group chats** in the app, end-to-end encrypted. Creating and leaving groups and calls stay on the website.
+- **Backup** to a folder or external drive with a checked restore, without passwords, keys or PINs.
+- **PINs after a restore** stay with their profile, also after renaming. A protected profile whose PIN cannot be found stays locked until an adult sets a new one; on another PC a new adult PIN is asked before the restore.
+- **A restore that fails** leaves the data unchanged and says why at the next start; an interrupted one is undone and done again.
+- **Scheduled backups** keep the newest five and one for each of the three months before. Backups made by hand are never removed.
+- **Removing a profile** names its saved games and keeps them unless you choose to delete them; kept ones can be removed on the storage page.
+- **Long chat messages** show how many characters are left (500), and a failed send keeps the text.
+- **Own shelves.** Create, rename, reorder and colour collections or give them a game cover; put several games in at once with the controller, show up to five on Home, per profile. Automatic shelves fill by genre, platform, not yet played or little played.
+- **Backup drive.** A USB stick or external drive is recognised again by its volume id. Dated, checked copies of saves and settings, by hand or when the drive is plugged in (asked once). Copies Obsydyn did not write are never removed.
+
+**Per game**
+
+- **Volume, sound output and HDR**, put back when the game ends, also when Obsydyn is closed first. Your own changes during a game are kept, and each HDR screen is remembered on its own. An output picked in the Control Center while a game runs is remembered for that game. Not tested on hardware. VRR is left out: Windows has no way to switch it per game.
+- **News** with the first sentence and an unread mark on the game page and on Home; sources can be hidden.
+- **Start times** with likely reasons and tips.
+- **What do I play next?** Time and mood in, three suggestions from your library out.
+
+**Living room**
+
+- **Phone as TV remote.** A list of games to start from the phone, volume keys, home network only. Not tested with a real phone.
+- **Voice search** can start a game ("play ..."), and shows when the microphone is on (Windows; not on Linux). Not tested with a real microphone.
+- **Couch co-op helper.** See the connected controllers, give them to players, remembered per game. Screen splitting is left out. Not tested with real pads.
+- **Sleep and wake-up.** An offer to sleep after idle time (off by default; nothing sleeps without your press) and a check after waking. Waking is not tested.
+- **Wake-up devices** (Windows). See which controllers, keyboards and mice may wake the PC and switch it per device; the change asks for administrator rights only after your press, and "undo" puts back what Obsydyn changed. On Linux it only shows the state. Switching and real sleep are not tested yet.
+- **3D models** of the controllers, keyboard, mouse and screen, shown on the wake-up page and the controller test; buttons and keys move as you press them. Plain drawings are shown where 3D is not available. Not tested with real devices yet.
+- **TV over HDMI-CEC** (Linux, with cec-ctl or cec-client; off by default). Windows PCs have no CEC on their graphics outputs. Not tested on hardware.
+- **Streaming.** Sunshine help, start Sunshine, open Moonlight, "Play on another screen" on a game page. Pairing stays on Sunshine's own page. Not tested with a second screen.
+- **Living-room help** with pictures, in the Control Center.
+- **First set-up** with a controller, now with a network step. Not tried on a fresh system.
+
+**For everyone**
+
+- **Text size** that works, and **read aloud** of menus and game pages with the system voice. Real voices not heard yet.
+- **Controller accessibility.** Hold A to confirm, colour-vision palettes, high contrast, per profile.
+- **Controller layouts** as files: checked and shown before they are applied, with a backup to go back to.
+- **Game round invitations** in the encrypted chat: accept or decline, a reminder, and a start button.
+- **Guests.** A temporary guest is removed when Obsydyn closes or with "End guest session"; game saves kept per player stay.
+- **Night mode**, per profile with an evening and a morning time: darker and warmer in a gentle fade, softer sounds and music, "off for tonight" in Settings and the notifications. Only with their own switches it also lowers the PC volume or (where the screen allows it) its brightness, and puts them back.
+- **Target price** for wishlist games: told once per drop at start, in the notifications and on the phone page; optional check every six hours while open (off by default). A child's profile is not told about prices.
+- **Own look.** Colour moods, and as a background a calm gradient, your own picture (screenshot or file) or the art of the game in focus, darkened enough to keep text readable.
+- **TVs in the house.** A screen is recognised (EDID, else name and resolution) and can be remembered as a room: interface size, edge spacing, sound output, HDR and night mode. Asked once, announced when it switches. Not tested with a real second screen.
+- **Sofa tournament.** 2 to 8 players (profiles or typed guests), an optional game from the library, knockout or everyone against everyone, byes, match plan, table and final places; it is kept after a restart. Opened from Party mode in the control center. Tried in the browser preview with keyboard.
+- **Routines.** Own buttons such as "Movie night": sound output, volume, night mode, HDR, TV by CEC (Linux), open a game, app or media page. A preview before the first run; a step that fails is named and the others still run. Control center > Routines; on the phone remote they head the game list. Never changes power or security settings. Not tried on a real PC or phone.
+- **Screensaver.** Off by default (Settings, Appearance). Calm moving pictures (own scenes and public domain photographs from NASA, the US National Park Service and the US Geological Survey), your own pictures, or your screenshots and game art, with an optional clock and date; any input ends it. Screenshots belong to who took them; children and guests never see others. Not tried on a TV.
+- **Your own pictures from the phone.** Scan a code on the TV and pick photos; only on your home network, the code lasts 10 minutes, location data is removed. Not tried with a real phone.
+- **Picture set-up.** Edges, black, white, brightness curve, white balance and colour by eye with test pictures (Settings, Display). Applying it needs your press, goes back after 15 seconds unless kept, and is removed on uninstall. Windows uses a colour profile per screen or the graphics card curve, Linux uses KDE, GNOME or X11 where possible. Not tried on a real screen.
+
+## Obsydyn Lite
+
+A small separate app for a second computer (Windows and Linux): your Obsydyn Online site with calls, screen sharing with a picker, notifications, a tray icon and a mute shortcut. No game launcher. Linux not tried on a real Linux PC.
+
+## Online (your own server; tested on a local server)
+
+- **Friends and chat in the app**, end-to-end encrypted: groups, photos and videos, stickers, reactions, effects, delete for everyone.
+- **Calls** with voice, video and screen sharing, and a voice party for up to five. Linux is experimental and untested; no real devices tried yet.
+- **On the website:** your year in review, game nights and two small games.
+- **My PC.** See your own linked PC on the website: library with search (drawn letters, no covers), drives, downloads, what runs, last seen, and "Start on my PC". Off until switched on in the app, with one switch for showing and one for starting; a child needs the parent's PIN. Everything is sealed between your own devices.
+- **Achievements for friends.** Nobody or friends; off by default. Friends see counts, showcase and the latest ones.
+- **Mute and block.** Mute a chat or group for 1 hour, 8 hours or until you turn it on. A blocked person cannot reach you and is not told.
+- **Notifications on iPhone and iPad** work after adding the site to the Home Screen (iOS 16.4 or newer). Not yet tried on a real iPhone.
+
+- **Parents lock and unlock.** In Settings, Profiles, behind the parent PIN: a child profile's online account is open or locked, for today, until a time or until opened again, optionally at bedtime, with separate locks for calls and parties, new friends and groups. The account agrees once itself; the server enforces it on all its devices.
+- **Info in plain words, report and block.** At sign-in: what is stored, what nobody can read, what parents can do, where to get help. Reports go to the server's owner, with only the messages the reporter ticked.
+
 ## Updates
 
 - **Self-update** from GitHub releases with a seamless update screen, a Beta channel and a choice of when updates install. Updates need no administrator rights.
@@ -130,7 +206,7 @@ Everything Obsydyn can do in **0.2.0 beta 22**, in groups. "Windows" means the f
 
 ## Languages
 
-English, Deutsch, Français, Español, Italiano, Português and Polski. The first-time set-up detects the system language and asks.
+English, Deutsch, Français, Español, Italiano, Português (Portugal), Português (Brasil), Polski, Nederlands and Türkçe. Dutch, Turkish and Brazilian Portuguese are machine translations waiting for native review. A new language is one file: [how to translate](TRANSLATING.md). The first-time set-up detects the system language and asks.
 
 ## Privacy
 

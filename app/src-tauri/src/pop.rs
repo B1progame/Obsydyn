@@ -20,6 +20,8 @@ pub struct Pop {
 }
 
 pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
+    // with Obsydyn's window closed nothing is drawn
+    if !crate::gate::main_alive(app) { return Ok(()) }
     // the button card is wider and as tall as its rows need, and stays longer
     let rows = p.card.as_ref().and_then(|c| c["rows"].as_array()).map(|r| r.len()).unwrap_or(0);
     let (ww, hh, stay) = if p.card.is_some() { (640.0, 150.0 + 46.0 * ((rows + 1) / 2) as f64, 10_500u64) } else { (W, H, 6500u64) };

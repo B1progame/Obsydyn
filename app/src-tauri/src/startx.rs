@@ -26,7 +26,31 @@ pub fn flags_from(args: &[String]) -> StartFlags {
 
 #[tauri::command(async)]
 pub fn start_flags() -> StartFlags {
-    flags_from(&std::env::args().collect::<Vec<_>>())
+    let mut f = flags_from(&std::env::args().collect::<Vec<_>>());
+    f.boot |= BOOT_ASKED.load(std::sync::atomic::Ordering::SeqCst);
+    f
+}
+
+/// A later start entry passed `--boot` to the copy that was already running.
+static BOOT_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(Debug, PartialEq)]
+pub enum Second { Raise, Boot, Ignore }
+
+/// What a second launch asks of the running window. A quiet start entry must not push it forward.
+pub fn second_wants(args: &[String]) -> Second {
+    if args.iter().any(|a| a == "--boot") { Second::Boot }
+    else if args.iter().any(|a| a == "--autostart") { Second::Ignore }
+    else { Second::Raise }
+}
+
+pub fn second_launch(app: &AppHandle, args: &[String]) {
+    let want = second_wants(args);
+    if want == Second::Boot {
+        BOOT_ASKED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = app.emit("start-event", "boot");
+    }
+    if want != Second::Ignore { if let Some(w) = app.get_webview_window("main") { let _ = bring_to_front(w); } }
 }
 
 // ------------------------------------------------------------------ resume after sleep
@@ -46,7 +70,11 @@ fn emit_resume() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // Windows sends two messages for one wake
     if now.saturating_sub(LAST.swap(now, Ordering::SeqCst)) < 5 { return }
-    if let Some(app) = APP.get() { let _ = app.emit("start-event", "resume"); }
+    if let Some(app) = APP.get() {
+        // lock here, so a PIN is asked even if the interface is slow to wake or misses the event
+        if let Ok(a) = app.state::<std::sync::Mutex<crate::App>>().lock() { crate::familyx::lock_at_start(&a); }
+        let _ = app.emit("start-event", "resume");
+    }
 }
 
 /// `dbus-monitor` prints one line for the signal and the next line holds its argument:
@@ -88,6 +116,19 @@ pub fn bring_to_front(window: tauri::WebviewWindow) -> Result<(), String> {
     window.set_focus().map_err(err)
 }
 
+/// Whether Obsydyn may push itself forward after sleep: never over another program that fills a screen.
+pub fn may_raise(ours: bool, shell: bool, fills_screen: bool) -> bool { ours || shell || !fills_screen }
+
+/// After sleep. Linux has no reliable way to ask what is in front, so there it only keeps a focus it already has.
+#[tauri::command(async)]
+pub fn resume_front(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    let ok = win::front_allows_raise();
+    #[cfg(not(windows))]
+    let ok = window.is_focused().unwrap_or(false);
+    if ok { bring_to_front(window) } else { Ok(()) }
+}
+
 /// Brings a running game's window forward. Ok(false): no window of it was found.
 #[tauri::command(async)]
 pub fn focus_game(app: Shared, game: String) -> Result<bool, String> {
@@ -117,6 +158,25 @@ mod win {
     use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_MENU};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    pub fn front_allows_raise() -> bool {
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        unsafe {
+            let h = GetForegroundWindow();
+            if h.is_null() { return true }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, &mut pid);
+            let mut cls = [0u16; 64];
+            let n = GetClassNameW(h, cls.as_mut_ptr(), cls.len() as i32).max(0) as usize;
+            let shell = matches!(String::from_utf16_lossy(&cls[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
+            let mut r: RECT = std::mem::zeroed();
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            let fills = GetWindowRect(h, &mut r) != 0 && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) != 0
+                && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+            super::may_raise(pid == std::process::id(), shell, fills)
+        }
+    }
 
     pub fn raise(h: isize) {
         unsafe {
@@ -153,8 +213,14 @@ mod win {
         // a minimized window reports a tiny rectangle: still a candidate, but a weak one
         let area = if IsIconic(h) != 0 { 1 } else { area };
         if area < 1 || (area > 1 && (r.right - r.left < 300 || r.bottom - r.top < 200)) { return 1 }
+        // never a File Explorer window: not by its class, not by its program
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(h, cls.as_mut_ptr(), cls.len() as i32).max(0) as usize;
+        let cls = String::from_utf16_lossy(&cls[..n]);
+        if cls == "CabinetWClass" || cls == "ExploreWClass" { return 1 }
         let mut pid = 0u32;
         GetWindowThreadProcessId(h, &mut pid);
+        if exe_of(pid).and_then(|e| e.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("explorer.exe"))).unwrap_or(false) { return 1 }
         let mine = ctx.pids.contains(&pid) || ctx.dir.map(|d| exe_of(pid).map(|e| e.starts_with(d)).unwrap_or(false)).unwrap_or(false);
         if mine && ctx.best.map(|b| area > b.0).unwrap_or(true) { ctx.best = Some((area, h as isize)) }
         1
@@ -417,6 +483,20 @@ pub fn save_support_log(h: AppHandle, notes: String) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_launch_raises_takes_the_boot_game_or_stays_quiet() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(second_wants(&a(&["obsydyn"])), Second::Raise);
+        assert_eq!(second_wants(&a(&["obsydyn", "--autostart"])), Second::Ignore);
+        assert_eq!(second_wants(&a(&["obsydyn", "--autostart", "--boot"])), Second::Boot);
+    }
+
+    #[test]
+    fn after_sleep_another_fullscreen_program_stays_in_front() {
+        assert!(!may_raise(false, false, true));
+        assert!(may_raise(true, false, true) && may_raise(false, true, true) && may_raise(false, false, false));
+    }
 
     #[test]
     fn flags() {

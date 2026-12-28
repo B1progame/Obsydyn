@@ -8,7 +8,9 @@ Everything here is per profile, in Settings.
 
 | | |
 | --- | --- |
-| **Background** | the game's art, a slow drift, its trailer, or a drawn scene |
+| **Background** | the game's art, a slow drift, its trailer, a drawn scene, a gradient or your own picture |
+| **Screensaver** | calm moving pictures or your own, also added from your phone |
+| **Night mode** | darker and warmer in the evening, softer sounds |
 | **Effects** | snow, petals, fireflies and more; they react to the mouse |
 | **Glass style** | clear, frosted or tinted |
 | **Weather** | the real weather in your city on Home (data by Open-Meteo) |
@@ -26,7 +28,14 @@ ones once a day and keeps every sentence it has seen, so the collection grows an
 
 ## Language
 
-English, Deutsch, Français, Español, Italiano, Português and Polski. Settings, Startup, **Language**.
+English, Deutsch, Français, Español, Italiano, Português (Portugal and Brasil), Polski, Nederlands
+and Türkçe. Settings, Startup, **Language**.
+
+## Picture set-up
+
+Settings, Display, **Set up picture**: black, white and colours by eye with test pictures. Nothing
+changes unless you apply it, and it goes back after 15 seconds unless you keep it. Not yet tried on a
+real screen.
 
 ## Upscaling
 

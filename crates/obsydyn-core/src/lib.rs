@@ -1,7 +1,11 @@
 //! Obsydyn core: models, storage and rules. No UI and no game specific code in here.
 
+pub mod accounts;
+pub mod appusage;
+pub mod cloudsync;
 pub mod diskscan;
 pub mod family;
+pub mod follow;
 pub mod launcherdata;
 pub mod host;
 pub mod model;

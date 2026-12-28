@@ -13,7 +13,7 @@
 </script>
 
 {#if hasOv('bootgame') && st.boot && g}
-  <Sheet eyebrow={t('Starting with the PC')} title={tf('Starting {0}', g.title)} sub={tf('{0} s. Press B to stay on Home.', st.boot.left)} z={86}>
+  <Sheet eyebrow={t('Starting with the PC')} title={tf('Starting {0}', g.title)} sub={tf('{0} s. Press [b] to stay on Home.', st.boot.left)} z={86}>
     {#snippet mark()}<Icon name="play" size={54} />{/snippet}
     {#snippet actions()}
       <button class="lg-pill pri" data-f data-default onclick={bootNow}>{t('Start now')}</button>
@@ -27,7 +27,7 @@
 {/if}
 
 <style>
-  .end { --lg-base: rgba(14, 15, 18, 0.88); position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 89; display: flex; align-items: center; gap: 18px; padding: 16px 34px 16px 18px; border-radius: 46px; pointer-events: none; max-width: min(720px, calc(100vw - 96px)); animation: in 0.6s var(--spring); --lg-shadow: 0 18px 44px -10px rgba(0, 0, 0, 0.55); }
+  .end { --lg-base: rgba(14, 15, 18, 0.88); position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 89; display: flex; align-items: center; gap: 18px; padding: 16px 34px 16px 18px; border-radius: 46px; pointer-events: none; max-width: min(720px, calc(1920px - 96px)); animation: in 0.6s var(--spring); --lg-shadow: 0 18px 44px -10px rgba(0, 0, 0, 0.55); }
   .ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(120% 120% at 30% 15%, color-mix(in srgb, var(--ac) 45%, rgba(255, 255, 255, 0.35)), color-mix(in srgb, var(--ac) 22%, transparent)); }
   .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .tx b, .tx small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,13 +1,15 @@
 <script lang="ts">
+  import HintText from './HintText.svelte'
   import { tr } from './lang.svelte'
   import Icon from './Icon.svelte'
+  import Avatar from './Avatar.svelte'
   type Opt = { v: string; l: string }
   let {
-    label, desc = '', kind = 'info', value = '', options = [], on = false, pct = 0, icon = '', logo = '', danger = false, disabled = false, bar = undefined,
+    label, desc = '', kind = 'info', value = '', options = [], on = false, pct = 0, icon = '', logo = '', danger = false, disabled = false, bar = undefined, who = undefined,
     onchange, onclick,
   }: {
     label: string; desc?: string; kind?: 'info' | 'toggle' | 'cycle' | 'slider' | 'button'; value?: string; options?: Opt[]; on?: boolean; pct?: number
-    icon?: string; logo?: string; danger?: boolean; disabled?: boolean; bar?: number | null; onchange?: (v: string | boolean | number) => void; onclick?: () => void
+    icon?: string; logo?: string; danger?: boolean; disabled?: boolean; bar?: number | null; /** a profile: its picture sits in the row, on the left */ who?: { id: number | null; name: string }; onchange?: (v: string | boolean | number) => void; onclick?: () => void
   } = $props()
 
   const cur = $derived(options.find(o => o.v === value)?.l ?? value)
@@ -28,8 +30,8 @@
 </script>
 
 <button class="srow lg-inset" class:dis={disabled} class:danger role={kind === 'toggle' ? 'switch' : kind === 'slider' ? 'slider' : undefined} aria-checked={kind === 'toggle' ? on : undefined} aria-valuemin={kind === 'slider' ? 0 : undefined} aria-valuemax={kind === 'slider' ? 100 : undefined} aria-valuenow={kind === 'slider' ? Math.round(pct * 100) : undefined} aria-label={kind === 'slider' ? label : undefined} aria-disabled={disabled || undefined} data-f data-adj={kind === 'cycle' || kind === 'slider' ? '' : undefined} onclick={click} onadjust={(e: any) => step(e.detail)}>
-  {#if logo}<span class="ico logo"><img src={logo} alt="" draggable="false" /></span>{:else if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
-  <span class="tx"><span class="l">{label}</span>{#if desc}<span class="d">{desc}</span>{/if}{#if bar !== undefined}<span class="bar" class:busy={bar === null}><i style:width={bar === null ? undefined : Math.max(2, Math.round(bar * 100)) + '%'}></i></span>{/if}</span>
+  {#if who}<span class="ava"><Avatar id={who.id} name={who.name} /></span>{:else if logo}<span class="ico logo"><img src={logo} alt="" draggable="false" /></span>{:else if icon}<span class="ico"><Icon name={icon} size={28} /></span>{/if}
+  <span class="tx"><span class="l"><HintText text={label} /></span>{#if desc}<span class="d"><HintText text={desc} /></span>{/if}{#if bar !== undefined}<span class="bar" class:busy={bar === null}><i style:width={bar === null ? undefined : Math.max(2, Math.round(bar * 100)) + '%'}></i></span>{/if}</span>
   <span class="ctl">
     {#if kind === 'toggle'}<span class="sw" class:on></span>
     {:else if kind === 'cycle'}<span class="cy"><Icon name="left" size={20} />{cur}<Icon name="right" size={20} /></span>
@@ -48,6 +50,7 @@
   .srow:focus :global(.sw:not(.on)) { background: rgba(10, 12, 20, 0.2); }
   .srow.dis { opacity: 0.45; }
   .srow.danger .l { color: #ff9a9a; }
+  .ava { position: relative; overflow: hidden; width: 46px; height: 46px; border-radius: 50%; flex: none; }
   .ico { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: rgba(255, 255, 255, 0.09); flex: none; }
   .ico.logo { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
   .ico.logo img { width: 30px; height: 30px; object-fit: contain; display: block; }

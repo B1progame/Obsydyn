@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.obsydyn.lite</id>
+  <name>Obsydyn Lite</name>
+  <summary>Chat, calls and screen sharing with your own server</summary>
+  <summary xml:lang="de">Chat, Anrufe und Bildschirm teilen mit deinem Server</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="dev.obsydyn">
+    <name>Obsydyn</name>
+  </developer>
+  <description>
+    <p>Obsydyn Lite opens your Obsydyn server in its own window, without the game launcher: friends, chat, calls, party and screen sharing. You need an invitation to a server. Sharing the sound of the computer is not possible on Linux.</p>
+    <p xml:lang="de">Obsydyn Lite öffnet deinen Obsydyn-Server in einem eigenen Fenster, ohne den Spiele-Launcher: Freunde, Chat, Anrufe, Party und Bildschirm teilen. Du brauchst eine Einladung zu einem Server. Den Ton des Computers kann man unter Linux nicht mitteilen.</p>
+  </description>
+  <launchable type="desktop-id">dev.obsydyn.lite.desktop</launchable>
+  <url type="homepage">https://github.com/B1progame/Obsydyn</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-contacts">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="0.2.0~beta.28" date="2026-12-25" type="development"/>
+  </releases>
+</component>

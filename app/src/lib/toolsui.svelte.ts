@@ -21,11 +21,13 @@ export const TEXT: Record<string, { name: string; what: string; steps?: string }
   recorder: { name: 'GPU Screen Recorder', what: 'Saves the last seconds of play as a clip.', steps: 'Install it from Flathub: flatpak install flathub com.dec05eba.gpu_screen_recorder' },
   vkbasalt: { name: 'vkBasalt', what: 'Gives Linux games the look you set for them, such as sharper colours.', steps: 'Part of Bazzite. Elsewhere, install the vkBasalt package from your distribution.' },
   vigembus: { name: 'ViGEmBus', what: 'Lets Obsydyn make a virtual controller, for a phone as a pad, button remapping and gyro.' },
+  whisper: { name: 'Whisper', what: 'Writes down what you say on the on-screen keyboard. It works on this PC only.' },
+  'whisper-small': { name: 'Whisper Small', what: 'A better speech model for Whisper: it understands more and takes a little longer.' },
   hidhide: { name: 'HidHide', what: 'Hides your real controller from games, so they only see the remapped one.' },
   reshade: { name: 'ReShade', what: 'Gives a game the look you set for it. Obsydyn fetches it for that game when you turn a look on, so nothing is installed here.' },
 }
 
-export const ORDER = ['vigembus', 'hidhide', 'umu', 'ge-proton', 'ytdlp', 'mangohud', 'gamescope', 'gamemode', 'vkbasalt', 'winetricks', 'protontricks', 'recorder', 'reshade']
+export const ORDER = ['vigembus', 'hidhide', 'umu', 'ge-proton', 'ytdlp', 'mangohud', 'gamescope', 'gamemode', 'vkbasalt', 'winetricks', 'protontricks', 'recorder', 'reshade', 'whisper', 'whisper-small']
 
 /** The drivers whose installer Windows asks permission for. */
 export const isDriver = (id: string) => id === 'vigembus' || id === 'hidhide'
@@ -39,8 +41,8 @@ export function bytes(n: number): string {
 export const sizeOf = (t: Tool) => (t.size ? (t.size_approx ? '~' : '') + bytes(t.size) : '')
 
 export const tool = (id: string) => tl.tools.find(t => t.id === id)
-/** Missing or out of date, and Obsydyn can fetch it. */
-export const fetchable = () => tl.tools.filter(t => t.installable && (t.state === 'missing' || t.state === 'update'))
+/** Missing or out of date, and Obsydyn can fetch it. Speech typing is a choice of its own, never part of "everything". */
+export const fetchable = () => tl.tools.filter(t => t.installable && !t.id.startsWith('whisper') && (t.state === 'missing' || t.state === 'update'))
 
 export const phaseText = (p: ToolJob['phase']) => tr(p === 'verify' ? 'Checking' : p === 'unpack' ? 'Unpacking' : p === 'place' ? 'Finishing' : 'Downloading')
 

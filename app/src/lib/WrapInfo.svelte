@@ -28,7 +28,7 @@
 </div>
 
 <style>
-  .info { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 0 12vw; }
+  .info { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 0 230.4px; }
   h1 { font-size: 4.4rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; max-width: 1200px; text-wrap: balance; margin: 0; }
   .lead { font-size: 1.7rem; max-width: 900px; line-height: 1.4; color: rgba(244, 246, 251, 0.94); margin: 0; }
   .dim { font-size: 1.35rem; max-width: 820px; line-height: 1.45; color: rgba(244, 246, 251, 0.78); margin: 0; }

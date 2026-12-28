@@ -106,7 +106,7 @@
 
 <style>
   .ag { z-index: 70; }
-  .panel { width: 1180px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 980px; max-height: calc(100vh - 64px); }
+  .panel { width: 1180px; max-width: calc(1920px - 64px); box-sizing: border-box; padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; max-height: 980px; max-height: calc(1080px - 64px); }
   header { display: flex; align-items: center; gap: 22px; }
   .list { display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto; padding: 4px; }
   .wait { padding: 60px 20px; }

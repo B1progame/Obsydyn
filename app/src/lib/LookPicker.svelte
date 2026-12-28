@@ -6,6 +6,7 @@
   import { app, gs, closeOv, openOv, setLook, lookOf, toast } from './state.svelte'
   import { openSite } from './web.svelte'
   import { api, type ArtChoices, type WebPic, type SgdbGame } from './api'
+  import { steamIdOf } from './steamid'
   import { searchName, searchNames, imageQuery, exactHit } from './artname'
   import { setG } from './state.svelte'
   import { backHandlers, focusFirst } from './nav'
@@ -36,7 +37,7 @@
   onMount(async () => {
     if (app.offline) return
     const [appid, wiki] = await Promise.all([
-      (g.source === 'steam' ? Promise.resolve(g.native_id) : api.steamFind(name0)).catch(() => null),
+      steamIdOf(g, name0).catch(() => null),
       api.webArt(name0).catch(() => null),
     ])
     const out: Record<Kind, [string, string][]> = { tile: [], hero: [], logo: [] }
@@ -242,7 +243,7 @@
 <style>
   .lp { z-index: 70; animation: in 0.3s var(--ease); }
   @keyframes in { from { opacity: 0; } }
-  .panel { width: 1640px; max-width: calc(100vw - 64px); box-sizing: border-box; height: 920px; max-height: calc(100vh - 64px); padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 24px; }
+  .panel { width: 1640px; max-width: calc(1920px - 64px); box-sizing: border-box; height: 920px; max-height: calc(1080px - 64px); padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 24px; }
   .top { display: flex; align-items: center; gap: 22px; padding-bottom: 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   .top .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 380px; }

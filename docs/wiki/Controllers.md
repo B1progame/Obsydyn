@@ -27,7 +27,9 @@ Keyboard: arrows, Enter, Escape. The mouse wheel scrolls a list, then steps betw
 
 ## Several pads
 
-The pad you last pressed a button on is the one Obsydyn listens to.
+The pad you last pressed a button on is the one Obsydyn listens to. A second player joins with **A**
+on Home, hold **LB** + **RB** to switch the player, and the couch co-op helper (Settings, Controllers)
+shows the connected pads and remembers who has which for each game.
 
 ## Drifting sticks
 

@@ -19,23 +19,26 @@ export async function removeSite(id: string) {
   await setG('web_sites', JSON.stringify(sites().filter(x => x.id !== id)))
   if (s) toast(`${s.name} removed`)
 }
-/** YouTube in its TV view (made for a controller) unless "YouTube in TV mode" is off; with it off the TV address goes back to the normal site. */
+/** Videos and searches open in YouTube's TV view (made for a controller) unless that is off. The site itself and the TV view are two entries of their own. */
 export function youtubeUrl(url: string, tv = gbool('web_yt_tv', true)): string {
   let u: URL
   try { u = new URL(url) } catch { return url }
   if (u.hostname !== 'www.youtube.com' && u.hostname !== 'youtube.com') return url
   const isTv = u.pathname === '/tv' || u.pathname.startsWith('/tv/')
-  if (!tv) return isTv ? 'https://www.youtube.com/' : url
-  if (isTv) return url
+  if (!tv || isTv) return url
   const q = u.searchParams.get('search_query'), v = u.searchParams.get('v')
   if (u.pathname === '/results' && q) return 'https://www.youtube.com/tv#/search?q=' + encodeURIComponent(q)
   if (u.pathname === '/watch' && v) return 'https://www.youtube.com/tv#/watch?v=' + encodeURIComponent(v)
-  return u.pathname === '/' ? 'https://www.youtube.com/tv' : url
+  return url
 }
 /** Opens a site: in Obsydyn's browser, or the system's browser when chosen in Settings. */
 export async function openSite(url: string, name: string, kind: 'media' | 'game' = 'media') {
-  if (app.offline) { toast('Offline. This needs the internet.'); return }
-  if (!app.native || gs('web_in', 'obsydyn') === 'system') { api.openUrl(url).then(() => toast(`${name} opens in your browser`)).catch(e => toast(String(e))); return }
+  if (app.offline) { toast('Offline. This needs the internet.'); return false }
+  if (!app.native || gs('web_in', 'obsydyn') === 'system') {
+    // the family's time rules hold for the system's browser too
+    try { if (app.native) await api.webAllowed() } catch (e) { toast(String(e)); return false }
+    api.openUrl(url).then(() => toast(`${name} opens in your browser`)).catch(e => toast(String(e))); return true
+  }
   try {
     let block = blockers()
     // the filter lists are downloaded the first time they are needed, not shipped with Obsydyn
@@ -46,8 +49,11 @@ export async function openSite(url: string, name: string, kind: 'media' | 'game'
         await Promise.race([api.adsUpdate().catch(() => 0), new Promise(r => setTimeout(r, 25000))])
       }
     }
-    await api.webOpen(youtubeUrl(url), name, kind, accentHex(), pid(), tr('Hold Esc to close'), block.join(','))
-  } catch (e) { toast(String(e)) }
+    await api.webOpen(youtubeUrl(url), name, kind, accentHex(), pid(), tr('Hold Esc to close'), block.join(','),
+      // the microphone key of the keyboard in the page (web_osk.js)
+      JSON.stringify({ lang: app.lang, speak: tr('Speak'), listening: tr('Listening...'), writing: tr('Writing it down...'), none: tr('I did not hear anything.'), errors: Object.fromEntries(['Already listening', 'No microphone found.', 'Speech typing is not set up yet.', 'The microphone could not be opened.', 'No sound comes from the microphone. Check which one is set as the default.', 'The microphone is muted.', 'The speech could not be turned into text.', 'Windows is not letting apps use the microphone. Turn it on in Settings, Privacy and security, Microphone.'].map(t => [t, tr(t)])), setup: tr('Set up speech typing once in Obsydyn: open Search there and press the microphone key.') }))
+    return true
+  } catch (e) { toast(String(e)); return false }
 }
 
 /** The ad blockers: the lists (downloaded) and the one for YouTube's player. Each can be switched off. */

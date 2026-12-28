@@ -5,7 +5,7 @@
   import Entry from './Entry.svelte'
   import Icon from './Icon.svelte'
   import { glyphSvg } from './glyphs'
-  import { gs, gbool, setG, toast, showHelper } from './state.svelte'
+  import { app, gs, gbool, setG, toast, showHelper } from './state.svelte'
   import { api, type ButtonInfo, type HelperCard } from './api'
   import { tr, tf } from './lang.svelte'
   import { backHandlers } from './nav'
@@ -29,7 +29,9 @@
   const sym = (x: { set: string; id: string }) => glyphSvg(x.set, x.id, 30)
   // the live overlay, per game: '' follows the switch in Settings
   const ovOwn = $derived(gs('prompt_overlay:' + id, '') || 'default')
-  const ovOn = $derived(ovOwn === 'on' || (ovOwn === 'default' && gbool('prompt_overlay', false)))
+  // the live overlay needs the picture of the game: Windows only
+  const live = $derived(app.platform !== 'linux')
+  const ovOn = $derived(app.platform !== 'linux' && (ovOwn === 'on' || (ovOwn === 'default' && gbool('prompt_overlay', false))))
   const setOv = (v: string) => setG('prompt_overlay:' + id, v === 'default' ? '' : v)
   async function choose(v: string) { await setG('buttons:' + id, v === 'default' ? '' : v); load() }
 
@@ -52,7 +54,6 @@
   async function restore() { try { await api.buttonPatchRestore(id); toast('The original files are back') } catch (e) { toast(String(e)) } load() }
 </script>
 
-<div class="sub">Button style</div>
 <Row label="Button style" desc="Which buttons this game shows and uses. Automatic follows the controller you hold." kind="cycle" value={mine}
   options={[{ v: 'default', l: 'As in Settings' }, { v: 'auto', l: 'Automatic' }, { v: 'xbox', l: 'Xbox' }, { v: 'playstation', l: 'PlayStation' }, { v: 'nintendo', l: 'Nintendo' }]} onchange={v => choose(String(v))} />
 {#if info}
@@ -76,7 +77,7 @@
     <div class="tx"><div class="s">{xboxOnly ? tr('This game only draws Xbox buttons.') : tr(info.sentence)}</div>
       {#if info.detail && !xboxOnly}<div class="d">{tr(info.detail)}</div>{/if}
       <div class="d">{info.chosen === 'auto' ? tf('Automatic: {0} buttons, from the controller Obsydyn sees.', NAMES[info.pad] ?? 'Xbox') : tf('Using {0} buttons.', NAMES[info.style] ?? 'Xbox')}</div>
-      {#if info.state_text}<div class="d">{tr(info.state_text)}{#if info.detected?.length} · {info.detected.join(', ')}{/if}</div>{/if}
+      {#if info.state_text}<div class="d">{info.detected?.length ? tr(info.state_text).replace(/[.。]$/, '') + ' · ' + info.detected.join(', ') : tr(info.state_text)}</div>{/if}
     </div>
   </div>
   {#if xboxOnly}
@@ -95,12 +96,14 @@
         </div>
         <button class="lg-pill" data-f onclick={() => showHelper(id)}><Icon name="eye" size={22} />{tr('Show')}</button>
       </div>
+      {#if live}
       <div class="opt">
         <div class="ot"><div class="ol">{tr('Live button overlay')}<em>{tr('Experimental')}</em></div>
           <div class="od">{tr('Draws your controller\'s buttons over the game\'s own prompts while you play. Nothing in the game is changed.')}</div>
         </div>
         <button class="lg-pill" class:pri={!ovOn} data-f onclick={() => setOv(ovOn ? 'off' : 'on')}>{ovOn ? tr('On for this game') : tr('Turn on')}</button>
       </div>
+      {/if}
       {#if info.mod_hint}
         <div class="opt">
           <div class="ot"><div class="ol">{tr('A community mod changes the buttons:') + ' ' + info.mod_hint.name}</div>
@@ -116,8 +119,8 @@
   {#if info.patch.applied}
     <Row label="Restore the game's original files" desc="You changed this game's files from here. This puts every file back." kind="button" value="Restore" onclick={restore} />
   {/if}
-  {#if !xboxOnly || ovOn}<div class="sub">{tr('Button overlay for this game')}</div>{/if}
-  {#if !xboxOnly}<Row label={tr('Live button overlay')} desc={tr('Experimental. Draws your controller\'s buttons over the game\'s own button prompts. Use borderless or windowed mode.')} kind="cycle" value={ovOwn}
+  {#if live && (!xboxOnly || ovOn)}<div class="sub">{tr('Button overlay for this game')}</div>{/if}
+  {#if live && !xboxOnly}<Row label={tr('Live button overlay')} desc={tr('Experimental. Draws your controller\'s buttons over the game\'s own button prompts. Use borderless or windowed mode.')} kind="cycle" value={ovOwn}
     options={[{ v: 'default', l: tr('As in Settings') }, { v: 'on', l: tr('On') }, { v: 'off', l: tr('Off') }]} onchange={v => setOv(String(v))} />{/if}
   {#if ovOn}<Row label={tr('How it picks the symbol')} desc={tr('By label: the letter the game shows is the button with that letter on its own controller. By position: the letter means the Xbox place, whatever controller it is drawn for.')} kind="cycle" value={gs('prompt_map:' + id, '') || 'label'}
     options={[{ v: 'label', l: tr('By label') }, { v: 'position', l: tr('By position') }]} onchange={v => setG('prompt_map:' + id, String(v))} />

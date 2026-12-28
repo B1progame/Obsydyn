@@ -51,7 +51,7 @@
 
 <style>
   .re { z-index: 75; }
-  .panel { width: 1100px; max-width: calc(100vw - 64px); box-sizing: border-box; max-height: 960px; max-height: calc(100vh - 64px); padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
+  .panel { width: 1100px; max-width: calc(1920px - 64px); box-sizing: border-box; max-height: 960px; max-height: calc(1080px - 64px); padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
   .list { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 6px; max-height: 620px; }
   .cond { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 28px; background: rgba(255, 255, 255, 0.04); }
   .sug { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px; border-radius: 28px; background: rgba(255, 255, 255, 0.04); }

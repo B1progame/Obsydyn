@@ -5,20 +5,39 @@
   import { playStartup } from './jingle'
   import { sentenceCount } from './sentences'
   import Row from './Row.svelte'
+  import RahmenRows from './RahmenRows.svelte'
+  import FamilyAccounts from './FamilyAccounts.svelte'
+  import OnlineAccount from './OnlineAccount.svelte'
+  import ManageOnline from './ManageOnline.svelte'
+  import WeekLimits, { switchWeek } from './WeekLimits.svelte'
+  import BedtimeWeek, { switchBed } from './BedtimeWeek.svelte'
+  import { openHistory } from './playhist.svelte'
+  import { isAdmin, acct, nameOf } from './roles.svelte'
   import AdBlock from './AdBlock.svelte'
   import Reports from './Reports.svelte'
+  import Credits from './Credits.svelte'
   import { SUPPORT_URL } from './catalog'
   import UpdateExtras from './UpdateExtras.svelte'
+  import VersionInfo from './VersionInfo.svelte'
   import ExtrasTools from './ExtrasTools.svelte'
   import RecorderSettings from './RecorderSettings.svelte'
-  import { checkUpdates, installUpdate, betaOn, updMode } from './state.svelte'
+  import StartTimes from './StartTimes.svelte'
+  import Streaming from './Streaming.svelte'
+  import BackupSettings from './BackupSettings.svelte'
+  import { checkUpdates, installUpdate, betaOn, updMode, selfOn } from './state.svelte'
+  import { desk } from './desk.svelte'
   import { appUpd, checkApps, updateApp, updateAll, appMode, forGames, updStep, updDetail, updBar } from './appupdates.svelte'
   import { app, closeOv, openOv, gs, gbool, setG, pv, pbool, setP, toast, profile, pid, srcLabel, enrichArt, applyAge, fillAges } from './state.svelte'
   import { askOwn, famSet, lockText } from './parent.svelte'
   import { COLOR_MODES } from './access.svelte'
+  import LivingRoom from './LivingRoom.svelte'
   import { CATS, SET_GROUPS, SET_ORDER } from './settings-data'
-  import { THEMES, THEME_IDS, WALLS, FX_MODES, ACCENTS } from './theme'
+  import { THEMES, THEME_IDS, WALLS, WALL_NAMES, FX_MODES, ACCENTS } from './theme'
+  import NightRows from './NightRows.svelte'
+  import WallRows from './WallRows.svelte'
+  import Rooms from './Rooms.svelte'
   import StorageDrive from './StorageDrive.svelte'
+  import CloudSaves from './CloudSaves.svelte'
   import { gb as storageGb } from './storage-calc'
   import { api, type StorageOverview, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps, type SteamAccount } from './api'
   import Pin from './Pin.svelte'
@@ -31,7 +50,7 @@
   import { pads, net, watchDevices } from './devices.svelte'
   import { fx } from './padfx.svelte'
   import { changes, globalLayout } from './remap'
-  import { LANGS, setLanguage, tr, tf, raw } from './lang.svelte'
+  import { LANG_CHOICES, LANG_INFO, setLanguage, tr, tf, raw } from './lang.svelte'
   import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
@@ -42,6 +61,8 @@ import { btModeOf } from './ctlfx'
   import { MUSIC_PACKS } from './music'
 
   const cat = $derived(app.settingsCat)
+  // Obsydyn itself (updates and extras) belongs to the PC admin
+  const ADMIN_ONLY = ['updates', 'extras']
   // search and the "Advanced" fold-outs: a search shows every row it finds, also the hidden ones
   let q = $state('')
   let searching = $state(false)
@@ -49,7 +70,9 @@ import { btModeOf } from './ctlfx'
   let paneEl = $state<HTMLElement | null>(null)
   const qn = $derived(q.trim().toLowerCase())
   const CATBY = Object.fromEntries(CATS.map(c => [c.id, c])) as Record<string, (typeof CATS)[number]>
-  const catHit = (id: string) => !qn || (t(CATBY[id].key) + ' ' + CATBY[id].kw).toLowerCase().includes(qn)
+  // also by the names of rows inside, in the app's language
+  const rowNames = (id: string) => ((CATBY[id] as { rows?: readonly string[] }).rows ?? []).map(r => tr(r)).join(' ')
+  const catHit = (id: string) => !qn || (t(CATBY[id].key) + ' ' + CATBY[id].kw + ' ' + rowNames(id)).toLowerCase().includes(qn)
   const anyHit = $derived(SET_ORDER.some(catHit))
   $effect(() => { if (qn && !catHit(app.settingsCat) && anyHit) app.settingsCat = SET_ORDER.find(catHit) ?? app.settingsCat })
   $effect(() => {
@@ -57,16 +80,19 @@ import { btModeOf } from './ctlfx'
     const el = paneEl
     const run = () => {
       const own = qn && t(CATBY[app.settingsCat]?.key ?? '').toLowerCase().includes(qn)
-      for (const c of Array.from(el.children) as HTMLElement[]) {
-        if (c.classList.contains('ph')) continue
-        c.style.display = qn && !own && !(c.textContent ?? '').toLowerCase().includes(qn) ? 'none' : ''
-      }
+      const kids = (Array.from(el.children) as HTMLElement[]).filter(c => !c.classList.contains('ph'))
+      const hit = (c: HTMLElement) => (c.textContent ?? '').toLowerCase().includes(qn)
+      // a category found by a keyword only (no row says it) shows all its rows, not an empty page
+      const some = kids.some(hit)
+      for (const c of kids) c.style.display = qn && !own && some && !hit(c) ? 'none' : ''
     }
     run()
     const mo = new MutationObserver(run)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => mo.disconnect()
   })
+  // a new category starts at its top, not where the last one was scrolled to
+  $effect(() => { app.settingsCat; if (paneEl) paneEl.scrollTop = 0 })
   type Ask = { title: string; desc?: string; value: string; placeholder?: string; secret?: boolean; qr?: string; save: (v: string) => void }
   let ovStatus = $state({ state: 'off', message: '', found: 0, ms: 0 })
   $effect(() => {
@@ -77,9 +103,18 @@ import { btModeOf } from './ctlfx'
     return () => { alive = false; clearInterval(t) }
   })
   let ask = $state<Ask | null>(null)
-  let apiSt = $state<{ mode: string; port: number; token: string; url: string }>({ mode: 'off', port: 47810, token: '', url: '' })
-  $effect(() => { if (cat === 'pc') api.apiGet().then(a => (apiSt = a)).catch(() => {}) })
-  async function apiMode(m: string) { try { apiSt = await api.apiSet(m) } catch (e) { toast(String(e)) } }
+  let apiSt = $state<{ mode: string; port: number; token: string; url: string; guarded?: boolean; young?: boolean }>({ mode: 'off', port: 47810, token: '', url: '' })
+  // where a child profile exists the parent PIN shows and changes the API; kept only while this page is open
+  let apiPin: string | undefined
+  $effect(() => { if (cat === 'pc') { apiPin = undefined; api.apiGet().then(a => (apiSt = a)).catch(() => {}) } })
+  async function apiParent() {
+    if (!apiSt.guarded || apiPin !== undefined) return true
+    const p = await (await import('./parent.svelte')).askParent('Parent PIN')
+    if (p !== null) apiPin = p || undefined
+    return p !== null
+  }
+  async function apiShow() { if (await apiParent()) try { apiSt = await api.apiGet(apiPin) } catch (e) { toast(tr(String(e))) } }
+  async function apiMode(m: string) { if (m !== 'off' && !(await apiParent())) return; try { apiSt = await api.apiSet(m, apiPin) } catch (e) { toast(tr(String(e))) } }
   let picking = $state(false)
   let xbox = $state({ ready: false, tag: '', open: false })
   // what upscaling this PC can use: only that is offered
@@ -89,7 +124,7 @@ import { btModeOf } from './ctlfx'
     const gpu = caps?.gpu ? caps.gpu + '. ' : ''
     if (v === 'dlss') return gpu + tr(app.platform === 'linux' ? 'Games Obsydyn starts get what DLSS needs and its newest version. Choose DLSS in the game.' : 'Choose DLSS in the game itself; it then looks and runs better than other upscaling.')
     if (v === 'fsr') return gpu + tr('Games Obsydyn starts through Proton are upscaled with FSR when they run below your screen size.')
-    if (v === 'lossless') return gpu + tr('Lossless Scaling starts with your game. Press its scale shortcut in the game.')
+    if (v === 'lossless') return gpu + tr(app.platform === 'linux' ? 'Games Obsydyn starts get frame generation from lsfg-vk.' : 'Lossless Scaling starts with your game and scales it once it is in front. It needs windowed or borderless mode. Its maker cannot promise that every game with anti-cheat accepts it.')
     return gpu + tr('Only what this PC supports is offered.')
   }
   let epic = $state({ name: '', busy: false })
@@ -171,7 +206,15 @@ import { btModeOf } from './ctlfx'
     return () => { clearInterval(iv); api.storageCancel().catch(() => {}) }
   })
   function pickCat(id: string) { app.settingsCat = id }
+  // the small sheets inside Settings have the focus while they are open, and Back closes only them
+  $effect(() => { if (searching || keyEdit || pinPad) setTimeout(() => focusFirst(), 60) })
   function back() {
+    if (searching || keyEdit || pinPad) {
+      const from = searching ? '.st .sfield' : '.cat.on'
+      searching = keyEdit = pinPad = false
+      setTimeout(() => (document.querySelector(from) as HTMLElement | null)?.focus(), 60)
+      return
+    }
     const a = document.activeElement as HTMLElement | null
     if (a?.closest('[data-col="pane"]')) { (document.querySelector('.cat.on') as HTMLElement | null)?.focus(); return }
     closeOv('settings')
@@ -194,6 +237,8 @@ import { btModeOf } from './ctlfx'
   async function saveLog() {
     try { const n = await api.saveSupportLog(app.notes.map(x => new Date(x.at).toISOString() + ' ' + x.text).join('\n')); toast(`Saved ${n}. The folder is open.`, 6000) } catch (e) { toast(String(e)) }
   }
+  let gm = $state({ on: false, can_add: false })
+  api.gameMode().then(v => (gm = v ?? gm)).catch(() => {})
   async function autostart(v: unknown) { await setG('autostart', String(v)); await api.setAutostart(!!v); toast(v ? 'Obsydyn starts with the system' : 'Autostart off') }
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
   async function eschold(v: unknown) { await setG('esc_hold', String(v)); await api.setEscHold(!!v); toast(v ? 'Hold Esc for 3 seconds opens the control center in a game' : 'Holding Esc no longer opens the control center') }
@@ -201,6 +246,7 @@ import { btModeOf } from './ctlfx'
   async function lang(v: string) { await setG('lang', v); await setLanguage(v); app.lang = v }
   let keyEdit = $state(false)
   let reports = $state(false)
+  let credits = $state(false)
   let keyVal = $state('')
   let artBusy = $state(false)
   async function saveKey() {
@@ -293,7 +339,7 @@ import { btModeOf } from './ctlfx'
         {#if keyVal}<button class="lg-pill sm" data-f onclick={() => (keyVal = '')}>Clear</button>{/if}
         <button class="lg-pill sm" data-f onclick={() => (keyEdit = false)}>Cancel</button>
       </div>
-      <Keys bind:value={keyVal} onenter={saveKey} max={64} phone={false} />
+      <Keys bind:value={keyVal} onenter={saveKey} max={64} phone={false} secret />
     </div></div>
   {/if}
   {#if searching}
@@ -313,6 +359,7 @@ import { btModeOf } from './ctlfx'
     <nav class="cats" data-col="cats">
       <div class="big">{t('settings')}</div>
       <button class="sfield lg-pill quiet" class:has={!!q} data-f onclick={() => (searching = true)}><Icon name="search" size={24} /><span>{q || tr('Search settings')}</span></button>
+      {#if q}<button class="sfield clearq lg-pill quiet" data-f onclick={() => (q = '')}><Icon name="x" size={22} /><span>{tr('Clear')}</span></button>{/if}
       <div class="catscroll">
         {#each SET_GROUPS as g (g.key)}
           {@const list = g.ids.filter(catHit)}
@@ -328,10 +375,19 @@ import { btModeOf } from './ctlfx'
         <button class="cat close lg-pill quiet" data-f onclick={back}><span class="ci plainci"><Icon name="left" size={22} /></span>{t('close')}</button>
       </div>
     </nav>
-    <div class="pane scroll" data-pane data-col="pane" bind:this={paneEl}>
+    <div class="pane scroll" class:found={!!qn} data-pane data-col="pane" data-stay bind:this={paneEl}>
       <div class="ph">{t(CATS.find(c => c.id === cat)?.key ?? '')}</div>
 
-      {#if cat === 'look'}
+      {#if ADMIN_ONLY.includes(cat) && !isAdmin(pid())}
+        <div class="locked"><span class="lki"><Icon name="lock" size={34} sw={1.3} /></span><p>{tr('Only the PC admin can change this.')}</p><p class="dim">{tr('The PC admin is an adult who looks after Obsydyn on this PC. Other adults keep their own profile and data.')}</p>{#if acct.admin !== null && nameOf(acct.admin)}<p class="dim">{tf('The PC admin here is {0}. Switch to that profile with the picture at the top, then open this page again.', nameOf(acct.admin))}</p><button class="lg-pill" data-f data-default type="button" onclick={() => { closeOv('settings'); openOv('who') }}>{tr('Switch profile')}</button>{/if}</div>
+      {:else if cat === 'look'}
+        <div class="sub">{tr('Night')}</div>
+        <Row label="Night mode" desc="In these hours Obsydyn is darker and warmer, and its sounds and music are softer." kind="toggle" on={pbool('night', false)} onchange={P('night')} />
+        {#if pbool('night', false)}
+          <Row label="Night from" kind="cycle" value={pv('night_from', '21:00')} options={HOURS} onchange={P('night_from')} />
+          <Row label="Night until" kind="cycle" value={pv('night_to', '07:00')} options={HOURS} onchange={P('night_to')} />
+        {/if}
+        <NightRows full />
         <div class="sub">Theme</div>
         <div class="themes">
           {#each THEME_IDS as id}
@@ -339,7 +395,8 @@ import { btModeOf } from './ctlfx'
           {/each}
         </div>
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
-        <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={WALLS.map(w => ({ v: w, l: cap(w) }))} onchange={P('wall')} />
+        <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={WALLS.map(w => ({ v: w, l: WALL_NAMES[w] ?? cap(w) }))} onchange={P('wall')} />
+        <WallRows />
         {#if pv('wall', 'theme') === 'theme'}<Row label="Soft light" desc="Slow glowing light behind Home, Media and Store, in your accent or the colors of the game in focus" kind="toggle" on={pv('lightfield', 'on') !== 'off'} onchange={(v) => setP('lightfield', v ? 'on' : 'off')} />{/if}
         <div class="sub">Accent colour</div>
         <div class="swatches">{#each ACCENTS as a}<button class="swc" class:on={pv('accent', 'theme') === a.id} data-f style:background={a.c || 'conic-gradient(#7aa2ff,#b69cff,#ff8fb1,#ffb454,#5eead4,#7aa2ff)'} aria-label={a.id} onclick={() => setP('accent', a.id)}></button>{/each}</div>
@@ -357,6 +414,8 @@ import { btModeOf } from './ctlfx'
         {/if}
         <Row label="Sentence of the day" desc={tf('A short, friendly sentence under your name. {0} on this PC; new ones arrive once a day.', sentenceCount())} kind="cycle" value={pv('sentence', 'day')} options={pairs([['day', 'A new one every day'], ['start', 'A new one at every start'], ['off', 'Off']])} onchange={P('sentence')} />
         <Row label="Top row length" desc="Games shown in your top row on Home" kind="cycle" value={pv('top_row', '9')} options={opts('5', '7', '9', '12', '15')} onchange={P('top_row')} />
+        <div class="sub">Screensaver</div>
+        <RahmenRows />
         <div class="sub">Accessibility</div>
         <Row label="Text size" kind="cycle" value={pv('text_scale', '1')} options={pairs([['0.9', 'Small'], ['1', 'Normal'], ['1.2', 'Large'], ['1.4', 'Extra large']])} onchange={P('text_scale')} />
         <Row label="High contrast" kind="toggle" on={pv('contrast', 'normal') === 'high'} onchange={(v) => setP('contrast', v ? 'high' : 'normal')} />
@@ -364,7 +423,7 @@ import { btModeOf } from './ctlfx'
         <Row label="Reduce motion" desc="Calmer transitions and no moving background" kind="toggle" on={pbool('reduce_motion')} onchange={P('reduce_motion')} />
         <Row label="Colour vision" desc="Accent and status colours that stay apart for protanopia, deuteranopia or tritanopia." kind="cycle" value={pv('cvd', 'off')} options={COLOR_MODES} onchange={P('cvd')} />
         <Row label="Large text" desc="One step for everything: bigger text and bigger buttons." kind="toggle" on={parseFloat(pv('text_scale', '1')) >= 1.2} onchange={(v) => setP('text_scale', v ? '1.4' : '1')} />
-        <Row label="Read aloud" desc="Speaks what is selected. A lighter built-in voice is used until VoiceStudio is connected." kind="toggle" on={pbool('read_aloud')} onchange={P('read_aloud')} />
+        <Row label="Read aloud" desc="Speaks what is selected. Uses the voice of this system." kind="toggle" on={pbool('read_aloud')} onchange={P('read_aloud')} />
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['look'] ?? false} onchange={v => (adv['look'] = !!v)} />
         {#if adv['look'] || q}
         <Row label="Rotate trailers on Home" desc="After a trailer ends and you have not touched anything for 10 seconds, Home shows the trailers or art of up to 10 other games. Any input stops it." kind="toggle" on={pbool('rotate_trailers')} onchange={P('rotate_trailers')} />
@@ -400,6 +459,7 @@ import { btModeOf } from './ctlfx'
         <Row label="Startup sound" desc="A short, calm sound when Obsydyn starts, together with the start animation. Needs the start animation on." kind="toggle" on={gbool('startup_sound', true)} onchange={async v => { await setG('startup_sound', String(v)); if (v) playStartup() }} />
 
       {:else if cat === 'controllers'}
+        <Row label="Hold [a] to confirm" desc="On the controller, [a] has to be held this long, so nothing starts by accident. For this profile; mouse and keyboard stay as they are." kind="cycle" value={pv('hold_ms', '0')} options={pairs([['0', 'Off'], ['300', '0.3 seconds'], ['600', '0.6 seconds'], ['1000', '1 second']])} onchange={P('hold_ms')} />
         {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc="Connect one with a cable or over Bluetooth, then press a button on it" />{/each}
         <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Use a phone as a controller" desc="Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard." kind="button" value="Connect" onclick={() => openOv('phone')} />
@@ -410,15 +470,16 @@ import { btModeOf } from './ctlfx'
         <Row label="Vibration" desc="Rumble from Obsydyn: the test, warnings, and a game's rumble that is passed on through a remap" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
         <Row label="Low battery warning" desc="A calm notice at about 20 and again at about 10 percent, also over a running game" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
         <div class="sub">Remap</div>
-        <Row label="Remap buttons" desc={changes(globalLayout()).length ? `${changes(globalLayout()).length} changed. In Obsydyn, and in games with ViGEmBus on Windows.` : 'Change what a button does, for you or for one game'} kind="button" value="Open" onclick={() => openOv('remap')} />
-        <Row label="Hold Y for help" desc="Hold Y (Triangle) on any screen to see what the buttons do there. A short press still opens the options." kind="toggle" on={pbool('help_hold', true)} onchange={P('help_hold')} />
+        <Row label="Remap buttons" desc={changes(globalLayout()).length ? app.platform === 'linux' ? `${changes(globalLayout()).length} changed. In Obsydyn, and in games Obsydyn starts.` : `${changes(globalLayout()).length} changed. In Obsydyn, and in games with ViGEmBus on Windows.` : 'Change what a button does, for you or for one game'} kind="button" value="Open" onclick={() => openOv('remap')} />
+        <Row label="Hold [y] for help" desc="Hold [y] on any screen to see what the buttons do there. A short press still opens the options." kind="toggle" on={pbool('help_hold', true)} onchange={P('help_hold')} />
+        <Row label="[guide] shows the bar over the game" desc="While a game runs, a short press opens the control center over it and [guide] or [b] goes back. A game that owns the whole screen cannot be covered: Obsydyn comes to the front then. Off: as before, nothing over the game." kind="toggle" on={gs('ps_game', 'bar') !== 'old'} onchange={v => setG('ps_game', v ? 'bar' : 'old')} />
         {#if hasPs}
           <div class="sub">DualSense and DualShock</div>
           <Row label="Light bar in my color" desc="The light bar shows this profile's color" kind="toggle" on={pbool('ds_light', true)} onchange={P('ds_light')} />
           <Row label="Player lights" desc="Shows which player this controller is" kind="toggle" on={pbool('ds_leds', true)} onchange={P('ds_leds')} />
           <Row label="Mute button" desc="Mutes and unmutes the microphone of this PC, and its light shows it" kind="toggle" on={pbool('ds_mute', false)} onchange={P('ds_mute')} />
           <Row label="Trigger click" desc="A soft click in L2 and R2 while Obsydyn is in front. DualSense only." kind="toggle" on={pbool('ds_click', false)} onchange={P('ds_click')} />
-          <Row label="Touchpad as a mouse" desc={app.platform === 'linux' ? 'Moves the pointer in web apps. Tap to click, two fingers scroll.' : 'Moves the pointer on the desktop and in web apps, when no game runs. Tap to click, two fingers scroll.'} kind="toggle" on={pbool('ds_mouse', false)} onchange={P('ds_mouse')} />
+          <Row label="Touchpad as a mouse" desc={app.platform === 'linux' ? 'Your Linux system moves the pointer with this touchpad by itself. Where it does not, Obsydyn does it. Tap to click, two fingers scroll.' : 'Moves the pointer on the desktop and in web apps, when no game runs. Tap to click, two fingers scroll.'} kind="toggle" on={pbool('ds_mouse', false)} onchange={P('ds_mouse')} />
           {#if btst.bt}
             <Row label="Controller over Bluetooth" desc={app.platform === 'linux' ? 'Everything: light, rumble, motion and touchpad. The Linux driver already uses the full mode, so games see the controller either way.' : btMode === 'everything' ? 'Everything: light, rumble, motion and touchpad. While a game runs, a virtual controller passes your input on (needs ViGEmBus and HidHide), so games that cannot read the full mode still work. Without it, some games do not see the controller until it is switched off and on.' : 'Only buttons: Obsydyn leaves the controller alone, so every game sees it. No light color, rumble, motion or touchpad from Obsydyn.'} kind="cycle" value={btMode} options={pairs([['buttons', 'Only buttons'], ['everything', 'Everything']])} onchange={P('bt_mode')} />
             {#if app.platform !== 'linux' && btMode === 'everything'}
@@ -427,17 +488,22 @@ import { btModeOf } from './ctlfx'
           {/if}
           {#if btst.bt && btst.enhanced}
             <Row label="Reset controller for games" desc="Disconnects the controller (it stays paired). Press the PS button afterwards to connect it again." kind="button" value="Reset" onclick={btReset} />
+            <Row label="Steam and controllers in other games" desc="Steam left open keeps changing your PlayStation controller. Before a game from elsewhere starts, Obsydyn can close Steam. Steam games are not affected." kind="cycle" value={pv('steam_pads', '')} options={[{ v: '', l: tr('Ask') }, { v: 'close', l: tr('Close Steam first') }, { v: 'leave', l: tr('Leave it open') }]} onchange={v => setP('steam_pads', String(v))} />
           {/if}
         {/if}
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['controllers'] ?? false} onchange={v => (adv['controllers'] = !!v)} />
         {#if adv['controllers'] || q}
+        <!-- the live overlay needs the picture of the game: Windows only -->
+        {#if app.platform !== 'linux'}
         <Row label="Button overlay for every game" desc={tr('Experimental. Obsydyn watches the picture of a running game and draws the buttons of your controller over its button prompts, even in games that only show Xbox or Nintendo buttons. Nothing in the game is changed or read; it is a separate window on top. Use borderless or windowed mode.')} kind="toggle" on={gbool('prompt_overlay', false)} onchange={G('prompt_overlay')} />
         {#if gbool('prompt_overlay', false)}
           <Row label="Overlay status" desc={ovStatus.message ? tr(ovStatus.message) : ''} value={tr(ovStatus.state === 'running' ? 'Watching' : ovStatus.state === 'exclusive' ? 'Not possible' : ovStatus.state === 'error' ? 'Problem' : ovStatus.state === 'unsupported' ? 'Not available' : 'Waiting for a game')} />
         {/if}
         <Row label="Test the button overlay" desc="Shows the buttons of the controller you hold, drawn by the overlay, for a few seconds" kind="button" value="Test it" onclick={() => api.promptOverlayTest(gs('buttons', 'auto'), tr('Button overlay'), tr('These are the buttons it draws in games')).catch(e => toast(String(e)))} />
-        <Row label="Join with a controller" desc="Press A or Start on a second controller on the Home screen to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
-        {#if app.platform !== 'linux'}<Row label="Hold Esc for the control center" desc="During a game, holding Esc for 3 seconds opens the control center, like the Guide button. A short press still goes to the game." kind="toggle" on={gbool('esc_hold', true)} onchange={eschold} />{/if}
+        {/if}
+        <Row label="Join with a controller" desc="Press [a] or [menu] on a second controller on the Home screen to add a player, like on a console." kind="toggle" on={gbool('pad_join', true)} onchange={G('pad_join')} />
+        <Row label="Couch co-op helper" desc="See every controller, give each player one and remember it per game" kind="button" value="Open" onclick={() => openOv('couch')} />
+        {#if app.platform !== 'linux'}<Row label="Hold Esc for the control center" desc="During a game, holding Esc for 3 seconds opens the control center, like [guide]. A short press still goes to the game." kind="toggle" on={gbool('esc_hold', true)} onchange={eschold} />{/if}
         {/if}
       {:else if cat === 'profiles'}
         <div class="me">
@@ -449,14 +515,22 @@ import { btModeOf } from './ctlfx'
         <Row label="Name" desc={raw(profile()?.name ?? '')} kind="button" value="Rename" onclick={renameMe} />
         <Row label="Use my profile name in games" desc="Where a game or emulator has a player name setting, Obsydyn sets it to your profile name before the game starts. Games that use a store account keep the account name." kind="toggle" on={pbool('pname_use', true)} onchange={P('pname_use')} />
         <Row label="Look" desc="Theme, accent color, wallpaper and sounds belong to this profile" kind="button" value="Open" onclick={() => pickCat('look')} />
+        <FamilyAccounts />
+        <ManageOnline />
         <div class="sub">Family</div>
         <Row label="PIN" desc="Asks for a PIN when this profile is chosen" kind="toggle" on={!!profile()?.pin} onchange={setPin} />
         <Row label="Daily time limit" desc="Per profile. Parent PIN can add time." kind="cycle" value={pv('limit', 'off')} options={pairs([['off', 'Off'], ['60', '1 hour'], ['120', '2 hours'], ['180', '3 hours']])} onchange={F('limit')} />
-        <Row label="Bedtime" desc="Games end for the day at this time, with a calm card 10 and 2 minutes before. After it, starting a game needs the parent PIN. The app keeps the time of day and today's play time, so closing Obsydyn does not reset it." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00'], ['00:00', '00:00'], ['00:30', '00:30']])} onchange={F('bedtime')} />
+        <Row label="A time for each weekday" desc="Set a different daily time for every day, for example more on the weekend. Each day starts with the daily time above." kind="toggle" on={pbool('limit_wd')} onchange={(v) => switchWeek(!!v)} />
+        {#if pbool('limit_wd')}<WeekLimits />{/if}
+        <Row label="Bedtime" desc="Games end for the day at this time, with a calm card 10 and 1 minutes before, so the game can save. After it, starting a game needs the parent PIN. The app keeps the time of day and today's play time, so closing Obsydyn does not reset it." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00'], ['00:00', '00:00'], ['00:30', '00:30']])} onchange={F('bedtime')} />
+        <Row label="A bedtime for each night" desc="Set a different bedtime for every night, for example later on Friday and Saturday. Each night starts with the bedtime above. A parent can free one evening." kind="toggle" on={pbool('bedtime_wd')} onchange={async (v) => { if (await switchBed(pid(), pv('bedtime', 'off'), !!v, (k, x) => { app.ps[k] = x })) applyAge() }} />
+        {#if pbool('bedtime_wd')}<BedtimeWeek profile={pid()} get={(k) => pv(k, '')} put={(k, v) => famSet(pid(), k, v)} />{/if}
         <Row label="Hide games by age" desc="Family controls decide which games show up" kind="cycle" value={pv('age', 'all')} options={pairs([['all', 'Show all'], ['6', 'Up to 6'], ['12', 'Up to 12'], ['16', 'Up to 16']])} onchange={(v) => F('age')(v).then(fillAges)} />
         <Row label="Parent dashboard" desc="A week per child, extra time and games allowed above the age limit. Needs the parent PIN." kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('parental') }} />
+        <Row label="Play history" desc="When which game was played and for how long, with the pictures taken during it. You can delete entries and pictures." kind="button" value="Open" onclick={() => openHistory(null, 'timeline')} />
+        <Row label="Compare at home" desc="See time and trophies next to the other players on this PC. Only people who allowed it show up." kind="button" value="Open" onclick={() => openHistory(null, 'compare')} />
         <Row label="Time codes" desc="Make a code that gives a child minutes for one game or any game. The child types it on the TV. Needs the parent PIN." kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('kidtime') }} />
-        <Row label="Enter a time code" desc="Got a code from a parent? Type it here." kind="button" value="Enter" onclick={() => { closeOv('settings'); openOv('kidcode') }} />
+        <Row label="Enter a time code" desc="Got a code from a parent? Type it here." kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('kidcode') }} />
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['profiles'] ?? false} onchange={v => (adv['profiles'] = !!v)} />
         {#if adv['profiles'] || q}
         <Row label="When the limit is reached" kind="cycle" value={pv('limit_mode', 'quit')} options={pairs([['warn', 'Warn only'], ['quit', 'Warn, then quit'], ['hard', 'Hard stop']])} onchange={F('limit_mode')} />
@@ -466,21 +540,27 @@ import { btModeOf } from './ctlfx'
         <Row label="Switching profile during a game" desc="Blocked by default, because the running game belongs to the current player." kind="toggle" on={gbool('allow_switch')} onchange={G('allow_switch')} />
         <Row label="Guests" desc="Guests are temporary and removed when you are done, unless you keep them." kind="button" value="Manage" onclick={() => { closeOv('settings'); openOv('who') }} />
         <Row label="Add a profile" kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('who') }} />
+        <div class="sub">{tr('Profiles')}</div>
+        {#each app.profiles as p (p.id)}
+          <Row label={raw(p.name)} desc={tr('Removes the profile with its own data. You are asked first.')} kind="button" value={tr('Remove')} onclick={() => { app.removeAsk = p.id!; closeOv('settings'); openOv('who') }} />
+        {/each}
         {/if}
       {:else if cat === 'accounts'}
+        <OnlineAccount />
         <Row label="Steam" desc="One shared default account for the whole family. Protected games always go through Steam." value={gs('steam_acc', 'Shared account')} />
+        <Row label="Steam games start" desc="Automatic uses Steam, except for a game that another Steam account on this PC installed. Without Steam there are no cloud saves or achievements." kind="cycle" value={gs('steamstart', '')} options={[{ v: '', l: tr('Automatic') }, { v: 'without', l: tr('Without Steam') }, { v: 'with', l: tr('With Steam') }]} onchange={v => setG('steamstart', String(v))} />
         <Row label="Personal Steam accounts" desc="Each profile can use its own Steam account. When a profile starts a Steam game and Steam is signed in as someone else, Obsydyn closes Steam, signs in the profile's account and starts Steam again. Obsydyn never sees a password." kind="toggle" on={gbool('steam_personal')} onchange={G('steam_personal')} />
         {#if gbool('steam_personal')}
-        <Row label={`Steam account of ${profile()?.name ?? 'this profile'}`} desc={steamAcc.some(a => a.remembered) ? 'Steam remembers these accounts on this PC. Changing it needs the family PIN when one is set.' : 'Steam does not remember any account yet. Open Steam, sign in with "Remember me" ticked, then come back.'} kind="cycle" value={pv('steam_user', '')} options={steamOpts} onchange={v => setP('steam_user', String(v))} />
+        <Row label={tf('Steam account of {0}', profile()?.name ? raw(profile()!.name) : tr('this profile'))} desc={steamAcc.some(a => a.remembered) ? 'Steam remembers these accounts on this PC. Changing it needs the family PIN when one is set.' : 'Steam does not remember any account yet. Open Steam, sign in with "Remember me" ticked, then come back.'} kind="cycle" value={pv('steam_user', '')} options={steamOpts} onchange={v => setP('steam_user', String(v))} />
         <Row label="Add a Steam account" desc="Opens Steam. Sign in with &quot;Remember me&quot; ticked once, then close Steam. The account shows up in the list above." kind="button" value="Open Steam" onclick={() => { api.steamOpen().then(() => toast('Steam is opening')).catch(e => toast(String(e))); setTimeout(() => api.steamAccounts().then(a => (steamAcc = a)).catch(() => {}), 60000) }} />
         {/if}
-        <Row label="Epic Games" desc={epic.name ? 'Your Epic achievements, read every 6 hours' : 'Sign in on Epic\'s own page for your Epic achievements. Obsydyn never sees your password.'} value={epic.name ? `${epic.name}, sign out` : epic.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (epic.name ? epicOut() : epicIn())} />
+        <Row label="Epic Games" desc={epic.name ? 'Your Epic achievements, read every 6 hours. Unofficial: Epic can change this without notice.' : 'Sign in on Epic\'s own page for your Epic achievements. Obsydyn never sees your password. Unofficial: Epic can change this without notice.'} value={epic.name ? `${epic.name}, sign out` : epic.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (epic.name ? epicOut() : epicIn())} />
         <Row label="GOG" desc={gog.name ? 'Your GOG achievements, read every 6 hours' : gog.galaxy ? 'GOG Galaxy is on this PC: its achievements are read from it. Sign in on GOG\'s own page to cover the rest. Obsydyn never sees your password.' : 'Sign in on GOG\'s own page for your GOG achievements. Obsydyn never sees your password.'} value={gog.name ? `${gog.name}, sign out` : gog.busy ? 'Signing in...' : 'Sign in'} kind="button" onclick={() => (gog.name ? gogOut() : gogIn())} />
         <Row label="Steam Web API key" desc="For your friends and what they play. steamcommunity.com/dev/apikey, any domain name works." value={gs('steam_key') ? 'Key saved' : 'Not set'} kind="button" onclick={async () => (ask = { title: tr('Your Steam Web API key'), desc: tr('Scan the code with your phone, or open steamcommunity.com/dev/apikey. Sign in on Steam\'s own page, use any domain name, and copy the key here.'), qr: await api.qrFor('https://steamcommunity.com/dev/apikey'), value: gs('steam_key'), secret: true, placeholder: 'The key', save: async v => { await setG('steam_key', v); toast(v ? 'Saved. Friends are in the Control Center.' : 'Removed') } })} />
         <Row label="Obsydyn trophies" desc="Trophies for playing, for every game that has no achievements of its own" kind="toggle" on={gbool('own_trophies', true)} onchange={async v => { await setG('own_trophies', String(v)); loadTrophies(true) }} />
         <Row label="Trophy pop-ups while playing" desc="A small card at the top right when you earn a trophy. Needs the game in borderless or windowed mode." kind="toggle" on={gbool('trophy_pop', true)} onchange={G('trophy_pop')} />
         <Row label="Picture of the moment" desc="When a trophy pops up, keep a picture of the game for its card in the trophy room. On a game in borderless or windowed mode." kind="toggle" on={gbool('trophy_shot', true)} onchange={G('trophy_shot')} />
-        <Row label="Keep recording in games" desc="Linux: start the recorder buffer when a game starts, so the last 30 seconds can be saved at any time. Needs gpu-screen-recorder." kind="toggle" on={gbool('clip_auto', false)} onchange={G('clip_auto')} />
+        {#if app.platform === 'linux'}<Row label="Keep recording in games" desc="Linux: start the recorder buffer when a game starts, so the last 30 seconds can be saved at any time. Needs gpu-screen-recorder." kind="toggle" on={gbool('clip_auto', false)} onchange={G('clip_auto')} />{/if}
         <Row label="Friends on Home" desc="A small strip under the greeting: who is playing what, here and on Steam" kind="toggle" on={gs('friends_strip', 'false') === 'true'} onchange={G('friends_strip')} />
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['accounts'] ?? false} onchange={v => (adv['accounts'] = !!v)} />
         {#if adv['accounts'] || q}
@@ -500,14 +580,17 @@ import { btModeOf } from './ctlfx'
           <div class="stdrives">{#each sto.drives as d (d.mount)}<StorageDrive {d} games={sto.games} compact />{/each}</div>
         {:else if !sto}<div class="sub">{tr('Counting the games…')}</div>{/if}
         {#if sto?.games.length}
+          <Row label="Make space" desc="Big games you have not played for a long time." kind="button" value="Open" onclick={() => openOv('makespace')} />
           <Row label="Full storage window" desc={sto.scanning || sto.games.some(g => g.counting) ? tf('Counting the games: {0} of {1}', sto.games.filter(g => !g.counting).length, sto.games.length) : tf('{0} games, {1} together', sto.games.length, storageGb(sto.games.reduce((a, g) => a + (g.bytes ?? 0), 0)))} kind="button" value="Open" onclick={() => openOv('storage')} />
           <div class="sub">Biggest games</div>
           {#each sto.games.slice(0, 5) as g (g.id)}
             <Row label={raw(g.title)} desc={g.partial ? tr('Partly readable: the real size is larger') : g.parts.length > 1 ? tf('{0} places counted', g.parts.length) : ''} kind="button" value={g.bytes === null ? '…' : storageGb(g.bytes) + (g.partial ? ' +' : '')} onclick={() => openOv('storage')} />
           {/each}
         {:else if sto}
+          <Row label="Make space" desc="Big games you have not played for a long time." kind="button" value="Open" onclick={() => openOv('makespace')} />
           <Row label="Full storage window" desc="Free and used space per drive, and how much each game takes." kind="button" value="Open" onclick={() => openOv('storage')} />
         {/if}
+        <CloudSaves />
 
       {:else if cat === 'library'}
         <Row label="Party mode" desc="Home shows only games for playing together on one screen. Also in the Control Center." kind="toggle" on={gs('party', 'false') === 'true'} onchange={G('party')} />
@@ -521,36 +604,47 @@ import { btModeOf } from './ctlfx'
         {#if adv['library'] || q}
         <Row label="Tell me about new free games" desc="Once a day: a note when Epic or Steam gives away a new game" kind="toggle" on={gs('free_alert', 'true') === 'true'} onchange={G('free_alert')} />
         <Row label="Wishlist price alerts" desc="Once a day: a note when a game on your wishlist gets cheaper" kind="toggle" on={gs('wish_alert', 'true') === 'true'} onchange={G('wish_alert')} />
+        {#if gs('wish_alert', 'true') === 'true'}<Row label="Keep checking while Obsydyn is open" desc="Looks at the prices every six hours, from the same store as before." kind="toggle" on={gbool('wish_watch')} onchange={G('wish_watch')} />{/if}
         <Row label="Update launchers before a game" desc="Right before a game starts, its launcher (Steam, Epic, the EA app…) is updated through winget if an update is waiting. Makes starting slower." kind="toggle" on={gs('launcher_upd', 'false') === 'true'} onchange={G('launcher_upd')} />
         <Row label="Obsydyn games folder" desc={gs('games_dir', '') || 'Games, Obsydyn in your home folder'} kind="button" value="Change" onclick={() => (ask = { title: 'Obsydyn games folder', desc: 'Where copied and moved games go. Empty: Games, Obsydyn in your home folder.', value: gs('games_dir'), placeholder: 'For example D:\Games', save: async v => { await setG('games_dir', v.trim()); toast('Saved') } })} />
         {#if gs('sgdb_key')}<Row label="Fetch artwork again" kind="button" value="Refresh" onclick={async () => { artBusy = true; const n = await enrichArt(true); artBusy = false; toast(`Artwork for ${n} games`) }} />{/if}
         <Row label="Watch for new PC ports" desc="Obsydyn finds ports installed with RecompLauncher and starts their programs directly." kind="toggle" on={gbool('watch_ports', true)} onchange={G('watch_ports')} />
-        <Row label="Scheduled backups" desc="Saves, settings and profiles to a folder you choose" kind="cycle" value={gs('backup', 'off')} options={pairs([['off', 'Off'], ['weekly', 'Weekly'], ['daily', 'Daily']])} onchange={G('backup')} />
+        <BackupSettings />
         {/if}
       {:else if cat === 'pc'}
+        <div class="sub">{tr('Streaming')}</div>
+        <Streaming />
+        <div class="sub">{tr('This PC')}</div>
         <Row label="Network" desc="Wi-Fi and cable: pick a network and connect" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => openOv('network')} />
         <Row label="Bluetooth" desc="Pair a controller or headphones, and remove devices" kind="button" value="Open" onclick={() => openOv('bluetooth')} />
         <Row label={tr('Set up Apple Home')} desc={tr('A guided setup with a code to scan. Start your games from the Home app, with Siri or a scene.')} kind="button" value={tr('Set up')} onclick={() => openOv('applesetup')} />
         <Row label={tr('Set up Google Home')} desc={tr('A guided setup with Home Assistant and the local API.')} kind="button" value={tr('Set up')} onclick={() => openOv('googlesetup')} />
         <Row label="Apple Home" desc="Games, pairing and bridge settings" kind="button" value="Manage" onclick={() => openOv('applehome')} />
-        <div class="note">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
+        <div class="note sep">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['pc'] ?? false} onchange={v => (adv['pc'] = !!v)} />
         {#if adv['pc'] || q}
+        {#if apiSt.young && apiSt.guarded}
+        <Row label={tr('Local API')} desc={tr('A parent manages this profile.')} />
+        {:else}
         <Row label={tr('Local API')} desc={apiSt.mode === 'off' ? tr('Lets a phone app, Stream Deck or Home Assistant list and start your games. Off until you turn it on.') : apiSt.mode === 'lan' ? tr('On, and reachable from your home network. Anyone on it who has the token can start games. Use only on a network you trust.') : tf('On, this PC only: http://127.0.0.1:{0}', apiSt.port)} kind="cycle" value={apiSt.mode} options={pairs([['off', tr('Off')], ['local', tr('This PC only')], ['lan', tr('Home network')]])} onchange={(m: string | number | boolean) => apiMode(String(m))} />
-        {#if apiSt.mode !== 'off'}
-        <Row label={tr('API token')} desc={apiSt.token} kind="button" value={tokArm ? tr('Press again to replace it') : tr('New token')} onclick={async () => { if (!tokArm) { tokArm = true; toast(tr('The old token stops working. Press again to replace it.')); setTimeout(() => (tokArm = false), 6000); return } tokArm = false; apiSt = await api.apiNewToken(); toast(tr('New token. The old one stopped working.')) }} />
+        {#if apiSt.mode !== 'off' && !apiSt.token}
+        <Row label={tr('API token')} kind="button" value="Show" onclick={apiShow} />
+        {:else if apiSt.mode !== 'off'}
+        <Row label={tr('API token')} desc={apiSt.token} kind="button" value={tokArm ? tr('Press again to replace it') : tr('New token')} onclick={async () => { if (!tokArm) { tokArm = true; toast(tr('The old token stops working. Press again to replace it.')); setTimeout(() => (tokArm = false), 6000); return } tokArm = false; apiSt = await api.apiNewToken(apiPin); toast(tr('New token. The old one stopped working.')) }} />
+        {/if}
         {/if}
         <Row label={tr('Home Assistant and Google Home')} desc={apiSt.mode === 'lan' ? tr('Copies a ready configuration for Home Assistant. It holds the address of this PC and a place for the token, never the token itself. Home Assistant can then show your games to Google Home.') : tr('Needs the home network option above. Then Home Assistant can start games and show them to Google Home.')} kind="button" value={tr('Copy for Home Assistant')} onclick={async () => { if (apiSt.mode !== 'lan') { toast(tr('Turn on the home network above first.')); return } try { await navigator.clipboard.writeText(await api.apiHaConfig()); toast(tr('Copied. Paste it into the Home Assistant configuration and add your token to secrets.yaml.')) } catch (e) { toast(String(e)) } }} />
-        <Row label={tr('YouTube in TV mode')} desc={tr('Opens YouTube in its TV view, which is made for a controller: the d-pad moves, A selects, B goes back, X plays and pauses. Turn it off to get the normal website.')} kind="toggle" on={gbool('web_yt_tv', true)} onchange={G('web_yt_tv')} />
+        <Row label={tr('Videos in YouTube TV')} desc={tr('Trailers and videos of a game open in YouTube\'s TV view, which is made for a controller. Turn it off to get the normal website.')} kind="toggle" on={gbool('web_yt_tv', true)} onchange={G('web_yt_tv')} />
         <AdBlock />
         {#each wolList() as w, i (w.mac)}<Row label={w.name} desc={w.mac} kind="button" value="Wake" onclick={() => wake(w)} />{/each}
         <Row label="Add a PC to wake" desc="Wake on LAN: type its MAC address (AA:BB:CC:DD:EE:FF). The other PC must allow waking by network in its BIOS and network card settings." kind="button" value="Add" onclick={addWol} />
         {#if wolList().length}<Row label="Forget the last PC to wake" kind="button" value="Remove" onclick={dropWol} />{/if}
         {/if}
       {:else if cat === 'display'}
-        {#if app.platform !== 'linux'}<Row label="Fullscreen windowed" desc="What Obsydyn starts opens without a frame, covering the screen. Each game can change this on its page." kind="cycle" value={gs('borderless', 'apps')} options={pairs([['apps', 'Apps'], ['all', 'Apps and games'], ['off', 'Off']])} onchange={G('borderless')} />{/if}
+        <Row label="Set up picture" desc="Black, white and colours by eye, with test pictures. Nothing changes unless you apply it." kind="button" value="Open" onclick={() => openOv('calib')} />
+        {#if desk.borderless}<Row label="Fullscreen windowed" desc="What Obsydyn starts opens without a frame, covering the screen. Each game can change this on its page." kind="cycle" value={gs('borderless', 'all')} options={pairs([['all', 'Apps and games'], ['apps', 'Apps'], ['off', 'Off']])} onchange={G('borderless')} />{/if}
         {#if pending}<Row label="Keep this screen mode?" desc="Switching back in {pending.left} s" kind="button" value="Keep" onclick={keepMode} />{/if}
         {#if disp?.current && sizes.length}
           <Row label="Resolution" desc="Switches back by itself after 15 seconds if you do not keep it" kind="cycle" value={`${disp.current.w}x${disp.current.h}`} options={pairs(sizes.map(m => [`${m.w}x${m.h}`, label(m)]))} onchange={(v) => pickSize(String(v))} />
@@ -559,17 +653,33 @@ import { btModeOf } from './ctlfx'
           <Row label="Screen mode" desc={disp?.output === 'gamescope' ? 'Set by gamescope in this session' : 'Not available here'} kind="button" value="Display settings" onclick={() => api.openOs('display')} />
         {/if}
         <Row label="HDR" desc="Turn it on where the system keeps it" kind="button" value="Open" onclick={() => api.openOs('hdr')} />
+        <Rooms />
         <Row label="Upscaling" desc={upDesc(gs('upscale', 'off'))} kind="cycle" value={gs('upscale', 'off')} options={pairs([['off', 'Off'], ...(caps?.dlss ? [['dlss', 'DLSS']] : []), ...(caps?.fsr ? [['fsr', 'FSR']] : []), ...(caps?.lossless ? [['lossless', 'Lossless Scaling']] : [])] as [string, string][])} onchange={G('upscale')} />
+        {#if caps?.lossless && gs('upscale', 'off') === 'lossless'}
+          {#if app.platform !== 'linux'}
+            <Row label="Lossless Scaling mode" desc="Frame generation adds frames in between for smoother motion. Upscaling sharpens a game that runs below your screen size." kind="cycle" value={gs('ls_mode', 'frame')} options={pairs([['frame', 'Frame generation'], ['upscale', 'Upscaling'], ['both', 'Both']])} onchange={G('ls_mode')} />
+            {#if gs('ls_mode', 'frame') !== 'frame'}<Row label="Scaling type" kind="cycle" value={gs('ls_type', 'LS1')} options={pairs([['LS1', 'LS1'], ['FSR', 'FSR']])} onchange={G('ls_type')} />{/if}
+          {/if}
+          {#if app.platform === 'linux' || gs('ls_mode', 'frame') !== 'upscale'}<Row label="Frame generation" kind="cycle" value={gs('ls_mult', '2')} options={pairs([['2', 'x2'], ['3', 'x3']])} onchange={G('ls_mult')} />{/if}
+        {/if}
+        {#if caps && !caps.lossless && app.platform !== 'linux'}<Row label="Lossless Scaling" desc="Not installed. It is a paid program on Steam that adds frame generation and upscaling to games." kind="button" value="Open store page" onclick={() => api.openUrl('https://store.steampowered.com/app/993090/')} />{/if}
+        {#if caps?.lossless && app.platform !== 'linux'}<Row label="Remove Lossless Scaling profiles" desc="Takes out only the profiles Obsydyn added. A copy of the file from before the first change stays next to it." kind="button" value="Remove" onclick={() => api.losslessRestore().then(() => toast(tr('Removed'))).catch(e => toast(tr(String(e))))} />{/if}
         {#if caps?.dlss && caps.nvidia_app}<Row label="Newest DLSS for every game" desc="In the NVIDIA app: Graphics, Global settings, DLSS Override. Games with DLSS then use the latest, sharper model." kind="button" value="Open NVIDIA app" onclick={() => api.openNvidiaApp().catch(e => toast(String(e)))} />{/if}
         <Row label="FPS counter" kind="toggle" on={pbool('fps')} onchange={P('fps')} />
 
       {:else if cat === 'startup'}
-        <Row label="Start with the system" desc="Obsydyn opens when you sign in to the Family user" kind="toggle" on={gbool('autostart')} onchange={autostart} />
+        {#if !gm.on}
+          <Row label="Start with the system" desc="Obsydyn opens when you sign in to the Family user" kind="toggle" on={gbool('autostart')} onchange={autostart} />
+        {:else if gm.can_add}
+          <Row label="Start in Game Mode" desc="Game Mode does not start apps by itself. Add Obsydyn to Steam once, then start it from your library." kind="button" value="Add to Steam" onclick={() => api.steamAddSelf().then(() => toast('Steam was asked to add Obsydyn.')).catch(e => toast(String(e), 7000))} />
+        {:else}
+          <Row label="Start in Game Mode" desc="Game Mode does not start apps by itself. In the desktop, open Steam, choose Add a non-Steam game and pick Obsydyn." kind="info" />
+        {/if}
         {#if app.platform !== 'linux'}<Row label="Windows key opens Obsydyn" desc="Home, or the control center during a game. Shortcuts like Win+D pause meanwhile." kind="toggle" on={gbool('homekey')} onchange={homekey} />{/if}
         <Row label="Fullscreen" kind="toggle" on={gbool('fullscreen', true)} onchange={fullscreen} />
         <Row label="Startup animation" kind="cycle" value={gs('startup_anim', 'calm')} options={pairs([['calm', 'Calm, about 4 seconds'], ['fast', 'Fast, about 2 seconds'], ['off', 'Off']])} onchange={G('startup_anim')} />
         <Row label="Log in automatically" desc="Opens straight into the last profile. Profiles with a PIN still ask for it." kind="toggle" on={gbool('auto_login', true)} onchange={G('auto_login')} />
-        <Row label="Language" desc="Names of games and messages from other programs stay as they are" kind="cycle" value={app.lang} options={pairs(LANGS)} onchange={(v) => lang(String(v))} />
+        <Row label="Language" desc={LANG_INFO[app.lang]?.machine ? 'Translated by machine, still to be checked by native speakers' : 'Names of games and messages from other programs stay as they are'} kind="cycle" value={app.lang} options={pairs(LANG_CHOICES)} onchange={(v) => lang(String(v))} />
         <Row label="Family account and sign-in" desc="Which account this PC opens into, and whether it signs in by itself" kind="button" value="Set up" onclick={() => { closeOv('settings'); app.guideAt = 'pc'; openOv('guide') }} />
         <Row label="Family members" desc="Manager PIN, children and their daily time" kind="button" value="Open" onclick={() => { closeOv('settings'); app.guideAt = 'family'; openOv('guide') }} />
         <Row label="Run the guide again" kind="button" value="Start" onclick={() => { closeOv('settings'); openOv('guide') }} />
@@ -577,9 +687,12 @@ import { btModeOf } from './ctlfx'
         {#if adv['startup'] || q}
         <Row label="When waking from sleep" kind="cycle" value={gs('wake', 'resume')} options={pairs([['resume', 'Resume'], ['home', 'Go to Home']])} onchange={G('wake')} />
         <RecorderSettings />
+        <div class="sub">{tr('Start times')}</div>
+        <StartTimes />
         <Row label="Return to Obsydyn when a game closes" desc="Brings Obsydyn to the front with a short card. On the Steam Deck session the system does this itself." kind="toggle" on={gbool('return_front', true)} onchange={G('return_front')} />
         <Row label="Handheld layout" desc={startSt.model ? 'This looks like a ' + startSt.model + '. Denser layout, battery in the top bar, touch swipes.' : 'Denser layout, battery in the top bar, touch swipes. Automatic turns it on for known handhelds.'} kind="cycle" value={gs('handheld', 'auto')} options={pairs([['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']])} onchange={G('handheld')} />
         {/if}
+        <LivingRoom />
       {:else if cat === 'extras'}
         <ExtrasTools />
 
@@ -592,6 +705,7 @@ import { btModeOf } from './ctlfx'
         {/if}
         <Row label="Beta updates" desc="Also get pre-releases: new things earlier, sometimes less finished. Turning it off waits for the next stable version." kind="toggle" on={betaOn()} onchange={v => { setG('upd_beta', String(v)); app.updRel = null; checkUpdates(true) }} />
         <UpdateExtras />
+        <Row label="Install updates by themselves" desc="A new version downloads quietly and installs when Obsydyn is idle on Home or when it closes, never during a game. If a new version stops responding, Obsydyn goes back to the one before." kind="toggle" on={selfOn()} onchange={G('upd_self')} />
         <Row label="Install updates" desc={({ ask: 'Obsydyn tells you about a new version and waits for you.', start: 'A new version installs when Obsydyn starts, before you see Home.', play: 'Downloads during a game you usually play longer than the download takes, then installs when you close it.', both: 'When Obsydyn starts, and during long games.' } as Record<string, string>)[updMode()]} kind="cycle" value={updMode()} options={pairs([['play', 'While I play'], ['start', 'When Obsydyn starts'], ['both', 'Both'], ['ask', 'Ask me']])} onchange={G('upd_mode')} />
         <Row label="Check every day" desc="Looks for a new version once a day and tells you" kind="toggle" on={gbool('upd_auto', true)} onchange={G('upd_auto')} />
         <div class="sub">Apps on this PC</div>
@@ -604,9 +718,10 @@ import { btModeOf } from './ctlfx'
           <Row label="Remove the old copy" desc="Updates now install Obsydyn for your account, without administrator rights. The older copy for all accounts is still there; removing it asks for permission once." kind="button" value="Remove" onclick={async () => { try { await api.updateRemoveLegacy(); legacy = null; toast('The old copy is removed') } catch (e) { toast(String(e)) } }} />
         {/if}
 
-      {:else if cat === 'about'}
+            {:else if cat === 'about'}
+        <Row label="Help with common problems" desc="Controller, sound, a game that does not start, internet: checked, with a fix where it is safe." kind="button" value="Open" onclick={() => { closeOv('settings'); openOv('help') }} />
         <Row label="Obsydyn" value={app.version} />
-        <Row label="System" value={app.platform === 'linux' ? 'Linux' : 'Windows'} />
+        <VersionInfo />
         <Row label="Backend" value={app.native ? 'Obsydyn app' : 'Browser preview'} />
         <Row label="Games" value={String(app.games.length)} />
         <Row label="Profiles" value={String(app.profiles.length)} />
@@ -616,12 +731,14 @@ import { btModeOf } from './ctlfx'
         <Row label="Made by B1progame (aka Benji)" />
         <Row label="GitHub" desc="github.com/B1progame/Obsydyn" kind="button" value="Open" onclick={() => api.openUrl('https://github.com/B1progame/Obsydyn').catch(e => toast(String(e)))} />
         <Row label="License" desc="Source-available: free for personal use. Sharing builds or selling needs permission." value="Obsydyn License 1.0" />
+        <Row label="Third-party software" desc="Open-source parts inside Obsydyn and their licences" kind="button" value="Show" onclick={() => (credits = true)} />
         {#if SUPPORT_URL}<Row label="Support Obsydyn" desc="If you like it, a coffee keeps it going" kind="button" value="Open" onclick={() => api.openUrl(SUPPORT_URL).catch(() => {})} />{/if}
       {/if}
     </div>
   </div>
 </div>
 {#if reports}<Reports onclose={() => (reports = false)} />{/if}
+{#if credits}<Credits onclose={() => (credits = false)} />{/if}
 {#if picking}{@const me = profile()}<AvatarPicker value={me ? gs('avatar:' + me.id, '') : ''} oncancel={() => (picking = false)} onpick={async v => { picking = false; if (me) { await setG('avatar:' + me.id, v); toast('Picture saved') } }} />{/if}
 {#if xbox.open}<XboxSignIn onclose={() => (xbox.open = false)} ondone={tag => { xbox.open = false; xbox.tag = tag; toast(`Signed in as ${tag}`); loadTrophies(true) }} />{/if}
 {#if ask}<AskText title={ask.title} desc={ask.desc} value={ask.value} placeholder={ask.placeholder} secret={ask.secret} qr={ask.qr} onsave={ask.save} onclose={() => (ask = null)} />{/if}
@@ -643,8 +760,9 @@ import { btModeOf } from './ctlfx'
   .big { font-size: 3rem; font-weight: 800; letter-spacing: -0.04em; margin: 0 0 8px 4px; }
   .sfield { justify-content: flex-start; gap: 16px; height: 56px; padding: 0 24px; border-radius: 40px; font-size: 1.1875rem; font-weight: 560; color: var(--dim); margin-bottom: 8px; flex: none; }
   .sfield.has { color: var(--ink); }
+  .clearq { height: 48px; }
   .sfield span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .catscroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 3px; padding: 6px; margin: -6px; }
+  .catscroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 3px; padding: 6px 34px 30px; margin: -6px -34px -22px; } /* room for the glow and the growth of the focused row, which the scroll box would cut */
   .catscroll::-webkit-scrollbar { display: none; }
   .catscroll > :global(*) { flex-shrink: 0; }
   .grp { font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 10px 0 2px 18px; }
@@ -654,9 +772,10 @@ import { btModeOf } from './ctlfx'
   .ci { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, hsl(var(--h) 78% 62%), hsl(calc(var(--h) + 30) 70% 42%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 18px hsl(var(--h) 80% 30% / 0.5); flex: none; }
   .ci.plainci { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
   .cat.on:not(:focus) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.22); }
+  .cat:focus { transform: scale(1.015); }
   .cat.on::before { opacity: 1; }
   .cat.close { margin-top: 18px; }
-  .pane { padding: 64px 110px 70px 20px; display: flex; flex-direction: column; gap: 0; max-width: 1180px; }
+  .pane { margin-left: -28px; padding: 64px 110px 70px 48px; display: flex; flex-direction: column; gap: 0; max-width: 1208px; }
   /* rows keep their own height: in a column that scrolls they would otherwise be squeezed and clip */
   .pane > :global(*) { flex-shrink: 0; }
   .ph { font-size: 2.75rem; font-weight: 760; letter-spacing: -0.03em; margin: 0 0 26px 6px; }
@@ -666,10 +785,17 @@ import { btModeOf } from './ctlfx'
   .pane :global(.srow:not(:has(+ .srow))) { border-radius: 0 0 30px 30px; }
   .pane :global(.srow:not(.srow + .srow):not(:has(+ .srow))) { border-radius: 30px; }
   .pane :global(.srow:focus) { border-radius: 30px; transform: scale(1.02); z-index: 3; }
+  /* while searching, hidden rows break up the groups: every row shown is its own rounded card */
+  .pane.found :global(.srow) { border-radius: 30px; margin-top: 8px; }
   .pane :global(.srow .l) { font-size: 1.4375rem; }
   .pane :global(.sw) { transform: scale(1.12); }
+      .locked { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 70px 24px; color: var(--dim); }
+      .locked p { margin: 0; font-size: 1.125rem; max-width: 52ch; }
+      .locked .dim { font-size: 0.9375rem; opacity: 0.8; }
+      .lki { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--lg-fill, rgba(255,255,255,0.06)); margin-bottom: 8px; }
       .sub { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 40px 6px 14px; }
   .note { font-size: 1.0625rem; color: var(--dim); padding: 0 6px 6px; }
+  .note.sep { padding: 12px 22px 16px; }
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
   .th { height: 112px; border-radius: 30px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 18px; font-size: 1.125rem; font-weight: 650; position: relative; overflow: hidden; background: linear-gradient(160deg, var(--a), #05060a); }
   .th i { position: absolute; right: -20px; top: -20px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(var(--c), var(--b) 60%, transparent 70%); opacity: 0.8; }

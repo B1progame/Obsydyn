@@ -24,7 +24,7 @@
   .cd { position: relative; width: 300px; aspect-ratio: 4/5; border-radius: 28px; overflow: hidden; border: 1px solid var(--line); text-align: left; flex: none; }
   .wide .cd { width: 420px; aspect-ratio: 16/10; }
   .sh { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), transparent 62%); }
-  .tx { position: absolute; left: 20px; right: 20px; bottom: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 1.4375rem; font-weight: 700; line-height: 1.15; }
+  .tx { position: absolute; left: 20px; right: 20px; bottom: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 1.4375rem; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
   .tx small { font-size: 0.9375rem; font-weight: 550; color: rgba(255, 255, 255, 0.68); }
   .tx em { font-style: normal; font-size: 1.1875rem; font-weight: 700; color: var(--ink); margin-top: 4px; }
   .tx s { color: var(--dim); font-weight: 500; margin-right: 10px; }

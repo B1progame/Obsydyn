@@ -105,10 +105,20 @@ pub struct GameTrophies {
     pub rarity: BTreeMap<String, f32>,
 }
 
+/// A key the game never filled in (NEW_ACHIEVEMENT_3_4_DESC, #Ach_Desc): nothing to show a person.
+pub(crate) fn raw_key(t: &str) -> bool {
+    let t = t.trim();
+    let body = t.strip_prefix('#').unwrap_or(t);
+    !body.is_empty() && !body.contains(char::is_whitespace) && (t.starts_with('#') || (body.contains('_') && body.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')))
+}
+
+/// A text of the schema in the person's language, else English, else any language. Steam keeps the string's
+/// own key next to the translations ("token"); a key is never shown as a text.
 fn localized(v: Option<&Kv>, lang: &str) -> String {
     let Some(v) = v else { return String::new() };
-    if let Some(t) = v.text() { return t }
-    v.get(lang).or_else(|| v.get("english")).and_then(Kv::text).or_else(|| v.entries().iter().find_map(|(_, x)| x.text())).unwrap_or_default()
+    let real = |x: &Kv| x.text().filter(|t| !t.trim().is_empty() && !raw_key(t));
+    if v.text().is_some() { return real(v).unwrap_or_default() }
+    v.get(lang).and_then(real).or_else(|| v.get("english").and_then(real)).or_else(|| v.entries().iter().filter(|(k, _)| k != "token").find_map(|(_, x)| real(x))).unwrap_or_default()
 }
 
 /// The achievements of one game from its schema, marked with what the user file says was earned.
@@ -207,7 +217,7 @@ fn public_list(v: &serde_json::Value, appid: &str) -> (Vec<Trophy>, BTreeMap<Str
         list.push(Trophy {
             id: id.into(),
             name: a["localized_name"].as_str().unwrap_or(id).into(),
-            desc: a["localized_desc"].as_str().unwrap_or_default().into(),
+            desc: a["localized_desc"].as_str().filter(|d| !raw_key(d)).unwrap_or_default().into(),
             hidden: a["hidden"].as_bool().unwrap_or(false),
             icon: pic(a["icon"].as_str().unwrap_or_default()),
             icon_gray: pic(a["icon_gray"].as_str().unwrap_or_default()),
@@ -258,7 +268,7 @@ pub fn steam_rarity(appid: &str) -> Result<BTreeMap<String, f32>, String> {
 fn acf_name(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let p: Vec<&str> = l.split('"').collect();
-        (p.len() >= 4 && p[1].eq_ignore_ascii_case("name") && !p[3].trim().is_empty()).then(|| p[3].trim().to_string())
+        (p.len() >= 4 && p[1].eq_ignore_ascii_case("name") && !p[3].trim().is_empty() && !p[3].starts_with("appid_")).then(|| p[3].trim().to_string())
     })
 }
 
@@ -328,6 +338,16 @@ mod tests {
         name_steam_games(&mut l, &t.path().join("steam_names.json"));
         println!("1817190 -> {:?} (cache: {})", l[0].title, std::fs::read_to_string(t.path().join("steam_names.json")).unwrap_or_default());
         assert!(!l[0].title.is_empty());
+    }
+
+    #[test]
+    fn a_key_is_never_shown_as_a_description() {
+        for k in ["NEW_ACHIEVEMENT_3_4_DESC", "#Achievement_Desc", "ACH_WIN_ONE_GAME_DESC"] { assert!(raw_key(k), "{k}") }
+        for t in ["Win one game", "GG", "100%", "Build_it, then break it", ""] { assert!(!raw_key(t), "{t}") }
+        let map = |v: &[(&str, &str)]| Kv::Map(v.iter().map(|(k, t)| (k.to_string(), Kv::Str(t.to_string()))).collect());
+        assert_eq!(localized(Some(&map(&[("token", "NEW_ACHIEVEMENT_1_0_DESC")])), "german"), "");
+        assert_eq!(localized(Some(&map(&[("english", "NEW_ACHIEVEMENT_1_0_DESC"), ("french", "Un pont")])), "german"), "Un pont");
+        assert_eq!(localized(Some(&map(&[("german", "Baue"), ("english", "Build")])), "german"), "Baue");
     }
 
     fn kv(out: &mut Vec<u8>, t: u8, k: &str) { out.push(t); out.extend(k.as_bytes()); out.push(0) }

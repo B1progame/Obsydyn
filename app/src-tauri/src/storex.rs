@@ -178,6 +178,16 @@ pub struct Compare {
     pub lowest_when: i64,
     /// pictures of the game from GOG's catalog, for games that are not on Steam
     pub shots: Vec<String>,
+    /// which offer the Buy button opens: the cheapest in the currency most offers share (None: no offer)
+    pub buy: Option<usize>,
+}
+
+/// The offer to buy from: the lowest price among the offers in the currency most of them use, so that a price in
+/// euros is never "cheaper" than one in dollars just by its number. Offers without a page address are skipped.
+pub fn best_offer(offers: &[Offer]) -> Option<usize> {
+    let usable: Vec<(usize, &Offer)> = offers.iter().enumerate().filter(|(_, o)| o.url.starts_with("https://")).collect();
+    let cur = usable.iter().map(|(_, o)| o.cur.as_str()).max_by_key(|c| usable.iter().filter(|(_, o)| o.cur == *c).count())?;
+    usable.iter().filter(|(_, o)| o.cur == cur).min_by_key(|(_, o)| o.cents).map(|(i, _)| *i)
 }
 
 /// `games?id=...`: every store's current price, cheapest first, one line per store, and the lowest price ever.
@@ -213,6 +223,7 @@ pub fn parse_compare(v: &Value) -> Compare {
         lowest_cents: cents_of(&low["price"]),
         lowest_when: low["date"].as_i64().unwrap_or(0),
         shots: vec![],
+        buy: None,
     }
 }
 
@@ -262,6 +273,7 @@ pub fn compare(appid: &str, title: &str, cc: &str) -> Result<Compare, String> {
             c.shots = shots;
         }
     }
+    c.buy = best_offer(&c.offers);
     Ok(c)
 }
 
@@ -483,6 +495,16 @@ pub fn wish_check(items: &[WishIn], cc: &str) -> Vec<WishNow> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buy_button_opens_the_cheapest_offer_in_the_common_currency() {
+        let o = |store: &str, cur: &str, cents: i64, url: &str| Offer { store: store.into(), cur: cur.into(), cents, url: url.into(), ..Default::default() };
+        let offers = vec![o("A", "USD", 1500, "https://a"), o("B", "USD", 900, "https://b"), o("GOG", "EUR", 100, "https://g"), o("C", "USD", 700, "")];
+        assert_eq!(best_offer(&offers), Some(1), "euro cents are not dollar cents, and an offer without a page is skipped");
+        assert_eq!(best_offer(&[o("GOG", "EUR", 1999, "https://g")]), Some(0));
+        assert_eq!(best_offer(&[]), None);
+        assert_eq!(best_offer(&[o("X", "USD", 5, "javascript:1")]), None);
+    }
     use serde_json::json;
 
     #[test]

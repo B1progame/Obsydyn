@@ -24,6 +24,10 @@ const K_CODES: &str = "kt:codes";
 const K_SESSION: &str = "kt:session";
 const K_LOCK: &str = "kt:locked";
 const K_TRIES: &str = "kt:tries";
+/// When a parent last gave a code, a session or a lock.
+const K_USED: &str = "kt:used";
+/// That long after it, a home still counts as using time codes, also with nothing open.
+const USED_FOR: u64 = 90 * 86400;
 const K_WOL: &str = "kt:wol_mac";
 
 /// Digits of a time code (the on-screen pad has room for six).
@@ -104,6 +108,9 @@ pub struct Session {
     pub quit_at: Option<u64>,
     /// "code" or "voice"
     pub how: String,
+    /// whose time this is (sessions stored before have none)
+    #[serde(default)]
+    pub profile: Option<i64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -139,40 +146,69 @@ pub fn step(s: &mut Session, now: u64, running: &[String]) -> Act {
 
 fn load_session(a: &App) -> Option<Session> { a.store.get_setting(None, K_SESSION).ok().flatten().filter(|s| !s.is_empty()).and_then(|s| serde_json::from_str(&s).ok()) }
 fn save_session(a: &App, s: Option<&Session>) { let _ = a.store.set_setting(None, K_SESSION, &s.map(|s| serde_json::to_string(s).unwrap_or_default()).unwrap_or_default()); }
-pub fn is_locked(a: &App) -> bool { a.store.get_setting(None, K_LOCK).ok().flatten().as_deref() == Some("1") }
-fn set_locked(a: &App, on: bool) { let _ = a.store.set_setting(None, K_LOCK, if on { "1" } else { "" }); }
+/// The locks, comma separated: "1" everyone (a parent's lock), "kids" children and guests, "p3" that profile.
+fn locks(a: &App) -> Vec<String> { a.store.get_setting(None, K_LOCK).ok().flatten().unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_string).collect() }
+fn save_locks(a: &App, l: &[String]) { let _ = a.store.set_setting(None, K_LOCK, &l.join(",")); }
+pub fn is_locked(a: &App) -> bool { !locks(a).is_empty() }
+fn set_locked(a: &App, on: bool) { save_locks(a, &if on { vec!["1".to_string()] } else { Vec::new() }); }
+pub fn locked_for(a: &App, pid: i64) -> bool { locks(a).iter().any(|l| l == "1" || (l == "kids" && ruled(a, pid)) || *l == format!("p{pid}")) }
+/// A session ran out: locked for whose time it was.
+fn lock_after(a: &App, owner: Option<i64>) {
+    let key = owner.map(|p| format!("p{p}")).unwrap_or_else(|| "kids".into());
+    let mut l = locks(a);
+    if !l.contains(&key) { l.push(key); save_locks(a, &l) }
+}
+
+/// Whom time codes are for: children and guests. In a home without a child profile, every profile.
+fn ruled(a: &App, pid: i64) -> bool { a.store.accounts().map_or(true, |acc| !acc.is_adult(pid) || !acc.list.iter().any(|p| p.child)) }
+/// The profile a new session belongs to; none when an adult of a home with children started it (then any child).
+fn owner(a: &App) -> Option<i64> { familyx::signed(a).filter(|p| ruled(a, *p)) }
+/// Does this session count for that profile's games?
+fn applies(a: &App, s: &Session, pid: i64) -> bool { s.profile.map_or_else(|| ruled(a, pid), |p| p == pid) }
+
+fn mark_used(a: &App, now: u64) { let _ = a.store.set_setting(None, K_USED, &now.to_string()); }
+
+/// Does this home use time codes: a lock, a running or run-out session, a code in the book, or one of them lately.
+pub fn in_use(a: &App, now: u64) -> bool {
+    is_locked(a) || load_session(a).is_some() || !load_book(a).is_empty()
+        || a.store.get_setting(None, K_USED).ok().flatten().and_then(|v| v.parse::<u64>().ok()).is_some_and(|t| now < t.saturating_add(USED_FOR))
+}
 
 /// Gives time: a new session, or more time on the running one of the same scope.
-pub fn grant(a: &App, game: Option<String>, secs: u64, how: &str, now: u64) {
+pub fn grant(a: &App, game: Option<String>, secs: u64, how: &str, now: u64, profile: Option<i64>) {
     let mut s = match load_session(a) {
-        Some(mut s) if s.game == game && s.ends.is_some_and(|e| e > now) => {
+        Some(mut s) if s.game == game && s.profile == profile && s.ends.is_some_and(|e| e > now) => {
             let e = s.ends.unwrap_or(now) + secs;
             s.ends = Some(e); s.secs += secs; s.quit_at = None;
             if e - now > 300 { s.warned = 0 } else if e - now > 60 { s.warned = s.warned.min(1) }
             s
         }
-        _ => Session { game, secs, armed: now, how: how.into(), ..Default::default() },
+        _ => Session { game, secs, armed: now, how: how.into(), profile, ..Default::default() },
     };
     s.how = how.into();
     save_session(a, Some(&s));
-    set_locked(a, false);
+    mark_used(a, now);
+    // the code opens its own profile's lock and a parent's lock, not another child's
+    let mut l = locks(a);
+    l.retain(|x| profile.is_some_and(|p| x.starts_with('p') && *x != format!("p{p}")));
+    save_locks(a, &l);
 }
 
 /// May this game start now? None: yes. With `parent` (a right parent PIN) a lock or another game's code does not count.
-pub fn gate(a: &App, game: &str, title: &str, parent: bool) -> Option<LaunchResult> {
+pub fn gate(a: &App, game: &str, title: &str, parent: bool, pid: i64) -> Option<LaunchResult> {
     if parent { return None }
     let now = unix();
     match load_session(a) {
-        Some(s) if s.ends.map_or(true, |e| e > now) => {
+        Some(s) if s.ends.map_or(true, |e| e > now) && applies(a, &s, pid) => {
             if covers(&s, game) { None } else { Some(LaunchResult { ok: false, status: "kid_game", message: format!("This time code is for another game, not {title}.") }) }
         }
-        _ if is_locked(a) => Some(LaunchResult { ok: false, status: "kid_locked", message: "The console is locked. Enter a time code, or ask a parent.".into() }),
+        _ if locked_for(a, pid) => Some(LaunchResult { ok: false, status: "kid_locked", message: "The console is locked. Enter a time code, or ask a parent.".into() }),
         _ => None,
     }
 }
 
 /// Is a time code running for this game (the daily limit does not count then)?
-pub fn active_for(a: &App, game: &str) -> bool { load_session(a).is_some_and(|s| covers(&s, game) && s.ends.map_or(true, |e| e > unix())) }
+pub fn active_for(a: &App, game: &str, pid: i64) -> bool { load_session(a).is_some_and(|s| applies(a, &s, pid) && covers(&s, game) && s.ends.map_or(true, |e| e > unix())) }
 
 // ---- redeeming ----
 
@@ -190,7 +226,7 @@ pub fn redeem(a: &App, plain: &str, now: u64) -> Redeemed {
         Some(c) => {
             save_book(a, &book);
             if tries.fails > 0 { let _ = a.store.set_setting(None, K_TRIES, ""); }
-            grant(a, c.game.clone(), c.minutes as u64 * 60, "code", now);
+            grant(a, c.game.clone(), c.minutes as u64 * 60, "code", now, owner(a));
             Redeemed { ok: true, minutes: c.minutes, game: c.game, ..Default::default() }
         }
         None => {
@@ -208,7 +244,8 @@ pub struct SessionView { pub game: Option<String>, pub title: String, pub secs: 
 #[derive(Serialize)]
 pub struct CodeView { pub id: String, pub minutes: u32, pub game: Option<String>, pub title: String, pub expires: u64 }
 #[derive(Serialize)]
-pub struct View { pub locked: bool, pub parent: bool, pub session: Option<SessionView>, pub codes: Vec<CodeView>, pub games: Vec<(String, String)>, pub target: bool }
+pub struct View { pub locked: bool, /// the lock counts for the signed-in profile
+    pub here: bool, pub parent: bool, pub session: Option<SessionView>, pub codes: Vec<CodeView>, pub games: Vec<(String, String)>, pub target: bool }
 
 fn title_of(a: &App, id: &str) -> String { a.store.get_game(&obsydyn_core::GameId(id.to_string())).ok().flatten().map(|g| g.title).unwrap_or_else(|| id.to_string()) }
 
@@ -217,7 +254,7 @@ pub fn view(a: &App, with_games: bool) -> View {
     let session = load_session(a).map(|s| SessionView { title: s.game.as_deref().map(|g| title_of(a, g)).unwrap_or_default(), left: s.ends.map(|e| e.saturating_sub(now)), game: s.game, secs: s.secs, how: s.how });
     let codes = load_book(a).into_iter().filter(|c| c.expires > now).map(|c| CodeView { title: c.game.as_deref().map(|g| title_of(a, g)).unwrap_or_default(), id: c.id, minutes: c.minutes, game: c.game, expires: c.expires }).collect();
     let games = if with_games { a.store.list_games().unwrap_or_default().into_iter().filter(|g| g.installed).take(300).map(|g| (g.id.0, g.title)).collect() } else { Vec::new() };
-    View { locked: is_locked(a), parent: familyx::has_parent(a), session, codes, games, target: !a.store.get_setting(None, K_WOL).ok().flatten().unwrap_or_default().is_empty() }
+    View { locked: is_locked(a), here: familyx::signed(a).map_or_else(|| is_locked(a), |p| locked_for(a, p)), parent: familyx::has_parent(a), session, codes, games, target: !a.store.get_setting(None, K_WOL).ok().flatten().unwrap_or_default().is_empty() }
 }
 
 #[derive(Serialize, Default)]
@@ -233,7 +270,7 @@ fn make(a: &App, minutes: u32, game: Option<String>, ttl_min: u32) -> Made {
     if let Some(g) = &game { if a.store.get_game(&obsydyn_core::GameId(g.clone())).ok().flatten().is_none() { return Made { error: "That game is not in the library.".into(), ..Default::default() } } }
     let mut book = load_book(a);
     match book_add(&mut book, unix(), minutes, game, if ttl_min == 0 { DEFAULT_TTL } else { ttl_min as u64 * 60 }) {
-        Ok(code) => { save_book(a, &book); Made { ok: true, code, ..Default::default() } }
+        Ok(code) => { save_book(a, &book); mark_used(a, unix()); Made { ok: true, code, ..Default::default() } }
         Err(e) => Made { error: e, ..Default::default() },
     }
 }
@@ -285,6 +322,7 @@ pub fn kt_lock(app: Shared, h: AppHandle, pin: Option<String>) -> Result<Made, S
     let a = app.lock().map_err(err)?;
     if let Err(m) = parent_check(&a, pin.as_deref()) { return Ok(m) }
     set_locked(&a, true);
+    mark_used(&a, unix());
     let _ = h.emit("kt-state", ());
     Ok(Made { ok: true, ..Default::default() })
 }
@@ -300,24 +338,32 @@ pub fn start(h: AppHandle) {
 
 fn tick(h: &AppHandle) {
     let st = h.state::<Mutex<App>>();
-    let Ok(mut a) = st.lock() else { return };
+    let Ok(mut a) = crate::hangdiag::lock_app(&st, "kidtime tick") else { return };
     let Some(mut s) = load_session(&a) else { return };
     let before = s.clone();
     let now = unix();
-    let running: Vec<String> = a.runs.iter().filter(|(_, r)| !r.handle.starting()).map(|(k, _)| k.clone()).collect();
+    // only the games of whose time it is
+    let mine: std::collections::HashSet<String> = a.runs.iter().filter(|(_, r)| applies(&a, &s, r.profile.0)).map(|(k, _)| k.clone()).collect();
+    let mut running: Vec<String> = a.runs.iter().filter(|(k, r)| mine.contains(*k) && !r.handle.starting()).map(|(k, _)| k.clone()).collect();
+    // a time code for any game also covers Obsydyn's browser and a child's programs. A program only starts the clock:
+    // it is never ended, so it must not hold back the lock when the time is over
+    let ended = s.ends.is_some_and(|e| now >= e);
+    let web = s.game.is_none() && familyx::signed(&a).is_some_and(|p| applies(&a, &s, p) && if ended { crate::web::is_open(h) } else { crate::timeup::in_use(h, &a, p) });
+    if web { running.push(crate::timeup::WEB.into()) }
     let act = step(&mut s, now, &running);
     let mut changed = false;
     match act {
         Act::Nothing => {}
         Act::Warn(left) => { let _ = h.emit("kt-warn", left); }
         Act::Quit | Act::Kill => {
-            for (k, r) in a.runs.iter_mut() { if covers(&s, k) { if act == Act::Kill { let _ = r.handle.force_kill(); } else { let _ = r.handle.request_quit(); } } }
+            if web { crate::web::close(h) }
+            for (k, r) in a.runs.iter_mut() { if mine.contains(k) && covers(&s, k) { if act == Act::Kill { let _ = r.handle.force_kill(); } else { let _ = r.handle.request_quit(); } } }
         }
         Act::Drop => { save_session(&a, None); changed = true; }
         Act::Lock => {
             save_session(&a, None);
             // without a parent PIN nobody could open the lock again: then the game just ended
-            if familyx::has_parent(&a) { set_locked(&a, true); }
+            if familyx::has_parent(&a) { lock_after(&a, s.profile); }
             changed = true;
         }
     }
@@ -368,7 +414,7 @@ pub fn api_play(app: &AppHandle, query: &str, minutes: u64) -> (u16, Value) {
         Found::Many(l) => return (409, json!({"error": "more than one game fits", "games": l})),
     };
     let minutes = minutes.clamp(1, 480);
-    grant(&a, Some(id.clone()), minutes * 60, "voice", unix());
+    grant(&a, Some(id.clone()), minutes * 60, "voice", unix(), owner(&a));
     let title = games.iter().find(|g| g.0 == id).map(|g| g.1.clone()).unwrap_or_default();
     drop(a);
     let _ = app.emit("kt-state", ());
@@ -406,7 +452,7 @@ pub fn api_wake(app: &AppHandle) -> (u16, Value) {
 pub fn is_parent(app: &AppHandle, account: Option<i64>) -> bool {
     let st = app.state::<Mutex<App>>();
     let Ok(a) = st.lock() else { return false };
-    account.is_some() && familyx::parent_id(&a) == account
+    account.is_some_and(|x| familyx::is_parent_account(&a, x))
 }
 
 /// One message of the phone page, answered with `{t:"kc", ...}`.
@@ -565,7 +611,7 @@ mod tests {
         store.upsert_game(&g).unwrap();
         let mut g2 = Game::new(Source::Steam, "2", "Race Game"); g2.installed = true;
         store.upsert_game(&g2).unwrap();
-        App { store, runs: Default::default(), track: Default::default(), scanner: Default::default(), folders: Vec::new(), folders_at: 0 }
+        App { store, runs: Default::default(), track: Default::default(), scanner: Default::default(), watcher: Default::default(), folders: Vec::new(), folders_at: 0 }
     }
 
     #[test]
@@ -653,7 +699,7 @@ mod tests {
     #[test]
     fn the_session_survives_a_restart() {
         let a = app();
-        grant(&a, Some("steam:1".into()), 600, "voice", 1000);
+        grant(&a, Some("steam:1".into()), 600, "voice", 1000, None);
         let mut s = load_session(&a).unwrap();
         assert_eq!(step(&mut s, 1100, &["steam:1".to_string()]), Act::Nothing);
         save_session(&a, Some(&s));
@@ -668,22 +714,51 @@ mod tests {
     #[test]
     fn the_gate_locks_and_keeps_a_code_to_its_game() {
         let a = app();
-        assert!(gate(&a, "steam:1", "Space Game", false).is_none());
-        grant(&a, Some("steam:1".into()), 600, "code", unix());
-        assert!(gate(&a, "steam:1", "Space Game", false).is_none());
-        assert_eq!(gate(&a, "steam:2", "Race Game", false).unwrap().status, "kid_game");
-        assert!(gate(&a, "steam:2", "Race Game", true).is_none());
-        assert!(active_for(&a, "steam:1") && !active_for(&a, "steam:2"));
+        assert!(gate(&a, "steam:1", "Space Game", false, 1).is_none());
+        grant(&a, Some("steam:1".into()), 600, "code", unix(), None);
+        assert!(gate(&a, "steam:1", "Space Game", false, 1).is_none());
+        assert_eq!(gate(&a, "steam:2", "Race Game", false, 1).unwrap().status, "kid_game");
+        assert!(gate(&a, "steam:2", "Race Game", true, 1).is_none());
+        assert!(active_for(&a, "steam:1", 1) && !active_for(&a, "steam:2", 1));
         save_session(&a, None);
         set_locked(&a, true);
-        assert_eq!(gate(&a, "steam:1", "Space Game", false).unwrap().status, "kid_locked");
-        assert!(gate(&a, "steam:1", "Space Game", true).is_none());
+        assert_eq!(gate(&a, "steam:1", "Space Game", false, 1).unwrap().status, "kid_locked");
+        assert!(gate(&a, "steam:1", "Space Game", true, 1).is_none());
         // more time on the same scope adds up and resets the warnings
         set_locked(&a, false);
-        grant(&a, None, 600, "code", 1000);
+        grant(&a, None, 600, "code", 1000, None);
         let mut s = load_session(&a).unwrap(); s.ends = Some(u64::MAX / 2); save_session(&a, Some(&s));
-        grant(&a, None, 300, "code", 1000);
+        grant(&a, None, 300, "code", 1000, None);
         assert_eq!(load_session(&a).unwrap().secs, 900);
+    }
+
+    #[test]
+    fn a_session_and_its_lock_count_for_its_profile_only() {
+        let a = app();
+        let ids = |n: &str| a.store.add_profile(&Profile::full(n)).unwrap().0;
+        let (kid, other) = (ids("Leo"), ids("Mia"));
+        for k in [kid, other] { a.store.set_setting(Some(&obsydyn_core::ProfileId(k)), "child", "true").unwrap(); }
+        grant(&a, Some("steam:1".into()), 600, "code", unix(), Some(kid));
+        assert!(active_for(&a, "steam:1", kid) && !active_for(&a, "steam:1", other) && !active_for(&a, "steam:1", 1));
+        assert_eq!(gate(&a, "steam:2", "Race Game", false, kid).unwrap().status, "kid_game");
+        assert!(gate(&a, "steam:2", "Race Game", false, other).is_none() && gate(&a, "steam:2", "Race Game", false, 1).is_none());
+        lock_after(&a, Some(kid));
+        lock_after(&a, Some(other));
+        assert!(locked_for(&a, kid) && locked_for(&a, other) && !locked_for(&a, 1));
+        grant(&a, None, 600, "code", unix(), Some(other));
+        assert!(locked_for(&a, kid) && !locked_for(&a, other), "a code opens its own lock only");
+    }
+
+    #[test]
+    fn a_session_stored_before_has_no_profile_and_never_counts_for_an_adult_beside_a_child() {
+        let a = app();
+        let kid = a.store.add_profile(&Profile::full("Leo")).unwrap().0;
+        let old = format!(r#"{{"game":"steam:1","secs":600,"armed":{},"ends":null,"warned":0,"quit_at":null,"how":"code"}}"#, unix());
+        a.store.set_setting(None, K_SESSION, &old).unwrap();
+        assert_eq!(load_session(&a).unwrap().profile, None);
+        assert!(active_for(&a, "steam:1", 1) && active_for(&a, "steam:1", kid), "no child profile: everyone, as before");
+        a.store.set_setting(Some(&obsydyn_core::ProfileId(kid)), "child", "true").unwrap();
+        assert!(active_for(&a, "steam:1", kid) && !active_for(&a, "steam:1", 1));
     }
 
     #[test]

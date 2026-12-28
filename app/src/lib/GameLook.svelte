@@ -162,8 +162,9 @@
   .grain { background-size: 160px 160px; mix-blend-mode: overlay; }
   .chip { position: absolute; top: 12px; padding: 4px 12px; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.92); background: rgba(10, 12, 20, 0.55); pointer-events: none; }
   .chip.l { left: 12px; } .chip.r { right: 12px; }
-  .split { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: ew-resize; }
+  .split { position: absolute; top: 10px; bottom: 10px; width: 44px; margin-left: -22px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: ew-resize; }
   .split i { display: block; width: 3px; height: 100%; border-radius: 2px; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
+  .split:focus { box-shadow: none; } /* the wider line is the focus mark: a ring as tall as the picture would be cut by it */
   .split:focus-visible i, .split:focus i { width: 5px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
   .cap { font-size: 0.875rem; color: var(--faint); line-height: 1.4; }
   @media (prefers-reduced-motion: reduce) { .split i { transition: none; } }
