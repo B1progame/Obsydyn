@@ -1099,7 +1099,7 @@ export const api = {
   /** The background for an area of w x h screen pixels, or null when the picture is good as it is. */
   artFit: async (src: string, w: number, h: number, x: number, y: number): Promise<Blob | null> => {
     if (!native || !/^(https:|data:image\/)/.test(src)) return null
-    try { const b = await core<ArrayBuffer>('art_fit', { src, w, h, x, y }); return b.byteLength ? new Blob([b], { type: 'image/jpeg' }) : null } catch { return null }
+    try { const b = new Uint8Array(await core<ArrayBuffer>('art_fit', { src, w, h, x, y })); return b.length ? new Blob([b], { type: 'image/jpeg' }) : null } catch { return null }
   },
   artData: async (url: string): Promise<string> => {
     try {
