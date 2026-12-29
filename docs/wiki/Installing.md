@@ -32,9 +32,19 @@ Every release carries five Linux files. Pick one:
 ### Bazzite
 
 ```sh
-flatpak install --user Obsydyn_*_x86_64.flatpak
+flatpak install --user https://b1progame.github.io/Obsydyn/obsydyn.flatpakref
 flatpak run dev.obsydyn.app
 ```
+
+Install it this way and not from the downloaded `.flatpak` file: a copy from the file has no source to
+update from. If you already have one, this moves it over once; games, profiles and settings stay:
+
+```sh
+flatpak remote-add --user --if-not-exists obsydyn https://b1progame.github.io/Obsydyn/obsydyn.flatpakrepo
+flatpak install --user --reinstall obsydyn dev.obsydyn.app
+```
+
+From beta 28.1 on, Obsydyn does this by itself when you press Update.
 
 Or put the AppImage next to `packaging/install-bazzite.sh` and run `bash install-bazzite.sh`: it
 installs to `~/Applications`, adds a menu entry and opens Obsydyn.

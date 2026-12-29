@@ -264,12 +264,13 @@ jobs:
           test "$(flatpak info --user --show-origin "$APP_ID")" = obsydyn
           test "$(flatpak info --user --show-commit "$APP_ID")" = "$(flatpak remote-info --user --show-commit obsydyn "$APP_ID")"
           echo "It now updates from the repository."
-          # the one line the guide gives people who have such a copy
+          # the two lines the guide (docs/wiki/Installing.md) gives people who have such a copy
           flatpak uninstall --user -y "$APP_ID" && flatpak remote-delete --user --force obsydyn
           flatpak install --user -y --no-deps bundle/*.flatpak
-          flatpak install --user -y --noninteractive --no-deps --reinstall "$SITE_URL/obsydyn.flatpakref"
+          flatpak remote-add --user --if-not-exists obsydyn "$SITE_URL/obsydyn.flatpakrepo"
+          flatpak install --user -y --noninteractive --no-deps --reinstall obsydyn "$APP_ID"
           test "$(flatpak info --user --show-origin "$APP_ID")" = obsydyn
-          echo "The guide's line works."
+          echo "The guide's lines work."
 
       # ---------------------------------------------------------------- deploy
       - uses: actions/configure-pages@v5
