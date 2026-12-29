@@ -647,7 +647,8 @@ async function handOver(id: string) {
 export async function pollNow() {
   const [run, ended] = await api.pollRuns()
   // every few seconds: games that run without Obsydyn having started them are noticed and saved as plays
-  if (++polls % 5 === 0 && profile()) api.trackExternal(pid()).then(x => { if (x.join() !== app.external.join()) app.external = x }).catch(() => {})
+  // on Linux each look can cost a program list from the host: half as often while nothing was started here
+  if (++polls % (/Linux/.test(navigator.userAgent) && !app.running.length && !document.hidden ? 10 : 5) === 0 && profile()) api.trackExternal(pid()).then(x => { if (x.join() !== app.external.join()) app.external = x }).catch(() => {})
   // "stopped right after starting" counts from when the game's own program appeared, not from the click:
   // a store may sign in or update first
   for (const r of run) if (!startedAt.has(r.game) || app.running.some(p => p.game === r.game && p.starting && !r.starting)) startedAt.set(r.game, Date.now())

@@ -285,10 +285,23 @@ pub fn parse_ps(text: &str, now: i64) -> Vec<Proc> {
 
 /// The host's program list. Inside a Flatpak the sandbox sees only its own programs, so one `ps` runs on the
 /// host (flatpak-spawn --host, no shell); `LC_ALL=C` keeps the numbers plain.
-fn host_ps() -> Option<String> {
+///
+/// Each call costs two processes, so callers share one answer: a list younger than `max_age` is handed out again.
+pub fn host_ps(max_age: Duration) -> Option<String> {
+    static LAST: std::sync::Mutex<Option<(Instant, String)>> = std::sync::Mutex::new(None);
+    // held while asking: whoever comes meanwhile waits for this list instead of starting a second one
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, text)) = last.as_ref().filter(|(at, _)| at.elapsed() < max_age) { return Some(text.clone()) }
+    let asked = Instant::now();
     let out = crate::host::command_in("ps", ["-eo", "pid=,etimes=,args=", "-ww"], None, &[("LC_ALL".to_string(), "C".to_string())]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    if !out.status.success() { return None }
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    *last = Some((asked, text.clone()));
+    Some(text)
 }
+
+/// How old a shared list may be for the once-a-second questions.
+pub const PS_AGE: Duration = Duration::from_millis(1500);
 
 /// Which games run, from a list of programs. Pure: the same list and folders always give the same answer.
 /// The value is when the oldest program of the game started (0 unknown).
@@ -327,7 +340,7 @@ impl Scanner {
         if crate::host::in_flatpak() {
             if self.folders_key != folders { self.wants = wants_of(folders); self.folders_key = folders.to_vec(); }
             let now = crate::store::unix_now();
-            let procs = host_ps().map(|t| parse_ps(&t, now)).unwrap_or_default();
+            let procs = host_ps(PS_AGE).map(|t| parse_ps(&t, now)).unwrap_or_default();
             for p in &procs { for id in belongs_to(p, &self.wants) { let e = out.entry(id).or_insert(p.start); if p.start > 0 && (*e == 0 || p.start < *e) { *e = p.start } } }
             return out;
         }
@@ -469,10 +482,12 @@ impl RunHandle {
             }
         };
         if crate::host::in_flatpak() {
-            if !fresh && self.looked.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { return }
+            // a game that was seen is asked about less often: its end is noticed within a few seconds
+            let wait = Duration::from_millis(if self.seen.is_some() { 3500 } else { 2000 });
+            if !fresh && self.looked.is_some_and(|t| t.elapsed() < wait) { return }
             self.looked = Some(Instant::now());
             // no list from the host: nothing is known, so nothing is signalled and nothing ends
-            let Some(text) = host_ps() else { if fresh { self.pids.clear() } return };
+            let Some(text) = host_ps(if fresh { Duration::ZERO } else { PS_AGE }) else { if fresh { self.pids.clear() } return };
             // the environment of a host program can't be read from here
             for p in parse_ps(&text, crate::store::unix_now()) { sort(&p, &mut self.launcher_seen) }
         } else {

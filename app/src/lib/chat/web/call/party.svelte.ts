@@ -424,7 +424,7 @@ onPush((m) => {
     if (m.invite && m.invite !== party.id) {
       const text = t("toast.party", { name: nameOf(m.from) });
       banner({ kind: "party", key: "party:" + m.invite, who: m.from, title: nameOf(m.from), line: t("banner.party"), href: "#/party" });
-      announce(text);
+      announce(text, { kind: "party", id: "party:" + m.invite, tag: "obsydyn-party:" + m.from, href: "#/party", body: t("banner.party"), name: nameOf(m.from) });
     }
   });
   else if (m.type === "hello") queue(rejoin);

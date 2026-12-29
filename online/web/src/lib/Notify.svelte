@@ -2,7 +2,8 @@
   import { api, ApiError } from "./api";
   import { app } from "./state.svelte";
   import { t, errText } from "./i18n.svelte";
-  import { toast, setNotify, syncPush, notifyWanted, notifyState, push } from "./ui.svelte";
+  import { toast, setNotify, syncPush, notifyWanted, notifyState, push, pushActive } from "./ui.svelte";
+  import { desktop, deskTest, keepPrefs } from "./desknote";
   import { needsInstall, iosApp } from "./platform";
   import IosInstall from "./IosInstall.svelte";
   import Icon from "./Icon.svelte";
@@ -17,7 +18,15 @@
   });
   // setNotify asks for the permission before it waits for anything: iOS only allows that straight from a tap
   async function toggle() { notify = await setNotify(!notify); permission = notifyState(); }
+  // Brave keeps Google's push service off unless asked; a page cannot open brave:// links, only name them
+  let brave = $state(false);
+  void (navigator as { brave?: { isBrave(): Promise<boolean> } }).brave?.isBrave().then((v) => (brave = v));
+  const BRAVE_PAGE = "brave://settings/privacy";
+  const copy = () => navigator.clipboard.writeText(BRAVE_PAGE).then(() => toast(t("common.copied"))).catch(() => toast(t("err.generic")));
+  async function retry() { if (!(await syncPush(true))) toast(t("notify.still")); }
   async function test() {
+    // without push the page shows it itself, the same way the real ones will appear
+    if (desktop() && !pushActive()) return void toast(t((await deskTest(t("notify.testBody"))) ? "profile.notifyTestSent" : "notify.testFailed"));
     try { await api("POST", "/api/push/test"); toast(t("profile.notifyTestSent")); }
     catch (e) {
       const code = e instanceof ApiError ? e.code : "network";
@@ -31,13 +40,14 @@
   const KINDS = ["msg", "call", "party", "friend", "plan"] as const;
   let prefs = $state<{ off: string[]; names: boolean } | null>(null);
   $effect(() => {
-    if (notify && !app.demo && !prefs) api("GET", "/api/push/prefs").then((p) => (prefs = p)).catch(() => {});
+    if (notify && !app.demo && !prefs) api("GET", "/api/push/prefs").then((p) => { prefs = p; keepPrefs(p); }).catch(() => {});
   });
   async function choose(off: string[], names: boolean) {
     const before = prefs;
     prefs = { off, names };
+    keepPrefs(prefs);
     try { await api("PUT", "/api/push/prefs", { off, names }); }
-    catch (e) { prefs = before; toast(errText(e instanceof ApiError ? e.code : "network")); }
+    catch (e) { prefs = before; keepPrefs(before); toast(errText(e instanceof ApiError ? e.code : "network")); }
   }
 </script>
 
@@ -52,7 +62,17 @@
     {:else if permission === "unsupported"}
       <p class="quiet">{t("profile.notifyUnsupported")}</p>
     {:else}
-      {#if notify && push.failed}
+      {#if notify && push.failed && desktop()}
+        <div class="open-only" role="status">
+          <p><strong>{t("notify.openOnly")}</strong></p>
+          <p class="quiet">{t("notify.why." + (brave && push.reason === "service" ? "brave" : push.reason || "service"))}</p>
+          {#if brave && push.reason === "service"}
+            <p class="path"><code>{BRAVE_PAGE}</code><button class="btn" onclick={copy}>{t("common.copy")}</button></p>
+          {/if}
+          <button class="btn" onclick={retry}>{t("notify.retry")}</button>
+          <p class="hint">{t("notify.ringsWithout")}</p>
+        </div>
+      {:else if notify && push.failed}
         <p class="err" role="alert">{t("notify.failed")}</p>
         <button class="btn primary" onclick={() => syncPush(true)}>{t("notify.retry")}</button>
       {/if}
@@ -91,6 +111,10 @@
 {/if}
 
 <style>
+  .open-only { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; border-radius: 18px; background: var(--well); box-shadow: var(--shine); }
+  .open-only p { margin: 0; }
+  .path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .path code { user-select: all; overflow-wrap: anywhere; }
   .look { display: grid; gap: 8px; }
   .look-note { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 22px; background: var(--well); box-shadow: var(--shine); min-width: 0; }
   .look-note img { flex: none; border-radius: 10px; }

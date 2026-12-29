@@ -61,15 +61,56 @@ fn asset_for_this_system(name: &str) -> bool {
     if cfg!(windows) { n.ends_with("-setup.exe") } else if obsydyn_core::host::in_flatpak() { n.ends_with(".flatpak") } else { n.ends_with(".appimage") }
 }
 
+const FLATPAK_REPO: &str = "https://b1progame.github.io/Obsydyn/obsydyn.flatpakrepo";
+fn flatpak_id() -> String { std::env::var("FLATPAK_ID").unwrap_or_else(|_| "dev.obsydyn.app".into()) }
+/// One answer of the host's flatpak, None when it fails or says nothing.
+fn flatpak_says(args: &[&str]) -> Option<String> {
+    let out = obsydyn_core::host::command("flatpak").args(args).output().ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !s.is_empty()).then_some(s)
+}
+/// `--user` or `--system`: where this copy is installed.
+fn flatpak_scope(id: &str) -> &'static str { if flatpak_says(&["info", "--user", "--show-commit", id]).is_some() { "--user" } else { "--system" } }
+
+/// (the build installed here, the build its source offers)
+fn flatpak_builds(id: &str, scope: &str) -> (Option<String>, Option<String>) {
+    let here = flatpak_says(&["info", scope, "--show-commit", id]);
+    let there = flatpak_says(&["info", scope, "--show-origin", id]).and_then(|o| flatpak_says(&["remote-info", scope, "--show-commit", &o, id]));
+    (here, there)
+}
+
+#[derive(Debug, PartialEq)]
+enum After { Done, NotThereYet, OtherSource }
+/// What an update by flatpak came to. It also reports success when it had nothing to do, and a copy installed
+/// from a downloaded file has no source it could ever update from.
+fn flatpak_result(before: &Option<String>, now: &Option<String>, offered: &Option<String>) -> After {
+    if before != now { After::Done } else if offered.is_none() { After::OtherSource } else { After::NotThereYet }
+}
+
 /// The Flatpak updates itself through flatpak, from the Obsydyn remote it was installed from
 /// (the release's .flatpak file only shows the update is built). Runs on the host, like the
 /// desktop's software centre would, then starts the new version.
 fn flatpak_update() -> Result<(), String> {
-    let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "dev.obsydyn.app".into());
-    let out = obsydyn_core::host::command("flatpak").args(["update", "-y", "--noninteractive", &id]).output().map_err(|e| format!("flatpak could not start: {e}"))?;
-    if !out.status.success() {
+    let id = flatpak_id();
+    let scope = flatpak_scope(&id);
+    let run = |args: &[&str]| -> Result<(), String> {
+        let out = obsydyn_core::host::command("flatpak").args(args).output().map_err(|e| format!("flatpak could not start: {e}"))?;
+        if out.status.success() { return Ok(()) }
         let e = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("flatpak update failed: {}", e.trim().lines().last().unwrap_or("unknown error")));
+        Err(format!("flatpak update failed: {}", e.trim().lines().last().unwrap_or("unknown error")))
+    };
+    // a new version may need a newer runtime, which comes from Flathub; without network this is not worth stopping for
+    let _ = run(&["remote-add", scope, "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]);
+    let (before, offered) = flatpak_builds(&id, scope);
+    let first = run(&["update", scope, "-y", "--noninteractive", &id]);
+    let now = flatpak_says(&["info", scope, "--show-commit", &id]);
+    match flatpak_result(&before, &now, &offered) {
+        After::Done => {}
+        After::NotThereYet => { first?; return Err("This update is not in the Flatpak source yet. Please try again later.".into()) }
+        After::OtherSource => {
+            run(&["remote-add", scope, "--if-not-exists", "obsydyn", FLATPAK_REPO])?;
+            run(&["install", scope, "-y", "--noninteractive", "--reinstall", "obsydyn", &id])?;
+        }
     }
     // the new version starts once this one has closed
     obsydyn_core::host::command("sh").args(["-c", &format!("sleep 2; flatpak run {id} >/dev/null 2>&1 &")]).spawn().map_err(|e| e.to_string())?;
@@ -134,6 +175,12 @@ pub fn check_channel(channel: &str) -> Result<Option<Release>, String> {
             size: asset.and_then(|a| a["size"].as_u64()).unwrap_or(0),
             versions: Vec::new(),
         });
+    }
+    // the Flatpak source is filled a little after the release: until then there is nothing to install
+    if best.is_some() && obsydyn_core::host::in_flatpak() {
+        let id = flatpak_id();
+        let (here, there) = flatpak_builds(&id, flatpak_scope(&id));
+        if here.is_some() && here == there { return Ok(None) }
     }
     if let Some(b) = best.as_mut() {
         combine(b, all);
@@ -500,6 +547,14 @@ pub fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flatpak_update_that_did_nothing_is_not_called_done() {
+        let c = |x: &str| Some(x.to_string());
+        assert_eq!(flatpak_result(&c("a"), &c("b"), &c("b")), After::Done);
+        assert_eq!(flatpak_result(&c("a"), &c("a"), &c("a")), After::NotThereYet);
+        assert_eq!(flatpak_result(&c("a"), &c("a"), &None), After::OtherSource, "installed from a file");
+    }
 
     #[test]
     fn a_lite_file_is_never_this_program() {

@@ -1,17 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { due } from '../src/lib/wallnetrule.ts'
+import { due, lookedAt } from '../src/lib/wallnetrule.ts'
 import { page } from '../src/lib/land/frame.ts'
 import { build, check } from './scenes.mjs'
 import { player } from './landplayer.js'
 
 const src = new URL('../../scenes/src/', import.meta.url), live = new URL('../../scenes/live/', import.meta.url)
 
-test('new wallpapers are looked for once a day', () => {
-  const day = 86400000
+test('new wallpapers are looked for every two hours', () => {
+  const day = 7200000
   assert.ok(due(null, 5) && due('x', 5) && due('1000', 1000 + day) && due('5000', 10))
   assert.ok(!due('1000', 1000 + day - 1))
+  // files left over: again after half an hour, not at once
+  const now = 5 * day, hour = 1800000
+  assert.ok(!due(String(lookedAt(now, 3)), now) && due(String(lookedAt(now, 3)), now + hour) && !due(String(lookedAt(now, 0)), now + hour))
 })
 test('the frame of a downloaded landscape has no network and its program stays whole', () => {
   const p = page('a("</script><!--")')

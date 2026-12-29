@@ -1,6 +1,6 @@
 # Wallpapers
 
-Obsydyn looks here once a day and downloads what is new. No new version of the app is needed.
+Obsydyn looks here every two hours and downloads what is new. No new version of the app is needed.
 
 **A picture:** put a JPG, PNG or WebP into `pictures/` (on GitHub: Add file, Upload files). The file name is the name people see, so `Lake at night.jpg` becomes "Lake at night". Landscape format, best 3840 x 2160, at most 30 MB. Only use pictures you may share.
 

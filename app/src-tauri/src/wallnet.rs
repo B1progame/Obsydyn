@@ -41,7 +41,7 @@ struct Have { kind: Kind, name: String, sha: String }
 pub struct Wall { id: String, live: bool, name: String, names: HashMap<String, String> }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Looked { new: usize, all: usize, newer_app: usize }
+pub struct Looked { new: usize, all: usize, newer_app: usize, left: usize }
 
 #[derive(Debug, Default, Deserialize)]
 struct Head { #[serde(default)] kit: u32, #[serde(default)] names: HashMap<String, String> }
@@ -74,13 +74,14 @@ fn write_whole(p: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Brings `dir` to what the folders on GitHub hold. `list` and `get` are the connection.
-fn sync(dir: &Path, list: impl Fn(Kind) -> Result<Vec<Remote>, String>, get: impl Fn(Kind, &str, u64) -> Result<Vec<u8>, String>, stop: impl Fn() -> bool) -> Result<usize, String> {
+/// Returns how many are new and how many files could not be fetched this time.
+fn sync(dir: &Path, list: impl Fn(Kind) -> Result<Vec<Remote>, String>, get: impl Fn(Kind, &str, u64) -> Result<Vec<u8>, String>, stop: impl Fn() -> bool) -> Result<(usize, usize), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let before = index(dir);
     // both lists first: when one cannot be read, nothing is taken away
     let mut all = Vec::new();
     for kind in [Kind::Pictures, Kind::Live] { all.extend(list(kind)?.into_iter().filter(|r| wanted(kind, r)).take(MOST).map(|r| (kind, r))) }
-    let (mut now, mut new) = (Vec::new(), 0);
+    let (mut now, mut new, mut left) = (Vec::new(), 0, 0);
     for (kind, r) in all {
         let file = dir.join(&r.sha);
         let old = before.iter().find(|h| h.kind == kind && h.name == r.name);
@@ -92,7 +93,7 @@ fn sync(dir: &Path, list: impl Fn(Kind) -> Result<Vec<Remote>, String>, get: imp
                     if kind == Kind::Pictures || r.name.to_ascii_lowercase().ends_with(".js") { new += 1 }
                 }
                 // not complete, or changed just now: the one from before stays until the next look
-                _ => { if let Some(o) = old { now.push(o.clone()) } continue }
+                _ => { left += 1; if let Some(o) = old { now.push(o.clone()) } continue }
             }
         }
         now.push(Have { kind, name: r.name, sha: r.sha });
@@ -102,7 +103,7 @@ fn sync(dir: &Path, list: impl Fn(Kind) -> Result<Vec<Remote>, String>, get: imp
         let _ = std::fs::remove_file(dir.join(&h.sha));
         let _ = std::fs::remove_file(dir.join(format!("{}.small", h.sha)));
     }
-    Ok(new)
+    Ok((new, left))
 }
 
 fn head(code: &str) -> Head {
@@ -179,10 +180,10 @@ pub async fn wallnet_look(h: AppHandle) -> Result<Looked, String> {
     if BUSY.swap(true, Ordering::SeqCst) { return Err("Already looking for new wallpapers".into()) }
     let r = tauri::async_runtime::spawn_blocking(move || {
         let d = dir(&h)?;
-        let playing = || h.state::<crate::Shared>().lock().map(|a| !a.runs.is_empty()).unwrap_or(false);
-        let new = sync(&d, list, get, playing).map_err(|e| { eprintln!("wallpapers: {e}"); "GitHub could not be reached. The wallpapers already here stay.".to_string() })?;
+        let playing = || h.state::<std::sync::Mutex<crate::App>>().lock().map(|a| !a.runs.is_empty()).unwrap_or(false);
+        let (new, left) = sync(&d, list, get, playing).map_err(|e| { eprintln!("wallpapers: {e}"); "GitHub could not be reached. The wallpapers already here stay.".to_string() })?;
         let (all, newer_app) = walls(&d);
-        Ok(Looked { new, all: all.len(), newer_app })
+        Ok(Looked { new, all: all.len(), newer_app, left })
     }).await.map_err(|e| e.to_string());
     BUSY.store(false, Ordering::SeqCst);
     r?
@@ -210,6 +211,18 @@ mod tests {
     const CODE: &[u8] = b"// {\"kit\":1,\"names\":{\"en\":\"Waterfall\",\"de\":\"Wasserfall\"}}\nmodule.exports={}";
 
     #[test]
+    fn nobody_asks_tauri_for_the_state_of_a_state() {
+        // `Shared` is already `State<Mutex<App>>`: `state::<Shared>()` compiles and panics when it runs
+        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
+            let Ok(text) = std::fs::read_to_string(f.path()) else { continue };
+            for (n, line) in text.lines().enumerate() {
+                let bad = line.split("state::<").skip(1).any(|r| r.split(">(").next().is_some_and(|ty| ty.ends_with("Shared") || ty.contains("Shared<")));
+                assert!(!bad || line.contains("`state::<"), "{}:{}", f.path().display(), n + 1);
+            }
+        }
+    }
+
+    #[test]
     fn the_checksum_is_the_one_git_uses() { assert_eq!(git_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a") }
 
     #[test]
@@ -219,7 +232,7 @@ mod tests {
         let run = |files: Vec<(Kind, &'static str, &'static [u8])>| {
             let f = files.clone();
             sync(&d, move |k| Ok(files.iter().filter(|x| x.0 == k).map(|x| remote(x.1, x.2)).collect()),
-                move |k, n, _| f.iter().find(|x| x.0 == k && x.1 == n).map(|x| x.2.to_vec()).ok_or("no".into()), || false)
+                move |k, n, _| f.iter().find(|x| x.0 == k && x.1 == n).map(|x| x.2.to_vec()).ok_or("no".into()), || false).map(|r| r.0)
         };
         assert_eq!(run(vec![(Kind::Pictures, "My_lake.jpg", b"one"), (Kind::Live, "fall.js", CODE)]), Ok(2));
         let (w, _) = walls(&d);
@@ -239,8 +252,8 @@ mod tests {
         assert!(sync(d, |k| if k == Kind::Live { Err("offline".into()) } else { Ok(vec![]) }, |_, _, _| Err("offline".into()), || false).is_err());
         assert_eq!(walls(d).0.len(), 1);
         // half a download, and a game that starts in between
-        assert_eq!(sync(d, |k| Ok(if k == Kind::Live { vec![remote("a.js", b"newer")] } else { vec![] }), |_, _, _| Ok(b"new".to_vec()), || false), Ok(0));
-        assert_eq!(sync(d, |k| Ok(if k == Kind::Live { vec![remote("a.js", b"newer")] } else { vec![] }), |_, _, _| Ok(b"newer".to_vec()), || true), Ok(0));
+        assert_eq!(sync(d, |k| Ok(if k == Kind::Live { vec![remote("a.js", b"newer")] } else { vec![] }), |_, _, _| Ok(b"new".to_vec()), || false), Ok((0, 1)));
+        assert_eq!(sync(d, |k| Ok(if k == Kind::Live { vec![remote("a.js", b"newer")] } else { vec![] }), |_, _, _| Ok(b"newer".to_vec()), || true), Ok((0, 1)));
         assert_eq!(walls(d).0.len(), 1);
     }
 

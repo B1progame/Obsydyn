@@ -14,7 +14,7 @@ import { createDemoBackend } from "./demo/backend";
 import { deviceKey, storeKey } from "./keystore";
 import { proof, recoveryCode, sealBackup, openBackup } from "./secure";
 import { net, size } from "./net";
-import { announce, toast, notifyWanted, syncPush, dropPush, closeNotes } from "./ui.svelte";
+import { announce, announceDesk, toast, notifyWanted, syncPush, dropPush, closeNotes } from "./ui.svelte";
 import { onReturn } from "./phone";
 import { goHash, hashNow } from "./route.svelte";
 import { dropKept } from "./mic.svelte";
@@ -858,6 +858,11 @@ export function sendTyping(conv: string) {
   ws.send(JSON.stringify({ type: "typing", to: conv }));
 }
 
+const msgNote = (conv: string, d: { id: string; from: string }) => ({
+  kind: "msg" as const, id: "msg:" + d.id, tag: "obsydyn-msg:" + conv, href: "#/chats/" + conv,
+  body: t("banner.msg"), name: groupOf(conv)?.name ?? nameOf(d.from),
+});
+
 async function onMsg(m: any) {
   if (m.toDevice !== app.deviceId) return;
   const conv: string = m.conv;
@@ -888,13 +893,18 @@ async function onMsg(m: any) {
   const viewing = hashNow() === "#/chats/" + conv && document.visibilityState === "visible";
   if (d.mine) return;
   if (!d.bad) ack(d.id);
-  if (viewing) return markRead(conv);
+  if (viewing) {
+    const read = markRead(conv);
+    // open but behind another window: on a desktop that still deserves a note
+    if (!quiet(conv)) void Promise.resolve(read).then(() => announceDesk(msgNote(conv, d)));
+    return read;
+  }
   app.unread[conv] = (app.unread[conv] ?? 0) + 1;
   if (quiet(conv)) return; // muted: it is there to read, without sound or note
   const group = groupOf(conv), name = nameOf(d.from);
   const line = d.bad || !summary(d) ? t("banner.msg") : summary(d).slice(0, 200);
   banner({ kind: "msg", key: "msg:" + conv, who: conv, group: !!group, title: group ? group.name : name, line: group ? `${name}: ${line}` : line, href: "#/chats/" + conv });
-  announce(t("toast.msg", { name }));
+  announce(t("toast.msg", { name }), msgNote(conv, d));
 }
 
 // ---- websocket -------------------------------------------------------------------
@@ -915,13 +925,14 @@ function dispatch(m: any) {
     const known = new Set(app.incoming.map((p) => p.id));
     refreshFriends().then(() => {
       for (const p of app.incoming) if (!known.has(p.id)) banner({ kind: "friend", key: "friend:" + p.id, who: p.id, title: p.displayName, line: t("banner.friend"), href: "#/friends" });
+      for (const p of app.incoming) if (!known.has(p.id)) announceDesk({ kind: "friend", id: "friend:" + p.id, tag: "obsydyn-friend:" + p.id, href: "#/friends", body: t("banner.friend"), name: p.displayName });
     }).catch(() => {});
   }
   else if (m.type === "groups") refreshGroups().catch(() => {});
   else if (m.type === "msg") onMsg(m).catch(() => {});
   else if (m.type === "requests") {
     const before = app.requests.length;
-    loadRequests().then(() => { if (app.requests.length > before) { banner({ kind: "request", key: "request", who: "request", title: "Obsydyn", line: t("admin.newRequest"), href: "#/admin" }); announce(t("admin.newRequest")); } }).catch(() => {});
+    loadRequests().then(() => { if (app.requests.length > before) { banner({ kind: "request", key: "request", who: "request", title: "Obsydyn", line: t("admin.newRequest"), href: "#/admin" }); announce(t("admin.newRequest"), { kind: "request", id: "request:" + app.requests.length, tag: "obsydyn-request", href: "#/admin", body: t("admin.newRequest") }); } }).catch(() => {});
   } else if (m.type === "devices") loadMe().then(() => { if (app.devices.some((d) => !d.approved)) banner({ kind: "device", key: "device", who: "device", title: "Obsydyn", line: t("profile.newDevice"), href: "#/settings/devices" }); }).catch(() => {});
   // who may see whose picture changes with friends and groups
   if (m.type === "avatars" || m.type === "friends" || m.type === "groups") loadPics().catch(() => {});

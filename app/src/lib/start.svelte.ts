@@ -92,7 +92,7 @@ async function lockAfterSleep() {
   const pin = await api.profileLock().catch(() => false)
   if (!pin && (gbool('auto_login', false) || app.running.length || !app.profiles.length || hasOv('guide'))) return
   if (pin) app.pinPending = true
-  app.mustPick = pin
+  app.mustPick = true
   bootStay()
   for (const o of [...app.ov]) if (o !== 'kidlock') closeOv(o)
   openOv('who')

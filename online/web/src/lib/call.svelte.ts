@@ -8,7 +8,7 @@ import { openJson, sealJson } from "./crypto";
 import { fakeStream } from "./demo/video";
 import { app, friendOf, myKey, nameOf, onPush, refreshFriends, type Friend } from "./state.svelte";
 import { party, toggleMute as toggleParty } from "./party.svelte";
-import { announce, toast } from "./ui.svelte";
+import { announce, announceDesk, closeDesk, toast } from "./ui.svelte";
 import { banner } from "./banner.svelte";
 import { showEnd } from "./endcard.svelte";
 import { cameraTrack, displayMedia, hideScreen, inOrder, keepFresh, repeat, restart, serial, showScreen, staleAnswer } from "./rtc";
@@ -213,6 +213,12 @@ function clear(notice = "") {
   if (notice) setTimeout(() => { if (call.notice === notice) call.notice = ""; }, notice === "call.noRoute" ? 9000 : 4000);
 }
 
+/** the caller gave up while it still rang here */
+function noteMissed() {
+  if (phase() !== "in") return;
+  announceDesk({ kind: "missed", id: "missed:" + callId, tag: "obsydyn-call:" + call.peerId, href: "#/chats/" + call.peerId, body: t("banner.missed"), name: nameOf(call.peerId) });
+}
+
 function reset(notice = "") {
   const peerId = call.peerId;
   if (peerId && phase() === "in") {
@@ -405,6 +411,7 @@ export async function startCall(friendId: string, video: boolean) {
 
 export async function acceptCall() {
   if (phase() !== "in") return;
+  closeDesk("obsydyn-call:" + call.peerId);
   call.phase = "connecting";
   const id = callId;
   claim();
@@ -429,6 +436,7 @@ export async function acceptCall() {
 
 export async function declineCall() {
   claim(); // the other tabs stop ringing too
+  closeDesk("obsydyn-call:" + call.peerId);
   await quiet(send({ k: "decline" }, peerDevice));
   call.phase = "connecting"; // declined on purpose, not a missed call
   reset();
@@ -512,8 +520,9 @@ async function onSignal(m: any) {
     callId = m.callId; peerDevice = m.fromDevice;
     Object.assign(call, { phase: "in", peerId: f.id, video: !!p.video, ringing: false, local: null, notice: "" });
     if (crossed) { await acceptCall(); closeMic(crossedMic); crossedMic = null; return; }
-    guard(RING_MS + 5000, () => "");
-    announce(t(p.video ? "call.incomingVideo" : "call.incoming", { name: f.displayName }));
+    guard(RING_MS + 5000, () => { noteMissed(); return ""; });
+    announce(t(p.video ? "call.incomingVideo" : "call.incoming", { name: f.displayName }),
+      { kind: "call", id: "call:" + m.callId, tag: "obsydyn-call:" + f.id, href: "#/chats/" + f.id, body: t("preview.call"), name: f.displayName });
     await quiet(send({ k: "ringing" }, m.fromDevice, to));
     return;
   }
@@ -536,6 +545,7 @@ async function onSignal(m: any) {
     return reset(p.k === "decline" ? "call.declined" : "call.busy");
   }
   if (m.fromDevice !== peerDevice) return;
+  if (p.k === "bye") noteMissed();
   if (p.k === "decline" || p.k === "bye") return reset(p.k === "decline" ? "call.declined" : p.why === "path" ? failure() : "call.ended"); // both give up at about the same time: whoever is second still learns why
   if (p.k === "busy") return reset("call.busy");
   if (p.k === "mute") { call.peerMuted = !!p.on; return; }

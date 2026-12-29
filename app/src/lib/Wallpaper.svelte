@@ -4,8 +4,8 @@
   // picture and the graphics card is given back completely; with reduced motion as well.
   import { makeScene, SCENE_SIZE, type Pal } from './scenes'
   import { slowly } from './slow'
-  import { fxLow } from './fxlevel.svelte'
-  import { hasLand, land, loadLand, quality, setQuality } from './land/live.svelte'
+  import { fxLow, fxStill } from './fxlevel.svelte'
+  import { hasLand, land, loadLand, onLinux, prove, quality, setQuality } from './land/live.svelte'
   import { judge, lines, pace } from './land/pace'
   import { inFrame, inPage, type Live } from './land/frame'
   import type { Quality } from './land/kit'
@@ -15,6 +15,8 @@
   let box: HTMLDivElement
   let shown = $state(false), mode = $state<'none' | 'live' | 'photo'>('none')
   let failed = $state(false), again = $state(0)
+  // which landscape the still picture is of
+  let pictured = $state('')
   const wants = $derived((!!net || hasLand(scene)) && !fxLow() && !failed)
 
   // the drawn scene: moves only where there is no landscape
@@ -40,9 +42,11 @@
 
   $effect(() => {
     if (!wants) { mode = 'none'; land.on = false; return }
-    if (!begun || (still && mode === 'photo')) return
+    // `calm`: the screen could not keep up (fxlevel.svelte.ts); unlike `still` a newly chosen landscape still gets its picture
+    const calm = fxStill(), name = scene, from = net === bad ? '' : net
+    if (!begun || (still && mode === 'photo') || (calm && mode === 'photo' && pictured === from + name)) return
     void again
-    const rest = still, name = scene, from = net === bad ? '' : net
+    const rest = still || calm
     let gone = false, stop = () => {}, s: Live | undefined, at = 20
     const size = (q: Quality): [number, number] => {
       const r = box.getBoundingClientRect(), h = Math.min(lines(q), Math.round(r.height * (window.devicePixelRatio || 1))) || 720
@@ -67,6 +71,7 @@
         s = l
         const next = judge(q as Quality, s.ms)
         if (next !== q) { setQuality(next); q = next; s = undefined; l.dispose(); continue }
+        prove(q as Quality, s.ms)
         const begin = performance.now() - 20000
         if (rest) { await keep(20); return }
         s.draw(20)
@@ -80,7 +85,7 @@
           if ([a, c].join() !== last) { last = [a, c].join(); l.size(a, c) }
           at = (now - begin) / 1000
           l.draw(at)
-        }, pace(s.ms))
+        }, pace(s.ms, onLinux()))
         return
       }
       if (!gone) fail()
@@ -93,7 +98,7 @@
       if (!l) return
       try {
         const p = await l.still(t)
-        if (photo) { photo.width = p.width; photo.height = p.height; photo.getContext('2d')!.drawImage(p, 0, 0); mode = 'photo'; land.on = true }
+        if (photo) { photo.width = p.width; photo.height = p.height; photo.getContext('2d')!.drawImage(p, 0, 0); mode = 'photo'; pictured = from + name; land.on = true }
       } catch { /* the drawn scene stays */ }
       l.dispose()
     }

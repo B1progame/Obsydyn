@@ -2,7 +2,7 @@
 
 English: [Online-Setup](Online-Setup.md)
 
-Obsydyn Online ist eine Website mit Freunden, Chats, Fotos und Videos, Stickern, Anrufen, Partys bis fünf Personen und einer Möglichkeit für Eltern, das Konto eines Kindes zu sperren und zu öffnen. Es gibt keinen zentralen Obsydyn-Server. Jemand betreibt einen auf dem eigenen Cloudflare-Konto und entscheidet, wer hineindarf. Für die App-Version Beta 28 (Website 0.4.0).
+Obsydyn Online ist eine Website mit Freunden, Chats, Fotos und Videos, Stickern, Anrufen, Partys bis fünf Personen, vier kleinen Spielen und einer Möglichkeit für Eltern, das Konto eines Kindes zu sperren und zu öffnen. Es gibt keinen zentralen Obsydyn-Server. Jemand betreibt einen auf dem eigenen Cloudflare-Konto und entscheidet, wer hineindarf. Für die App ab Beta 28 (Website 0.6.5).
 
 <img src="img/online-start-de.png" alt="Die Startseite" width="80%" />
 
@@ -36,7 +36,7 @@ Für eine Familie oder einen Freundeskreis reicht der kostenlose Tarif von Cloud
 
 Im kostenlosen Tarif wird beim Erreichen einer Grenze nichts berechnet; Anfragen schlagen bis zum nächsten Tag fehl. Eine Datenbank darf höchstens 500 MB groß sein ([D1-Grenzen](https://developers.cloudflare.com/d1/platform/limits/)). Zahlen zur Datenbankgröße und zur Live-Verbindung geprüft am 25.12.2026. Fotos und Videos belegen diesen Speicher nicht: Sie gehen direkt zwischen den Geräten.
 
-**Das Anruf-Relay (TURN) ist freiwillig. Empfehlung: auslassen.** Anrufe gehen normalerweise direkt von Gerät zu Gerät. Nur manche Mobilfunk-, Schul- oder Firmennetze erlauben das nicht. Schaltest du das Relay ein:
+**Das Anruf-Relay (TURN) ist freiwillig.** Anrufe gehen normalerweise direkt von Gerät zu Gerät. Nur manche Mobilfunk-, Schul- oder Firmennetze erlauben das nicht. Fang ohne Relay an und nimm es dazu, wenn ein Anruf „Keine Verbindung möglich“ meldet ([Relay](#relay-anrufe-zwischen-schwierigen-netzen)). Schaltest du es ein:
 
 - Cloudflare verlangt beim Einschalten von Realtime eine Zahlungsart (Karte oder PayPal) und die Erlaubnis, Verbrauch über dem Freikontingent abzubuchen. An dem Tag ist nichts fällig. (So im Cloudflare-Dashboard gesehen am 24.12.2026.)
 - Die ersten 1 000 GB im Monat sind frei, danach 0,05 US-Dollar pro GB ([Preise](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), [TURN-Fragen](https://developers.cloudflare.com/realtime/turn/faq/), geprüft am 24.12.2026).
@@ -138,7 +138,7 @@ cd worker
 npx wrangler secret put BOOTSTRAP_INVITE --config wrangler.prod.toml
 ```
 
-**Passkeys** speichert dein Gerät oder Passwortmanager (z. B. Windows Hello, iCloud-Schlüsselbund, Google Passwortmanager). Erstelle danach unter **Profil -> Einstellungen** den **Wiederherstellungscode** und schreib ihn auf. Ohne ihn und ohne ein schon bestätigtes Gerät sind alte Nachrichten nicht lesbar.
+**Passkeys** speichert dein Gerät oder Passwortmanager (z. B. Windows Hello, iCloud-Schlüsselbund, Google Passwortmanager). Erstelle danach unter **Ich -> Einstellungen** den **Wiederherstellungscode** und schreib ihn auf. Ohne ihn und ohne ein schon bestätigtes Gerät sind alte Nachrichten nicht lesbar.
 
 Ein neues Gerät bestätigst du einmal auf einem deiner anderen Geräte: Prüfzahl vergleichen, **Bestätigen**.
 
@@ -177,7 +177,7 @@ GitHub, Microsoft und Discord gehen auch; Schritte in [FIREBASE-ANLEITUNG.md](..
 
 ## Einladungen
 
-**Profil -> Verwaltung -> Einladungen**. Für wen, wie viele Personen und wie viele Tage gültig eintragen, dann **Einladung erstellen**. Link, QR-Code und Code sind nur sichtbar, bis du den Tab schließt.
+**Ich -> Verwaltung -> Einladungen**. Für wen, wie viele Personen und wie viele Tage gültig eintragen, dann **Einladung erstellen**. Link, QR-Code und Code sind nur sichtbar, bis du den Tab schließt.
 
 **Ich muss die Person noch annehmen** ist eingeschaltet: Die Person wartet, bis du unter **Anfragen** auf **Annehmen** tippst. Du kannst Einladungen **Widerrufen** und Mitglieder **Sperren** oder **Entfernen**.
 
@@ -188,10 +188,10 @@ GitHub, Microsoft und Discord gehen auch; Schritte in [FIREBASE-ANLEITUNG.md](..
 1. Öffne deine Adresse in **Safari**, tippe auf **Teilen**, dann **Zum Home-Bildschirm**.
 2. Öffne Obsydyn vom Home-Bildschirm und melde dich noch einmal an (die Web-App hat ihren eigenen Speicher):
    - mit deinem Passkey, oder
-   - **Mit anderem Gerät anmelden**: ein Code erscheint. Dort, wo du schon angemeldet bist, **Profil -> Einstellungen -> Gerät verbinden** öffnen, Code eingeben, Prüfzahl vergleichen, **Verbinden**. Oder **In Safari weiter** antippen, dort verbinden und zurückkommen.
+   - **Mit anderem Gerät anmelden**: ein Code erscheint. Dort, wo du schon angemeldet bist, **Ich -> Einstellungen -> Gerät verbinden** öffnen, Code eingeben, Prüfzahl vergleichen, **Verbinden**. Oder **In Safari weiter** antippen, dort verbinden und zurückkommen.
    - **Mit Google anmelden** geht denselben Weg über Safari.
 3. Falls gefragt, das neue Gerät bestätigen.
-4. **Profil -> Einstellungen -> Benachrichtigungen einschalten**, dann **Test-Mitteilung senden**.
+4. **Ich -> Einstellungen -> Benachrichtigungen einschalten**, dann **Test-Mitteilung senden**.
 
 Mitteilungen brauchen iOS oder iPadOS 16.4 oder neuer und die App vom Home-Bildschirm ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), geprüft am 24.12.2026). Ein Anruf kommt als Mitteilung an, nicht wie ein Telefonanruf.
 
@@ -229,6 +229,25 @@ Ein kleines Programm, das deinen Server in einem eigenen Fenster zeigt, für Cha
 - **Kann nicht:** Spiele starten oder verwalten. "Mit Google anmelden" geht darin nicht: nimm **Mit anderem Gerät anmelden**. Einen Anmeldelink aus einer E-Mail fügst du unter **Menü, Link öffnen** ein. Unter Linux wird der Ton des Computers nicht mitgeteilt. Im Spielemodus von Steam gibt es keinen Infobereich, Schließen beendet es also.
 - Es klingelt nur, solange es läuft.
 
+## Die vier kleinen Spiele
+
+Auf der Website und in Lite unten **Spielen** öffnen. Es ist nichts einzurichten, und sie gehen mit Tastatur, Maus, Finger und Controller.
+
+| Spiel | Was es ist |
+| --- | --- |
+| **Orbit** | Halten zum Eintauchen, loslassen zum Steigen. Von Planet zu Planet. |
+| **Flow** | Flieg durch das Licht und weich dem Kristall aus. |
+| **Welle** | Halte bergab, lass los und flieg über Wellen aus Glas. |
+| **Redline** | Ein Jetrennen über Meer, Brücken und Berge. |
+
+## Mitteilungen am Computer
+
+**Ich -> Einstellungen -> Benachrichtigungen einschalten**, dann im Browser erlauben.
+
+- **Solange die Website offen ist** (auch minimiert oder hinter einem anderen Fenster), zeigt der Browser Nachrichten und Anrufe selbst.
+- **Ist die Website geschlossen**, muss der Push-Dienst des Browsers sie wecken. Chrome, Edge und Firefox machen das von allein. Bei **Brave** ist er ausgeschaltet: `brave://settings/privacy` öffnen, **Google-Dienste für Push-Nachrichten verwenden** einschalten, Brave neu starten, dann auf der Website **Erneut versuchen**.
+- Ohne Browser: **Obsydyn Lite** oder die Obsydyn-App klingeln, solange sie laufen.
+
 ## Fotos und Videos
 
 Dateien gehen **direkt von einem Gerät zum anderen**, nie über deinen Server und nie über das Relay. Beide Seiten müssen gleichzeitig online sein; bis dahin wartet die Datei. Bis zu 10 auf einmal, Fotos und GIFs bis 15 MB, Videos bis 210 MB pro Stück. Sperren beide Netze direkte Verbindungen, kommt die Datei nicht an, auch nicht mit Relay. Die Datei liegt nur auf den Geräten und ist deshalb nicht in deiner Server-Sicherung.
@@ -252,7 +271,7 @@ Du siehst den Namen, ob gesperrt ist, und Meldungen, die das Kind an dich schick
 3. In `online/worker`: `npm ci` (und `npx wrangler login`, falls verlangt).
 4. In `online`: `node scripts/setup.mjs --update --lang de`, mit `ja` antworten. Fragt es nach einem TURN-Schlüssel, Enter drücken.
 
-Daten und Geheimnisse bleiben. Neu in der Website-Version 0.4.0: Fotos, Videos und GIFs von Gerät zu Gerät, mit Kamera; Text-, Blasen- und Bildschirm-Effekte (den Senden-Knopf lange drücken); Sticker, Reaktionen und Nachrichten löschen, für dich oder für alle; Kamera in jedem Anruf ein- und ausschalten; das Spiel Orbit; dein Obsydyn Wrapped.
+Daten und Geheimnisse bleiben. Was in einer Version neu ist, zeigt die Website selbst unter **Ich -> Einstellungen**.
 
 Für spätere Updates im selben Ordner macht `node scripts/deploy.mjs --lang de` dasselbe ohne Fragen (`--dry-run` prüft nur das Paket). Danach prüfen:
 
@@ -287,9 +306,28 @@ npx wrangler d1 delete obsydyn-online
 
 Das lässt sich nicht rückgängig machen. Danach Firebase-Projekt und TURN-Schlüssel in deren Dashboards löschen, falls du sie angelegt hast.
 
-## Relay später (freiwillig)
+## Relay: Anrufe zwischen schwierigen Netzen
 
-Lies zuerst [Was es kostet](#was-es-kostet). Im Cloudflare-Dashboard unter **Realtime -> TURN** einen Schlüssel anlegen, dann `node scripts/setup-turn.mjs --lang de` ausführen und Key ID und API-Token einfügen (sie bleiben unsichtbar). Wieder ausschalten: in `online/worker` `npx wrangler secret delete TURN_API_TOKEN --config wrangler.prod.toml`.
+Ein Relay (TURN) reicht einen Anruf weiter, wenn zwei Netze die Geräte nicht zueinander lassen. Der Anruf bleibt Ende-zu-Ende verschlüsselt, das Relay kann nicht mithören. Es trägt Anrufe und Partys, keine Fotos oder Videos.
+
+Lies zuerst [Was es kostet](#was-es-kostet): Cloudflare verlangt dafür eine Zahlungsart.
+
+1. Das [Cloudflare-Dashboard](https://dash.cloudflare.com) öffnen, dann **Realtime -> TURN**, und einen Schlüssel anlegen. Der Name ist egal.
+2. Cloudflare zeigt eine **Key ID** und einen **API-Token**. Lass die Seite offen, der Token ist geheim.
+3. Im Ordner `online`:
+
+```
+node scripts/setup-turn.mjs --lang de
+```
+
+4. Key ID einfügen, Enter, API-Token einfügen, Enter. Beides bleibt unsichtbar. Das Skript probiert sie einmal bei Cloudflare aus und speichert sie nur dann als Geheimnis deines Servers, wenn sie funktionieren. In eine Datei kommen sie nie.
+5. Es meldet `Fertig. Neue Anrufe und Partys benutzen das Relay ab sofort.` Kein Neustart und kein Update nötig.
+
+**Prüfen:** Ruf jemanden an, der mobile Daten benutzt, während du im WLAN bist. Wird das Relay benutzt, steht im Anruf **Über Relay, weiter verschlüsselt**. Steht es nicht da, geht der Anruf direkt, das ist noch besser.
+
+**Verbrauch sehen:** Der Besitzer findet **Anruf-Umleitung diesen Monat** in der Verwaltung. `RELAY_GB_LIMIT` in `online/worker/wrangler.prod.toml` ist die eigene Grenze von Obsydyn (200 GB); nach einer Änderung `node scripts/setup.mjs --update --lang de` ausführen.
+
+**Ausschalten:** in `online/worker` `npx wrangler secret delete TURN_API_TOKEN --config wrangler.prod.toml` ausführen und den Schlüssel im Dashboard löschen.
 
 ## Fehlerhilfe
 
@@ -311,7 +349,7 @@ Lies zuerst [Was es kostet](#was-es-kostet). Im Cloudflare-Dashboard unter **Rea
 | "Das kostenlose Tageskontingent ist aufgebraucht" | Bis 00:00 UTC warten. |
 | Kein Google-Knopf | `setup-login.mjs --check`, dann `setup.mjs --update`. |
 | "Diese Adresse ist bei Firebase noch nicht freigegeben" | Genau den Hostnamen bei den freigegebenen Domains eintragen. |
-| Zu viele Geräte | Unter **Profil -> Einstellungen** eines entfernen. |
+| Zu viele Geräte | Unter **Ich -> Einstellungen** eines entfernen. |
 
 ## Wenn du einen Server für andere betreibst
 

@@ -1,12 +1,12 @@
 // Wallpapers that come from the project's folder on GitHub (src-tauri/src/wallnet.rs): plain pictures and live landscapes.
-// Looked for once a day while no game runs. A chosen one is kept as `gh:<id>` in the setting `wall`.
+// Looked for every two hours while no game runs. A chosen one is kept as `gh:<id>` in the setting `wall`.
 import { native } from './api'
 import { app, pv, toast } from './state.svelte'
 import { locale, tf } from './lang.svelte'
-import { due } from './wallnetrule'
+import { due, lookedAt } from './wallnetrule'
 
 export type NetWall = { id: string; live: boolean; name: string; names: Record<string, string> }
-type Looked = { new: number; all: number; newer_app: number }
+type Looked = { new: number; all: number; newer_app: number; left?: number }
 
 async function call<T>(cmd: string, args: Record<string, unknown>, mock: () => T | Promise<T>): Promise<T> {
   if (!native) return mock()
@@ -33,7 +33,7 @@ export async function look(asked = false) {
   walls.looking = true
   try {
     const r = await wallApi.look()
-    localStorage.setItem(KEY, String(Date.now()))
+    localStorage.setItem(KEY, String(lookedAt(Date.now(), r.left ?? 0)))
     walls.list = await wallApi.list()
     if (r.new) toast(r.new === 1 ? 'One new wallpaper is here' : tf('{0} new wallpapers are here', r.new))
     else if (asked) toast(r.newer_app ? 'There are more, for a newer version of Obsydyn' : 'No new wallpapers')

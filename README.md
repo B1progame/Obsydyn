@@ -145,7 +145,7 @@ Every release also carries these files:
 
 | File | Best for |
 | --- | --- |
-| `Obsydyn_<version>_x86_64.flatpak` | offline install of the same Flatpak: `flatpak install --user <file>` |
+| `Obsydyn_<version>_x86_64.flatpak` | offline install of the same Flatpak: `flatpak install --user <file>` (no update source until Obsydyn 28.1 or newer adds it) |
 | `Obsydyn_<version>_amd64.AppImage` | any distribution, no install: make it executable and run it |
 | `Obsydyn_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
 | `Obsydyn-<version>-1.x86_64.rpm` | Fedora and other rpm systems |
@@ -249,21 +249,27 @@ More: [wiki, Building](docs/wiki/Building.md) and [Packaging and testing](docs/P
 
 </details>
 
+## Obsydyn Online: chat, calls and games
+
+A website of your own for family and friends: end-to-end encrypted chats, photos and videos, calls and parties with camera and screen sharing, a parents' view, and four small games (Orbit, Flow, Wave, Redline). It runs in the browser, on iPhone and Android, inside Obsydyn, and as **Obsydyn Lite**, a small app without the launcher. There is no central server: one person sets one up on a free Cloudflare account and invites the others.
+
+**You were invited?** Open the link, choose **Create account**, done. For the PC take the Obsydyn Lite installer from the [release](https://github.com/B1progame/Obsydyn/releases) and paste the link there.
+
+**You want to run it?** You need a free Cloudflare account, [Node.js](https://nodejs.org) 22.19 or newer and about half an hour:
+
+1. Download and unpack **Source code (zip)** from the [release](https://github.com/B1progame/Obsydyn/releases).
+2. In `online/worker` run `npm ci`, then `npx wrangler login`.
+3. In `online` run `node scripts/setup.mjs --lang en` and answer the questions. It ends with your address and a start code for the owner's account.
+4. Create your account, then invite people under **Me, Administration, Invitations**.
+5. Only if calls fail between two networks: add the relay with `node scripts/setup-turn.mjs --lang en`. Cloudflare wants a payment method for it; the first 1,000 GB a month are free.
+
+Every step with pictures, costs, iPhone, Google sign-in, the relay and help with problems: **[set-up guide](docs/wiki/Online-Setup.md)** · **[Anleitung auf Deutsch](docs/wiki/Online-Einrichten.md)**
+
 ## Roadmap and ideas
 
-Beta 27 is being released now. Everything after it is a plan and can change.
+Beta 28 brought the big part: accounts and the website, friends, chat and calls, Obsydyn Lite, speech typing and live landscapes. What each version contains is in the [release notes](docs/releases).
 
-**Beta 28 (big update, coming)**
-- Every player gets their own save game, language and player name in single-player games (not online or anti-cheat games)
-- Several adults, each with their own account; parents manage only their own children
-- Website login with an online PC manager; an All apps tab with usage time
-- Friends, groups, chat and calls; a buy button with price comparison
-- Mod manager, handheld mode (Steam Deck, ROG Ally, Legion Go), performance history per game
-- LAN party mode, play-time limits per weekday, bedtime for children, weekly parent report
-- Achievements in every game, an unofficial Epic reader, comparing achievements at home
-- Trailers and screenshots per game, play history with screenshots per player
-- Cloud saves to your own storage, save backups you can restore
-- Controller layout per player, quick player switch with the controller, own theme and avatar, a continue-playing row per player
+Everything below is an idea and can change.
 
 **Later ideas**
 - Shared controller profiles, game invites, HDR and VRR per game

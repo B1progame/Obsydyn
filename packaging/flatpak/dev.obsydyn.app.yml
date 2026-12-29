@@ -3,11 +3,11 @@
 # (through flatpak-spawn --host), so it needs host files and the Flatpak host talk name.
 id: dev.obsydyn.app
 runtime: org.gnome.Platform
-runtime-version: '47'
+runtime-version: '50'
 sdk: org.gnome.Sdk
 # for zypak only: the call engine (Chromium) needs it to keep its sandbox inside the Flatpak
 base: org.electronjs.Electron2.BaseApp
-base-version: '24.08'
+base-version: '25.08'
 command: obsydyn-app
 finish-args:
   - --share=ipc

@@ -2,7 +2,7 @@
 
 Deutsch: [Online-Einrichten](Online-Einrichten.md)
 
-Obsydyn Online is a website with friends, chats, photos and videos, stickers, calls, parties with up to five people, and a way for parents to lock and unlock a child's account. There is no central Obsydyn server. Someone runs one on their own Cloudflare account and decides who gets in. For app version beta 28 (website 0.4.0).
+Obsydyn Online is a website with friends, chats, photos and videos, stickers, calls, parties with up to five people, four small games, and a way for parents to lock and unlock a child's account. There is no central Obsydyn server. Someone runs one on their own Cloudflare account and decides who gets in. For app version beta 28 and newer (website 0.6.5).
 
 <img src="img/online-start-en.png" alt="The start page" width="80%" />
 
@@ -36,7 +36,7 @@ The server fits into Cloudflare's free plan for a family or a group of friends. 
 
 On the free plan nothing is billed when a limit is reached; requests fail until the next day. One database may hold at most 500 MB ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)). Figures for the database size and the live connection checked on 25 December 2026. Photos and videos use none of this storage: they go straight between the devices.
 
-**The call relay (TURN) is optional. Recommendation: leave it off.** Calls normally go straight from device to device. Only some mobile, school or office networks do not allow that. If you switch the relay on:
+**The call relay (TURN) is optional.** Calls normally go straight from device to device. Only some mobile, school or office networks do not allow that. Start without it, and add it when a call says "No connection possible" ([Relay](#relay-calls-between-difficult-networks)). If you switch it on:
 
 - Cloudflare asks for a payment method (card or PayPal) when you activate Realtime, and for permission to charge use above the free amount. Nothing is due on that day. (Seen in the Cloudflare dashboard on 24 December 2026.)
 - The first 1,000 GB per month are free, then 0.05 US dollars per GB ([pricing](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), [TURN questions](https://developers.cloudflare.com/realtime/turn/faq/), checked 24 December 2026).
@@ -138,7 +138,7 @@ cd worker
 npx wrangler secret put BOOTSTRAP_INVITE --config wrangler.prod.toml
 ```
 
-**Passkeys** are kept by your device or password manager (for example Windows Hello, iCloud Keychain, Google Password Manager). Then go to **Profile -> Settings** and create the **Recovery code**. Write it down. Without it and without an already approved device, old messages cannot be read.
+**Passkeys** are kept by your device or password manager (for example Windows Hello, iCloud Keychain, Google Password Manager). Then go to **Me -> Settings** and create the **Recovery code**. Write it down. Without it and without an already approved device, old messages cannot be read.
 
 A new device must be approved once by one of your other devices: compare the check number, tap **Approve**.
 
@@ -177,7 +177,7 @@ GitHub, Microsoft and Discord sign-in are also possible; steps in German in [FIR
 
 ## Invitations
 
-**Profile -> Administration -> Invitations**. Fill in who it is for, how many people, how many days it is valid, then **Create invitation**. Link, QR code and code are only visible until you close the tab.
+**Me -> Administration -> Invitations**. Fill in who it is for, how many people, how many days it is valid, then **Create invitation**. Link, QR code and code are only visible until you close the tab.
 
 **I still have to accept the person** is on by default: the person waits until you tap **Accept** under **Requests**. You can **Revoke** an invitation, and **Block** or **Remove** members.
 
@@ -188,10 +188,10 @@ GitHub, Microsoft and Discord sign-in are also possible; steps in German in [FIR
 1. Open your address in **Safari**, tap **Share**, then **Add to Home Screen**.
 2. Open Obsydyn from the Home Screen and sign in again (the web app has its own storage):
    - with your passkey, or
-   - **Sign in with another device**: a code appears. Where you are already signed in, open **Profile -> Settings -> Connect a device**, enter the code, compare the check number, tap **Connect**. Or tap **Continue in Safari**, connect there and come back.
+   - **Sign in with another device**: a code appears. Where you are already signed in, open **Me -> Settings -> Connect a device**, enter the code, compare the check number, tap **Connect**. Or tap **Continue in Safari**, connect there and come back.
    - **Sign in with Google** takes the same way through Safari.
 3. If asked, approve the new device.
-4. **Profile -> Settings -> Turn on notifications**, then **Send me a test notification**.
+4. **Me -> Settings -> Turn on notifications**, then **Send me a test notification**.
 
 Notifications need iOS or iPadOS 16.4 or newer and the Home Screen app ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), checked 24 December 2026). A call arrives as a notification, not like a phone call.
 
@@ -229,6 +229,25 @@ A small program that shows your server in its own window, for chat, calls and sc
 - **Cannot:** start games or manage them. "Sign in with Google" does not work inside it: use **Sign in with another device**. An e-mail sign-in link is pasted under **Menu, Open a link**. On Linux the sound of the computer is not shared. In Steam's game mode there is no tray, so closing quits it.
 - It rings only while it is running.
 
+## The four small games
+
+On the website and in Lite open **Play** at the bottom. Nothing to set up, and they work with keyboard, mouse, touch and a controller.
+
+| Game | What it is |
+| --- | --- |
+| **Orbit** | Hold to dive, let go to rise. From planet to planet. |
+| **Flow** | Fly through the light and dodge the crystal. |
+| **Wave** | Hold downhill, let go and fly over waves of glass. |
+| **Redline** | A jet race over sea, bridges and mountains. |
+
+## Notifications on a computer
+
+**Me -> Settings -> Turn on notifications**, then allow them in the browser.
+
+- **While the website is open** (also minimized or behind another window) messages and calls are shown by the browser itself.
+- **When the website is closed** the browser's push service has to wake it. Chrome, Edge and Firefox do that by themselves. **Brave** has it switched off: open `brave://settings/privacy`, switch on **Use Google services for push messaging**, restart Brave, then press **Try again** on the website.
+- Without a browser: **Obsydyn Lite** or the Obsydyn app ring as long as they are running.
+
 ## Photos and videos
 
 Files go **straight from one device to the other**, never through your server and never through the relay. Both sides must be online at the same time; until then the file waits. Up to 10 at once, photos and GIFs up to 15 MB, videos up to 210 MB each. If both networks block direct connections, the file does not arrive, even with the relay. The file is stored only on the devices, so it is not part of your server backup.
@@ -252,7 +271,7 @@ You see the name, whether it is locked, and reports the child sends you. You do 
 3. In `online/worker`: `npm ci` (and `npx wrangler login` if asked).
 4. In `online`: `node scripts/setup.mjs --update --lang en`, answer `yes`. If it asks for a TURN key, press Enter.
 
-Your data and secrets stay. New in website version 0.4.0: photos, videos and GIFs from device to device with camera; text, bubble and screen effects (press and hold the send button); stickers, reactions and deleting messages for you or for everyone; camera on and off in every call; the game Orbit; your Obsydyn Wrapped.
+Your data and secrets stay. What is new in a version is shown on the website itself, under **Me -> Settings**.
 
 For later updates of the same folder, `node scripts/deploy.mjs --lang en` does the same without questions (`--dry-run` only checks the package). Then check:
 
@@ -287,9 +306,28 @@ npx wrangler d1 delete obsydyn-online
 
 This cannot be undone. Then delete the Firebase project and the TURN key in their dashboards if you made them.
 
-## Relay later (optional)
+## Relay: calls between difficult networks
 
-Read [What it costs](#what-it-costs) first. Create a key in the Cloudflare dashboard under **Realtime -> TURN**, then run `node scripts/setup-turn.mjs --lang en` and paste the key ID and the API token (they stay invisible). To switch it off again: `npx wrangler secret delete TURN_API_TOKEN --config wrangler.prod.toml` in `online/worker`.
+A relay (TURN) passes a call on when two networks do not let the devices reach each other. The call stays end-to-end encrypted, the relay cannot listen. It carries calls and parties, not photos or videos.
+
+Read [What it costs](#what-it-costs) first: Cloudflare wants a payment method for it.
+
+1. Open the [Cloudflare dashboard](https://dash.cloudflare.com), then **Realtime -> TURN**, and create a key. Any name will do.
+2. Cloudflare shows a **key ID** and an **API token**. Leave the page open, the token is a secret.
+3. In the `online` folder:
+
+```
+node scripts/setup-turn.mjs --lang en
+```
+
+4. Paste the key ID, press Enter, paste the API token, press Enter. Both stay invisible. The script tries them once at Cloudflare and stores them as secrets of your server only if they work. They are never written to a file.
+5. It says `Done. New calls and parties use the relay from now on.` No restart and no update is needed.
+
+**Check it:** call somebody who is on mobile data while you are on Wi-Fi. If the relay is used, the call says **Via relay, still encrypted**. If it does not say so, the call goes directly, which is better still.
+
+**See what it uses:** the owner finds **Call relay this month** in the administration. `RELAY_GB_LIMIT` in `online/worker/wrangler.prod.toml` is Obsydyn's own limit (200 GB); after changing it run `node scripts/setup.mjs --update --lang en`.
+
+**Switch it off:** in `online/worker` run `npx wrangler secret delete TURN_API_TOKEN --config wrangler.prod.toml`, and delete the key in the dashboard.
 
 ## Troubleshooting
 
@@ -306,12 +344,13 @@ Read [What it costs](#what-it-costs) first. Create a key in the Cloudflare dashb
 | "No direct connection" for a file | Try another network. The relay does not carry files. |
 | `npm warn install-scripts` | Harmless, carry on. |
 | The PC app does not ring | It must be running (minimized is fine), Do Not Disturb off, the friend not muted. |
+| "Notifications while the site is closed" do not work in Brave | See [Notifications on a computer](#notifications-on-a-computer). |
 | No notification | On iPhone use the Home Screen app; allow notifications in the system settings; send the test. |
 | "Not readable on this device" | That message was sealed before this device existed. Use the recovery code, or read it on the old device. |
 | "Today's free allowance is used up" | Wait until 00:00 UTC. |
 | No Google button | Run `setup-login.mjs --check`, then `setup.mjs --update`. |
 | "Address is not allowed" by Firebase | Add the exact host name to the authorised domains. |
-| Too many devices | Remove one under **Profile -> Settings**. |
+| Too many devices | Remove one under **Me -> Settings**. |
 
 ## If you run a server for others
 

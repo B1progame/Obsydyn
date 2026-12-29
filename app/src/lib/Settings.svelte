@@ -398,7 +398,7 @@ import { btModeOf } from './ctlfx'
         <Row label="Follow the seasons" desc="Winter, spring, summer and autumn by date" kind="toggle" on={pbool('auto_season')} onchange={P('auto_season')} />
         <Row label="Wallpaper" kind="cycle" value={pv('wall', 'theme')} options={[...WALLS.map(w => ({ v: w as string, l: WALL_NAMES[w] ?? cap(w) })), ...walls.list.filter(w => !(WALLS as readonly string[]).some(x => 'live/' + x === w.id)).map(w => ({ v: 'gh:' + w.id, l: raw(netName(w)) }))]} onchange={P('wall')} />
         <Row label="All wallpapers" desc="With a preview of each, also the ones that arrived later." kind="button" value="Browse" onclick={() => openOv('wallpick')} />
-        <Row label="Get new wallpapers by itself" desc="Once a day from Obsydyn's page on GitHub, never while a game runs." kind="toggle" value={pv('wall_net', 'true')} onchange={P('wall_net')} />
+        <Row label="Get new wallpapers by itself" desc="Every two hours from Obsydyn's page on GitHub, never while a game runs." kind="toggle" value={pv('wall_net', 'true')} onchange={P('wall_net')} />
         <WallRows />
         {#if pv('wall', 'theme') === 'theme'}<Row label="Soft light" desc="Slow glowing light behind Home, Media and Store, in your accent or the colors of the game in focus" kind="toggle" on={pv('lightfield', 'on') !== 'off'} onchange={(v) => setP('lightfield', v ? 'on' : 'off')} />{/if}
         <div class="sub">Accent colour</div>

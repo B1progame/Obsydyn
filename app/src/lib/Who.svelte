@@ -130,13 +130,14 @@
   $effect(() => { const id = app.removeAsk; if (id === null) return; app.removeAsk = null; const i = app.profiles.findIndex(p => p.id === id); if (i >= 0) askRemove(i) })
   $effect(() => { backHandlers.who = back; return () => { delete backHandlers.who; sw.focus = -1 } })
   // a profile's options (Y, or O on the keyboard) open with their first button focused, like every other step
-  $effect(() => { if (mode !== 'menu' && mode !== 'remove') return; const t = setTimeout(() => focusFirst(), 60); return () => clearTimeout(t) })
+  // so does the PIN pad, and the list after going back (typing a name keeps its own focus)
+  $effect(() => { if (mode === 'add') return; const t = setTimeout(() => focusFirst(), 60); return () => clearTimeout(t) })
 </script>
 
 <div class="who" data-ov>
   {#if mode === 'pick'}
     <div class="lg-title title">{t('who')}</div>
-    <div class="row">
+    <div class="row" class:many={app.profiles.length > 5} class:crowd={app.profiles.length > 14} onfocusin={(e) => (e.target as HTMLElement).closest('.cell, .prof')?.scrollIntoView({ block: 'nearest' })}>
       {#each app.profiles as p, i (p.id)}
         <div class="cell">
         <button class="prof lg-inset quiet" data-f data-default={i === (from >= 0 ? from : sw.focus >= 0 ? sw.focus : app.prof) ? '' : undefined} style:--pc={playerColor(p.id) || undefined} onclick={() => pick(i)} onoptions={() => options(i)} oncontextmenu={(e) => { e.preventDefault(); options(i) }}>
@@ -185,7 +186,7 @@
       {#if temp(target)}<button class="lg-pill" data-f data-default onclick={() => keep(target)}><Icon name="heart" size={24} />{t('keep')}</button>{/if}
       <button class="lg-pill" data-f data-default={temp(target) ? undefined : ''} onclick={async () => { const p = app.profiles[target]; if (p.pin === 'locked') { unlocking = null; mode = 'locked'; return } if (!p.pin) { mode = 'setpin'; return } const cur = await askOwn(p.id!, 'Enter the current PIN'); if (cur === null) return; const r = await api.pinSet(p.id!, '', cur); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = null; toast('PIN removed'); mode = 'pick' }}><Icon name="lock" size={24} />{app.profiles[target].pin ? 'Remove PIN' : 'Protect with PIN'}</button>
       <button class="lg-pill" data-f onclick={() => (picking = target)}><Icon name="image" size={24} />Change picture</button>
-      {#if app.profiles[target].id === pid() && !app.pinPending}<button class="lg-pill" data-f onclick={() => openOv('playerlook')}><Icon name="palette" size={24} />{tr('Colour and look')}</button>
+      {#if app.profiles[target].id === pid() && !app.pinPending && !app.mustPick}<button class="lg-pill" data-f onclick={() => openOv('playerlook')}><Icon name="palette" size={24} />{tr('Colour and look')}</button>
       <button class="lg-pill" data-f onclick={() => openOv('playergames')}><Icon name="user" size={24} />{tr('Games and accounts')}</button>{/if}
       <button class="lg-pill danger" data-f disabled={!!ask?.refused} onclick={() => askRemove(target)}><Icon name="x" size={24} />{t('remove')}</button>
     </div>
@@ -218,7 +219,7 @@
 {/if}
 
 <style>
-  .who { position: absolute; inset: 0; z-index: 70; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; animation: in 0.4s var(--ease); }
+  .who { position: absolute; inset: 0; z-index: 70; background: var(--lg-sheet-bg); backdrop-filter: var(--lg-sheet-blur); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; padding: 48px 0; box-sizing: border-box; animation: in 0.4s var(--ease); }
   @keyframes in { from { opacity: 0; } }
   .title { font-size: 3rem; text-align: center; }
   .danger { color: #ff9a9a; }
@@ -227,6 +228,18 @@
   .more:hover, .more:focus { opacity: 1; }
   button:disabled { opacity: 0.45; }
   .row { display: flex; gap: 52px; flex-wrap: wrap; justify-content: center; max-width: 1500px; }
+  /* many players: smaller cards, more in a row; what still does not fit scrolls between the title and the hint */
+  .title, .hint { flex: none; }
+  .row.many { gap: 26px 30px; max-width: 1640px; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 18px 24px; }
+  .many .prof { width: 168px; gap: 10px; padding: 12px; border-radius: 30px; }
+  .many .av { width: 132px; height: 132px; font-size: 3.1rem; }
+  .many .nm { font-size: 1.25rem; }
+  .many .cell { gap: 6px; }
+  .many .more { height: 38px; }
+  .row.crowd { gap: 18px 22px; }
+  .crowd .prof { width: 144px; padding: 10px; border-radius: 26px; }
+  .crowd .av { width: 108px; height: 108px; font-size: 2.5rem; }
+  .crowd .nm { font-size: 1.125rem; }
   .prof { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 200px; padding: 14px; border-radius: 34px; }
   .av { position: relative; overflow: visible; width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; font-size: 4rem; font-weight: 750; color: #0a0c14; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.4); transition: box-shadow 0.3s; }
   .av { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc, transparent) 70%, transparent); }

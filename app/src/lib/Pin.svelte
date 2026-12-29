@@ -8,8 +8,12 @@
     pin += d
     if (pin.length === length) { const p = pin; setTimeout(() => { onsubmit(p); pin = '' }, 120) }
   }
+  // digits can be typed on a keyboard as well
+  function typed(e: KeyboardEvent) { if (/^[0-9]$/.test(e.key) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); press(e.key) } }
   export function wrong() { shake = true; pin = ''; setTimeout(() => (shake = false), 450) }
 </script>
+
+<svelte:window onkeydown={typed} />
 
 <div class="pin" role="group" aria-label={title}>
   <div class="h2">{title}</div>

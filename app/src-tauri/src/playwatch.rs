@@ -163,8 +163,8 @@ impl Watcher {
     fn programs(&mut self) -> Vec<Proc> {
         use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
         if obsydyn_core::host::in_flatpak() {
-            let out = obsydyn_core::host::command("ps").args(["-eo", "pid=,etimes=,args=", "-ww"]).output();
-            let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            // the same list the game folders were just looked up in
+            let text = obsydyn_core::run::host_ps(obsydyn_core::run::PS_AGE).unwrap_or_default();
             return obsydyn_core::run::parse_ps(&text, obsydyn_core::store::unix_now());
         }
         if self.sys.is_none() { self.sys = sysinfo::System::new().ok() }
