@@ -354,6 +354,8 @@ node scripts/setup-turn.mjs --lang en
 
 ## If you run a server for others
 
+The [license](../../LICENSE) allows a private, non-commercial server for yourself, your family and friends you invite. A public server, or charging for it, needs written permission.
+
 You hold other people's data: names, who is friends with whom, times and sizes, profile pictures. Messages and calls are end-to-end encrypted, but you deliver the website, so people have to trust you. Depending on where you live and whom you invite, legal duties can apply, for example a privacy notice, contact details, how people get their data deleted, rules for children and parental consent, and handling reports. This is not legal advice; find out before you invite strangers or children. Think beforehand what you do with a report about threats or danger to a child (in an emergency call the police).
 
 ---

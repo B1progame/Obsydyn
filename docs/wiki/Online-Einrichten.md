@@ -353,6 +353,8 @@ node scripts/setup-turn.mjs --lang de
 
 ## Wenn du einen Server für andere betreibst
 
+Die [Lizenz](../../LICENSE) erlaubt einen privaten, nicht kommerziellen Server für dich, deine Familie und eingeladene Freunde. Ein öffentlicher Server oder Geld dafür zu verlangen braucht eine schriftliche Erlaubnis.
+
 Du hältst Daten anderer Menschen: Namen, wer mit wem befreundet ist, Zeitpunkte und Größen, Profilbilder. Nachrichten und Anrufe sind Ende-zu-Ende verschlüsselt, aber du lieferst die Website aus, also müssen die Leute dir vertrauen. Je nach Wohnort und Gästen können rechtliche Pflichten gelten, zum Beispiel Datenschutzerklärung, Kontaktangaben, Löschen auf Anfrage, Regeln für Kinder und Zustimmung der Eltern, Umgang mit Meldungen. Das ist keine Rechtsberatung; kläre es, bevor du Fremde oder Kinder einlädst. Überlege vorher, was du bei einer Meldung über Drohungen oder Gefahr für ein Kind tust (im Notfall Polizei 110).
 
 ---

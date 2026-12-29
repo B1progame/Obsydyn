@@ -1,4 +1,4 @@
-Obsydyn Source-Available License, version 1.0
+Obsydyn Source-Available License, version 1.1
 
 Copyright (c) 2026 B1progame. All rights reserved except as stated below.
 
@@ -12,6 +12,13 @@ repository and in any release of Obsydyn. "You" means the person or organisation
    You may download, build and run the Software, and change it, for your own personal,
    non-commercial use on devices you own or control.
 
+   Obsydyn Online (the folder "online") you may also host as a private server, on your own
+   computer or on an account you hold with a hosting provider, for yourself, your family and
+   friends you invite. They may use it in the browser and in the apps. This is allowed only
+   while it is non-commercial, needs an invitation, and keeps the license and copyright
+   notices. It does not allow a server that is open to the public, or passing on the source
+   code or builds.
+
 3. Contributing
    You may fork the repository on the platform where it is published, only to prepare
    changes you offer back to the project. By offering a change (for example a pull request)
@@ -21,7 +28,8 @@ repository and in any release of Obsydyn. "You" means the person or organisation
 4. What needs written permission
    Without prior written permission from the copyright holder you may not:
    a. publish, share, host or distribute the Software or a changed version of it, as source
-      code or as a build, other than the fork described in section 3;
+      code or as a build, other than the fork described in section 3 and the private server
+      described in section 2;
    b. sell the Software, charge for access to it, or bundle it with a product or service;
    c. use the Software, or a significant part of its source code, in another product;
    d. remove or change this license or the copyright notices.

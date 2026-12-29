@@ -284,7 +284,7 @@ Bug reports with a log, translations and small fixes are the most useful. Read [
 
 ## License
 
-Obsydyn is **source-available**, not open source. You can read it, build it and run it for your own use. Sharing builds, selling it or reusing the code needs written permission. See [LICENSE](LICENSE). Third-party parts keep their own licenses; game names and artwork belong to their owners.
+Obsydyn is **source-available**, not open source. You can read it, build it and run it for your own use, and host Obsydyn Online privately for your family and invited friends. Sharing builds, selling it or reusing the code needs written permission. See [LICENSE](LICENSE). Third-party parts keep their own licenses; game names and artwork belong to their owners.
 
 <div align="center">
 <br />
