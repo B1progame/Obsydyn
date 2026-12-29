@@ -112,6 +112,17 @@ fn enlarge(bytes: &[u8], png: bool) -> Result<Option<(Vec<u8>, &'static str)>, S
     Ok(Some((out.into_inner(), "image/jpeg")))
 }
 
+/// The bytes of a picture: Steam's double size first where there is one, or a picture that came as a data URL.
+pub(crate) fn source(src: &str) -> Result<Vec<u8>, String> {
+    if let Some(rest) = src.strip_prefix("data:image/") {
+        let b64 = rest.split_once(";base64,").ok_or("that is not a picture")?.1;
+        if b64.len() as u64 > MAX_BYTES * 2 { return Err("the picture is too large".into()) }
+        return base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string());
+    }
+    if let Some(Ok(x)) = steam_2x(src).map(|u| fetch_bytes(&u)) { return Ok(x.0) }
+    Ok(fetch_bytes(src)?.0)
+}
+
 /// A better version of a background or logo as a data URL, kept in `cache`; "" when the picture at `url`
 /// is good as it is. Steam's double size wins over enlarging.
 pub fn sharp(url: &str, cache: &std::path::Path) -> Result<String, String> {

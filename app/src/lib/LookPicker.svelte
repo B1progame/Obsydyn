@@ -95,7 +95,7 @@
   async function pick(url: string) { await setLook(g, kind, url); toast(url === 'none' ? 'Picture removed' : url ? 'Picture changed' : 'Back to the automatic picture') }
 
   // the shape each picture is shown in
-  const SIZE: Record<Kind, [number, number] | null> = { tile: [600, 900], hero: [1920, 620], logo: null }
+  const SIZE: Record<Kind, [number, number] | null> = { tile: [600, 900], hero: null, logo: null }
   // any picture (a file, the clipboard, a link, a search result): cut to the shape it is shown in, kept small
   let working = $state(false)
   async function use(src: string, revoke = false) {
@@ -111,7 +111,9 @@
       const dw = img.naturalWidth * s, dh = img.naturalHeight * s
       c.getContext('2d')!.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh)
     } else {
-      const s = Math.min(1, 800 / img.naturalWidth, 300 / img.naturalHeight)
+      // a background keeps its own shape and is only made smaller: it was cut to 1920 x 620 once, which a TV showed blurred
+      const [mw, mh] = kind === 'hero' ? [2560, 1440] : [800, 300]
+      const s = Math.min(1, kind === 'hero' ? Math.max(mw / img.naturalWidth, mh / img.naturalHeight) : Math.min(mw / img.naturalWidth, mh / img.naturalHeight), 4096 / img.naturalWidth, 4096 / img.naturalHeight)
       c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
     }
@@ -248,9 +250,14 @@
   .top .lg-orb { --s: 64px; }
   .ttl { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 380px; }
   .cg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tabs { display: flex; gap: 6px; padding: 7px; border-radius: 999px; margin-left: 18px; }
+  .tabs { display: flex; gap: 10px; padding: 8px; border-radius: 999px; margin-left: 18px; }
   .tabs .lg-pill { height: 50px; padding: 0 24px; }
   .tabs .lg-pill:not(.pri):not(:focus) { background: transparent; box-shadow: none; color: var(--dim); }
+  .tabs .lg-pill:not(.pri):not(:focus)::before { opacity: 0; }
+  /* the tab that is open and the one the controller is on stand next to each other: only the second one shines */
+  .tabs .lg-pill.pri:not(:focus) { background: color-mix(in srgb, var(--ac) 24%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ac) 75%, #fff); }
+  .tabs .lg-pill.pri:not(:focus)::before { opacity: 0; }
+  .tabs .lg-pill:focus { transform: none; box-shadow: inset 0 1px 0 #fff, 0 6px 16px -6px rgba(0, 0, 0, 0.5); }
   .acts { display: flex; gap: 12px; margin-left: auto; }
   .tools { display: flex; align-items: center; gap: 12px; margin-top: -6px; }
   .hint { margin-left: 10px; font-size: 0.95rem; color: var(--dim); min-width: 0; }
@@ -263,9 +270,10 @@
   .tile .pic { aspect-ratio: 2 / 3; align-self: start; }
   .hero .pic { aspect-ratio: 31 / 10; align-self: start; }
   .logo .pic { aspect-ratio: 2 / 1; align-self: start; }
-  .im { display: block; width: 100%; height: 100%; border-radius: 22px; overflow: hidden; background: rgba(0, 0, 0, 0.25); }
+  /* placed, not sized in percent: WebKit takes the tile's outer height for 100% and the picture hung out below */
+  .im { position: absolute; inset: 8px; display: block; border-radius: 22px; overflow: hidden; background: rgba(0, 0, 0, 0.25); }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .logo .im { padding: 14px; background: rgba(0, 0, 0, 0.4); }
+  .logo .im { padding: 14px; box-sizing: border-box; background: rgba(0, 0, 0, 0.4); }
   .logo .pic img { object-fit: contain; }
   .pic.on:not(:focus), .cur:not(:focus) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 0 2.5px color-mix(in srgb, var(--ac) 80%, #fff); background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 26%, rgba(255, 255, 255, 0.08)), color-mix(in srgb, var(--ac) 8%, rgba(255, 255, 255, 0.02))); }
   .pic i { position: absolute; left: 18px; bottom: 18px; font-style: normal; font-size: 0.875rem; font-weight: 700; padding: 5px 14px; border-radius: 999px; background: var(--ac); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 12px rgba(0, 0, 0, 0.4); }

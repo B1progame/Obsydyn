@@ -43,6 +43,7 @@ const SOUNDS: Record<string, Pack> = {
 /** The packs in the order Settings offers them. */
 export const SOUND_PACKS: [string, string][] = [['soft', 'Soft'], ['crisp', 'Crisp'], ['glass', 'Glass'], ['wood', 'Wood'], ['warm', 'Warm'], ['retro', 'Retro'], ['off', 'Off']]
 
+let rest: ReturnType<typeof setTimeout> | undefined
 export function sfx(kind: Kind) {
   if (dndHolds()) return
   const pack = pv('sound_pack', 'soft')
@@ -55,6 +56,8 @@ export function sfx(kind: Kind) {
   try {
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    // asleep again after a while without a sound
+    clearTimeout(rest); rest = setTimeout(() => ctx?.suspend().catch(() => {}), 20000)
     const c = ctx, t0 = c.currentTime
     const peak = (kind === 'move' ? 0.07 : 0.16) * level * set.gain
     const tone = (hz: number, at: number, len: number, vol: number, wave: OscillatorType) => {

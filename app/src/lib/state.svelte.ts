@@ -36,6 +36,7 @@ export const app = $state({
   pinPending: false,
   tab: 'home' as TabId,
   sel: '' as string,                      // selected game id on Home
+  covered: false,                         // a game's picture lies over the whole wallpaper
   ov: [] as string[],                     // open overlays, last is on top
   toasts: [] as Toast[],
   notes: [] as { text: string; at: number }[],

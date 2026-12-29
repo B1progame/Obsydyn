@@ -39,18 +39,35 @@
 
   /** Marks the image shown when it has loaded, also when the browser already had it. */
   function loaded(img: HTMLImageElement) {
+    // a background is swapped for a copy made for this screen: cut to what is seen, enlarged along its edges, or made
+    // smaller where it has far too many pixels
+    let made = '', gone = false
+    async function suit() {
+      const u = img.getAttribute('src') ?? '', stage = img.closest<HTMLElement>('.stage')
+      const k = (stage ? stage.getBoundingClientRect().width / (stage.offsetWidth || 1) : 1) * (window.devicePixelRatio || 1)
+      const w = Math.round(img.offsetWidth * k), h = Math.round(img.offsetHeight * k)
+      // small cards show the picture small anyway
+      if (w < 1000 || h < 400) return
+      const [x, y] = pos.split(' ').map(v => parseFloat(v) / 100)
+      const b = await api.artFit(u, w, h, x, y)
+      if (!b || gone || img.getAttribute('src') !== u) return
+      const next = URL.createObjectURL(b), first = new Image()
+      first.src = next
+      // unpacked before it is shown: no empty moment
+      try { await first.decode() } catch { URL.revokeObjectURL(next); return }
+      if (gone || img.getAttribute('src') !== u) { URL.revokeObjectURL(next); return }
+      made = next; img.src = next
+    }
     const ok = () => {
       if (!img.naturalWidth) return
       shown = img.dataset.u ?? ''
-      // a background too small for the screen: swapped for the larger or sharpened copy
-      const u = img.getAttribute('src') ?? ''
-      if (full && img.naturalWidth < 2560 && u.startsWith('https://')) api.artSharp(u).then(d => { if (d && img.getAttribute('src') === u) img.src = d })
+      if (full && !made) void suit()
     }
     const bad = () => { at += 1 }
     if (img.complete) { img.naturalWidth ? ok() : bad() }
     img.addEventListener('load', ok)
     img.addEventListener('error', bad)
-    return { destroy() { img.removeEventListener('load', ok); img.removeEventListener('error', bad) } }
+    return { destroy() { gone = true; if (made) URL.revokeObjectURL(made); img.removeEventListener('load', ok); img.removeEventListener('error', bad) } }
   }
 </script>
 
@@ -60,7 +77,7 @@
   {/if}
   {#if real}
     {#key real}
-      <img src={real} data-u={real} alt="" class:on={shown === real} style:object-position={realPos} use:loaded draggable="false" />
+      <img src={real} data-u={real} alt="" decoding="async" class:on={shown === real} style:object-position={realPos} use:loaded draggable="false" />
     {/key}
   {/if}
 </div>

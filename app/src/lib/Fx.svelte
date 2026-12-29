@@ -5,7 +5,10 @@
   // pointer ploughs through it, selecting something under it knocks it down, the right stick shakes it off.
   import { slowly, steps } from './slow'
   import { app } from './state.svelte'
-  let { mode, settle = false }: { mode: string; settle?: boolean } = $props()
+  // `rest`: a menu lies over them, they wait where they are
+  let { mode, settle = false, rest = false }: { mode: string; settle?: boolean; rest?: boolean } = $props()
+  let resting = false
+  $effect(() => { resting = rest })
   let cv: HTMLCanvasElement
   let top: HTMLCanvasElement
   let air: HTMLCanvasElement
@@ -24,9 +27,9 @@
 
   $effect(() => {
     const m = mode
-    fit(cv, W); fit(top, 1920); fit(air, 1920)
-    cv.getContext('2d')!.clearRect(0, 0, W, H); top.getContext('2d')!.clearRect(0, 0, 1920, 1080); air.getContext('2d')!.clearRect(0, 0, 1920, 1080)
     if (m === 'off') return
+    fit(cv, W); if (m === 'snow') { fit(top, 1920); fit(air, 1920) }
+    cv.getContext('2d')!.clearRect(0, 0, W, H); top.getContext('2d')!.clearRect(0, 0, 1920, 1080); air.getContext('2d')!.clearRect(0, 0, 1920, 1080)
     return m === 'snow' ? snow(settle) : motes(m)
   })
 
@@ -323,16 +326,18 @@
         else if (m === 'embers') { ctx.fillStyle = `rgba(255,${130 + p.a * 80 | 0},60,${0.3 + p.a * 0.6})`; ctx.beginPath(); ctx.arc(p.x, p.y, 0.8 + p.r * 1.8, 0, 7); ctx.fill() }
         else { ctx.fillStyle = ac; ctx.globalAlpha = 0.1 + p.a * 0.3; ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1 }
     }
-    const stop = slowly(loop)
+    const stop = slowly(t => { if (!resting) loop(t) })
     return () => { stop(); window.removeEventListener('pointermove', onMove) }
   }
 </script>
 
-<canvas aria-hidden="true" bind:this={cv}></canvas>
-<canvas aria-hidden="true" class="top" bind:this={top}></canvas>
-<canvas aria-hidden="true" class="top" bind:this={air}></canvas>
+<canvas aria-hidden="true" class:off={mode === 'off'} bind:this={cv}></canvas>
+<canvas aria-hidden="true" class="top" class:off={mode !== 'snow'} bind:this={top}></canvas>
+<canvas aria-hidden="true" class="top" class:off={mode !== 'snow'} bind:this={air}></canvas>
 
 <style>
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
   canvas.top { z-index: 59; }
+  /* three full-screen layers cost the graphics card something even when they are empty */
+  canvas.off { display: none; }
 </style>

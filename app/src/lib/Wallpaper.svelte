@@ -10,7 +10,10 @@
   import { inFrame, inPage, type Live } from './land/frame'
   import type { Quality } from './land/kit'
   import { wallApi } from './wallnet.svelte'
-  let { scene, pal, still = false, wait = false, net = '' }: { scene: string; pal: Pal; still?: boolean; wait?: boolean; net?: string } = $props()
+  let { scene, pal, still = false, wait = false, net = '', rest: held = false }: { scene: string; pal: Pal; still?: boolean; wait?: boolean; net?: string; rest?: boolean } = $props()
+  // `rest`: nobody sees it move (a game's picture or an open menu lies over it). It stands still and goes on from there.
+  let resting = false
+  $effect(() => { resting = held })
   let cv: HTMLCanvasElement, photo: HTMLCanvasElement
   let box: HTMLDivElement
   let shown = $state(false), mode = $state<'none' | 'live' | 'photo'>('none')
@@ -26,7 +29,7 @@
     draw(x, (performance.now() - t0) / 1000)
     shown = true
     if (still || wants) return
-    return slowly(now => { if (!document.hidden) draw(x, (now - t0) / 1000) }, fxLow() ? 4 : 2)
+    return slowly(now => { if (!document.hidden && !resting) draw(x, (now - t0) / 1000) }, fxLow() ? 4 : 2)
   })
 
   // on battery it moves half as often
@@ -72,7 +75,7 @@
         const next = judge(q as Quality, s.ms)
         if (next !== q) { setQuality(next); q = next; s = undefined; l.dispose(); continue }
         prove(q as Quality, s.ms)
-        const begin = performance.now() - 20000
+        let begin = performance.now() - 20000, stood = 0
         if (rest) { await keep(20); return }
         s.draw(20)
         requestAnimationFrame(() => { l.el.style.opacity = '1' })
@@ -80,6 +83,8 @@
         let lap = 0, last = [w, h].join()
         stop = slowly(now => {
           // in the background, or with another window in front, it hardly moves
+          if (resting) { stood ||= now; return }
+          if (stood) { begin += now - stood; stood = 0 }
           if (document.hidden || ++lap % (document.hasFocus() ? (battery ? 2 : 1) : 5)) return
           const [a, c] = size(q as Quality)
           if ([a, c].join() !== last) { last = [a, c].join(); l.size(a, c) }

@@ -1096,6 +1096,11 @@ export const api = {
   /** A game picture as a data URL a canvas may export ('' when it cannot be had). Native: the Rust side fetches it (https, known art hosts only); the browser preview asks the server directly. */
   /** A sharper version of a background or logo that is too small, '' when it is fine as it is. */
   artSharp: async (url: string): Promise<string> => (native && url.startsWith('https://') ? core<string>('art_sharp', { url }).catch(() => '') : ''),
+  /** The background for an area of w x h screen pixels, or null when the picture is good as it is. */
+  artFit: async (src: string, w: number, h: number, x: number, y: number): Promise<Blob | null> => {
+    if (!native || !/^(https:|data:image\/)/.test(src)) return null
+    try { const b = await core<ArrayBuffer>('art_fit', { src, w, h, x, y }); return b.byteLength ? new Blob([b], { type: 'image/jpeg' }) : null } catch { return null }
+  },
   artData: async (url: string): Promise<string> => {
     try {
       if (native) return await core<string>('art_data', { url })

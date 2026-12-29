@@ -46,7 +46,6 @@ export function calmDrift(rest: () => boolean): () => void {
   return slowly(t => {
     const dt = last ? Math.min(t - last, 200) : 0
     last = t
-    if (rest()) return
     if (t - seen > 1000) {
       seen = t
       const live = new Set(document.getAnimations())
@@ -56,6 +55,8 @@ export function calmDrift(rest: () => boolean): () => void {
         if (!mine.has(a) && a.playState === 'running' && e && drifts(e.duration, e.iterations)) { a.pause(); mine.add(a) }
       }
     }
+    // taken over first: one that starts while everything rests must not run on the screen's clock either
+    if (rest()) return
     for (const a of mine) if (a.currentTime !== null) a.currentTime = Number(a.currentTime) + dt
   }, 2)
 }

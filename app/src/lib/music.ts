@@ -56,7 +56,8 @@ function fail(e: unknown) {
 function boot(): AudioContext {
   if (ctx) return ctx
   // `ctx` is set only when every node is there, so a half-built room is never used
-  const c = new AudioContext()
+  // calm chords need no quick answer: larger pieces at a time cost far less
+  const c = new AudioContext({ latencyHint: 'playback' })
   master = c.createGain(); master.gain.value = 0
   const comp = c.createDynamicsCompressor()
   // gentle: pads breathing through the old default (-24 dB, fast) made the level pump
@@ -173,7 +174,7 @@ function schedule() {
 export function setMusic(pack: string, volume: number, allowed: boolean) {
   want = allowed && pack !== 'off' && PACKS[pack] ? volume : 0
   if (want <= 0) {
-    if (ctx && playing) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => { if (want <= 0) { playing = false; clearInterval(timer); amb?.stop(); amb = null } }, 2500) }
+    if (ctx && playing) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => { if (want <= 0) { playing = false; clearInterval(timer); amb?.stop(); amb = null; ctx?.suspend().catch(() => {}) } }, 2500) } // asleep, or the reverb goes on working out silence, also behind a game
     return
   }
   if (broken) return

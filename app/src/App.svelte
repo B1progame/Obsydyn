@@ -135,7 +135,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   if (import.meta.env.DEV) import('./lib/trophies.svelte').then(t => ((window as any).__obs = { app, openOv, tro: t.tro }))
   import { api } from './lib/api'
   import { tf } from './lib/lang.svelte'
-  import { fxLow, initFxLevel } from './lib/fxlevel.svelte'
+  import { fxLow, fxStill, initFxLevel } from './lib/fxlevel.svelte'
   import { calmDrift } from './lib/slow'
   import { land } from './lib/land/live.svelte'
   import { THEMES, activeTheme, activeFx, accentColor, OWN_WALLS } from './lib/theme'
@@ -270,7 +270,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       // just updated: the update screen comes back instead of the start animation
       updateArrived().catch(() => false).then(ok => { if (ok) { back = true; chime() } else if (m === 'off') afterStart(); else { app.intro = m as 'calm' | 'fast'; chime() } })
     })
-    const unDrift = calmDrift(() => document.hidden || app.running.length > 0)
+    const unDrift = calmDrift(() => document.hidden || app.running.length > 0 || app.ov.length > 0 || fxStill())
     let unHome = () => {}
     api.onHome(goHome).then(u => (unHome = u))
     ktInit()
@@ -289,13 +289,13 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
 
 <div class="frame" style:left="{ox}px" style:top="{oy}px" style:transform="scale({k})">
   <div class="stage" data-handheld={handheld() ? "on" : undefined} data-theme={theme} data-glass={pv('glass', 'clear')} data-fx={fxLow() ? 'low' : undefined} data-motion={pv('reduce_motion', 'false') === 'true' ? 'reduced' : 'full'} data-contrast={pv('contrast', 'normal')} data-cvd={pv('cvd', 'off')} style:--ac={ac || undefined} style:--ac2={ac ? `color-mix(in srgb, ${ac} 55%, #fff)` : undefined} style="--ts:{pv('text_scale', '1')}">
-    <div class="wall" aria-hidden="true">
-      {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall.startsWith('gh:pictures/')}<NetWall id={wall.slice(3)} />{:else if wall !== 'plain'}{#key wallScene + wall + th.pal.join('')}<Wallpaper scene={wallScene} net={netFor(wall, wallScene)} wait={!!app.intro} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || hasOv('rahmen')} />{/key}{/if}
+    <div class="wall" class:covered={app.covered} aria-hidden="true">
+      {#if OWN_WALLS.includes(wall)}<OwnWall kind={wall} pal={th.pal} game={artGame} />{:else if wall.startsWith('gh:pictures/')}<NetWall id={wall.slice(3)} />{:else if wall !== 'plain'}{#key wallScene + wall + th.pal.join('')}<Wallpaper scene={wallScene} net={netFor(wall, wallScene)} wait={!!app.intro} rest={app.covered || app.ov.length > 0} pal={th.pal} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || hasOv('rahmen')} />{/key}{/if}
       {#if lightOn && !land.on}<LightField tab={app.tab} a={lf[0]} b={lf[1]} c={lf[2]} still={pv('reduce_motion', 'false') === 'true' || app.running.length > 0 || !!app.intro} />{/if}
       <div class="wallshade" class:live={land.on} class:calm={app.tab !== 'home'}></div>
     </div>
-    <div class="blobs" class:gone={land.on}><i></i><i></i><i></i></div>
-    <Fx mode={app.intro || (land.on && pv('fx', 'theme') === 'theme' && activeFx() !== 'snow') ? 'off' : activeFx()} settle={pv('snow_settle', 'true') === 'true'} />
+    <div class="blobs" class:gone={land.on || app.covered}><i></i><i></i><i></i></div>
+    <Fx mode={app.intro || (fxStill() && activeFx() !== 'snow') || (land.on && pv('fx', 'theme') === 'theme' && activeFx() !== 'snow') ? 'off' : activeFx()} settle={pv('snow_settle', 'true') === 'true'} rest={app.ov.length > 0} />
 
     {#if app.ready && !app.intro}
       <main>
@@ -431,6 +431,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   .wallshade { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 20%, rgba(4, 5, 9, 0.2), rgba(4, 5, 9, 0.78)); }
   /* a landscape stays visible: dark only where text and tiles lie */
   .blobs.gone { display: none; }
+  .wall.covered { visibility: hidden; }
   .wallshade.live { background: linear-gradient(90deg, rgba(4, 5, 9, 0.56), rgba(4, 5, 9, 0.24) 52%, rgba(4, 5, 9, 0.1)), linear-gradient(0deg, rgba(4, 5, 9, 0.74), rgba(4, 5, 9, 0) 58%), linear-gradient(180deg, rgba(4, 5, 9, 0.34), rgba(4, 5, 9, 0) 16%); }
   .wallshade.live.calm { background-color: rgba(4, 5, 9, 0.34); }
   main { position: absolute; inset: 0; }
