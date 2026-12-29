@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The open-source parts shipped inside Obsydyn, with their licence texts (public/third-party.txt).
+  // The open-source parts shipped inside Obsydyn, with their licence texts (public/third-party.txt, and the Rust libraries in third-party-rust.txt).
   import Icon from './Icon.svelte'
   import { backHandlers, focusFirst } from './nav'
   let { onclose }: { onclose: () => void } = $props()
   let parts = $state<string[]>([])
   $effect(() => {
-    fetch('/third-party.txt').then(r => r.text()).then(t => { parts = t.split(/\n\s*\n/).filter(Boolean); setTimeout(() => focusFirst(), 60) }).catch(() => {})
+    const read = (f: string) => fetch(f).then(r => (r.ok ? r.text() : '')).catch(() => '')
+    Promise.all(['/third-party.txt', '/third-party-rust.txt'].map(read)).then(t => { parts = t.join('\n\n').split(/\n\s*\n/).filter(Boolean); setTimeout(() => focusFirst(), 60) })
     backHandlers._page = onclose
     return () => { delete backHandlers._page }
   })

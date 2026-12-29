@@ -106,6 +106,7 @@ export class Land {
   bag: { dispose(): void }[] = []
   private depthOf = new Map<ShaderMaterial, ShaderMaterial>()
   private light?: { at: V3; size: number; px: number }
+  /** Landscapes on GitHub read this too (terraces). What they use may not change without a new KIT number in wallnet.rs. */
   private mirror?: { rt: WebGLRenderTarget; cam: PerspectiveCamera; y: number }
   private movers: ((t: number) => void)[] = []
 
@@ -296,7 +297,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),clamp(g.y-1.,0.,1.)); 
 export type Build = { look: Look; shot: Shot; make(l: Land): void }
 export type Stage = { draw(t: number): void; cost(): number; size(w: number, h: number): void; info(): { calls: number; tris: number }; dispose(): void }
 export async function stage(canvas: HTMLCanvasElement, b: Build, q: Quality, gone = () => false): Promise<Stage | undefined> {
-  const r = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power', depth: false, stencil: false })
+  const r = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true, depth: false, stencil: false })
   r.toneMapping = NoToneMapping; r.outputColorSpace = LinearSRGBColorSpace; r.info.autoReset = false; r.setPixelRatio(1)
   let land: Land | undefined, film: Film | undefined
   const end = () => { film?.dispose(); land?.dispose(); r.dispose(); r.forceContextLoss() }

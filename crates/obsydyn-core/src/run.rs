@@ -524,6 +524,12 @@ impl RunHandle {
         }
     }
 
+    /// What we started ended in a crash. A game that asks for Steam closes itself instead (Valve's own example
+    /// with code 1), so only a crash can be told apart from that: a plain non-zero code says nothing.
+    pub fn crashed(&mut self) -> bool {
+        self.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).is_some_and(is_crash)
+    }
+
     /// The game program behind what was started, once it has run for 40 seconds: another program from
     /// the game's folder (not a launcher or helper), with its options unless they look like a sign-in.
     /// `need_launcher`: only when a launcher was seen (a Steam game: others keep starting through Steam).
@@ -598,6 +604,18 @@ impl RunHandle {
         self.watch = None;
         self.forced = true;
         Ok(())
+    }
+}
+
+/// Killed by a signal, or (Windows) ended with an unhandled exception's code, 0xC0000000 and up. A program's
+/// own `return -1` (0xFFFFFFFF) is not one of them.
+fn is_crash(st: ExitStatus) -> bool {
+    #[cfg(windows)]
+    return st.code().is_some_and(|c| (0xC000_0000..0xD000_0000).contains(&(c as u32)));
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        st.signal().is_some()
     }
 }
 
@@ -810,6 +828,25 @@ mod tests {
         #[cfg(not(windows))]
         let (p, a) = ("sh", vec!["-c", "exit 0"]);
         LaunchSpec { program: p.into(), args: a.into_iter().map(String::from).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn only_a_real_crash_counts_as_one() {
+        #[cfg(windows)]
+        let st = |code: u32| <ExitStatus as std::os::windows::process::ExitStatusExt>::from_raw(code);
+        // a Unix status holds the signal in its low bits and the exit code above them
+        #[cfg(not(windows))]
+        let st = |raw: i32| <ExitStatus as std::os::unix::process::ExitStatusExt>::from_raw(raw);
+        #[cfg(windows)]
+        {
+            for code in [0xC000_0005, 0xC000_0409, 0xC000_0135] { assert!(is_crash(st(code)), "{code:x}") }
+            for code in [0, 1, 3, 0xFFFF_FFFF, 0xE06D_7363] { assert!(!is_crash(st(code)), "{code:x}") }
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(is_crash(st(11)));
+            assert!(!is_crash(st(0)) && !is_crash(st(1 << 8)));
+        }
     }
 
     #[test]

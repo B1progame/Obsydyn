@@ -7,13 +7,15 @@
   import { fxLow } from './fxlevel.svelte'
   import { hasLand, land, loadLand, quality, setQuality } from './land/live.svelte'
   import { judge, lines, pace } from './land/pace'
-  import type { Quality, Stage } from './land/kit'
-  let { scene, pal, still = false }: { scene: string; pal: Pal; still?: boolean } = $props()
+  import { inFrame, inPage, type Live } from './land/frame'
+  import type { Quality } from './land/kit'
+  import { wallApi } from './wallnet.svelte'
+  let { scene, pal, still = false, wait = false, net = '' }: { scene: string; pal: Pal; still?: boolean; wait?: boolean; net?: string } = $props()
   let cv: HTMLCanvasElement, photo: HTMLCanvasElement
   let box: HTMLDivElement
   let shown = $state(false), mode = $state<'none' | 'live' | 'photo'>('none')
   let failed = $state(false), again = $state(0)
-  const wants = $derived(hasLand(scene) && !fxLow() && !failed)
+  const wants = $derived((!!net || hasLand(scene)) && !fxLow() && !failed)
 
   // the drawn scene: moves only where there is no landscape
   $effect(() => {
@@ -25,73 +27,78 @@
     return slowly(now => { if (!document.hidden) draw(x, (now - t0) / 1000) }, fxLow() ? 4 : 2)
   })
 
+  // on battery it moves half as often
+  let battery = false
+  const cell = (navigator as any).getBattery?.()
+  cell?.then?.((b: any) => { const see = () => (battery = !b.charging); see(); b.addEventListener('chargingchange', see) }).catch(() => {})
+
+  // not while the start animation covers everything; later ones (another player) do not stop it
+  let begun = $state(false)
+  // a newer version from GitHub that does not run: the built-in one of the same name takes its place
+  let bad = $state('')
+  $effect(() => { if (!wait) begun = true })
+
   $effect(() => {
     if (!wants) { mode = 'none'; land.on = false; return }
-    if (still && mode === 'photo') return
+    if (!begun || (still && mode === 'photo')) return
     void again
-    const rest = still, name = scene
-    let gone = false, lost = false, stop = () => {}, s: Stage | undefined, el: HTMLCanvasElement | undefined
+    const rest = still, name = scene, from = net === bad ? '' : net
+    let gone = false, stop = () => {}, s: Live | undefined, at = 20
     const size = (q: Quality): [number, number] => {
       const r = box.getBoundingClientRect(), h = Math.min(lines(q), Math.round(r.height * (window.devicePixelRatio || 1))) || 720
       return [Math.round(h * (r.width / r.height || 16 / 9)), h]
     }
+    // the driver restarted or the PC slept: build it again, at most three times
+    const lost = () => {
+      if (gone || !s) return
+      stop(); s.dispose(); s = undefined; mode = 'none'; land.on = false
+      if (again < 3) setTimeout(() => { if (!gone) again++ }, 1500); else failed = true
+    }
     const run = async () => {
-      // right after the start, or while someone flicks through the wallpapers, the wish changes again at once
+      // while someone flicks through the wallpapers, the wish changes again at once
       await new Promise(r => setTimeout(r, 300))
+      if (gone) return
+      const code = from ? await wallApi.code(from) : '', b = from ? undefined : await loadLand(name)
       let q = quality()
       while (q >= 0 && !gone) {
-        const [w, h] = size(q as Quality)
-        el = document.createElement('canvas')
-        el.className = 'live'
-        // the driver restarted or the PC slept: build it again, at most three times
-        el.addEventListener('webglcontextlost', e => {
-          e.preventDefault()
-          if (gone || !s) return
-          lost = true; stop(); el?.remove(); mode = 'none'; land.on = false
-          if (again < 3) setTimeout(() => { if (!gone) again++ }, 1500); else failed = true
-        })
-        const { stage } = await import('./land/kit')
-        s = await stage(el, await loadLand(name), q as Quality, () => gone)
-        if (!s || gone) { s?.dispose(); s = undefined; return }
-        s.size(w, h)
-        const ms = s.cost(), next = judge(q as Quality, ms)
-        if (next !== q) { setQuality(next); q = next; s.dispose(); s = undefined; continue }
-        const from = performance.now() - 20000
-        if (rest) { keep(20); return }
-        box.append(el)
+        const [w, h] = size(q as Quality), o = { box, q: q as Quality, w, h, gone: () => gone, lost }
+        const l = b ? await inPage(b, o) : await inFrame(code, o)
+        if (!l || gone) { l?.dispose(); return }
+        s = l
+        const next = judge(q as Quality, s.ms)
+        if (next !== q) { setQuality(next); q = next; s = undefined; l.dispose(); continue }
+        const begin = performance.now() - 20000
+        if (rest) { await keep(20); return }
         s.draw(20)
-        requestAnimationFrame(() => { if (el) el.style.opacity = '1' })
+        requestAnimationFrame(() => { l.el.style.opacity = '1' })
         mode = 'live'; land.on = true
         let lap = 0, last = [w, h].join()
         stop = slowly(now => {
           // in the background, or with another window in front, it hardly moves
-          if (document.hidden || (!document.hasFocus() && ++lap % 5)) return
-          const [a, b] = size(q as Quality)
-          if ([a, b].join() !== last) { last = [a, b].join(); s!.size(a, b) }
-          s!.draw((now - from) / 1000)
-          at = (now - from) / 1000
-        }, pace(ms))
+          if (document.hidden || ++lap % (document.hasFocus() ? (battery ? 2 : 1) : 5)) return
+          const [a, c] = size(q as Quality)
+          if ([a, c].join() !== last) { last = [a, c].join(); l.size(a, c) }
+          at = (now - begin) / 1000
+          l.draw(at)
+        }, pace(s.ms))
         return
       }
-      if (!gone) { mode = 'none'; land.on = false; failed = true }
+      if (!gone) fail()
     }
-    let at = 20
+    const fail = () => { mode = 'none'; land.on = false; if (from === 'live/' + scene && hasLand(scene)) bad = from; else failed = true }
     // keeps the last picture and lets go of the graphics card
-    const keep = (t: number) => {
-      if (!s) return
-      if (!el || !photo || lost) { s.dispose(); s = undefined; return }
-      s.draw(t)
-      photo.width = el.width; photo.height = el.height
-      photo.getContext('2d')!.drawImage(el, 0, 0)
-      mode = 'photo'; land.on = true
-      s.dispose(); s = undefined
+    const keep = async (t: number) => {
+      const l = s
+      s = undefined
+      if (!l) return
+      try {
+        const p = await l.still(t)
+        if (photo) { photo.width = p.width; photo.height = p.height; photo.getContext('2d')!.drawImage(p, 0, 0); mode = 'photo'; land.on = true }
+      } catch { /* the drawn scene stays */ }
+      l.dispose()
     }
-    void run().catch(e => { console.warn('landscape', e); if (!gone) { mode = 'none'; land.on = false; failed = true } })
-    return () => {
-      gone = true; stop()
-      if (s) keep(at)
-      el?.remove()
-    }
+    void run().catch(e => { console.warn('landscape', e); if (!gone) fail() })
+    return () => { gone = true; stop(); void keep(at) }
   })
   $effect(() => () => { land.on = false })
 </script>
@@ -103,6 +110,6 @@
 
 <style>
   .box { position: absolute; inset: 0; }
-  .box :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
+  .box :global(canvas), .box :global(iframe) { border: 0; pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
   .box .shown { opacity: 1; }
 </style>

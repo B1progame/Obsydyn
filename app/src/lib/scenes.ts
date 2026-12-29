@@ -400,6 +400,100 @@ const SCENES: Record<string, (c: C) => Draw> = {
       x.globalCompositeOperation = 'source-over'
     }
   },
+  canyon(c) {
+    const hy = 0.56, sx = W * 0.62, sy = H * 0.42
+    const [bg, b] = layer()
+    b.fillStyle = vgrad(b, 0, H, [[0, rgba(mix(c.d, BLK, 0.25))], [0.3, rgba(c.m)], [hy, rgba(mix(c.ac, c.gl, 0.6))], [1, rgba(mix(c.d, BLK, 0.45))]]); b.fillRect(0, 0, W, H)
+    glow(b, sx, sy, H * 0.8, c.gl, 0.45); glow(b, sx, sy, H * 0.16, mix(c.ac, WHT, 0.5), 0.55)
+    b.fillStyle = rgba(mix(c.ac, WHT, 0.65)); b.beginPath(); b.arc(sx, sy, H * 0.05, 0, 7); b.fill()
+    // two walls of flat-topped rock with their strata, nearer ones taller and darker, open in the middle
+    const walls = [0, 1, 2, 3].map(l => {
+      const [cv, x] = layer()
+      const col = mix(mix(c.m, c.gl, 0.3 - l * 0.07), mix(c.d, BLK, 0.3), l * 0.27)
+      for (const side of [-1, 1]) {
+        const reach = W * (0.47 - l * 0.08), foot = H * (0.66 + l * 0.11)
+        const pts: [number, number][] = []
+        let at = 0, top = H * (0.24 + l * 0.05 + c.R() * 0.08)
+        while (at < reach) {
+          const flat = 60 + c.R() * 130
+          pts.push([at, top], [Math.min(reach, at + flat), top + c.R() * 8])
+          at += flat + 6 + c.R() * 14
+          top += c.R() * H * 0.11 - H * 0.02
+        }
+        const X = (d: number) => (side < 0 ? d : W - d)
+        x.beginPath(); x.moveTo(X(0), H); pts.forEach(([d, y]) => x.lineTo(X(d), Math.min(y, foot))); x.lineTo(X(reach + 40), foot); x.lineTo(X(reach + 90), H); x.closePath()
+        x.fillStyle = vgrad(x, H * 0.24, H, [[0, rgba(mix(col, c.ac, 0.22))], [1, rgba(mix(col, BLK, 0.3))]]); x.fill()
+        x.save(); x.clip()
+        for (let y = H * 0.3; y < H; y += 22 + c.R() * 40) { x.fillStyle = rgba(c.R() < 0.5 ? mix(col, c.ac, 0.35) : BLK, 0.22); x.fillRect(0, y, W, 3 + c.R() * 10) }
+        x.restore()
+      }
+      return cv
+    })
+    const dust = cloudBank(c, W * 2, H * 0.4, mix(c.ac, c.gl, 0.4), 10, 0.14)
+    return (x, t) => {
+      x.drawImage(bg, 0, 0)
+      // the river at the bottom of the gorge
+      x.fillStyle = rgba(mix(c.gl, c.ac, 0.5), 0.55)
+      x.beginPath(); x.moveTo(W * 0.515, H * 0.7); x.lineTo(W * 0.525, H * 0.7); x.lineTo(W * 0.6, H); x.lineTo(W * 0.42, H); x.closePath(); x.fill()
+      for (let i = 0; i < 26; i++) {
+        const u = (i / 26 + t * 0.03) % 1, y = H * (0.71 + u * 0.29)
+        x.fillStyle = rgba(mix(c.ac, WHT, 0.7), 0.3 * u); x.fillRect(W * 0.52 + Math.sin(i * 7.3) * W * 0.06 * u, y, 14 + 60 * u, 2 + 2 * u)
+      }
+      walls.forEach((cv, l) => {
+        x.drawImage(cv, 0, 0)
+        if (l < 3) { x.globalCompositeOperation = 'lighter'; wrap(x, dust, t * (6 + l * 5), H * (0.45 + l * 0.12)); x.globalCompositeOperation = 'source-over' }
+      })
+    }
+  },
+  volcano(c) {
+    const hy = 0.7, px = W * 0.64, py = H * 0.36
+    const [bg, b] = layer()
+    b.fillStyle = vgrad(b, 0, H, [[0, rgba(mix(c.d, BLK, 0.55))], [0.4, rgba(mix(c.d, c.m, 0.5))], [hy, rgba(mix(c.gl, c.m, 0.45))], [1, rgba(mix(c.d, BLK, 0.6))]]); b.fillRect(0, 0, W, H)
+    starsTo(b, c, 160, 0.4)
+    const [cone, k] = layer()
+    k.beginPath(); k.moveTo(px - W * 0.36, H)
+    k.quadraticCurveTo(px - W * 0.12, H * 0.66, px - 62, py)
+    k.lineTo(px - 20, py + 16); k.lineTo(px + 18, py + 6); k.lineTo(px + 66, py - 4)
+    k.quadraticCurveTo(px + W * 0.13, H * 0.66, px + W * 0.37, H); k.closePath()
+    k.fillStyle = vgrad(k, py, H, [[0, rgba(mix(c.d, c.m, 0.35))], [1, rgba(mix(c.d, BLK, 0.55))]]); k.fill()
+    const streams = [-1.4, -0.3, 0.5, 1.5].map(dir => {
+      const pts: [number, number][] = [[px + dir * 30, py + 10]]
+      for (let i = 1; i <= 9; i++) pts.push([px + dir * (30 + i * i * 4) + (c.R() - 0.5) * 36, py + 10 + i * (26 + c.R() * 12)])
+      return pts
+    })
+    const hills = [0, 1].map(l => {
+      const [cv, x] = layer()
+      fillRidge(x, ridge(c, W, H * (0.86 + l * 0.08), H * (0.12 - l * 0.03), 2 + l, 1), rgba(mix(c.d, BLK, 0.45 + l * 0.25)))
+      return cv
+    })
+    const smoke = Array.from({ length: 16 }, (_, i) => ({ at: i / 16, side: c.R() - 0.5, r: 40 + c.R() * 50 }))
+    const sparks = Array.from({ length: 60 }, () => ({ at: c.R(), side: c.R() - 0.5, speed: 0.08 + c.R() * 0.14, s: 1 + c.R() * 2.5 }))
+    const hot = mix(c.ac, WHT, 0.35)
+    return (x, t) => {
+      x.drawImage(bg, 0, 0)
+      const pulse = 0.8 + 0.2 * Math.sin(t * 0.9)
+      glow(x, px, py, H * 0.55, c.gl, 0.5 * pulse)
+      for (const p of smoke) {
+        const u = (p.at + t * 0.025) % 1
+        glow(x, px + p.side * 60 + u * u * W * 0.22, py - u * H * 0.42, p.r + u * 170, mix(c.d, c.gl, 0.45 * (1 - u)), 0.5 * (1 - u))
+      }
+      x.drawImage(cone, 0, 0)
+      x.lineCap = 'round'; x.lineJoin = 'round'
+      streams.forEach((pts, i) => {
+        const line = () => { x.beginPath(); pts.forEach(([a, y], j) => (j ? x.lineTo(a, y) : x.moveTo(a, y))); x.stroke() }
+        x.setLineDash([]); x.strokeStyle = rgba(c.gl, 0.3 * pulse); x.lineWidth = 16; line()
+        x.strokeStyle = rgba(c.ac, 0.75); x.lineWidth = 4; line()
+        x.setLineDash([22, 46]); x.lineDashOffset = -t * (18 + i * 5); x.strokeStyle = rgba(hot, 0.9); x.lineWidth = 5; line()
+      })
+      x.setLineDash([]); x.lineDashOffset = 0
+      glow(x, px, py + 8, 110, hot, 0.85 * pulse)
+      for (const p of sparks) {
+        const u = (p.at + t * p.speed) % 1
+        x.fillStyle = rgba(hot, 1 - u); x.fillRect(px + p.side * (40 + u * 420), py - Math.sin(u * 2.4) * H * 0.2 * (0.5 + Math.abs(p.side)), p.s, p.s)
+      }
+      for (const cv of hills) x.drawImage(cv, 0, 0)
+    }
+  },
 }
 SCENES.blocks = SCENES.peaks
 

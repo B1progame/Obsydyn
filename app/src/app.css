@@ -115,8 +115,8 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: ro
 [data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
 
 /* focus sheen, like the mockup */
-.card:focus::after, .cd:focus::after, .cover:focus::after, .app:focus::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 50%, transparent 68%); transform: translateX(-100%); animation: sheen 0.9s ease forwards; }
-@keyframes sheen { to { transform: translateX(100%); } }
+.card:focus::after, .cd:focus::after, .cover:focus::after, .app:focus::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 50%, transparent 68%); /* only the light moves: the rim of .glass::after must not travel along */ box-shadow: none !important; border-radius: 0; transform: translateX(-100%); animation: sheen 0.9s ease forwards; }
+@keyframes sheen { 90% { opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
 
 /* ================= liquid glass ================= */
 .glass, .btn:not(.primary), .chip, .srow, .tile2, .tile.home, .tab-capsule, .tile-cc {

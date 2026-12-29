@@ -39,6 +39,8 @@ getrandom = "0.2"
 mdns-sd = { version = "0.23", default-features = false }
 num-bigint = "0.5"
 sha2 = "0.11"
+# git's checksum of the wallpapers from GitHub, and the RFC 5054 test vector
+sha1 = "0.10"
 hkdf = "0.13"
 chacha20poly1305 = "0.11"
 ed25519-dalek = "3"
@@ -72,6 +74,4 @@ windows-collections = "0.3"
 adblock = { version = "0.13", default-features = false, features = ["content-blocking"] } # tests the Linux rules on Windows too
 x11rb = "0.13" # type-checks and tests gamebar_linux.rs on Windows too
 tempfile.workspace = true
-# only for the RFC 5054 test vector, which uses SHA-1
-sha1 = "0.10"
 rqrr = "0.11.0"

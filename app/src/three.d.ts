@@ -136,3 +136,14 @@ declare module 'three/addons/*' {
   export const toCreasedNormals: any
   export const mergeGeometries: any
 }
+// pad3d
+declare module 'three' {
+  export const BufferAttribute: any
+  export type BufferAttribute = any
+  export const MeshPhysicalMaterial: any
+  export type MeshPhysicalMaterial = any
+  export const NeutralToneMapping: any
+  export type NeutralToneMapping = any
+  export const Vector2: any
+  export type Vector2 = any
+}

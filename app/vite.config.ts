@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 // @ts-ignore plain JavaScript, shared with tools/texts.js
 import translate from './tools/translate.js'
+// @ts-ignore plain JavaScript
+import landPlayer from './tools/landplayer.js'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 
 // WebKitGTK older than 2.46 only knows the prefixed backdrop-filter, and some rules here are written without it.
@@ -19,7 +21,7 @@ function webkitBackdrop() {
 }
 
 export default defineConfig({
-  plugins: [translate(), svelte(), webkitBackdrop()],
+  plugins: [translate(), landPlayer(), svelte(), webkitBackdrop()],
   define: { __APP_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   clearScreen: false,
   server: { port: 5173, strictPort: true },

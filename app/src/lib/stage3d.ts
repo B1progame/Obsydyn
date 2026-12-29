@@ -1,5 +1,5 @@
-// The 3D stage behind Device3D.svelte: our own models (app/tools/models, built with Blender) moving with the
-// player's input, and for the wake-up page the little cubes that build them and fly on to the screen.
+// The 3D stage behind Device3D.svelte: our own models (the controllers made in code in pad3d/, the rest in
+// app/tools/models with Blender) moving with the player's input, and for the wake-up page the little cubes that build them and fly on to the screen.
 // Draws only when something moves; dispose() gives the graphics context back.
 import TRAVEL from './travel.json'
 import {
@@ -12,6 +12,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { keyLegends } from './keylegends'
+import { buildPad, type PadKind } from './pad3d/pads'
+import { shadowOf, studio } from './pad3d/studio'
 
 export type Kind = 'ps' | 'xbox' | 'switch' | 'keyboard' | 'mouse'
 export type StageItem = {
@@ -48,7 +50,7 @@ export type Stage = {
   stats(): { frames: number; calls: number; triangles: number }
 }
 
-const FILES: Record<Kind, string> = { ps: 'pad-ps', xbox: 'pad-xbox', switch: 'pad-switch', keyboard: 'keyboard', mouse: 'mouse' }
+const isPad = (k: Kind): k is PadKind => k === 'ps' || k === 'xbox' || k === 'switch'
 /** how large each model stands in the row (the keyboard is three controllers wide) */
 const SIZE: Record<Kind, number> = { ps: 1, xbox: 1.02, switch: 1.02, keyboard: 0.52, mouse: 1.25 }
 
@@ -146,31 +148,38 @@ function shadowTexture() {
 
 export async function createStage(canvas: HTMLCanvasElement, o: StageOpts): Promise<Stage> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  // controllers alone get their own studio and a little more light
+  const padsOnly = o.items.every(i => isPad(i.kind))
+  // a controller's long light edge against the dark shows steps at one sample per pixel: drawn finer
+  renderer.setPixelRatio(padsOnly ? 1.5 : Math.min(window.devicePixelRatio || 1, 1.5))
   renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = 0.86
+  renderer.toneMappingExposure = padsOnly ? 1.08 : 0.86
   renderer.outputColorSpace = SRGBColorSpace
   const scene = new Scene()
   const camera = new PerspectiveCamera(24, 2, 0.5, 200)
   const accent = new Color(o.accent)
   // pressed parts: the accent, a shade deeper, so that it reads on white plastic too
-  const hot = accent.clone().offsetHSL(0, 0.25, -0.16)
+  const hot = o.items.every(i => isPad(i.kind)) ? accent.clone().offsetHSL(0, 0.05, -0.04) : accent.clone().offsetHSL(0, 0.25, -0.16)
   const white = new Color('#ffffff')
   const textures: Texture[] = []
 
   // a small generated studio: soft boxes to reflect, one key light, the accent colour from behind
-  const pmrem = new PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-  const env = pmrem.fromScene(room, 0.04)
+  let env: any
+  if (padsOnly) env = studio(renderer)
+  else {
+    const pmrem = new PMREMGenerator(renderer)
+    const room = new RoomEnvironment()
+    env = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    pmrem.dispose()
+  }
   scene.environment = env.texture
-  scene.environmentIntensity = 0.42
-  room.dispose()
-  pmrem.dispose()
-  const key = new DirectionalLight(0xffffff, 1.5)
+  scene.environmentIntensity = padsOnly ? 0.8 : 0.42
+  const key = new DirectionalLight(0xffffff, padsOnly ? 1.1 : 1.5)
   key.position.set(-3, 6, 4)
-  const rimL = new DirectionalLight(accent, 1.8)
+  const rimL = new DirectionalLight(accent, padsOnly ? 0.65 : 1.8)
   rimL.position.set(-5, 2, -4)
-  const rimR = new DirectionalLight(accent, 1.4)
+  const rimR = new DirectionalLight(accent, padsOnly ? 0.5 : 1.4)
   rimR.position.set(6, 1, -3)
   scene.add(key, rimL, rimR)
 
@@ -178,7 +187,7 @@ export async function createStage(canvas: HTMLCanvasElement, o: StageOpts): Prom
   let monitor: Object3D | null = null, screenTex: CanvasTexture | null = null, screenCtx: CanvasRenderingContext2D | null = null
   const fail = () => { env.dispose(); renderer.dispose(); renderer.forceContextLoss() }
   try {
-    rigs = await Promise.all(o.items.map(async it => rig(it, await model(FILES[it.kind]), hot)))
+    rigs = await Promise.all(o.items.map(async it => rig(it, isPad(it.kind) ? buildPad(it.kind) : await model(it.kind), hot)))
     if (o.view === 'scene') monitor = await model('monitor')
   } catch (e) { fail(); throw e }
 
@@ -198,7 +207,12 @@ export async function createStage(canvas: HTMLCanvasElement, o: StageOpts): Prom
     x += w + 0.3
     stageGroup.add(r.root)
     r.turn.rotation.x = tiltToViewer
-    const sh = new Mesh(flat, new MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: o.view === 'scene' ? 0.9 : 0.6 }))
+    // a controller's spot has its own shape
+    const outline = o.view === 'test' ? r.model.userData.outline : null
+    textures.push(...(r.model.userData.textures ?? []))
+    let map = shadow
+    if (outline) textures.push(map = shadowOf(outline, r.size.x * 1.25, r.size.z * 1.15))
+    const sh = new Mesh(flat, new MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: outline ? 1 : o.view === 'scene' ? 0.9 : 0.6 }))
     sh.rotation.x = -Math.PI / 2
     sh.scale.set(w * 1.25, r.size.z * k * 1.15, 1)
     sh.position.set(r.root.position.x, -(r.size.z * k * Math.sin(tiltToViewer) + r.size.y * k) / 2 - 0.12, r.root.position.z)
@@ -491,11 +505,11 @@ export async function createStage(canvas: HTMLCanvasElement, o: StageOpts): Prom
     const tv = Math.tan((edge.fov * Math.PI) / 360)
     const dist = Math.max((s.x * 0.52) / (tv * edge.aspect), (s.y * 0.6) / tv) + s.z / 2
     edge.up.set(0, -1, 0)
-    edge.position.set(c.x, c.y + dist * 0.16, c.z - dist)
+    edge.position.set(c.x, c.y + dist * (pad.model.userData.outline ? -0.14 : 0.16), c.z - dist)
     edge.lookAt(c)
     edge.updateProjectionMatrix()
     edge.layers.set(1)
-    for (const n of rear) (pad.parts.get(n)?.o ?? pad.model.getObjectByName(n))?.traverse((c: any) => c.layers.enable(1))
+    pad.model.traverse((c: any) => { if (!pad.touch.includes(c)) c.layers.enable(1) })
     for (const l of [key, rimL, rimR]) l.layers.enable(1)
   }
   function frame() {

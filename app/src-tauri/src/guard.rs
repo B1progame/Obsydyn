@@ -205,6 +205,29 @@ pub fn db_restore(db: &Path, backup: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Before the first start of another app version opens the database, one copy of it is put into `db-copies` in the
+/// data folder; the last two are kept. This also covers updates whose old version made no copy itself.
+pub fn keep_version_copy(dir: &Path, version: &str) -> Result<(), String> {
+    let marker = dir.join("db-version.txt");
+    if std::fs::read_to_string(&marker).is_ok_and(|v| v.trim() == version) { return Ok(()) }
+    let db = dir.join("obsydyn.db");
+    if db.is_file() {
+        let copies = dir.join("db-copies");
+        std::fs::create_dir_all(&copies).map_err(|e| e.to_string())?;
+        let to = copies.join(format!("before-{version}.db"));
+        db_copy(&db, &to)?;
+        let mut old: Vec<_> = std::fs::read_dir(&copies).map_err(|e| e.to_string())?.flatten().map(|f| f.path())
+            .filter(|p| *p != to && p.file_name().is_some_and(|n| { let n = n.to_string_lossy(); n.starts_with("before-") && n.ends_with(".db") }))
+            .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p))).collect();
+        old.sort();
+        // the new one and the newest earlier one stay
+        old.pop();
+        for (_, p) in old { let _ = std::fs::remove_file(p); }
+    }
+    // written last: a failed copy is tried again at the next start
+    std::fs::write(&marker, version).map_err(|e| e.to_string())
+}
+
 /// An installer is about to run: the database is copied and the update noted, so a way back exists.
 pub fn before_update(file: &Path) {
     let Some(to) = file.file_name().and_then(|n| crate::update::version_in_name(&n.to_string_lossy())) else { return };
@@ -415,6 +438,23 @@ fn tell(text: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_new_version_keeps_one_copy_of_the_database_and_only_the_last_two() {
+        let t = tempfile::tempdir().unwrap();
+        let (dir, copies) = (t.path(), t.path().join("db-copies"));
+        let names = || { let mut v: Vec<String> = std::fs::read_dir(&copies).map(|d| d.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default(); v.sort(); v };
+        keep_version_copy(dir, "1").unwrap();
+        assert!(names().is_empty(), "nothing to copy on a fresh install");
+        rusqlite::Connection::open(dir.join("obsydyn.db")).unwrap().execute_batch("CREATE TABLE t(a)").unwrap();
+        keep_version_copy(dir, "1").unwrap();
+        assert!(names().is_empty(), "not on every start");
+        for v in ["2", "2", "3", "4"] {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            keep_version_copy(dir, v).unwrap();
+        }
+        assert_eq!(names(), ["before-3.db", "before-4.db"]);
+    }
+
     use super::*;
 
     fn watched(prev: &str, at: i64) -> State { State { previous: prev.into(), updated_at: at, ..Default::default() } }

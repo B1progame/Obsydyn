@@ -133,6 +133,7 @@ mod cleanup;
 mod clipedit;
 mod compat;
 mod pictures;
+mod wallnet;
 mod screenwatch;
 mod proton;
 mod umu;
@@ -1954,7 +1955,9 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
         if let Some(d) = nosteam::get(k) {
             // the program is gone and nothing from its folder ever showed up
             done = done || r.handle.gone_early();
-            if done && nosteam::hold(k, r.handle.elapsed().as_secs(), steamacc::steam_running, r.handle.quit_was_asked()) {
+            // a crash is not a request for Steam: nothing is waited for or repeated
+            if done && r.handle.crashed() { nosteam::take(k); }
+            else if done && nosteam::hold(k, r.handle.elapsed().as_secs(), steamacc::steam_running, r.handle.quit_was_asked()) {
                 done = false;
                 held.insert(k.clone());
             } else if !done && d.ended.is_some() {
@@ -2225,6 +2228,21 @@ X-GNOME-Autostart-enabled=true
     }
     Ok(())
 }
+
+/// Uninstalling removes the start entry but keeps the settings: when the switch is on and the entry is gone, it is
+/// set again. An entry that is there is left alone, and nothing is switched on for someone who had it off.
+fn repair_autostart(store: &Store) {
+    #[cfg(windows)]
+    let present = obsydyn_core::host::command("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "Obsydyn"]).output().map(|o| o.status.success());
+    #[cfg(not(windows))]
+    let present = std::env::var("HOME").map(|h| std::path::Path::new(&h).join(".config/autostart/obsydyn.desktop").exists());
+    // unknown (the question failed) counts as present
+    if autostart_missing(store.get_setting(None, "autostart").ok().flatten().as_deref(), present.unwrap_or(true)) {
+        if let Err(e) = set_autostart(true) { eprintln!("start with the system not set again: {e}") }
+    }
+}
+
+fn autostart_missing(setting: Option<&str>, present: bool) -> bool { setting == Some("true") && !present }
 
 mod free;
 pub mod recorder;
@@ -2604,6 +2622,7 @@ pub fn run() {
             // a restore chosen in Settings is put in place before the database is opened
             match backup::apply_pending(&dir, &backup::stamp()) { Ok(true) => eprintln!("backup restored"), Ok(false) => {} Err(e) => eprintln!("backup not restored: {e}") }
             hangdiag::phase("setup: database open");
+            if let Err(e) = guard::keep_version_copy(&dir, update::VERSION) { eprintln!("database copy before this version: {e}") }
             let store = Store::open(&dir.join("obsydyn.db"))?;
             hangdiag::phase("setup: database merge");
             // sittings of one game less than two minutes apart are one play (idempotent, a few rows at most)
@@ -2637,6 +2656,7 @@ pub fn run() {
                         let a = &mut *a;
                         let _ = a.track.adopt(&a.store, obsydyn_core::store::unix_now());
                         recorder::ensure(&a.store);
+                        repair_autostart(&a.store);
                     }
                 });
             }
@@ -2667,7 +2687,7 @@ pub fn run() {
             managex::manage_children, managex::manage_open, managex::manage_ask, managex::manage_change, managex::manage_end, managex::manage_mine, managex::manage_info_seen, timeup::web_allowed,
             callx::call_api, enginex::engine_available, enginex::engine_send, enginex::engine_stop, callx::call_state, callnote::call_notify, callnote::call_unnotify, callx::call_me, socialx::chat_social, onlinex::online_typing, chatx::chat_send, chatx::chat_delete, chatx::chat_trust, chatx::chat_trust_mark, chatx::chat_peers, chatx::chat_signal, chatx::chat_stun, chatx::chat_store_get, chatx::chat_store_put, chatx::chat_store_del, chatx::chat_store_keys, chatx::chat_store_clear, chatx::chat_pick, chatx::chat_gallery, chatx::chat_source_read, onlinex::online_state, onlinex::online_server_get, onlinex::online_server_set, onlinex::online_server_check, onlinex::online_connect, onlinex::online_link_start, onlinex::online_link_poll, onlinex::online_link_cancel, onlinex::lite::online_lite_find, onlinex::lite::online_lite_later, onlinex::lite::online_lite_start, onlinex::lite::online_lite_approve, onlinex::online_approve, onlinex::online_chat_allow, onlinex::online_unlink, onlinex::online_refresh, onlinex::online_request, onlinex::online_respond, onlinex::online_remove, onlinex::online_history, onlinex::online_send, onlinex::online_read, onlinex::online_safety, onlinex::online_open, onlinex::online_sharing_set, onlinex::online_trophies_publish, wrapx::online_wrapped_publish, onlinex::online_friend_trophies, onlinex::online_mute, onlinex::online_block, handx::online_transfer, handx::online_transfer_ask, handx::online_transfer_cancel, handx::online_transfer_answer, handx::online_transfer_done,
             savex::saves_left, savex::saves_left_remove, savex::savex_info, savex::savex_overview, savex::savex_backup, savex::savex_restore, savex::savex_delete, savex::savex_prune, savex::savex_facts, savex::cloudsave_info, savex::cloudsave_set_dir, savex::cloudsave_sync, savex::cloudsave_previous,
-            clipedit::clip_trim_missing, clipedit::clip_library, clipedit::clip_trim, clipedit::clip_send, clipedit::clip_send_state, clipedit::clip_send_stop, cleanup::cleanup_uninstall, compat::pc_specs, compat::store_requirements, pictures::pictures_list, pictures::pictures_image,
+            clipedit::clip_trim_missing, clipedit::clip_library, clipedit::clip_trim, clipedit::clip_send, clipedit::clip_send_state, clipedit::clip_send_stop, cleanup::cleanup_uninstall, compat::pc_specs, compat::store_requirements, pictures::pictures_list, pictures::pictures_image, wallnet::wallnet_list, wallnet::wallnet_look, wallnet::wallnet_image, wallnet::wallnet_code,
             appsx::apps_list, appsx::apps_icon, appsx::apps_launch, appsx::apps_hide, appsx::apps_time, appsx::apps_time_clear, appsx::desktop_caps, familyx::pin_check, familyx::accounts_get, familyx::profile_sign_in, familyx::profile_lock, familyx::parent_ask, familyx::parent_check, familyx::delete_ask, livingroom::cec_info, livingroom::cec_test, livingroom::say, livingroom::stream_state, livingroom::stream_start, livingroom::guest_end, wakers::wakers_list, wakers::wakers_choose, wakers::waker_set, wakers::waker_press, wakers::waker_last, boottimes::boot_times, sysctl::sunshine_found, backup::backup_state, backup::backup_now, backup::backup_notice, backup::backup_restore, backup::backup_drives, backup::backup_use_drive, backup::backup_remember, backup::backup_plug, backup::backup_preview, familyx::pin_set, familyx::pin_forgot, familyx::family_set, familyx::family_status, familyx::family_extra, familyx::family_bed_skip, parentrep::family_overview, parentrep::sessions_list, parentrep::session_delete, parentrep::compare_get, parentrep::compare_set, familyx::family_report, familyx::age_ratings, familyx::age_fill, familyx::age_allow, kidtime::kt_state, kidtime::kt_create, kidtime::kt_revoke, kidtime::kt_redeem, kidtime::kt_unlock, kidtime::kt_lock, kidtime::kt_wake_info, kidtime::kt_wake_target, kidtime::kt_wake_send, kidtime::kt_open_devmgr, phone::phone_field, phone::phone_games, check_update_channel, update_notes_since, update_rollback_info, update_rollback, perf::perf_info, perf::perf_set_hdr, perf::perf_overlay, perf::perf_open_vrr, perf::preset_apply, storm::storage_overview, storm::storage_scan, storm::storage_cancel, storm::storage_open, storm::storage_move, storm::saves_folder, storm::saves_list, spielerspiel::players_info, spielerspiel::players_later, spielerspiel::players_adopt, spielerspiel::players_restore, sprachename::sn_detect, ingame::ingame_profiles, ingame::ingame_pick, konten_daten::account_data, konten_daten::account_owner_set, sprachename::sn_files, sprachename::sn_keys, sprachename::sn_confirm, sprachename::sn_clear, sprachename::sn_reset, storm::saves_backup, storm::saves_restore, voice::voice_match, dictate::dictate_state, dictate::dictate_listen, dictate::dictate_level, dictate::dictate_stop, dictate::dictate_cancel, capture_moment, moment_image, save_wrapped, capture_saved_note, art_data, onlinepics::game_picture, share_capture, list_clips, clip_status, clip_start, clip_stop, clip_save, phone_start, phone_profiles, phone_set_active, phone_reply, phone_seats, phone_kick,
             identx::ident_guess, identx::ident_info, identx::ident_apply, identx::ident_reset, identx::ident_search, identx::sgdb_art_id, identx::web_images, identx::art_fetch_any, identx::folder_report, identx::folder_decide,
             api_get, api_set, api_new_token, api_ha_config, api_current, qr_for, homekit::homekit_state, homekit::homekit_set_enabled, homekit::homekit_set, homekit::homekit_set_games, homekit::homekit_pairing, homekit::homekit_unpair, homekit::homekit_regenerate, cloud::cloud_status, bootstrap, scan, add_profile, delete_profile, keep_guest, purge_guests, pics::pics_open, pics::pics_close, pics::pics_list, pics::pics_image, pics::pics_delete, pics::pics_add_files, calibos::calib_info, calibos::calib_apply, calibos::calib_keep, calibos::calib_suspend, calibos::calib_resume, calibos::calib_remove, settings_get, settings_set, launch,

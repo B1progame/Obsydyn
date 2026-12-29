@@ -2,17 +2,18 @@
 import { api } from './api'
 import { app, byId, gs, pid, pv, setG, setP, toast } from './state.svelte'
 import type { Game } from './types'
+import { keep, release, type Kept } from './volmem'
 
 /** A notice over the running game, in the same small card as a trophy. */
 export const notice = (name: string, desc = '') => api.trophyPop({ name, desc, icon: '', tier: 'notice', game: '' }).catch(() => {})
 
 // ---- volume per game: the volume when the game closed is used next time; the old one comes back after ----
-let before: number | null = null
+const kept: Kept[] = []
 export async function volumeStart(g: Game) {
   if (!app.native || !gs('game_volume', 'true').startsWith('t')) return
   try {
     const a = await api.audioInfo()
-    before = a.volume
+    keep(kept, g.id, a.volume, app.running.map(r => r.game))
     const v = parseFloat(gs('vol:' + g.id, ''))
     if (!isNaN(v) && a.volume !== null && Math.abs(v - a.volume) > 0.01) await api.setVolume(v)
   } catch {}
@@ -21,8 +22,10 @@ export async function volumeEnd(id: string) {
   if (!app.native || !gs('game_volume', 'true').startsWith('t')) return
   try {
     const a = await api.audioInfo()
-    if (a.volume !== null) await setG('vol:' + id, a.volume.toFixed(2))
-    if (before !== null && !app.running.length) { await api.setVolume(before); before = null }
+    const { own, back } = release(kept, id)
+    // with a newer game still running the volume is that game's: it is not saved for this one
+    if (own && a.volume !== null) await setG('vol:' + id, a.volume.toFixed(2))
+    if (back !== null) await api.setVolume(back)
   } catch {}
 }
 
