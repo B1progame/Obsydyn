@@ -3,6 +3,8 @@
   "productName": "Obsydyn Lite",
   "version": "0.2.0-beta.28",
   "description": "Your Obsydyn server: chat, calls and screen sharing",
+  "homepage": "https://b1progame.github.io/Obsydyn/",
+  "repository": "github:B1progame/Obsydyn",
   "author": {
     "name": "Obsydyn",
     "email": "noreply@example.invalid"

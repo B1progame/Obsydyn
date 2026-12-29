@@ -11,12 +11,20 @@ on:
       tag:
         description: 'Existing tag to build, for example v0.2.0-beta.2'
         required: true
+      only_lite_linux:
+        description: 'Build only Obsydyn Lite for Linux'
+        type: boolean
+        default: false
+      lite_ref:
+        description: 'Take Lite for Linux from this branch or commit (empty: the tag)'
+        required: false
 
 permissions:
   contents: write
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  LITE_REF: ${{ github.event.inputs.lite_ref || github.event.inputs.tag || github.ref_name }}
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -35,6 +43,7 @@ jobs:
 
   windows:
     needs: release
+    if: github.event.inputs.only_lite_linux != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +88,7 @@ jobs:
 
   linux:
     needs: release
+    if: github.event.inputs.only_lite_linux != 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -146,7 +156,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ env.TAG }}' }
+        with: { ref: '${{ env.LITE_REF }}' }
       - run: sudo apt-get update && sudo apt-get install -y rpm
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: lite/electron/package-lock.json }
@@ -172,7 +182,7 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ env.TAG }}' }
+        with: { ref: '${{ env.LITE_REF }}' }
       - uses: actions/download-artifact@v4
         with: { name: lite-unpacked }
       - run: mkdir -p lite/flatpak/app && tar -xf lite-unpacked.tar -C lite/flatpak/app
@@ -184,7 +194,7 @@ jobs:
           upload-artifact: false
       - name: Attach to the release
         run: |
-          (command -v gh >/dev/null) || dnf install -y gh
+          (command -v gh >/dev/null) || (dnf install -y gh || (curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar -xz && cp gh_*/bin/gh /usr/local/bin/))
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # not ".flatpak": the release holds exactly one of those, the full program's
           f="Obsydyn-Lite_${TAG#v}_x86_64.lite-flatpak"; mv Obsydyn-Lite.flatpak "$f"
