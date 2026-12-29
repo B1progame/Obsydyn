@@ -1,0 +1,52 @@
+# Builds the Flatpak from a released .deb with the runtime in the manifest (or another one), starts it and keeps a
+# picture. Nothing is published. Started by hand, before the runtime in packaging/flatpak/dev.obsydyn.app.yml changes.
+name: Flatpak try
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release whose .deb is used', required: true }
+      runtime: { description: 'GNOME runtime', required: true, default: '50' }
+      base: { description: 'Electron base app', required: true, default: '25.08' }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-${{ inputs.runtime }}
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the package and set the runtime
+        env: { TAG: '${{ inputs.tag }}', RT: '${{ inputs.runtime }}', BASE: '${{ inputs.base }}' }
+        run: |
+          v="${TAG#v}"
+          curl -fsSL -o packaging/flatpak/obsydyn.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Obsydyn_${v}_amd64.deb"
+          sed -i -e "s/^runtime-version: .*/runtime-version: '$RT'/" -e "s/^base-version: .*/base-version: '$BASE'/" packaging/flatpak/dev.obsydyn.app.yml
+          head -12 packaging/flatpak/dev.obsydyn.app.yml
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with: { bundle: try.flatpak, manifest-path: packaging/flatpak/dev.obsydyn.app.yml, cache: false, upload-artifact: false }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'try-${{ inputs.runtime }}', path: try.flatpak, retention-days: 3 }
+  start:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: 'try-${{ inputs.runtime }}' }
+      - run: sudo apt-get update && sudo apt-get install -y flatpak xvfb dbus-x11 imagemagick x11-utils
+      - run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive try.flatpak
+      - name: Libraries and engine version
+        run: |
+          flatpak run --command=sh dev.obsydyn.app -c 'ldd /app/bin/obsydyn-app | grep "not found" || echo "all libraries found"; ls /usr/lib/x86_64-linux-gnu/libwebkit2gtk-4.1.so.0.*; ls /app/bin/zypak-wrapper'
+      - name: Start it
+        run: |
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2
+          export DISPLAY=:9
+          dbus-run-session -- sh -c 'flatpak run dev.obsydyn.app > app.log 2>&1 & sleep 35; import -window root shot.png; flatpak ps; flatpak kill dev.obsydyn.app' || true
+          tail -30 app.log; identify -verbose shot.png | grep -E "Geometry|Colors|mean" | head -5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shot-${{ inputs.runtime }}', path: "shot.png\napp.log", retention-days: 3 }
