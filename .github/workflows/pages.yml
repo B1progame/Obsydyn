@@ -39,8 +39,8 @@ env:
 
 jobs:
   deploy:
-    # a failed release has nothing to publish
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # also after a release run in which one part failed: the newest release that has a bundle is published
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -246,6 +246,30 @@ jobs:
           flatpak remote-ls --user test-obsydyn --app | grep "$APP_ID"
           flatpak install --user -y --no-deps test-obsydyn "$APP_ID//master"
           flatpak info --user "$APP_ID"
+
+      # the same commands as flatpak_update() in app/src-tauri/src/update.rs
+      - name: A copy installed from the downloaded file finds its way to the repository
+        if: steps.rel.outputs.found == 'true'
+        continue-on-error: true
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          ls bundle/*.flatpak 2>/dev/null || gh release download "$TAG" --pattern '*.flatpak' --dir bundle
+          flatpak uninstall --user -y "$APP_ID"
+          flatpak install --user -y --no-deps bundle/*.flatpak
+          origin=$(flatpak info --user --show-origin "$APP_ID"); echo "origin from the file: $origin"
+          if flatpak remote-info --user --show-commit "$origin" "$APP_ID"; then echo "::warning::a copy from the file has a source after all"; fi
+          flatpak remote-add --user --if-not-exists --gpg-import="$RUNNER_TEMP/obsydyn-repo.gpg" obsydyn "file://$PWD/out/repo"
+          flatpak install --user -y --noninteractive --no-deps --reinstall obsydyn "$APP_ID"
+          test "$(flatpak info --user --show-origin "$APP_ID")" = obsydyn
+          test "$(flatpak info --user --show-commit "$APP_ID")" = "$(flatpak remote-info --user --show-commit obsydyn "$APP_ID")"
+          echo "It now updates from the repository."
+          # the one line the guide gives people who have such a copy
+          flatpak uninstall --user -y "$APP_ID" && flatpak remote-delete --user --force obsydyn
+          flatpak install --user -y --no-deps bundle/*.flatpak
+          flatpak install --user -y --noninteractive --no-deps --reinstall "$SITE_URL/obsydyn.flatpakref"
+          test "$(flatpak info --user --show-origin "$APP_ID")" = obsydyn
+          echo "The guide's line works."
 
       # ---------------------------------------------------------------- deploy
       - uses: actions/configure-pages@v5
