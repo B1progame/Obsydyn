@@ -95,13 +95,14 @@ pub fn own_script(front: bool, above: bool) -> String {
 }
 
 /// Gives the keyboard and controller focus to one window; without an `id` to the topmost fullscreen window that is not
-/// Obsydyn's (a game that lost it to one of Obsydyn's own small windows).
+/// Obsydyn's and fills the screen (a game that lost it to one of Obsydyn's own small windows).
 pub fn focus_script(id: Option<&str>) -> String {
     let pick = match id {
         Some(id) => format!("String(w.internalId)==='{}'", clean(id)),
-        None => "w.normalWindow&&w.fullScreen&&!w.minimized&&!/obsydyn/i.test(String(w.resourceClass)+String(w.desktopFileName))".into(),
+        None => "w.normalWindow&&(w.fullScreen||covers(w))&&!w.minimized&&!/obsydyn/i.test(String(w.resourceClass)+String(w.desktopFileName))".into(),
     };
-    format!("var l=workspace.stackingOrder||(workspace.windowList?workspace.windowList():workspace.clientList());\nfor(var i=l.length-1;i>=0;i--){{var w=l[i];if({pick}){{w.minimized=false;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;break;}}}}\n")
+    // many games are a frameless window of the screen's size and never "fullscreen" for KWin
+    format!("function covers(w){{try{{var a=workspace.clientArea(KWin.FullScreenArea,w);return w.width>=a.width-1&&w.height>=a.height-1;}}catch(e){{return false;}}}}\nvar l=workspace.stackingOrder||(workspace.windowList?workspace.windowList():workspace.clientList());\nfor(var i=l.length-1;i>=0;i--){{var w=l[i];if({pick}){{w.minimized=false;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;break;}}}}\n")
 }
 
 /// `busctl`'s answers: `i 80`, `as 2 "a" "b"`.
@@ -434,6 +435,15 @@ mod imp {
                 assert!(after.to_lowercase().contains("obsydyn"), "Obsydyn is in front: {after}");
             }
             // and the game gets it back, although Obsydyn is fullscreen in front
+            let pids: Vec<u32> = out("pgrep", &["-x", "xterm"]).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect();
+            let seen = windows_of(&pids);
+            for w in &seen { println!("the game's window: full {} minimized {} dialog {} {}x{}", w.full, w.minimized, w.dialog, w.w, w.h) }
+            if let Some(w) = seen.first() {
+                assert!(once(&focus_script(Some(&w.id))));
+                println!("by its id: [{}]", front());
+                assert!(own_window(true, false));
+                println!("Obsydyn again: [{}]", front());
+            }
             focus_back();
             let back = front();
             println!("back to the game: [{back}]");
