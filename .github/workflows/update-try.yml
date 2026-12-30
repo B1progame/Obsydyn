@@ -5,11 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       tag: { description: 'Older release that updates itself; empty: this branch is built', required: false, default: '' }
+      run: { description: 'Run of this workflow whose built Flatpak is used again', required: false, default: '' }
 permissions:
   contents: read
+  actions: read
 jobs:
   deb:
-    if: inputs.tag == ''
+    if: inputs.tag == '' && inputs.run == ''
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -45,17 +47,17 @@ jobs:
         with: { name: built, path: o.flatpak, retention-days: 1 }
   update:
     needs: pack
-    if: always() && (inputs.tag != '' || needs.pack.result == 'success')
+    if: always() && (inputs.tag != '' || inputs.run != '' || needs.pack.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         if: inputs.tag == ''
-        with: { name: built }
+        with: { name: built, run-id: "${{ inputs.run || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Tools
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo apt-get update -q && sudo apt-get install -yq flatpak xvfb dbus-x11 imagemagick sqlite3 openbox >/dev/null
+          sudo apt-get update -q && sudo apt-get install -yq flatpak xvfb dbus-x11 imagemagick sqlite3 openbox x11-utils >/dev/null
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           v="${{ inputs.tag }}"; v="${v#v}"
           [ -z "$v" ] || curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
@@ -77,6 +79,8 @@ jobs:
           for i in $(seq 1 40); do sleep 6; [ "$(flatpak info --user --show-commit $A)" != "$before" ] && break; [ $i = 4 ] && import -window root shot-during.png; done
           echo "installed after $((i*6)) s"; flatpak info --user $A | grep -E "Version|Commit|Origin"
           sleep 45; import -window root shot-after.png
+          echo "== processes"; ps -eo pid,ppid,stat,etimes,args | grep -E "obsydyn|bwrap|WebKit|flatpak" | grep -v grep | cut -c1-170
+          echo "== windows"; xwininfo -root -tree | grep -iE "obsydyn" | cut -c1-150
           echo "== running copies"; flatpak ps --columns=instance,application,commit
           now=$(flatpak info --user --show-commit $A); n=$(flatpak ps --columns=application | grep -c "^$A$"); r=$(flatpak ps --columns=application,commit | grep "^$A" | awk '{print $2}' | sort -u | tr '\n' ' ')
           echo "copies $n, running $r, installed $now"; tail -15 app2.log
