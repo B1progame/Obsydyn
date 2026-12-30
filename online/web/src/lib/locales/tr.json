@@ -1495,6 +1495,7 @@
  "x:Strong noise removal now also on the iPhone, as a test version": "Güçlü gürültü engelleme artık iPhone’da da var, deneme sürümü olarak",
   "x:You stay signed in for as long as you keep using Obsydyn": "Obsydyn kullandığın sürece oturumun açık kalır",
   "x:Notifications now also arrive when the window is behind another one": "Bildirimler artık pencere başka bir pencerenin arkasındayken de gelir",
+  "x:A child can now have several parents: invite a second parent under Family": "Bir çocuğun artık birden fazla ebeveyni olabilir: Aile bölümünden ikinci bir ebeveyn davet et",
   "x:Notifications on the computer work without the browser's push service while Obsydyn is open. For Brave there is a short guide": "Obsydyn açıkken bilgisayardaki bildirimler tarayıcının push hizmeti olmadan da çalışır. Brave için kısa bir rehber var",
  "family.parents": "Ebeveynler",
  "family.parents.manage": "Yönet",

@@ -1495,6 +1495,7 @@
  "x:Strong noise removal now also on the iPhone, as a test version": "Redução forte de ruído agora também no iPhone, como versão de teste",
   "x:You stay signed in for as long as you keep using Obsydyn": "Manténs a sessão iniciada enquanto usares o Obsydyn",
   "x:Notifications now also arrive when the window is behind another one": "Os avisos chegam agora também quando a janela está atrás de outra",
+  "x:A child can now have several parents: invite a second parent under Family": "Uma criança pode agora ter vários pais: convida um segundo pai ou mãe em Família",
   "x:Notifications on the computer work without the browser's push service while Obsydyn is open. For Brave there is a short guide": "No computador, os avisos funcionam sem o serviço push do navegador enquanto o Obsydyn está aberto. Para o Brave há um pequeno guia",
  "family.parents": "Pais",
  "family.parents.manage": "Gerir",
