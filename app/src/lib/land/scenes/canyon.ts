@@ -1,6 +1,6 @@
 // Evening in the red canyon: walls of layered stone, pillars and a great arch, a river far below mirroring the sky, one old juniper.
-import { BufferAttribute, BufferGeometry } from 'three'
-import { boulder, fbm, field, noise, rand, rgb, ridged, rock, smooth, type Build, type Land, type V3 } from '../kit'
+import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { boulder, box, fbm, field, noise, rand, rgb, ridged, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../kit'
 import { bark, crown, flakes, grass, grow, mist, place, spray, wood } from '../plants'
 import { arch, range } from './ocean'
 
@@ -47,8 +47,67 @@ soil=mix(soil,cG*(.6+.7*vn(vW.xz*2.6)),smoothstep(.62,.74,fb(vW.xz*.22+9.))*step
 c=mix(st,soil,flatness);
 c*=mix(.45,1.,smoothstep(.0,3.,vW.y-(${WATER.toFixed(1)})));
 c=mix(c,c*vec3(1.1,1.02,.95),${(o.pale ?? 0).toFixed(2)});
-c=lit(c,nn,vW,0.,.35);`,
+c=lit(c,nn,vW,0.,.35);
+// shadows of high clouds wandering over the rock
+vec2 cq=(vW.xz-uT*vec2(5.5,1.8))*.0085; c*=mix(1.05,.6,smoothstep(.5,.7,vn(cq)*.7+vn(cq*2.4+5.)*.3));`,
   })
+}
+
+/** Two condors wheeling on the warm air, wings held out, a few slow beats now and then. */
+function condors(l: Land) {
+  const P: number[] = [], I: number[] = []
+  const v = (x: number, y: number, z: number) => (P.push(x, y, z), P.length / 3 - 1)
+  const nose = v(0.62, 0.02, 0), top = v(0.05, 0.16, 0), tail = v(-0.55, 0, 0), bot = v(0, -0.16, 0), r = v(0, 0, 0.16), q = v(0, 0, -0.16)
+  I.push(nose, top, r, top, tail, r, tail, bot, r, bot, nose, r, nose, q, top, top, q, tail, tail, q, bot, bot, q, nose)
+  I.push(tail, v(-0.9, 0, 0.3), v(-0.9, 0, -0.3))
+  for (const s of [-1, 1]) {
+    const lead = [[0.28, 0.1], [0.34, 0.6], [0.28, 1.15], [0.2, 1.55]], back = [[-0.3, 0.1], [-0.3, 0.6], [-0.26, 1.15], [-0.18, 1.55]]
+    const at = lead.map((a, i) => [v(a[0], 0, s * a[1]), v(back[i][0], 0, s * back[i][1])])
+    for (let i = 1; i < at.length; i++) I.push(at[i - 1][0], at[i - 1][1], at[i][0], at[i][0], at[i - 1][1], at[i][1])
+    // the spread fingers at the tip
+    for (let k = 0; k < 4; k++) { const x = 0.17 - k * 0.11; I.push(v(x, 0, s * 1.52), v(x - 0.09, 0, s * 1.52), v(x - 0.06 - k * 0.07, 0, s * (2.05 - k * 0.06))) }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2))
+  g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    // the first instance circles near by, the second far off and the other way round
+    shape: `float far=float(gl_InstanceID), dir=1.-2.*far, a=dir*uT*(.24-.07*far)+far*2.6-4.4, z=abs(p.z);
+float beat=smoothstep(.86,.97,sin(uT*.27+far*2.)), lift=mix(z*.13+max(z-1.4,0.)*.3, sin(uT*5.)*z*.4, beat); p.y+=lift;
+vec3 fw=vec3(-sin(a),0.,cos(a))*dir, inward=-vec3(cos(a),0.,sin(a)), up=normalize(vec3(0.,1.,0.)+inward*.45), rt=normalize(cross(fw,up));
+p=fw*p.x+up*p.y+rt*p.z; n=up;`,
+    place: 'float R=mix(17.,30.,far); w+=vec3(cos(a)*R, sin(uT*.11+far*4.)*2., sin(a)*R); if(uT<.001) w.y=-900.;',
+    frag: 'c=mix(vec3(.012,.008,.008),vec3(.08,.04,.025),vn(vU*9.+vW.xz*2.)*.4); c+=vec3(.06,.025,.01)*max(dot(normalize(vN),uSun),0.);',
+  })
+  l.many(g, m, [new Matrix4().compose(new Vector3(-20, 9, -92), new Quaternion(), new Vector3(1.55, 1.55, 1.55)), new Matrix4().compose(new Vector3(26, 19, -170), new Quaternion(), new Vector3(1.6, 1.6, 1.6))])
+}
+
+/** One round: a raft comes down the river with its paddlers and leaves a long wake. */
+function raft(l: Land) {
+  // where it is: the same bends as the river, forty seconds of every seventy
+  const PATH = `float ph=mod(uT+5.,70.), rz=-345.+ph*4.4, rx=8.+30.*sin(rz*.0085+.6)+14.*sin(rz*.021+2.), head=atan(30.*.0085*cos(rz*.0085+.6)+14.*.021*cos(rz*.021+2.)), gone=max(step(40.,ph),step(uT,.001));
+mat3 turn=mat3(cos(head),0.,-sin(head),0.,1.,0.,sin(head),0.,cos(head));`
+  const parts: Part[] = []
+  for (const e of [-1, 1]) parts.push({ g: rod(0.55, 0.55, 5.6, 10), c: '#d96a1e', at: [e * 1.25, 0.35, 0], turn: [Math.PI / 2, 0, 0] }, { g: rod(0.55, 0.55, 2.5, 10), c: '#c95a14', at: [0, 0.4, e * 2.8], turn: [0, 0, Math.PI / 2] })
+  parts.push({ g: box(2.2, 0.2, 5.2), c: '#4a3a2c', at: [0, 0.3, 0] })
+  for (const [x, z, c] of [[-1, -1.4, '#28507a'], [1, -1.4, '#7a2c24'], [-1, 0.8, '#2f6a48'], [1, 0.8, '#d8c8a0'], [0, -2.3, '#28507a']] as const) {
+    parts.push({ g: box(0.6, 1, 0.45), c, at: [x, 1.2, z] }, { g: box(0.42, 0.42, 0.42), c: '#c08a60', at: [x, 1.92, z] })
+    if (x) parts.push({ g: box(1.7, 0.08, 0.16), c: '#2a2220', at: [x * 1.9, 0.85, z + 0.25], turn: [0, 0, -x * 0.35] })
+  }
+  l.add(solid(parts), l.mat({ colors: true, shape: PATH + ' p=turn*p*1.35; n=turn*n;', place: `w+=vec3(rx,${(WATER + 0.1).toFixed(1)}+sin(uT*2.1)*.12,rz); if(gone>.5) w.y=-900.;`, frag: 'c=lit(vC,normalize(vN),vW,.2,.4)+vC*.08;' }))
+  const wake = new PlaneGeometry(13, 46, 8, 24).rotateX(-Math.PI / 2).translate(0, 0, -21)
+  l.add(wake, l.mat({
+    blend: true,
+    shape: PATH,
+    // bent along the river, so the wake stays on the water
+    place: `float wz=rz+position.z; w=vec3(8.+30.*sin(wz*.0085+.6)+14.*sin(wz*.021+2.)+position.x, ${(WATER + 0.25).toFixed(2)}, wz); if(gone>.5) w.y=-900.;`,
+    frag: `float back=vU.y*46.; // metres behind the raft
+float x=(vU.x-.5)*13.; back=max(back-2.,0.); float arm=1.3+back*.11;
+float line=smoothstep(.75,.1,abs(abs(x)-arm))*exp(-back/22.), mid=smoothstep(1.3,.2,abs(x))*exp(-back/9.);
+float foam=vn(vec2(x*2.2,back*.9-uT*3.))*.7+vn(vec2(x*5.,back*2.6-uT*6.))*.5;
+al=clamp((line*.8+mid)*smoothstep(.25,.85,foam),0.,1.)*.85*smoothstep(46.,30.,back); c=vec3(.75,.62,.56)*(uAmb*.8+uSunC*.18);`,
+  }), undefined, { order: 3 })
 }
 
 /** A pillar left standing: its waist and ledges follow the hard and soft layers. */
@@ -135,6 +194,8 @@ const scene: Build = {
     l.many(wood(t, 0.006), bark(l, '#8a6a56', '#22130f', 1.3), [place(at, 0.5, 1.15)], { cast: true })
     crown(l, t.tips, at, 0.5, 1.15, { map: spray('needle', 4), a: '#6f8a68', b: '#0f2018', each: 10, big: 0.34, spread: 0.3, thru: 0.8 })
 
+    condors(l)
+    raft(l)
     l.shadow([0, -30, -170], 230, l.q ? 4096 : 2048)
     flakes(l, 260, { kind: 'mote', a: '#ffcf9a', box: [30, 12, 26], at: [0, 2, -12], size: 0.018, fall: -0.03, drift: 0.5, power: 1.2, blur: 0.45 })
   },

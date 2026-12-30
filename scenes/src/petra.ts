@@ -1,5 +1,5 @@
 // A city carved into walls of rose sandstone: a great columned front in one narrow fall of sunlight, lamps below, sand.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, CylinderGeometry, LatheGeometry, Matrix4, PlaneGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, CylinderGeometry, LatheGeometry, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, Vector2, Vector3 } from 'three'
 import { boulder, box, fbm, field, mix, rand, ridged, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, grass, place } from '../../app/src/lib/land/plants'
 
@@ -163,7 +163,63 @@ function things(l: Land) {
   const jar = [[0.001, 0], [0.18, 0.02], [0.34, 0.3], [0.36, 0.55], [0.22, 0.82], [0.13, 0.9], [0.18, 0.98], [0.001, 0.98]].map(([x, y]) => new Vector2(x, y))
   for (const [x, z, s] of [[-5.6, -8.6, 1], [-6.3, -9.3, 0.7], [-3.8, -9.8, 0.55], [FX - 7.4, WZ + 3.3, 1.1], [FX + 7, WZ + 3.6, 0.85], [-14.2, -20, 0.9]] as const) p.push({ g: new LatheGeometry(jar, 14), c: '#8a4a2c', at: [x, sandH(x, z) - 0.06, z], size: [s, s, s] })
   l.add(solid(p), l.mat({ colors: true, side: DoubleSide, decl: LIGHT, uniforms: lampU(), frag: 'vec3 a=vC*(.7+.6*fb(vec2(vW.x+vW.z,vW.y)*7.)); c=shine(a,n,vW,.4);' }), undefined, { cast: true })
-  l.add(solid(fire), l.mat({ colors: true, frag: 'c=vC*(2.4+.6*sin(uT*7.+vW.x*3.)+.5*vn(vW.xy*9.+vec2(0.,-uT*3.)));' }))
+  // the tips of the flames lick to and fro
+  l.add(solid(fire), l.mat({ colors: true, shape: 'float up=smoothstep(.45,1.,uv.y), ft=uT+floor(position.x*.7)*1.7; p.x+=up*(sin(ft*9.)*.035+sin(ft*5.3)*.05); p.y+=up*(vn(vec2(ft*7.,floor(position.x)))-.35)*.22;', frag: 'c=vC*(2.4+.6*sin(uT*7.+vW.x*3.)+.5*vn(vW.xy*9.+vec2(0.,-uT*3.)));' }))
+}
+
+/** One round: a flock of rock doves drops in through the gap, sweeps past the Treasury and climbs away. */
+function doves(l: Land) {
+  // body, tail and two wings in two joints; the bird looks along +x
+  const P: number[] = [0.3, 0.02, 0, 0, 0.09, 0, -0.22, 0, 0, 0, -0.09, 0, 0, 0, 0.09, 0, 0, -0.09, -0.42, 0, 0.1, -0.42, 0, -0.1]
+  const I: number[] = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 5, 1, 1, 5, 2, 2, 5, 3, 3, 5, 0, 2, 6, 7]
+  for (const s of [-1, 1]) {
+    const o = P.length / 3
+    P.push(0.13, 0.02, s * 0.06, -0.12, 0.02, s * 0.06, 0.09, 0.02, s * 0.32, -0.15, 0.02, s * 0.32, -0.13, 0.02, s * 0.62)
+    I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2))
+  g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    // a curve from high on the right, down across the front and out high on the left; half way at second 20
+    shape: `float ph=mod(uT-16.6,34.)-sd*1.3, k=clamp(ph/6.8,0.,1.), j=1.-k;
+vec3 A=vec3(17.,29.,-25.),B=vec3(7.,3.,-21.),C=vec3(-5.,7.,-19.),D=vec3(-20.,29.,-15.);
+vec3 go=A*j*j*j+B*3.*j*j*k+C*3.*j*k*k+D*k*k*k, fw=normalize((B-A)*j*j+(C-B)*2.*j*k+(D-C)*k*k);
+vec3 rt=normalize(cross(fw,vec3(0.,1.,0.))), up=cross(rt,fw);
+float z=abs(p.z), beat=uT*(17.+sd*5.)+sd*40., glide=smoothstep(.55,.9,sin(uT*1.3+sd*30.));
+p.y+=mix(sin(beat)*z*.8+sin(beat-1.1)*max(z-.3,0.)*.5,z*.22,glide);
+p=fw*p.x+up*p.y+rt*p.z; n=up;`,
+    place: 'w+=go+vec3(sin(uT*1.7+sd*20.),cos(uT*1.3+sd*33.),0.)*.3; if(ph<0.||ph>6.8) w.y=-60.;',
+    frag: 'c=mix(vec3(.012,.012,.02),vec3(.1,.095,.12),vK*vK)*(.8+.6*max(vN.y,0.));',
+  })
+  const r = rand(19), at: Matrix4[] = []
+  for (let i = 0; i < 17; i++) { const s = 1.25 + r() * 0.35; at.push(new Matrix4().compose(new Vector3((r() - 0.5) * 5.5, (r() - 0.5) * 3.4, (r() - 0.5) * 5), new Quaternion(), new Vector3(s, s, s))) }
+  l.many(g, m, at)
+}
+
+/** Sand on the move: low swirls carried over the forecourt, and now and then a thin fall of it off a ledge. */
+function blown(l: Land) {
+  const m = l.mat({
+    side: DoubleSide, blend: true, noAir: true,
+    // wide cards drift with the wind; the tall one stands still and pours
+    shape: 'float tall=step(length(m[0].xyz),length(m[1].xyz)); vH=fract(uT/17.+m[3].z*.173);',
+    place: 'w.x+=(1.-tall)*(vH-.5)*16.; vH=mix(vH,2.,tall);',
+    frag: `vec2 q=vU, h=q*2.-1.; if(vH<1.5){
+float f=fb(vec2(q.x*5.-uT*.7+vK*30.,q.y*2.4+vK*9.))*.7+fb(vec2(q.x*13.-uT*1.6,q.y*5.))*.3;
+al=smoothstep(.36,.74,f)*max(0.,1.-dot(h,h))*smoothstep(0.,.3,vH)*smoothstep(1.,.7,vH)*.55; c=vec3(.62,.33,.19)*(uAmb+uSunC*.45); }
+else { float t=mod(uT-13.,29.), down=1.-q.y; float on=smoothstep(down*1.6,down*1.6+.6,t)*smoothstep(down*1.6+9.,down*1.6+6.,t);
+float x=h.x+sin(q.y*7.+uT*.7)*.12*down; float thread=max(0.,1.-abs(x)/(.07+down*.75));
+float f=fb(vec2(x*6.,q.y*9.+uT*3.4))*.7+fb(vec2(x*14.,q.y*26.+uT*8.))*.3;
+al=thread*smoothstep(.34,.7,f)*on*smoothstep(0.,.3,q.y)*smoothstep(1.,.97,q.y)*(1.-down*.45); c=vec3(.95,.66,.42)*(uAmb*.7+uSunC*.4); }`,
+  })
+  const card = (x: number, y: number, z: number, w: number, h: number) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion(), new Vector3(w, h, 1))
+  let lip = -99
+  for (let y = 4; y <= 19; y += 0.5) lip = Math.max(lip, backZ(-8.6, y))
+  l.many(new PlaneGeometry(1, 1), m, [
+    card(-8.6, 11, lip + 0.5, 2.6, 16),
+    card(-7, 0.9, -19, 9, 1.9), card(5, 0.7, -11, 7, 1.5), card(-2, 1.2, -28, 12, 2.6), card(8, 1, -22, 9, 2), card(-4, 0.55, -5, 6, 1.1),
+  ], { order: 6 })
 }
 
 /** The shaft itself, seen in the dust. */
@@ -233,6 +289,8 @@ c=shine(b,n,vW,0.);`,
     // dry desert grass in the corners
     grass(l, 2600, { root: '#3a2414', tip: '#a8894c', dry: '#c4a468', tall: 0.55, wide: 0.014, thru: 0.5 }, { near: 4, far: 28, h: sandH, seed: 4, power: 1, ok: (x, z) => Math.abs(x) > width(z) - 4.5 && fbm(x * 0.6, z * 0.6, 3) > 0.1 })
     shaft(l)
+    blown(l)
+    doves(l)
     flakes(l, 260, { kind: 'mote', a: '#ffd8a8', box: [14, 24, 12], at: [FX + 2, 12, WZ + 8], size: 0.03, fall: 0.05, drift: 0.08, power: 1.1 })
     l.shadow([0, 9, -20], 36, 3072)
   },

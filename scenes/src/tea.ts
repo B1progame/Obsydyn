@@ -1,5 +1,5 @@
 // A tea plantation at sunrise: clipped rows that bend round the hills, mist in the hollows, a timber pavilion on a knoll.
-import { BufferAttribute, DoubleSide, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, Vector3, type BufferGeometry, type ShaderMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, Vector3, type ShaderMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, fbm, field, noise, paint, rand, rgb, rod, roof, smooth, solid, type Build, type Land, type Part } from '../../app/src/lib/land/kit'
 import { flakes, grass, mist, spray, strew } from '../../app/src/lib/land/plants'
@@ -50,7 +50,10 @@ vec3 verge=mix(vec3(.05,.075,.016),vec3(.14,.14,.045),fb(p*.6+5.))*(.6+.8*t);
 soil=mix(verge,soil,smoothstep(.1,.6,vU.y));
 c=mix(soil,leaf,bush); c*=mix(1.,.55,smoothstep(.55,1.05,d)*(1.-bush)*fade);
 vec3 nn=normalize(n+vec3(vn(p*6.)-.5,0.,vn(p*6.+9.)-.5)*1.5*bush*(1.-smoothstep(.1,.4,w)));
-c=lit(c,nn,vW,.16*bush,.35*bush);`,
+c=lit(c,nn,vW,.16*bush,.35*bush);
+// wind running over the bushes, and the shadows of clouds crossing the hills
+c*=1.+(gust(p*.8)-.5)*.5*top*bush;
+vec2 cl=(p-uT*vec2(1.7,.5))*.034+vec2(4.1,1.3); c*=mix(1.06,.74,smoothstep(.46,.72,vn(cl)*.68+vn(cl*2.3+3.)*.32));`,
   })
   const piece = (x0: number, x1: number, z0: number, z1: number, nx: number, nz: number, rise: number, sink = 0) => {
     const g = field(x0, x1, z0, z1, l.q ? nx : (nx * 0.7) | 0, l.q ? nz : (nz * 0.7) | 0, (x, z) => base(x, z) + hedge(x, z) * rise - sink)
@@ -81,7 +84,7 @@ function leafy(l: Land, seed: number, a: string, b: string, thru: number): Shade
   return l.mat({
     side: DoubleSide, cover: true, decl: 'uniform sampler2D uMap; uniform vec3 gA,gB;', uniforms: { uMap: { value: l.keep(spray('leaf', seed)) }, gA: { value: rgb(a) }, gB: { value: rgb(b) } },
     place: 'w.x+=sin(uT*.9+sd*40.)*.012*uWind; vN=normalize(mat3(m)*vec3(0.,0.,1.));',
-    frag: `vec4 t=texture2D(uMap,vU); al=clamp((t.a-.45)/(fwidth(t.a)+.001)+.5,0.,1.); if(al<.02) discard; c=mix(gB,gA,clamp(t.r+(vK-.5)*.9+vn(vW.xz*.7)-.75,0.,1.)); c=lit(c,normalize(vN),vW,${thru.toFixed(2)},0.);`,
+    frag: `vec4 t=texture2D(uMap,vU); al=clamp((t.a-.45)/(fwidth(t.a)+.001)+.5,0.,1.); if(al<.02) discard; c=mix(gB,gA,clamp(t.r+(vK-.5)*.9+vn(vW.xz*.7)-.75,0.,1.)); c=lit(c,normalize(vN),vW,${thru.toFixed(2)},0.); c*=1.+(gust(vW.xz*.8)-.5)*.45;`,
   })
 }
 
@@ -109,6 +112,51 @@ function trees(l: Land) {
   l.add(mergeGeometries(stems)!, l.mat({ frag: 'c=vec3(.075,.052,.035)*(.6+.8*vn(vec2(vW.x*22.+vW.z*22.,vW.y*6.))); c=lit(c,n,vW,0.,.7);' }), undefined, { cast: true })
   for (const g of stems) g.dispose()
   l.many(new PlaneGeometry(1, 1), leafy(l, 12, '#64802e', '#14240f', 0.95), out, { cast: true })
+}
+
+/** One round: a skein of egrets crosses the valley, then the sky is empty for half a minute. */
+function egrets(l: Land) {
+  // body, then two wings in two joints; the bird looks along +x
+  const P: number[] = [0.7, 0.06, 0, 0.1, 0.14, 0, -0.5, 0, 0, 0.04, -0.13, 0, 0, 0, 0.12, 0, 0, -0.12, -0.85, -0.04, 0]
+  const I: number[] = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 5, 1, 1, 5, 2, 2, 5, 3, 3, 5, 0, 2, 1, 6]
+  for (const s of [-1, 1]) {
+    const o = P.length / 3
+    P.push(0.22, 0.03, s * 0.08, -0.22, 0.03, s * 0.08, 0.2, 0.03, s * 0.55, -0.28, 0.03, s * 0.55, -0.16, 0.03, s * 1.18)
+    I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2))
+  g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    // flying time in seconds; the flock is half way over at second 20
+    shape: 'float ph=mod(uT-12.,40.); float beat=ph*(8.2+sd*.8)+sd*30.; float z=abs(p.z); float glide=smoothstep(.2,.7,sin(ph*.7+sd*20.)); p.y+=mix(sin(beat)*z*.55+sin(beat-1.1)*max(z-.5,0.)*.6,z*.16,glide)-sin(beat)*.04*(1.-glide);',
+    place: 'w.x-=ph*7.6-66.; w.y+=sin(ph*.55+sd*9.)*.55+ph*.07; w.z+=sin(ph*.23+sd*4.)*.8; if(ph>17.) w.y=-60.; vN=normalize(vec3(0.,.8,.5));',
+    frag: 'c=lit(vec3(.95,.93,.86),vN,vW,.35,0.)*1.15;',
+  })
+  const r = rand(41), at: Matrix4[] = []
+  // a loose slanting line, the leader in front (towards -x)
+  const L: [number, number, number][] = [[0, 0, 0], [2.6, 0.6, -1.5], [4.6, 0.2, 1.8], [5.9, 1.2, -3], [8.1, 0.9, -4.6], [9.4, 0.3, 3.4], [12.6, 1.5, -5.8]]
+  for (const [x, y, z] of L) {
+    const s = 0.95 + r() * 0.15
+    at.push(new Matrix4().compose(new Vector3(x - 4 + r() * 0.8, 16.3 + y + r() * 0.5, -30 + z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI), new Vector3(s, s, s)))
+  }
+  l.many(g, m, at, { order: 1 })
+}
+
+/** Low wisps of morning mist that creep along the valleys. */
+function creep(l: Land) {
+  const B: [number, number, number, number, number][] = [[-34, 5, -24, 24, 4.4], [26, 4.4, -34, 30, 5], [-30, 5.4, -40, 34, 5.6], [8, 5.6, -58, 40, 6.5]]
+  const m = l.mat({
+    side: DoubleSide, blend: true, noAir: true,
+    // each wisp drifts 44 units, appearing and thinning out on the way
+    shape: 'vH=fract(uT/58.+m[3].z*.137+.2);',
+    place: 'w.x+=(vH-.5)*44.;',
+    frag: `vec2 q=vU; float f=fb(vec2(q.x*3.4-uT*.05+vK*20.,q.y*2.2+vK*9.+uT*.012))*.7+fb(vec2(q.x*9.-uT*.16,q.y*5.+vK*30.))*.3;
+vec2 h=q*2.-1.; float e=max(0.,1.-dot(h,h)); al=smoothstep(.34,.74,f)*e*smoothstep(0.,.25,vH)*smoothstep(1.,.75,vH)*.85;
+vec3 d=normalize(vW-cameraPosition); c=skyBase(normalize(vec3(d.x,max(d.y,0.)+.02,d.z)))*1.06;`,
+  })
+  l.many(new PlaneGeometry(1, 1), m, B.map(([x, y, z, w, h]) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion(), new Vector3(w, h, 1))), { order: 5 })
 }
 
 /** An open timber pavilion: stone base down into the knoll, plank floor, posts, railing, tiled roof, a step to the track. */
@@ -160,6 +208,8 @@ const scene: Build = {
       { at: [-20, 3.5, -36], w: 60, h: 6, a: 0.6 }, { at: [24, 4, -46], w: 64, h: 7, a: 0.7 }, { at: [6, 5, -80], w: 120, h: 11, a: 0.8 },
       { at: [-70, 6, -130], w: 180, h: 15, a: 0.85 }, { at: [70, 6, -150], w: 190, h: 14, a: 0.8 }, { at: [0, 8, -230], w: 420, h: 24, a: 0.9 }, { at: [0, 14, -460], w: 1100, h: 44, a: 0.8 },
     ])
+    creep(l)
+    egrets(l)
     flakes(l, 160, { kind: 'mote', a: '#ffd9a0', box: [30, 8, 22], at: [2, 13, 8], size: 0.018, fall: -0.04, drift: 0.14, power: 1.1 })
     l.shadow([2, 6, -18], 44, 2048)
   },

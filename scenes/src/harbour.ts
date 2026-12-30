@@ -1,5 +1,5 @@
 // An old harbour town in the last evening sun: gabled houses on a stone quay, sailing boats, their mirror images.
-import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, PlaneGeometry, SphereGeometry, Vector3, Vector4 } from 'three'
 import { box, fbm, field, paint, rand, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { mist, place } from '../../app/src/lib/land/plants'
 import { range } from '../../app/src/lib/land/scenes/ocean'
@@ -164,6 +164,69 @@ function boat(T: { hull: Part[]; rig: Part[]; sail: Part[] }, at: V3, turn: numb
   cloth([len * 0.7, len * 0.17, 0], [mx + len * 0.08, deck + len * 0.12, 0], [mx + 0.1, deck + top * 0.86, 0], len * 0.045)
 }
 
+// every moored boat rolls and heaves on its own: x, z, heading, length of each
+const ROCK = /* glsl */`vL=w; { int k=0; float near=1e9; for(int i=0;i<8;i++){ vec2 v=w.xz-uB[i].xy; float d=dot(v,v)/(uB[i].w*uB[i].w); if(d<near){ near=d; k=i; } }
+vec4 b=uB[k]; float ph=b.x*1.7, a=sin(uT*1.25+ph)*.024+sin(uT*.73+ph*2.1)*.016; vec2 across=vec2(sin(b.z),cos(b.z)); float d=dot(w.xz-b.xy,across), up=w.y-.2;
+w.y+=d*a+sin(uT*.95+ph)*.045; w.xz-=across*up*a; }`
+/** `paint` of the kit, for things that move: the patterns stay on the wood. */
+const moored = (l: Land, boats: Vector4[], frag: string) => l.mat({
+  colors: true, side: DoubleSide, uniforms: { uB: { value: boats } }, decl: 'uniform vec4 uB[8]; varying vec3 vL;', place: ROCK, frag,
+})
+
+/** A boat under sail that crosses the harbour, one passage in 52 s, with its wake and its image in the water. */
+function passer(l: Land) {
+  const F = { hull: [] as Part[], rig: [] as Part[], sail: [] as Part[] }
+  boat(F, [0, 0.04, 0], Math.PI, 8.6, '#5c2b1f', true)
+  // the wake: two arms spreading from the stern and a churned strip, drawn on the water only (white marks them)
+  const P: number[] = [], U: number[] = []
+  const strip = (x0: number, x1: number, z0: number, z1: number, w0: number, w1: number) => {
+    for (let i = 0; i < 12; i++) {
+      const at = (t: number, side: number) => [x0 + (x1 - x0) * t, 0.04, z0 + (z1 - z0) * t + side * (w0 + (w1 - w0) * t)]
+      for (const [t, sd] of [[i, -1], [i + 1, -1], [i, 1], [i + 1, -1], [i + 1, 1], [i, 1]]) { P.push(...at(t / 12, sd)); U.push(t / 12, sd) }
+    }
+  }
+  strip(-3.6, 9, -0.2, -4.4, 0.3, 1.2); strip(-3.6, 9, 0.2, 4.4, 0.3, 1.2); strip(3.6, 18, 0, 0, 0.7, 2.2)
+  const wake = new BufferGeometry(); wake.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); wake.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2))
+  wake.setAttribute('normal', new BufferAttribute(new Float32Array(P.map((_, i) => i % 3 === 1 ? 1 : 0)), 3))
+  const g = solid([...F.hull, ...F.rig, ...F.sail, { g: wake, c: '#ffffff' }])
+  const make = (mirror: boolean) => l.mat({
+    colors: true, side: DoubleSide, blend: mirror, decl: 'varying vec3 vL;',
+    place: /* glsl */`vL=w; { float a=sin(uT*1.1)*.016+.03; w.y+=position.z*a*step(.1,position.y)+sin(uT*1.3)*.04*step(.1,position.y);
+w.x+=42.-mod(uT+51.4,52.)*1.55; w.z+=-31.; if(uT<.01) w.y=-60.;
+${mirror ? 'else if(vC.r<.95||vC.g<.95){ vec3 e=cameraPosition, b=vec3(w.x,-w.y,w.z); w=e+(b-e)*((e.y-.03)/(e.y-b.y)); w.x+=sin(w.z*2.1+uT*1.6)*.12+sin(w.z*5.3-uT*2.2)*.06; }' : ''} }`,
+    frag: `float mark=step(.95,vC.r)*step(.95,vC.g)*step(.95,vC.b);
+float g1=fb(vec2(vL.x+vL.z,vL.y*.6)*3.), seam=smoothstep(.0,.06,abs(fract(vL.y*1.1)-.5));
+c=vC*(.7+.4*g1)*(.92+.08*seam); c=lit(c,n,vW,step(.6,vC.r)*.6,.5);
+${mirror ? `c=mix(c,vC*(uAmb*.6+uSunC*.12),step(.3,vC.r)*.7); c*=.7; al=.93*(.65+.35*smoothstep(.2,.55,vn(vec2(vW.x*.8,vW.z*3.+uT*1.4))));
+if(mark>.5){ float a=vn(vec2(vL.x*1.6-uT*2.4,vL.z*3.)), b=vn(vec2(vL.x*.6+uT*.3,vL.z*1.3)); c=vec3(.62,.57,.6)*(uAmb+.3);
+al=smoothstep(.34,.68,a*.6+b*.4)*(1.-vU.x*vU.x)*smoothstep(1.,.3,abs(vU.y))*.85; }` : 'if(mark>.5) discard;'}`,
+  })
+  l.add(g, make(false))
+  l.add(g.clone(), make(true), undefined, { order: 2 })
+}
+
+/** Gulls wheeling over the water. */
+function gulls(l: Land, list: [number, number, number, number][]) {
+  const P: number[] = [], U: number[] = []
+  const tri = (a: V3, b: V3, c: V3, tip = 0) => { for (const v of [a, b, c]) { P.push(...v); U.push(Math.abs(v[0]), tip) } }
+  const W = [[0.05, -0.15, 0.12], [0.3, -0.24, 0.07], [0.62, -0.24, 0.05], [0.95, -0.1, 0.09], [1.22, 0.12, 0.16]]
+  for (const s of [-1, 1]) for (let i = 0; i < W.length - 1; i++) {
+    const [x, f, t] = W[i], [x2, f2, t2] = W[i + 1]
+    tri([s * x, 0, f], [s * x2, 0, f2], [s * x, 0, t], i > 2 ? 1 : 0); tri([s * x2, 0, f2], [s * x2, 0, t2], [s * x, 0, t], i > 2 ? 1 : 0)
+  }
+  tri([0, 0.02, -0.45], [-0.09, 0, -0.05], [0.09, 0, -0.05]); tri([0, 0.02, 0.45], [0.09, 0, -0.05], [-0.09, 0, -0.05]); tri([0, 0.11, -0.05], [0, -0.04, -0.3], [0, -0.04, 0.3])
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    shape: 'float go=smoothstep(-.2,.6,sin(uT*.5+sd*17.)), f=uT*(5.+sd*2.)+sd*30.; p.y+=(sin(f)*min(uv.x,.6)*.5+sin(f-.9)*max(uv.x-.6,0.)*.6)*go+uv.x*.12;',
+    place: `{ vec3 c0=m[3].xyz; float dir=sd>.5?1.:-1., a=uT*dir*(.16+sd*.08)+sd*40., R=5.+fract(sd*7.)*9.;
+vec2 v=normalize(vec2(-sin(a),cos(a)*.55)*dir); vec3 q=w-c0; q=vec3(-v.y*q.x-v.x*q.z, q.y, v.x*q.x-v.y*q.z);
+w=c0+q+vec3(cos(a)*R, sin(uT*.31+sd*9.)*1.3, sin(a)*R*.55); vN=vec3(0.,1.,0.); if(uT<.01) w.y=-60.; }`,
+    frag: 'c=vU.y>.5?vec3(.03):vec3(.62,.6,.58); c=lit(c,n,vW,.6,.4);',
+  })
+  l.many(g, m, list.map(([x, y, z, k]) => place([x, y, z], 0, k)))
+}
+
 const scene: Build = {
   look: {
     sun: [-0.62, 0.21, 0.55], sunCol: '#ffb273', sunPow: 2.7, disc: 0, glow: '#f0a478', glowPow: 0.3,
@@ -227,14 +290,18 @@ else{ vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n); c=vC*.2+skyBase(norm
     l.many(new SphereGeometry(1, 12, 9), leaf, trees, { cast: true })
 
     const F = { hull: [] as Part[], rig: [] as Part[], sail: [] as Part[] }
-    const moor = (x: number, off: number, len: number, col: string, sails = false, turn = 0) => boat(F, [x, 0.04, Q(x) + off], yaw(x) + turn, len, col, sails)
+    const rocks: Vector4[] = []
+    const float = (x: number, y: number, z: number, turn: number, len: number, col: string, sails: boolean) => { rocks.push(new Vector4(x, z, turn, len)); boat(F, [x, y, z], turn, len, col, sails) }
+    const moor = (x: number, off: number, len: number, col: string, sails = false, turn = 0) => float(x, 0.04, Q(x) + off, yaw(x) + turn, len, col, sails)
     moor(-13, 5, 9, '#24384a'); moor(1.5, 4.5, 8, '#6a2a22'); moor(13, 5.5, 10, '#1e3a34', false, Math.PI); moor(34, 4, 8, '#c4bcaa'); moor(22, 3.6, 6, '#3a3430', false, 0.15)
-    boat(F, [-19, 0.05, -38], 0.28, 10, '#2a2420', true)
-    boat(F, [-48, 0.05, -115], -2.8, 10, '#3a2c28', true)
-    boat(F, [17.5, 0.0, -24], 2.6, 4.4, '#7a5a3a', false)
-    l.add(solid(F.hull), paint(l, { wear: 0.45, scale: 2.5, rim: 1, extra: 'c*=mix(.4,1.,smoothstep(.02,.3,vW.y));' }), undefined, { cast: true })
-    l.add(solid(F.rig), paint(l, { wear: 0.3, scale: 6, rim: 0.8 }), undefined, { cast: true })
-    l.add(solid(F.sail), l.mat({ side: DoubleSide, colors: true, frag: 'float s=smoothstep(.0,.06,abs(fract(vW.y*1.1)-.5)); c=vC*(.72+.4*fb(vW.xy*1.4))*(.9+.1*s); c=lit(c,n,vW,.6,.2);' }), undefined, { cast: true })
+    float(-19, 0.05, -38, 0.28, 10, '#2a2420', true)
+    float(-48, 0.05, -115, -2.8, 10, '#3a2c28', true)
+    float(17.5, 0.0, -24, 2.6, 4.4, '#7a5a3a', false)
+    l.add(solid(F.hull), moored(l, rocks, 'float a=fb(vec2(vL.x+vL.z,vL.y*.6)*2.5); c=vC*(.55+.45*a); c=lit(c,n,vW,0.,1.); c*=mix(.4,1.,smoothstep(.02,.3,vW.y));'), undefined, { cast: true })
+    l.add(solid(F.rig), moored(l, rocks, 'float a=fb(vec2(vL.x+vL.z,vL.y*.6)*6.); c=vC*(.7+.3*a); c=lit(c,n,vW,0.,.8);'), undefined, { cast: true })
+    l.add(solid(F.sail), moored(l, rocks, 'float s=smoothstep(.0,.06,abs(fract(vL.y*1.1)-.5)); c=vC*(.72+.4*fb(vL.xy*1.4))*(.9+.1*s); c=lit(c,n,vW,.6,.2);'), undefined, { cast: true })
+    passer(l)
+    gulls(l, [[-12, 19, -48, 0.85], [-6, 23, -60, 0.8], [6, 17, -52, 0.75], [30, 22, -66, 0.85], [-24, 15, -70, 0.9], [14, 28, -85, 0.9]])
 
     const hill = rock(l, { rock: '#66646e', dark: '#2e3040', grow: '#39432e', growAt: 0.55, scale: 0.06, bump: 1.6, rim: 0.3 })
     range(l, hill, { x0: -700, x1: -60, z: -460, depth: 110, high: 62, base: -8, seed: 7.7 })

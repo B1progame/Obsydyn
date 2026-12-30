@@ -81,7 +81,7 @@ c=mix(vec3(.035,.12,.17),vec3(.3,.46,.55),smoothstep(.3,.68,a)); c=mix(c,vec3(.5
 c=mix(c,c*vec3(.9,.82,.6),smoothstep(.6,.78,fb(vec2(vW.x*.5,vW.y*.08)+20.))*.5);
 c=mix(c,vec3(.72,.76,.82),smoothstep(.45,.85,n.y+(g-.5)*.5));
 vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n); float F=pow(1.-max(dot(n,V),0.),3.);
-c=lit(c,n,vW,.3,.8); c+=vec3(.01,.05,.075)*(.4+a)*(1.-F); c+=skyBase(normalize(vec3(R.x,abs(R.y),R.z)))*F*.35+vec3(.6,.7,.85)*pow(max(dot(R,uSun),0.),30.)*.3*smoothstep(.45,.75,g);`,
+c=lit(c,n,vW,.3,.8); c+=vec3(.55,.75,.95)*smoothstep(.72,.92,vn(vec2(vW.x*3.6,vW.y*2.2)))*pow(max(sin(vW.x*.19+vW.y*.11-uT*.42),0.),18.)*.55; c+=vec3(.01,.05,.075)*(.4+a)*(1.-F); c+=skyBase(normalize(vec3(R.x,abs(R.y),R.z)))*F*.35+vec3(.6,.7,.85)*pow(max(dot(R,uSun),0.),30.)*.3*smoothstep(.45,.75,g);`,
 })
 
 // ---------------------------------------------------------------- the valley floor
@@ -151,6 +151,69 @@ function cabin(l: Land) {
   return world
 }
 
+/** Snow blows off the lip all the time; once a round a slab of it lets go, pours down the ice and bursts below. */
+function slough(l: Land) {
+  const r = rand(19), M: Matrix4[] = []
+  const add = (kind: number, n: number) => { for (let i = 0; i < n; i++) M.push(new Matrix4().makeTranslation(r(), r(), r()).multiply(new Matrix4().makeScale(kind + 1, 1, 1))) }
+  add(0, l.n(46)); add(1, l.n(150)); add(2, l.n(44))
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true, decl: 'varying float vA;',
+    place: `vec3 s0=m[3].xyz; float kind=length(m[0].xyz)-1.; float t=mod(uT+10.,37.); float z, sx=1., sy=1.; vec3 c0; vA=0.;
+if(kind<.5){ float per=5.+s0.z*4., ph=fract(uT/per+s0.y); float x=${FX.toFixed(1)}-7.+s0.x*14.; c0=vec3(x+ph*(2.+3.*s0.z), ${(LIP - 0.6).toFixed(1)}+s0.z*.8+ph*(1.6-5.5*ph), ${(BZ + 2.6).toFixed(1)}+ph*1.8); z=.3+ph*1.3; sx=2.3; sy=.6; vA=sin(ph*3.1416)*.36*smoothstep(.45,.8,vn(vec2(uT*.22+s0.x*2.3,s0.x*9.))); }
+else if(kind<1.5){ float e=t-s0.y*s0.y*1.7; float y=${LIP.toFixed(1)}+.5-e*e*(3.6-1.1*s0.z)-e*1.5; float x=${(FX - 2.5).toFixed(1)}+(s0.x-.5)*(1.6+max(e,0.)*1.8)+sin(y*.35+s0.z*3.)*.5;
+  c0=vec3(x, max(y,.6), ${(BZ + 5.5).toFixed(1)}-y*.1+3.2*smoothstep(10.,7.,y)+3.*smoothstep(4.,0.,y)+s0.z); z=.3+max(e,0.)*.42*(.6+s0.z); sy=1.9; vA=step(0.,e)*smoothstep(.6,3.,y)*.62; }
+else { float e=t-2.7-s0.y*1.1; float a=(s0.x-.5)*2.; float g=1.-exp(-max(e,0.)*.9);
+  c0=vec3(${(FX - 2.5).toFixed(1)}+a*(1.+g*9.), 1.+s0.z*s0.z*5.*g-.25*max(e,0.), ${(BZ + 12).toFixed(1)}+s0.z*3.+g*4.*(1.-abs(a))); z=1.1+g*(1.6+1.8*s0.z); sy=.7; vA=smoothstep(0.,.5,e)*smoothstep(5.5,1.2,e)*.6; }
+if(uT<.01) vA=0.; if(vA<=0.) c0.y=-60.;
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=c0+(rt*position.x*sx+up*position.y*sy)*z; vN=vec3(0.,1.,0.); vK=s0.x*31.+s0.y*7.;`,
+    frag: `if(vA<.005) discard; vec2 q=vU*2.-1.; float f=fb(q*2.1+vK+vec2(0.,uT*.5)), g=fb(q*6.+vK*3.+vec2(0.,uT*1.1)); float d=length(q)+(f-.5)*1.2+(g-.5)*.6;
+al=smoothstep(1.,.15,d)*smoothstep(1.,.7,length(q))*vA; if(al<.01) discard; c=mix(vec3(.19,.25,.39),vec3(.56,.64,.8),smoothstep(.3,.75,f*.6+vU.y*.45)); c=air(c,vW);`,
+  }), M, { order: 7 })
+}
+
+/** A fox comes out of the trees to the water, stands and listens, and trots back. */
+function fox(l: Land) {
+  const Z = -15, X0 = -19, X1 = -8, y = Array.from({ length: 12 }, (_, i) => ground(mix(X0, X1, i / 11), Z))
+  l.add(new PlaneGeometry(2.4, 1.6).translate(0, 0.62, 0), l.mat({
+    blend: true, side: DoubleSide, noAir: true, uniforms: { uY: { value: y } },
+    // round of 43 s: 8 in, 9 standing, 8 back; at second 20 it stands by the water
+    decl: `uniform float uY[12]; float xt(){ return mod(uT+33.,43.); }
+float gone(float t){ return clamp(t/8.,0.,1.)-clamp((t-17.)/8.,0.,1.); }
+float smin(float a,float b){ float h=clamp(.5+.5*(b-a)/.035,0.,1.); return mix(b,a,h)-.035*h*(1.-h); }`,
+    place: `float t=xt(); float k=gone(t); float i=k*11.; int a=int(min(floor(i),10.)); w.x+=${X0.toFixed(1)}+k*${(X1 - X0).toFixed(1)}; w.y+=mix(uY[a],uY[a+1],i-float(a))-.02; w.z+=${Z.toFixed(1)}; if(t>25.) w.y=-60.;`,
+    frag: `float t=xt(); float walk=1.-smoothstep(7.4,8.2,t)*smoothstep(17.4,16.6,t); float face=t<16.8?1.:-1.;
+vec2 p=(vU-.5)*vec2(2.4,1.6)+vec2(0.,.62); p.x*=face; float s=gone(t)*${(X1 - X0).toFixed(1)}/.62*6.2832;
+float listen=(1.-walk)*smoothstep(9.,9.8,t)*smoothstep(12.6,11.8,t), sniff=(1.-walk)*smoothstep(13.,14.,t)*smoothstep(16.2,15.4,t);
+float d=9.;
+#define CAP(A,B,R0,R1) { vec2 pa=p-(A), ba=(B)-(A); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); d=smin(d,length(pa-ba*h)-mix(R0,R1,h)); }
+float bob=walk*.014*sin(s*2.);
+CAP(vec2(-.24,.43+bob),vec2(.2,.45+bob),.125,.14);
+vec2 hd=mix(mix(vec2(.45,.63),vec2(.47,.72),listen),vec2(.55,.2),sniff)+vec2(0.,bob);
+CAP(vec2(.22,.47+bob),hd,.095,.07);
+vec2 nose=hd+mix(vec2(.2,-.05),vec2(.09,-.17),sniff); CAP(hd,nose,.075,.014);
+vec2 e1=hd+vec2(-.04,.055), e2=hd+vec2(.035,.06); CAP(e1,e1+vec2(-.025,.12+.02*listen),.04,.004); CAP(e2,e2+vec2(.02,.12+.02*listen),.04,.004);
+float legs=9.;
+for(int i=0;i<4;i++){ float fr=i<2?1.:0., ph=s+(i==0?0.:i==1?3.14:i==2?3.6:.45); vec2 top=vec2(fr>0.?.19:-.23,.4+bob);
+  vec2 foot=vec2(top.x+walk*.17*sin(ph)+(i==1||i==3?.055:-.02),.02+walk*.09*max(cos(ph),0.)); vec2 knee=mix(top,foot,.55)+vec2(fr>0.?.012:-.06,0.);
+  vec2 pa=p-top, ba=knee-top; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); legs=min(legs,length(pa-ba*h)-mix(.05,.028,h)); pa=p-knee; ba=foot-knee; h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); legs=min(legs,length(pa-ba*h)-mix(.027,.022,h)); }
+float body=d; d=9.;
+float sway=sin(uT*1.7)*.02+walk*sin(s)*.02;
+vec2 t0=vec2(-.3,.45+bob), t1=vec2(-.55,.36+sway), t2=vec2(-.78,.34+sway*2.+.06*listen); CAP(t0,t1,.06,.11); CAP(t1,t2,.11,.025);
+float tail=d; d=min(min(body,tail),legs);
+float aa=fwidth(p.x)*.8; float a_=smoothstep(aa,-aa,d);
+float sh=(1.-smoothstep(.3,1.,length((p-vec2(-.05,.015))/vec2(.55,.06))))*.5;
+vec3 fur=vec3(.5,.17,.04)*(.8+.4*vn(p*40.));
+fur=mix(fur,vec3(.55,.55,.55),smoothstep(.03,-.03,p.y-.4-bob+.1*smoothstep(.2,.5,p.x))*step(body,min(tail,legs))*step(.05,p.x));
+fur=mix(fur,vec3(.7,.72,.75),smoothstep(-.64,-.72,p.x)*step(tail,body));
+if(legs<min(body,tail)-.005) fur=mix(vec3(.02,.012,.01),fur,smoothstep(.22,.36,p.y));
+if(length(p-nose)<.028) fur=vec3(.008);
+vec3 lightc=uAmb*.75+uSunC*(.12+.3*smoothstep(.3,.75,p.y))+vec3(.05);
+fur*=lightc; fur+=vec3(.12,.15,.22)*smoothstep(-.03,-.003,d)*smoothstep(.3,.55,p.y);
+float fade=smoothstep(0.,1.,t)*smoothstep(25.,24.,t);
+al=max(a_,sh)*fade; if(al<.01) discard; c=air(mix(vec3(.05,.08,.15),fur,a_),vW);`,
+  }), [0, 0, 0], { order: 5 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.55, 0.42, 0.5], sunCol: '#b4c6ec', sunPow: 1.7, disc: 0, glow: '#9a8ea8', glowPow: 0.25,
@@ -160,7 +223,11 @@ const scene: Build = {
   },
   shot: { from: [-1.5, 4.6, 12], to: [1.8, 11.4, -58], fov: 47, sway: [0.3, 0.1, 0.25] },
   make(l) {
-    l.sky()
+    // northern lights standing slowly over the gorge
+    l.sky(`float az=atan(d.x,-d.z); float fold=az*3.+.5*sin(az*5.+uT*.09)+fb(vec2(az*2.+uT*.012,uT*.03))*2.2;
+float hh=(up-.29-.05*sin(fold*1.3+uT*.07))/.2; float rays=.35+.65*vn(vec2(fold*9.+uT*.11,uT*.13))*(.6+.8*vn(vec2(fold*27.-uT*.19,3.)));
+float band=smoothstep(-.06,.12,hh)*exp(-max(hh,0.)*2.3), pulse=.45+.75*vn(vec2(az*2.-uT*.07,uT*.06));
+c+=mix(vec3(.03,.34,.19),vec3(.1,.06,.26),smoothstep(.1,.9,hh))*band*rays*pulse*.55;`)
     const cliff = rock(l, {
       rock: '#5e5d60', dark: '#1d1e22', snow: '#c4cfe0', snowAt: -5, scale: 0.3, bump: 1.8, rim: 0.2,
       extra: 'c*=.78+.44*smoothstep(.32,.68,fb(vec2((vW.x+vW.z)*.9,vW.y*.07))); float fr=smoothstep(.55,.75,fb(vec2(vW.x+vW.z,vW.y*.6)*.45+13.))*.45; c=mix(c,uAmb*.28,fr*(1.-sn));',
@@ -229,6 +296,8 @@ float d=length((vW-uL.xyz)*vec3(1.,1.6,1.)); c+=vec3(.85,.38,.11)*(1.-wet)/(1.+d
     mist(l, [{ at: [FX, 2.5, -61], w: 34, h: 6, a: 0.5 }, { at: [-6, 2, -46], w: 30, h: 4, a: 0.35 }], '#8496b4')
     flakes(l, 800, { kind: 'snow', a: '#c8d4ea', box: [44, 24, 40], at: [0, 10, -14], size: 0.035, fall: 0.8, drift: 0.35 })
     flakes(l, 26, { kind: 'snow', a: '#c8d4ea', box: [12, 8, 5], at: [0, 5, 5], size: 0.05, fall: 0.7, drift: 0.4, blur: 0.6 })
+    slough(l)
+    fox(l)
     l.shadow([0, 10, -42], 55, 3072)
   },
 }

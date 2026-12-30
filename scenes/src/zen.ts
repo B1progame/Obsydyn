@@ -1,5 +1,5 @@
 // A raked gravel garden in soft morning light, seen from the veranda: mossy stones, a stone lantern, a maple and hills behind a clay wall.
-import { CircleGeometry, DoubleSide, Matrix4, SphereGeometry, PlaneGeometry, Quaternion, Vector3, Vector4, type BufferGeometry } from 'three'
+import { BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, Matrix4, SphereGeometry, PlaneGeometry, Quaternion, Vector3, Vector4 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { boulder, box, fbm, field, noise, paint, rand, ridged, rock, rod, roof, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { bark, crown, flakes, grass, fir, grow, mist, needles, place, spray, wood } from '../../app/src/lib/land/plants'
@@ -27,7 +27,9 @@ c*=1.+(peb-.5)*.45*gf+(tone-.5)*.3*gf;
 c=mix(c,vec3(.12,.1,.08),smoothstep(.8,.93,vn(p*17.+7.))*gf*.7);
 c*=mix(1.,.92+.1*s,deep);
 for(int i=0;i<3;i++){ float d=length((p-uI[i].xy)*vec2(.8,1.45)); c*=mix(.62,1.,smoothstep(.9,1.75,d+(vn(p*3.)-.5)*.5)); }
-c=lit(c,nn,vW,0.,.1);`,
+c=lit(c,nn,vW,0.,.1);
+// the shadow of a cloud passes over the garden now and then
+vec2 cq=(p-uT*vec2(1.1,.45))*.085+vec2(2.2,7.3); c*=mix(1.03,.7,smoothstep(.52,.74,vn(cq)*.7+vn(cq*2.3+3.)*.3));`,
   })
   l.add(field(-30, 30, -15, 5, 60, 30, () => 0), m)
 }
@@ -94,7 +96,7 @@ function lantern(l: Land, x: number, z: number) {
   a(box(0.56, 0.09, 0.56), D, 1.98)
   const t = roof(1.45, 0.42, 0.45); p.push({ g: t, c: D, at: [x, 2.01, z] })
   a(rod(0.09, 0.14, 0.14, 8), S, 2.47); a(boulder(2, 1, 10).scale(0.13, 0.15, 0.13), S, 2.62)
-  l.add(solid(p), paint(l, { wear: 0.55, scale: 9, rim: 0.4, extra: 'c*=.65+.7*vn(vec2(vW.x+vW.z,vW.y)*31.); c=mix(c,vec3(.05,.07,.02),smoothstep(.55,.75,fb(vec2(vW.x-vW.z,vW.y*1.4)*5.))*.7); if(vC.r>.9&&vC.b<.5) c=vec3(1.5,.82,.32);' }), undefined, { cast: true })
+  l.add(solid(p), paint(l, { wear: 0.55, scale: 9, rim: 0.4, extra: 'c*=.65+.7*vn(vec2(vW.x+vW.z,vW.y)*31.); c=mix(c,vec3(.05,.07,.02),smoothstep(.55,.75,fb(vec2(vW.x-vW.z,vW.y*1.4)*5.))*.7); if(vC.r>.9&&vC.b<.5) c=vec3(1.5,.82,.32)*(.86+.3*vn(vec2(uT*5.,1.))+.1*sin(uT*13.)*vn(vec2(uT*1.3,4.)));' }), undefined, { cast: true })
 }
 
 /** The garden wall: clay between a stone footing and a small tiled roof. */
@@ -167,6 +169,40 @@ function foliage(l: Land, r: () => number) {
   }), out)
 }
 
+/** One round of the bamboo water clapper: it fills for half a minute, tips, pours out, swings back and knocks on its stone. */
+const TIP = `float st=mod(uT+5.,32.);
+float tilt=.42-.06*smoothstep(22.,29.,st)-.92*smoothstep(29.,29.7,st)*smoothstep(31.,30.6,st);
+if(st>31.) tilt=.42+.11*exp(-(st-31.)*5.)*abs(sin((st-31.)*13.));`
+function clapper(l: Land, x: number, z: number) {
+  const bamboo = (frag = '', shape = '') => l.mat({ colors: true, side: DoubleSide, shape, frag: `c=vC*(.78+.3*vn(vec2(vW.x*3.+vW.z*3.,vW.y*40.))+.12*vn(vW.xy*21.)); c=lit(c,normalize(vN),vW,.1,.5);${frag}` })
+  // the basin, the knocking stone under the tail and a few stones round them, all in one piece with the posts
+  const fixed: Part[] = [{ g: rod(0.62, 0.52, 0.3, 20), c: '#686660', at: [x + 1.08, 0.13, z + 0.02] }, { g: boulder(9, 0.8, 16), c: '#64625a', at: [x - 0.58, 0.12, z], size: [0.24, 0.42, 0.24] }]
+  for (const [u, v, k, n] of [[1.85, 0.25, 0.3, 2], [0.45, 0.55, 0.2, 4], [1.45, -0.55, 0.36, 6], [-0.95, 0.3, 0.17, 8], [2.2, -0.35, 0.22, 3]]) fixed.push({ g: boulder(n, 0.7, 14), c: '#5e5c54', at: [x + u, k * 0.25, z + v], size: [k, k, k] })
+  for (const v of [-0.17, 0.17]) fixed.push({ g: rod(0.05, 0.06, 1, 10), c: '#8a7a3a', at: [x, 0.45, z + v] })
+  fixed.push({ g: rod(0.025, 0.025, 0.44, 8), c: '#2a2018', at: [x, 0.8, z], turn: [Math.PI / 2, 0, 0] })
+  // the pipe that brings the water, on its own post
+  fixed.push({ g: rod(0.075, 0.085, 1.85, 12), c: '#7d7436', at: [x + 1.95, 0.9, z - 0.12] }, { g: rod(0.055, 0.055, 1.1, 12), c: '#9a9048', at: [x + 1.45, 1.7, z - 0.06], turn: [0, -0.1, Math.PI / 2 - 0.08] })
+  for (const y of [0.5, 1.15, 1.75]) fixed.push({ g: rod(0.092, 0.092, 0.035, 12), c: '#4a4420', at: [x + 1.95, y, z - 0.12] })
+  l.add(solid(fixed), bamboo(' if(abs(vC.r-vC.g)<.03){ c=vC*(.6+.8*fb(vec2(vW.x+vW.z,vW.y)*7.)); c=mix(c,vec3(.04,.07,.012),smoothstep(.5,.66,fb(vW.xz*4.+3.))*smoothstep(.3,.8,normalize(vN).y)); c=lit(c,normalize(vN),vW,0.,.35); }'), undefined, { cast: true })
+  const tube: Part[] = [{ g: rod(0.115, 0.105, 1.7, 16), c: '#a89a4c', at: [0.2, 0, 0], turn: [0, 0, -Math.PI / 2] }]
+  for (const u of [-0.63, -0.08, 0.52, 1.02]) tube.push({ g: rod(0.128, 0.128, 0.045, 16), c: '#5c5426', at: [u, 0, 0], turn: [0, 0, -Math.PI / 2] })
+  tube.push({ g: rod(0.082, 0.082, 0.012, 14), c: '#14120a', at: [1.052, 0, 0], turn: [0, 0, -Math.PI / 2] })
+  l.add(solid(tube), bamboo('', TIP + ' mat2 R=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt)); p.xy=R*p.xy; n.xy=R*n.xy;'), [x, 0.8, z])
+  // water: the thin stream from the pipe, the gush when it tips, and the rings in the basin
+  const stream = new PlaneGeometry(0.09, 1).translate(0.98, 0.5, -0.03), gush = new PlaneGeometry(0.22, 0.62).translate(0.95, 0.54, 0.13), pool = new CircleGeometry(0.52, 28).rotateX(-Math.PI / 2).translate(1.08, 0.285, 0.02)
+  const m = l.mat({
+    side: DoubleSide, blend: true,
+    // the stream ends on whatever is under it: the mouth of the tube, or the pool once that has swung away
+    shape: TIP + ` vH=0.; if(n.y<.5){ if(p.z<.05){ vH=1.; float foot=mix(.27,.8+1.02*sin(tilt)+.07,smoothstep(.0,.3,tilt)); p.y=mix(foot,1.66,p.y); } else { vH=2.*step(29.3,st)*step(st,30.9); if(vH<1.) p.y-=60.; } }`,
+    frag: `if(vH>1.5){ float x=vU.x*2.-1.; float f=vn(vec2(x*5.,vU.y*7.+uT*9.)); al=smoothstep(1.,.2,abs(x))*smoothstep(.2,.75,f+.25)*.8; c=vec3(.75,.8,.78)*(uAmb*.6+uSunC*.35); }
+else if(vH>.5){ float x=vU.x*2.-1.; float f=vn(vec2(x*2.,vU.y*11.+uT*7.)); al=smoothstep(1.,.25,abs(x))*(.2+.55*f); c=vec3(.8,.85,.82)*(uAmb*.7+uSunC*.4); }
+else { vec2 q=vU*2.-1.; float d=length(q-vec2(-.19,.1)); float hit=step(29.3,mod(uT+5.,32.))*exp(-max(mod(uT+5.,32.)-30.9,0.)*.7);
+float ring=sin(d*24.-uT*7.)*exp(-d*2.2)*(.5+1.5*hit); vec3 V=normalize(cameraPosition-vW); vec3 nn=normalize(vec3(q.x*ring*.25,1.,q.y*ring*.25));
+c=vec3(.012,.02,.016)+skyBase(reflect(-V,nn))*(.18+.14*max(ring,0.))+vec3(.5,.55,.5)*smoothstep(.55,1.,ring)*.3; al=smoothstep(1.,.93,length(q)); }`,
+  })
+  l.add(mergeGeometries([stream, gush, pool])!, m, [x, 0, z], { order: 3 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.72, 0.4, -0.52], sunCol: '#ffd9a8', sunPow: 2.5, disc: 0.022, glow: '#ffd4a0', glowPow: 0.7,
@@ -180,6 +216,7 @@ const scene: Build = {
     gravel(l)
     stones(l)
     lantern(l, 6.1, -2.4)
+    clapper(l, -6.6, -1.5)
     wall(l)
     shrubs(l)
     veranda(l)

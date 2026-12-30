@@ -1,5 +1,5 @@
 // Rose quartz: rose and mauve ridges over a sea of clouds at sunrise, a small monastery on a rock pillar, birds, a pine twig.
-import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, Quaternion, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import { box, fbm, field, noise, paint, rand, rgb, ridged, rock, rod, roof, smooth, solid, type Build, type Land, type Part } from '../kit'
 import { bark, fir, flakes, grass, mist, needles, place, plumes, wood, type Grown, type Limb } from '../plants'
 import { pagoda } from './sakura'
@@ -94,6 +94,49 @@ function birds(l: Land) {
   l.many(g, m, spots.map(([x, y, z, s]) => place([x, y, z], 0.2, s * 1.5)))
 }
 
+/** Three cranes glide past the monastery once a round. */
+function cranes(l: Land) {
+  l.many(new PlaneGeometry(3.6, 3), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    // round of 41 s, 19 of them in view; at second 20 they are by the pagoda
+    decl: 'float kt(){ return mod(uT+29.,41.); }',
+    place: 'float t=kt(); w.x+=-33.+t*3.7; w.y+=t*.1+sin(t*.55+sd*20.)*.55; if(t>19.) w.y=-60.;',
+    frag: `vec2 p=(vU-.5)*vec2(3.6,3.); float t=uT+vK*11.; float glide=smoothstep(.2,.7,sin(t*.62)); float fl=mix(sin(t*5.2),.22,glide);
+#define CAP(A,B,R0,R1) { vec2 pa=p-(A), ba=(B)-(A); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); d=min(d,length(pa-ba*h)-mix(R0,R1,h)); }
+float d=9.; CAP(vec2(-.35,0.),vec2(.25,.02),.09,.17); CAP(vec2(.25,.03),vec2(.95,.14),.065,.032); CAP(vec2(.95,.14),vec2(1.08,.14),.065,.05);
+float body=d; d=9.; CAP(vec2(1.1,.14),vec2(1.34,.1),.028,.006); CAP(vec2(-.4,-.03),vec2(-1.25,-.1),.02,.012); float thin=d;
+float tip=fl*1.15+.05, k=clamp(p.y/(abs(tip)<.08?.08:tip),0.,1.); float wx=mix(.02,-.42,k*k), ww=mix(.34,.09,k);
+float wing=max(abs(p.x-wx)-ww*(1.-.18*step(.6,k)*abs(sin((p.x-wx)*34.))),max(-p.y*sign(tip),p.y*sign(tip)-abs(tip)));
+float a_=min(min(body,thin),wing); float aa=fwidth(p.x)*.8; al=smoothstep(aa,-aa,a_); if(al<.01) discard;
+vec3 white=vec3(.66,.54,.6)*(uAmb*.45+uSunC*.06)+uSunC*.16*smoothstep(-.07,-.008,a_); c=white;
+if(wing<body) c=white*(tip>0.?.92:.72);
+if(wing<body&&k>.62) c=vec3(.05,.03,.055);
+if(thin<min(body,wing)) c=vec3(.08,.045,.05);
+if(length(p-vec2(.96,.14))<.11&&body<.01&&p.x>.6) c=vec3(.05,.03,.05);
+if(length(p-vec2(1.08,.19))<.045) c=vec3(.5,.05,.04);
+c=air(c,vW);`,
+  }), [[0, 30.6, -44], [-3.4, 32, -47], [-6, 29.4, -43]].map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z)), { order: 6 })
+}
+
+/** Incense rising from the terrace, and shreds of cloud that drift along under the monastery. */
+function drifting(l: Land) {
+  const r = rand(33), M: Matrix4[] = []
+  const add = (x: number, y: number, z: number, kind: number, k: number) => M.push(new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeScale(kind + 1, k + 0.001, 1)))
+  for (let i = 0; i < 16; i++) add(PX + 3.2, F + 1.2, PZ + 4.5, 0, i / 16)
+  for (let i = 0; i < 22; i++) add(-90 + r() * 180, 2 + r() * 7, -70 - r() * 120, 1, r())
+  for (let i = 0; i < 7; i++) add(PX - 26 + r() * 52, 1.5 + r() * 6, PZ + 16 + r() * 8, 1, r())
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true, decl: 'varying float vKind;',
+    place: `float kind=length(m[0].xyz)-1., k=length(m[1].xyz); vKind=kind; vec3 c0=m[3].xyz; vec2 z;
+if(kind<.5){ float ph=fract(uT/17.+k); c0+=vec3(ph*ph*7.+ph*2.+sin(uT*.45+ph*11.)*.9*ph,ph*13.,0.); z=vec2(.3+ph*2.1); vH=smoothstep(0.,.07,ph)*smoothstep(1.,.3,ph)*.6; }
+else { float per=55.+k*40., ph=fract(uT/per+k*7.3); c0.x+=(ph-.5)*60.; z=vec2(9.+k*9.,1.6+k*2.2); vH=sin(ph*3.1416)*.75; }
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=c0+rt*position.x*z.x+up*position.y*z.y; vK=k*31.+m[3].x*.1; vN=vec3(0.,1.,0.);`,
+    frag: `vec2 q=vU*2.-1.; float f=vKind<.5?fb(q*2.+vK+vec2(0.,-uT*.22)):fb(vec2(q.x*3.4-uT*.09,q.y*1.6)+vK); float d=length(q)+(f-.5)*1.4;
+al=smoothstep(1.,.15,d)*smoothstep(1.,.7,length(q))*vH; if(al<.01) discard;
+c=vKind<.5?mix(vec3(.5,.38,.52),vec3(.95,.74,.68),smoothstep(.3,.75,f)):mix(vec3(.4,.34,.52),vec3(.98,.72,.66),smoothstep(.3,.75,f*.5+vU.y*.6)); c=air(c,vW);`,
+  }), M, { order: 5 })
+}
+
 type At = [number, number, number]
 /** A hall with a plinth, door, windows and a swung roof; y 0 is the terrace floor. */
 function hall(x: number, z: number, w: number, h: number, d: number): Part[] {
@@ -177,8 +220,10 @@ const scene: Build = {
     range(l, layer('#77688a', '#3a3860', '#ffe4d4', 255), { x: [-2000, 2000], z: -2000, deep: 420, h: 400, seed: 1.9, base: -14, open: dip(0.68, 700) })
 
     const cloud = l.mat({
+      // the whole sea of cloud swells and rolls, very slowly
+      place: 'w.y+=(sin(w.x*.045+uT*.23)*sin(w.z*.031-uT*.17)*1.5+sin((w.x+w.z)*.09+uT*.31)*.55)*smoothstep(-20.,-60.,w.z);',
       decl: 'uniform vec3 gA,gB,gC;', uniforms: { gA: { value: rgb('#62658e') }, gB: { value: rgb('#b797a6') }, gC: { value: rgb('#ffdfc4', 1.08) } },
-      frag: /* glsl */`vec2 p=vW.xz*.045+vec2(uT*.012,0.); vec2 e=vec2(.5,0.);
+      frag: /* glsl */`vec2 p=vW.xz*.045+vec2(uT*.035,uT*.008); vec2 e=vec2(.5,0.);
 float a=fb(p+fb(p*.6)), ax=fb(p+e.xy+fb(p*.6)), az=fb(p+e.yx+fb(p*.6));
 float far=1./(1.+length(vW-cameraPosition)*.0016);
 vec2 p2=p*3.1+a*2.; float g=fb(p2);
@@ -189,6 +234,8 @@ c=mix(gA,gB,clamp(d*.75+lift*.45-.1,0.,1.)); c=mix(c,gC,smoothstep(.55,1.05,d*.6
 vec3 V=normalize(vW-cameraPosition); c+=uGlow*pow(max(dot(V,uSun),0.),6.)*.28*lift;`,
     })
     l.add(field(-1700, 1700, -2600, -20, 300, 240, billow, 1.7), cloud)
+    cranes(l)
+    drifting(l)
 
     const stone = rock(l, { rock: '#8a6a66', dark: '#261a2a', grow: '#4a4a40', growAt: 0.55, scale: 0.34, bump: 1.3, rim: 0.12, extra: 'c*=.55+.75*smoothstep(.3,.72,fb(vec2((vW.x+vW.z)*.75,vW.y*.09)));' })
     l.add(crag(1), stone, [PX, 0, PZ])

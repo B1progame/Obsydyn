@@ -64,6 +64,58 @@ function gable(w: number, hh: number, d: number): BufferGeometry {
   g.computeVertexNormals(); return g
 }
 
+/** Wind tears a banner of snow off the summit. */
+function banner(l: Land) {
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, noAir: true,
+    place: `float nr=m[3].x, k=fract(nr+uT*.019); float a=fract(nr*7.31); vec3 c0=vec3(181.+k*(181.+a*70.), 341.+a*10.-k*k*62.+sin(k*9.+uT*.35+a*6.)*9.*k, -872.);
+float s=7.+k*(30.+a*18.); w=c0+vec3(position.x*s*1.7,position.y*s*.6-position.x*s*.28,0.); vH=smoothstep(0.,.07,k)*smoothstep(1.,.3,k)*(.55+.45*vn(vec2(uT*.11+nr*9.,3.))); vK=nr*40.; vN=vec3(0.,0.,1.);`,
+    frag: `vec2 q=vU*2.-1.; float f=fb(vec2(q.x*2.2-uT*.22,q.y*3.4)+vK), g=fb(vec2(q.x*6.-uT*.5,q.y*9.)+vK*3.); float d=length(q)+(f-.5)*1.3+(g-.5)*.7;
+al=smoothstep(1.,.15,d)*smoothstep(1.,.75,length(q))*vH*.62; if(al<.01) discard; c=mix(vec3(.3,.3,.48),vec3(1.05,.52,.45),smoothstep(.3,.72,f*.55+vU.y*.5)); c=air(c,vW);`,
+  }), Array.from({ length: 34 }, (_, i) => new Matrix4().makeTranslation((i + 0.5) / 34, 0, 0)), { order: 3 })
+}
+
+/** A stag steps out of the trees, grazes, lifts his head to listen, and goes back. */
+function stag(l: Land) {
+  const Z = -31, X0 = -18, X1 = -3, y = Array.from({ length: 12 }, (_, i) => h(X0 + (X1 - X0) * i / 11, Z))
+  l.add(new PlaneGeometry(4.4, 3.6).translate(0, 1.5, 0), l.mat({
+    blend: true, noAir: true, uniforms: { uY: { value: y } },
+    // round of 48 s: 13 in, 12 standing, 13 back; at second 20 he stands with his head up
+    decl: `uniform float uY[12]; float dt(){ return mod(uT+1.,48.); }
+float gone(float t){ return smoothstep(0.,1.,clamp(t/13.,0.,1.))*1.-smoothstep(0.,1.,clamp((t-26.)/13.,0.,1.)); }
+float smin(float a,float b){ float h=clamp(.5+.5*(b-a)/.05,0.,1.); return mix(b,a,h)-.05*h*(1.-h); }`,
+    place: `float t=dt(); float k=gone(t), i=k*11.; int a=int(min(floor(i),10.)); w.x+=${X0.toFixed(1)}+k*${(X1 - X0).toFixed(1)}; w.y+=mix(uY[a],uY[a+1],i-float(a))-.04; w.z+=${Z.toFixed(1)}; if(t>39.5) w.y=-60.;`,
+    frag: `float t=dt(); float walk=smoothstep(0.,.6,t)*smoothstep(13.,12.,t)+smoothstep(26.,26.6,t)*smoothstep(39.,38.,t);
+vec2 p=(vU-.5)*vec2(4.4,3.6)+vec2(0.,1.5); p.x*=t<25.7?1.:-1.; float s=gone(t)*${(X1 - X0).toFixed(1)}/1.3*6.2832;
+float graze=smoothstep(13.2,15.,t)*smoothstep(19.6,18.4,t)+smoothstep(23.,24.,t)*smoothstep(25.6,25.,t);
+float d=9.;
+#define CAP(A,B,R0,R1) { vec2 pa=p-(A), ba=(B)-(A); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); d=smin(d,length(pa-ba*h)-mix(R0,R1,h)); }
+float bob=walk*.02*sin(s*2.);
+CAP(vec2(-.55,1.14+bob),vec2(-.1,1.1+bob),.27,.25); CAP(vec2(-.1,1.1+bob),vec2(.42,1.16+bob),.25,.31);
+vec2 hd=mix(vec2(.9,1.86),vec2(1.05,.42),graze)+vec2(walk*.03*sin(s*2.),bob);
+CAP(vec2(.44,1.24+bob),hd,.2,.095);
+vec2 nose=hd+mix(vec2(.3,-.09),vec2(.1,-.29),graze); CAP(hd,nose,.11,.052);
+vec2 ear=hd+vec2(-.1,.08); CAP(ear,ear+vec2(-.14,.11),.045,.008);
+CAP(vec2(-.82,1.22+bob),vec2(-.93,1.08+bob),.07,.035);
+for(int i=0;i<4;i++){ float fr=i<2?1.:0., ph=s+(i==0?0.:i==1?3.14:i==2?4.71:1.57); vec2 top=vec2(fr>0.?.34:-.56,1.02+bob);
+  float side=(i==1||i==3)?1.:0.; vec2 foot=vec2(top.x+walk*.3*sin(ph)+side*(fr>0.?.13:.17)-.04,.03+walk*.16*max(cos(ph),0.));
+  vec2 knee=mix(top,foot,.52)+vec2(fr>0.?.03+walk*.05*max(cos(ph),0.):-.14,0.); CAP(top,knee,fr>0.?.09:.13,.042); CAP(knee,foot,.04,.033); }
+/* antlers: the beam sweeping up and back, three tines forward */
+float an=9.; vec2 r0=hd+vec2(-.04,.09); float tip=graze;
+for(int i=0;i<2;i++){ vec2 o=r0+vec2(float(i)*.09,0.); vec2 a1=o+mix(vec2(-.18,.24),vec2(-.3,.06),tip), a2=a1+mix(vec2(-.08,.3),vec2(-.24,.2),tip), a3=a2+mix(vec2(.07,.24),vec2(-.04,.26),tip);
+#define TINE(A,B,R) { vec2 pa=p-(A), ba=(B)-(A); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); an=min(an,length(pa-ba*h)-R*1.3*(1.-.5*h)); }
+  TINE(o,a1,.038); TINE(a1,a2,.033); TINE(a2,a3,.028); TINE(o+vec2(0.,.04),o+mix(vec2(.2,.15),vec2(.12,.22),tip),.026); TINE(a1,a1+mix(vec2(.17,.17),vec2(.06,.24),tip),.024); TINE(a2,a2+mix(vec2(.17,.12),vec2(.12,.2),tip),.022); }
+float all_=min(d,an); float aa=fwidth(p.x)*.8; float a_=smoothstep(aa,-aa,all_);
+float sh=(1.-smoothstep(.3,1.,length((p-vec2(-.1,.02))/vec2(1.05,.09))))*.55;
+vec3 coat=vec3(.085,.046,.034)*(.8+.4*vn(p*26.));
+coat=mix(coat,vec3(.34,.27,.24),smoothstep(.17,.09,length(p-vec2(-.78,1.16+bob))));
+if(an<d) coat=vec3(.3,.22,.17);
+vec3 col=coat*(uAmb*1.1+.12)+vec3(.55,.2,.16)*smoothstep(-.07,-.01,all_)*smoothstep(1.,1.6,p.y)*.7;
+float fade=smoothstep(0.,1.5,t)*smoothstep(39.,37.5,t);
+al=max(a_,sh)*fade; if(al<.01) discard; c=air(mix(vec3(.02,.035,.08),col,a_),vW);`,
+  }), [0, 0, 0], { order: 5 })
+}
+
 const scene: Build = {
   look: {
     sun: [-0.86, 0.22, 0.12], sunCol: '#ff9a94', sunPow: 1.5, disc: 0, glow: '#c78d92', glowPow: 0.5,
@@ -73,7 +125,12 @@ const scene: Build = {
   },
   shot: { from: [0, 3.6, 2], to: [0, 9.6, -100], fov: 40, sway: [0.4, 0.1, 0.2] },
   make(l) {
-    l.sky()
+    // a falling star now and then
+    l.sky(`float mt=mod(uT+17.,29.); if(mt<1.3){ vec2 sq=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.))); vec2 a0=vec2(-.33,.375), a1=vec2(-.07,.265), dir=normalize(a1-a0);
+vec2 hd=mix(a0,a1,mt/1.3); float back=dot(hd-sq,dir), off=length(hd-sq-dir*back); float tail=step(0.,back)*smoothstep(.1,0.,back);
+c+=vec3(.85,.9,1.)*(smoothstep(.0018,.0003,off)*tail*tail+smoothstep(.005,0.,length(sq-hd))*.8)*sin(mt/1.3*3.1416)*1.1; }`)
+    banner(l)
+    stag(l)
     horn(l, alp(l, 120, 240, 1), [170, -20, -900], 560, 315, 2.35)
     // three ranges behind and in front of the summit, each paler than the one before
     range(l, alp(l, 180, 300, 1), { x: [-1900, 1900], z: -1850, deep: 420, tall: 360, seed: 2.2, y: -30, n: [360, 60] })

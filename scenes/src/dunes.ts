@@ -62,7 +62,10 @@ c=mix(cool,warm*(.62+.9*clamp(d,0.,.6)),sun);
 c+=vec3(.13,.05,.055)*max(N.y,0.)*.25;
 // glancing light along the ridges and glitter of single grains
 c+=vec3(1.,.42,.16)*pow(1.-clamp(dot(Ng,V),0.,1.),4.)*.3*smoothstep(-.1,.3,d);
-c+=vec3(1.,.7,.4)*step(.985,h21(floor(q*24.)))*sun*near*.5;`,
+c+=vec3(1.,.7,.4)*step(.985,h21(floor(q*24.)))*sun*near*.5;
+// low threads of sand running with the wind, stronger in the gusts
+if(l<120.){ float run=vn(vec2(q.x*.3-uT*1.5+vn(q*.23)*3.,q.y*1.5+vn(q*.11+4.)*7.)), blow=smoothstep(.42,.75,vn(vec2(q.x*.06-uT*.3,q.y*.09)));
+  c+=mix(vec3(.11,.05,.06),vec3(.75,.33,.13),sun)*smoothstep(.56,.86,run)*blow*smoothstep(120.,30.,l)*smoothstep(.5,.85,Ng.y)*.5; }`,
   })
   l.add(g, m, undefined, { cast: true })
 }
@@ -86,6 +89,19 @@ function caravan(l: Land) {
       o.position.set(p[0], Math.min(p[1], (q[1] + r[1]) / 2) - 0.12, p[2]); o.rotation.set(0, -Math.atan2(q[2] - r[2], q[0] - r[0]), Math.atan2(q[1] - r[1], Math.hypot(q[0] - r[0], q[2] - r[2]))); o.updateMatrix()
     })
   }
+}
+
+/** A dust devil that rises on the far flats, wanders, and falls apart again. */
+function devil(l: Land) {
+  const m = l.mat({
+    side: DoubleSide, blend: true,
+    place: 'float t=mod(uT-6.,47.); vH=smoothstep(0.,6.,t)*smoothstep(30.,21.,t); w.x+=t*1.7+sin(uv.y*4.-uT*.8)*3.*uv.y; if(t>30.) w.y=-60.;',
+    frag: `float v=vU.y, x=vU.x*2.-1.; float wide=.16+.6*pow(v,1.6); float r=x/wide;
+float spin=fb(vec2(asin(clamp(r,-1.,1.))*1.6-uT*2.6+v*9.,v*14.-uT*1.3));
+al=smoothstep(1.,.25,abs(r))*smoothstep(.25,.72,spin)*smoothstep(1.,.55,v)*vH*.85;
+c=mix(vec3(.34,.11,.08),vec3(.95,.45,.2),smoothstep(-.6,1.,r)*.8+.1);`,
+  })
+  l.add(new PlaneGeometry(17, 52).translate(0, 26, 0), m, [-68, 0, -215], { order: 2 })
 }
 
 /** Sand torn off the crests by the wind. */
@@ -124,7 +140,10 @@ const scene: Build = {
   c=mix(c,mix(vec3(1.25,.36,.2),vec3(1.7,1.12,.55),up),disc); c+=vec3(1.,.42,.2)*exp(-a*13.)*.4;
   vec2 p=vec2(az*2.2+uT*.002,el*38.); float f=fb(p+vec2(fb(p*.7),0.)*1.6); float band=smoothstep(.56,.74,f)*smoothstep(.015,.05,el)*smoothstep(.34,.12,el);
   vec3 cc=mix(vec3(.15,.045,.16),vec3(1.,.36,.2),pow(max(dot(d,uSun),0.),9.)); c=mix(c,cc,band*.8);
-  float hi=smoothstep(.55,.82,fb(vec2(az*3.+el*7.,el*24.-az*2.)+4.))*smoothstep(.1,.22,el); c=mix(c,vec3(.8,.22,.28),hi*.4); }`)
+  float hi=smoothstep(.55,.82,fb(vec2(az*3.+el*7.,el*24.-az*2.)+4.))*smoothstep(.1,.22,el); c=mix(c,vec3(.8,.22,.28),hi*.4);
+  // one falling star in each half minute
+  float mt=mod(uT-23.,33.); if(mt<1.3){ float k=mt/1.3; vec2 A=vec2(-.1,.315), B=vec2(-.34,.205), along=normalize(B-A), o=vec2(az,el)-mix(A,B,k); float x=dot(o,along), y=abs(o.x*along.y-o.y*along.x);
+    float tail=smoothstep(-.11,0.,x)*step(x,0.); c+=vec3(1.15,1.,.9)*(tail*tail*smoothstep(.0022,.0003,y)+exp(-dot(o,o)*180000.))*sin(3.1416*k); } }`)
     sand(l)
     // bare desert mountains in three ranges beyond the sand
     const stone = rock(l, { rock: '#8a4a3c', dark: '#3a1c2c', scale: 0.04, bump: 1.8, rim: 0.35 })
@@ -134,6 +153,7 @@ const scene: Build = {
     caravan(l)
     l.shadow([0, 5, -110], 190)
     plume(l)
+    devil(l)
     mist(l, [{ at: [-60, 6, -215], w: 420, h: 16, a: 0.6 }, { at: [90, 8, -320], w: 600, h: 28, a: 0.65 }, { at: [0, 12, -700], w: 1600, h: 70, a: 0.7 }])
     // dry tufts on the near ridge
     plumes(l, 46, { stalk: '#2a1420', head: '#b8684a', tall: 0.95, full: 40, slim: 0.06 }, { near: 14, far: 25, h: height, seed: 6, power: 1, ok: x => Math.abs(x) > 5.5 })

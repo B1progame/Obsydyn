@@ -1,6 +1,6 @@
 // A castle on its crag at sunset: keep, towers, walls and gate, an arched bridge on piers, fog in the valley, three ranges behind.
-import { BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, ExtrudeGeometry, Matrix4, Shape, Vector3 } from 'three'
-import { box, boulder, fbm, field, mix, rand, ridged, rock, rod, smooth, solid, type Build, type Part, type V3 } from '../../app/src/lib/land/kit'
+import { BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, ExtrudeGeometry, Matrix4, PlaneGeometry, Shape, Vector3 } from 'three'
+import { box, boulder, fbm, field, mix, rand, ridged, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { fir, flakes, grass, mist, needles, place, plumes } from '../../app/src/lib/land/plants'
 import { range, wooded } from '../../app/src/lib/land/scenes/ocean'
 
@@ -25,6 +25,75 @@ const H = (x: number, z: number) => {
   // the hill the onlooker stands on
   const own = 32.4 * smooth(-42, -3, z + 3.5 * fbm(x * 0.07, 3, 3) - Math.max(0, 9 - Math.abs(x)) * 0.5) - 0.9 + 0.5 * fbm(x * 0.3, z * 0.3, 4)
   return Math.max(floor, own, crag(x, z, CX, CZ, R0, 30), crag(x, z, BX, BZ, B0, 26))
+}
+
+/** A horse and covered wagon with a lantern comes over the bridge once a round, from the toll tower to the gate. */
+function wagon(l: Land) {
+  const dx = BRX1 - BRX0, dz = BRZ1 - BRZ0, len = Math.hypot(dx, dz)
+  const g = new PlaneGeometry(9, 5).translate(0, 1.9, 0)
+  const at = new Matrix4().makeRotationY(Math.atan2(-dz, dx)).scale(new Vector3(1.3, 1.3, 1.3)).setPosition(BRX0, TOP + 0.55, BRZ0)
+  l.many(g, l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    // round of 38 s: 26 on the way, the rest an empty bridge; at second 20 it is half way
+    decl: `float wt(){ return mod(uT+31.,38.); }
+float cap(vec2 p,vec2 a,vec2 b,float r0,float r1){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h)-mix(r0,r1,h); }`,
+    place: `float t=wt(); float s=-5.+t*1.7; w.xz+=vec2(${(dx / len).toFixed(4)},${(dz / len).toFixed(4)})*s; if(t>24.5) w.y=-60.;`,
+    frag: `float t=wt(), s=-5.+t*1.7; vec2 p=vec2((vU.x-.5)*9.,vU.y*5.-.6); p.y-=.025*abs(sin(t*5.6));
+/* the wagon: wheels, bed, canvas tilt, driver */
+float d=9.;
+for(int i=0;i<2;i++){ vec2 c=vec2(i==0?-2.5:-.7,.55); vec2 q=p-c; float r=length(q), a=atan(q.y,q.x)+s/.55; float rim=abs(r-.5)-.07; float spoke=max(abs(sin(a*4.))*r-.035,r-.5); d=min(d,min(min(rim,spoke),r-.11)); }
+d=min(d,max(abs(p.x+1.6)-1.35,abs(p.y-1.02)-.22));
+d=min(d,max(length((p-vec2(-1.75,1.2))/vec2(1.12,1.12))-1.,1.2-p.y));
+d=min(d,cap(p,vec2(-.28,1.3),vec2(-.18,1.85),.2,.15)); d=min(d,length(p-vec2(-.13,2.1))-.16); d=min(d,cap(p,vec2(-.35,2.24),vec2(.08,2.2),.05,.04));
+d=min(d,cap(p,vec2(-.4,.9),vec2(.9,1.05),.05,.05));
+/* the horse, walking */
+d=min(d,cap(p,vec2(1.05,1.33),vec2(2.05,1.35),.4,.34));
+float neck=cap(p,vec2(2.1,1.45),vec2(2.62,2.08),.25,.13); neck=min(neck,cap(p,vec2(2.6,2.14),vec2(3.02,1.82),.15,.085)); neck=min(neck,cap(p,vec2(2.58,2.22),vec2(2.62,2.45),.06,.015)); d=min(d,neck);
+d=min(d,cap(p,vec2(.72,1.45),vec2(.4,.72+.06*sin(t*2.8)),.1,.05));
+for(int i=0;i<4;i++){ float ph=t*5.6+(i==0?0.:i==1?3.14:i==2?1.57:4.71); float x0=i<2?1.95:1.0; vec2 hip=vec2(x0,1.15), foot=vec2(x0+.24*sin(ph),.06+.16*max(cos(ph),0.)); vec2 knee=mix(hip,foot,.52)+vec2((i<2?.1:-.12)*(.4+max(cos(ph),0.)),0.);
+  d=min(d,min(cap(p,hip,knee,.13,.075),cap(p,knee,foot,.072,.055))); }
+float aa=fwidth(p.x)*.8; float body=smoothstep(aa,-aa,d);
+vec2 lp=p-vec2(.28,1.95+.02*sin(t*5.6+1.)); float fk=1.+(vn(vec2(uT*5.,3.))-.5)*.3;
+float lamp=smoothstep(.17,.07,length(lp)); float halo=exp(-dot(lp,lp)*1.5)*fk;
+vec3 dark=vec3(.012,.006,.009)+vec3(.16,.055,.014)*exp(-dot(lp,lp)*1.6)*fk+vec3(.2,.075,.03)*smoothstep(-.08,-.01,d)*smoothstep(1.3,2.4,p.y);
+float inside=step(p.y,3.)*smoothstep(1.2,1.3,p.y)*smoothstep(.95,.55,length((p-vec2(-1.75,1.2))/vec2(1.12,1.12)));
+dark+=vec3(.5,.22,.06)*inside*.12;
+c=air(dark,vW)*body; al=body;
+vec3 glow=vec3(3.4,1.7,.5)*fk; c=mix(c,glow,lamp); al=max(al,lamp); float h=halo*.55*(1.-al); c=(c*al+vec3(1.6,.75,.2)*h)/max(al+h,.001); al=al+h;
+al*=smoothstep(-4.2,-1.,s)*smoothstep(${(len - 0.5).toFixed(1)},${(len - 3.5).toFixed(1)},s)*smoothstep(1.,.85,abs(vU.x*2.-1.)); if(al<.01) discard;`,
+  }), [at], { order: 2 })
+}
+
+/** A skein of geese going over, high up. */
+function geese(l: Land) {
+  const M: Matrix4[] = [], r = rand(41)
+  for (let i = 0; i < 13; i++) { const k = Math.ceil(i / 2), side = i % 2 ? 1 : -1
+    M.push(new Matrix4().makeTranslation(-k * 3.4 + (r() - 0.5) * 1.2, (i ? side * k * 1.15 : 0) + (r() - 0.5) * 0.7, -130 + (r() - 0.5) * 3)) }
+  l.many(new PlaneGeometry(3, 2.4), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    // round of 47 s: 27 of them in the air
+    decl: 'float gt(){ return mod(uT+37.,47.); }',
+    place: 'float t=gt(); w.x+=-90.+t*8.; w.y+=60.+t*.22+sin(uT*.9+sd*30.)*.35; if(t>27.) w.y=-60.;',
+    frag: `vec2 p=(vU-.5)*vec2(3.,2.4); float fl=sin(uT*(6.2+vK*.5)+vK*40.);
+float d=length(p/vec2(.62,.2))-1.; d*=.2;
+vec2 pa=p-vec2(.4,.03), ba=vec2(.62,.1); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); d=min(d,length(pa-ba*h)-mix(.1,.055,h)); d=min(d,length(p-vec2(1.08,.14))-.09);
+d=min(d,max(abs(p.y)-.11*(p.x+1.)*-2.,max(p.x+.5,-.95-p.x)));
+float tip=fl*.95+.05, k=clamp(p.y/(abs(tip)<.06?.06:tip),0.,1.); float wx=mix(.08,-.38,k*k), ww=mix(.34,.04,k); float wg=max(abs(p.x-wx)-ww,max(p.y*-sign(tip),p.y*sign(tip)-abs(tip))); d=min(d,wg);
+float aa=fwidth(p.x)*.8; al=smoothstep(aa,-aa,d)*.92; if(al<.01) discard; c=air(vec3(.05,.028,.035),vW);`,
+  }), M, { order: 2 })
+}
+
+/** Evening fires: smoke from the hall chimney and the toll tower, lit from behind. */
+function smoke(l: Land) {
+  const M: Matrix4[] = []
+  for (const [x, y, z] of [[CX, TOP + 14.3, CZ + 5.9], [CX + 6.5, TOP + 26, CZ - 6], [BX - 1, TOP + 13, BZ + 6]]) for (let i = 0; i < 11; i++) M.push(new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeScale(i / 11 + 0.01, 1, 1)))
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    place: `float k=length(m[0].xyz), ph=fract(uT/15.+k); vec3 c0=m[3].xyz+vec3(-(ph*ph*9.+ph*2.)+sin(uT*.5+ph*8.)*.5*ph,ph*7.5,sin(ph*6.+m[3].x)*ph);
+float z=.45+ph*2.2+sd*.3; vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+w=c0+(rt*position.x+up*position.y)*z; vH=smoothstep(0.,.08,ph)*smoothstep(1.,.3,ph); vK=k*9.+m[3].x;`,
+    frag: `vec2 q=vU*2.-1.; float f=fb(q*1.8+vK*3.+vec2(uT*.1,-uT*.18)); al=smoothstep(1.,.2,length(q)+(f-.5)*1.3)*smoothstep(1.,.7,length(q))*vH*.85; if(al<.01) discard; c=mix(vec3(.065,.04,.075),vec3(.95,.55,.3),smoothstep(.3,.8,f)*(.35+.65*vU.x)); c=air(c,vW);`,
+  }), M, { order: 5 })
 }
 
 const scene: Build = {
@@ -198,6 +267,10 @@ c=lit(c,bend(n,q*1.6,.9),vW,0.,1.1);`,
     const wing = new BufferGeometry(); wing.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, -0.12, -1.3, 0, 0.12, 0, 0, 0.15, 0, 0, -0.12, 0, 0, 0.15, 1.3, 0, 0.12]), 3)); wing.computeVertexNormals()
     const bird = l.mat({ side: DoubleSide, shape: 'p.y+=abs(p.x)*sin(uT*5.5+sd*40.)*.55;', place: 'w.x+=sin(uT*.13+sd*7.)*8.; w.z+=cos(uT*.13+sd*7.)*4.; w.y+=sin(uT*.31+sd*30.)*1.2;', frag: 'c=vec3(.02,.014,.022);' })
     l.many(wing, bird, Array.from({ length: 14 }, () => place([CX - 26 + r() * 22, TOP + 24 + r() * 10, CZ - 5 + r() * 14], 1.2 + r() * 0.8, 0.45 + r() * 0.3)))
+
+    wagon(l)
+    geese(l)
+    smoke(l)
 
     l.shadow([CX - 10, 18, CZ + 6], 52)
     flakes(l, 140, { kind: 'mote', a: '#ffc070', box: [26, 9, 24], at: [0, 34, -12], size: 0.022, fall: 0.02, drift: 0.2, power: 0.9 })

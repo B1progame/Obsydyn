@@ -70,6 +70,48 @@ vec3 V=normalize(cameraPosition-vW); c+=glow(vW,reflect(-V,n))*(.012+.06*wet)*sm
 c=deep(c,vW);`,
 })
 
+/** Water dripping from the roof: a falling bead, then rings spreading over the black water. */
+function drips(l: Land) {
+  // where, seconds between drops, start
+  const D: [number, number, number, number][] = [[-1.6, -15, 5.3, 0], [2.6, -23, 7.1, 2.4], [-5.2, -27, 8.9, 5.1], [-.4, -40, 6.3, 1.2], [1.8, -11.5, 9.7, 6.6], [-8.5, -17, 11.3, 3.3]]
+  const at: Matrix4[] = []
+  D.forEach(([x, z, every, start]) => { for (const k of [1, 2]) at.push(place([x, 0.025, z], 0, [k, every, start + 1])) })
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, add: true, noAir: true, side: DoubleSide, decl: 'varying vec2 vQ; varying float vA;',
+    shape: 'vQ=uv*2.-1.;',
+    place: `float kind=floor(length(m[0].xyz)+.5), every=length(m[1].xyz), t=mod(uT+length(m[2].xyz),every)-1.4; vK=kind; vA=t; vec3 o=m[3].xyz;
+if(kind<1.5){ w=o+vec3(position.x,0.,position.y)*2.6; if(t<0.||t>4.) w.y=-60.; }
+else { vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); float fall=t+1.4; w=o+vec3(0.,max(11.-5.6*fall*fall,0.),0.)+rt*position.x*.028+vec3(0.,(position.y+1.)*(.03+fall*.22),0.); if(t>0.) w.y=-60.; }
+if(uT<.01) w.y=-60.;`,
+    frag: `if(vK<1.5){ float r=length(vQ)*2.6, a=0.; for(int i=0;i<3;i++){ float t=vA-float(i)*.32; if(t>0.){ float R=t*.72; a+=exp(-pow((r-R)*(17.-t*2.),2.))*(1.-float(i)*.28)*exp(-t*.85); } }
+  c=vec3(.16,.34,.55)*a*.8*smoothstep(1.,.7,length(vQ))+vec3(.5,.8,1.)*exp(-r*r*120.)*exp(-vA*9.); }
+else c=vec3(.3,.55,.8)*smoothstep(1.,0.,abs(vQ.x))*smoothstep(1.,-.6,vQ.y)*.75; al=1.;`,
+  }), at, { order: 7 })
+}
+
+/** A small colony of bats crosses the cave and leaves through the opening, every 38 seconds. */
+function bats(l: Land) {
+  const g = new BufferGeometry()
+  // body with ears, then two wings with a scalloped edge; x is out along the wing
+  const P = [0.04, 0, 0.1, 0, 0, 0.14, 0.05, 0, -0.06, -0.04, 0, 0.1, -0.05, 0, -0.06, 0, 0, 0.14]
+  const edge = [[0.02, 0.07], [0.2, 0.12], [0.34, 0.09], [0.56, -0.04], [0.42, -0.03], [0.36, -0.09], [0.28, -0.035], [0.19, -0.11], [0.12, -0.05], [0.02, -0.11]]
+  for (const s of [-1, 1]) edge.forEach(([x, z], i) => { const [u, v] = edge[(i + 1) % edge.length]; P.push(s * 0.2, 0, 0.02, s * x, 0, z, s * u, 0, v) })
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.computeVertexNormals()
+  const r = rand(15), at: Matrix4[] = []
+  for (let i = 0; i < l.n(26); i++) at.push(new Matrix4().makeTranslation(r(), r(), r()))
+  l.many(g, l.mat({
+    side: DoubleSide, noAir: true, decl: LAMPS + `
+vec3 flight(float u){ float v=1.-u; return v*v*v*vec3(-14.,4.5,-18.)+3.*v*v*u*vec3(-3.,7.,-22.)+3.*v*u*u*vec3(8.5,5.5,-28.)+u*u*u*vec3(9.5,20.,-43.); }`, uniforms: lamps(),
+    place: `vec3 s0=m[3].xyz; float t=mod(uT+23.,38.)-s0.x*3.2, u=t/(7.6+s0.y*1.6);
+vec3 a=flight(clamp(u,0.,1.)), dir=normalize(flight(clamp(u+.02,0.,1.02))-flight(clamp(u-.02,0.,1.)));
+vec3 side=normalize(cross(vec3(0.,1.,0.),dir)), up=cross(dir,side); float spread=1.-.85*smoothstep(.65,1.,u);
+a+=(side*sin(t*1.9+s0.z*30.)*.5+up*sin(t*2.6+s0.y*40.)*.4+(vec3(s0.z,s0.y,fract(s0.x*7.3))-.5)*vec3(3.6,2.6,3.6))*spread;
+float beat=sin(t*19.+s0.z*40.), out_=abs(position.x); vec3 v=position*1.15; v.y=out_*beat*.95+out_*out_*cos(t*19.+s0.z*40.)*.45; v.x*=1.-.3*max(beat,0.); v.z*=1.9; v.y+=v.z*.85;
+w=a+side*v.x+up*v.y+dir*v.z; vN=up; if(u<0.||u>1.||uT<.01) w.y=-60.;`,
+    frag: `c=vec3(.001,.001,.003)+vec3(.008,.006,.014)*glow(vW,n)+uSunC*shaft(vW)*.02; c=deep(c,vW);`,
+  }), at)
+}
+
 const scene: Build = {
   look: {
     sun: [SUN.x, SUN.y, SUN.z], sunCol: '#ffe6bc', sunPow: 3.2, disc: 0, glow: '#ffe2b0', glowPow: 0.5,
@@ -123,7 +165,9 @@ const scene: Build = {
 float vein=fb(vec2((vW.x+vW.z)*2.2,vW.y*1.3)+vK*20.); float face=.5+.5*dot(n,normalize(vec3(-.55,.5,.66)));
 c=gA*(.05+.5*face*face*face+core*.75*(.4+1.2*vein))*(.7+.6*vK)*(.93+.07*sin(uT*.8+vK*30.));
 c+=mix(gA,vec3(1.),.6)*(pow(f,3.)*.75+smoothstep(.62,.75,vein)*.12+smoothstep(.9,1.,vU.y)*.35); vec3 R=reflect(-V,n); c+=vec3(.7,.85,1.)*pow(max(dot(R,normalize(vec3(.4,.6,.5))),0.),30.)*.9;
-c+=uSunC*shaft(vW)*pow(max(dot(n,uSun),0.),2.)*.35; c=deep(c,vW);`,
+c+=uSunC*shaft(vW)*pow(max(dot(n,uSun),0.),2.)*.35;
+// now and then a swell of light wanders from the great cluster out through the others
+float far_=length(vW-vec3(7.4,2.,-29.)), ring=mod(uT+2.,31.)*6.5; c*=1.+.85*exp(-pow((far_-ring)/6.,2.))*smoothstep(0.,.6,mod(uT+2.,31.)); c=deep(c,vW);`,
     }))
     const sets: Matrix4[][] = [[], []]
     for (const c of CLUSTERS) {
@@ -147,6 +191,7 @@ c+=uSunC*shaft(vW)*pow(max(dot(n,uSun),0.),2.)*.35; c=deep(c,vW);`,
       }
     }
     l.many(boulder(9, 0.8, 18), stone, seats)
+    drips(l); bats(l)
     const g = prism(); sets.forEach((s, k) => l.many(k ? g.clone() : g, gem[k], s))
 
     const vines: Part[] = []

@@ -60,6 +60,57 @@ function bridge() {
   return solid(parts)
 }
 
+/** Wisps of fog that wander between the trunks. */
+function fog(l: Land) {
+  const B: [number, number, number, number, number][] = [[-9, 3.2, -22, 15, 3.4], [6, 2.2, -26, 17, 2.8], [-2, 6, -34, 22, 6], [11, 5, -22, 13, 4], [3, 1.3, -15, 9, 1.5], [-6, 1.6, -30, 16, 2.4]]
+  const m = l.mat({
+    side: DoubleSide, blend: true, noAir: true,
+    // each drifts some way, coming and going on the road
+    shape: 'vH=fract(uT/34.+sd*3.);', place: 'w.x+=(vH-.5)*17.; w.y+=sin(vH*6.28+sd*9.)*.3;',
+    frag: `vec2 q=vU, hh=q*2.-1.; float f=fb(vec2(q.x*3.2-uT*.07+vK*20.,q.y*2.2+vK*9.+uT*.02))*.7+fb(vec2(q.x*8.-uT*.19,q.y*4.5+vK*30.))*.3;
+al=smoothstep(.34,.72,f)*max(0.,1.-dot(hh,hh))*smoothstep(0.,.25,vH)*smoothstep(1.,.75,vH)*.5; c=skyBase(vec3(0.,.1,-1.))*.96+uGlow*.06;`,
+  })
+  l.many(new PlaneGeometry(1, 1), m, B.map(([x, y, z, w, h]) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion(), new Vector3(w, h, 1))), { order: 5 })
+}
+
+/** One round: an owl comes out from behind the near trunk, glides over the creek and is lost in the fog. */
+function owl(l: Land) {
+  const P: number[] = [], I: number[] = []
+  const v = (x: number, y: number, z: number) => (P.push(x, y, z), P.length / 3 - 1)
+  // body and head as rings along +x
+  const ring = [[-0.34, 0.035], [-0.2, 0.1], [0, 0.15], [0.16, 0.12], [0.24, 0.14], [0.33, 0.12], [0.38, 0.02]]
+  ring.forEach(([x, r], j) => {
+    for (let k = 0; k < 8; k++) v(x, Math.sin(k / 8 * 6.283) * r, Math.cos(k / 8 * 6.283) * r)
+    if (j) for (let k = 0; k < 8; k++) { const a = (j - 1) * 8 + k, b = (j - 1) * 8 + (k + 1) % 8; I.push(a, b, a + 8, b, b + 8, a + 8) }
+  })
+  // broad rounded wings with fingered ends, and a short fan of a tail
+  for (const s of [-1, 1]) {
+    const lead = [[0.14, 0.08], [0.2, 0.35], [0.16, 0.65], [0.06, 0.9], [-0.06, 1.05]], back = [[-0.22, 0.08], [-0.26, 0.35], [-0.27, 0.65], [-0.24, 0.9], [-0.14, 1.04]]
+    const at = lead.map((a, i) => [v(a[0], 0.02, s * a[1]), v(back[i][0], 0.01, s * back[i][1])])
+    for (let i = 1; i < at.length; i++) I.push(at[i - 1][0], at[i - 1][1], at[i][0], at[i][0], at[i - 1][1], at[i][1])
+  }
+  const t = v(-0.28, 0, 0); I.push(t, v(-0.55, 0, 0.14), v(-0.6, 0, 0), t, v(-0.6, 0, 0), v(-0.55, 0, -0.14))
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2))
+  g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    // a few slow strokes, then a long glide; half way at second 20
+    shape: `float ph=mod(uT-15.5,37.), k=clamp(ph/9.,0.,1.), j=1.-k;
+vec3 A=vec3(-16.,8.,-12.), B=vec3(-4.,2.6,-15.), C=vec3(4.,3.6,-19.), D=vec3(15.,13.,-34.);
+vec3 go=A*j*j*j+B*3.*j*j*k+C*3.*j*k*k+D*k*k*k, fw=normalize((B-A)*j*j+(C-B)*2.*j*k+(D-C)*k*k);
+vec3 rt=normalize(cross(fw,vec3(0.,1.,0.))), up=cross(rt,fw);
+// leaning into the turn, so the broad wings show
+{ float c=cos(.6), s=sin(.6); vec3 r0=rt; rt=r0*c+up*s; up=up*c-r0*s; }
+float z=abs(p.z), work=max(smoothstep(.32,.18,k),smoothstep(.62,.78,k)), beat=ph*13.;
+p.y+=mix(z*.16+sin(ph*2.)*.02*z, sin(beat)*z*.55+sin(beat-1.)*max(z-.5,0.)*.45, work);
+p=fw*p.x+up*p.y+rt*p.z; vec3 o=n; n=fw*o.x+up*o.y+rt*o.z;`,
+    place: 'w+=go; if(ph>9.) w.y=-60.;',
+    frag: 'float bar=vn(vec2(vW.x+vW.y,vW.z)*16.); c=mix(vec3(.05,.03,.016),vec3(.2,.14,.08),bar); c=lit(c,normalize(vN),vW,.35,.6);',
+  })
+  l.many(g, m, [new Matrix4().makeScale(1.45, 1.45, 1.45)])
+}
+
 const scene: Build = {
   look: {
     sun: SUN, sunCol: '#ffe4b8', sunPow: 4.6, disc: 0, glow: '#ffedc8', glowPow: 0.45,
@@ -72,7 +123,9 @@ const scene: Build = {
     l.sky(`c*=.85+.4*smoothstep(.3,.7,fb(d.xz*3.+d.y*2.));`)
     const soil = l.mat({ frag: `float a=fb(vW.xz*.35),b=fb(vW.xz*1.6+a*2.),f=vn(vW.xz*13.),g=vn(vW.xz*vec2(31.,9.)); c=mix(vec3(.028,.014,.008),vec3(.13,.06,.025),smoothstep(.3,.7,b*.6+f*.4)); c=mix(c,vec3(.04,.07,.012),smoothstep(.5,.68,a+(f-.5)*.2)); c*=.7+.6*g;
 float way=smoothstep(1.,.45,abs(vW.x-(1.9+sin((vW.z+11.)*.11)*2.1*smoothstep(1.,9.,abs(vW.z+11.))))+(b-.5)*.7); c=mix(c,mix(vec3(.12,.078,.045),vec3(.23,.165,.1),f)*(.75+.5*g),way);
-c=mix(c,vec3(.015,.012,.008),smoothstep(.2,-.1,vW.y)); c=lit(c,bend(n,vW.xz*3.5,1.8),vW,.15,0.);` })
+c=mix(c,vec3(.015,.012,.008),smoothstep(.2,-.1,vW.y)); c=lit(c,bend(n,vW.xz*3.5,1.8),vW,.15,0.);
+// patches of sun that shift as the crowns sway high above
+c*=1.+(vn(vec2(vW.x+vW.z*.4,vW.z+vW.y*.6)*.75+vec2(sin(uT*.31),sin(uT*.23+2.))*.9)-.5)*.7*smoothstep(.02,.12,max(c.r,c.g));` })
     l.add(field(-60, 60, -90, 6, 260, 320, h, 1.7), soil)
     l.sea(0, { deep: '#0a120c', wave: 0.12, scale: 2.5, size: 130, mirror: 0.75, glint: 0 })
 
@@ -80,7 +133,7 @@ c=mix(c,vec3(.015,.012,.008),smoothstep(.2,-.1,vW.y)); c=lit(c,bend(n,vW.xz*3.5,
     const skin = l.mat({ frag: `vec2 p=vec2(vU.x*70.+vK*30.,vW.y); float a=fb(vec2(p.x*.55,p.y*.22+vn(vec2(p.x*.2,p.y*.5))*1.5)),f=ridge_,e=fb(vec2(p.x*2.6,p.y*1.3));
 c=mix(vec3(.022,.01,.007),vec3(.36,.14,.058),smoothstep(.15,.85,f)); c=mix(c,vec3(.24,.16,.115),smoothstep(.5,.72,a)*.7); c*=.62+.76*e;
 float moss=smoothstep(.52,.7,fb(vec2(p.x*.16,p.y*.35)+4.)+smoothstep(3.,0.,vW.y)*.22); c=mix(c,vec3(.035,.07,.012)*(.6+e),moss*.85);
-n=bend(n,p*vec2(.9,.35),2.6); c=lit(c,n,vW,0.,.55);`.replace('f=ridge_', 'f=abs(vn(vec2(p.x*1.15+vn(vec2(p.x*.3,p.y*.7))*2.,p.y*.11))-.5)*3.2') })
+n=bend(n,p*vec2(.9,.35),2.6); c=lit(c,n,vW,0.,.55); c*=1.+(vn(vec2(vW.x+vW.z*.4,vW.z+vW.y*.6)*.75+vec2(sin(uT*.31),sin(uT*.23+2.))*.9)-.5)*.7*smoothstep(.02,.12,max(c.r,c.g));`.replace('f=ridge_', 'f=abs(vn(vec2(p.x*1.15+vn(vec2(p.x*.3,p.y*.7))*2.,p.y*.11))-.5)*3.2') })
     const giants: { x: number; z: number; R: number }[] = [
       { x: -5.3, z: -5.5, R: 1.35 }, { x: -7.6, z: -17, R: 1.9 }, { x: 7.4, z: -7.5, R: 1.25 }, { x: -3.6, z: -27, R: 1.3 }, { x: 9.8, z: -20, R: 2.1 }, { x: 5.6, z: -36, R: 1.5 }, { x: -12, z: -34, R: 1.7 }, { x: 13, z: -38, R: 1.6 },
     ]
@@ -139,12 +192,14 @@ n=bend(n,p*vec2(.9,.35),2.6); c=lit(c,n,vW,0.,.55);`.replace('f=ridge_', 'f=abs(
 
     // light coming down between the crowns
     const s = new Vector3(...SUN).normalize()
-    const shaft = l.mat({ side: DoubleSide, add: true, noAir: true, frag: 'float e=smoothstep(0.,.5,vU.x)*smoothstep(1.,.5,vU.x)*smoothstep(0.,.3,vU.y)*smoothstep(1.,.55,vU.y); float st=smoothstep(.35,.75,fb(vec2(vU.x*5.+vK*30.,uT*.05+vK*9.))); c=vec3(1.,.9,.66); al=e*(.08+st*1.3)*.11*smoothstep(3.,12.,length(vW-cameraPosition));' })
+    const shaft = l.mat({ side: DoubleSide, add: true, noAir: true, frag: 'float e=smoothstep(0.,.5,vU.x)*smoothstep(1.,.5,vU.x)*smoothstep(0.,.3,vU.y)*smoothstep(1.,.55,vU.y); float st=smoothstep(.35,.75,fb(vec2(vU.x*5.+vK*30.,uT*.05+vK*9.))); c=vec3(1.,.9,.66); al=e*(.08+st*1.3)*.11*smoothstep(3.,12.,length(vW-cameraPosition))*(.4+1.3*vn(vec2(uT*.23+vK*31.,vK*17.)));' })
     const q = new Quaternion().setFromUnitVectors(up, s), beams: Matrix4[] = []
     for (const [x, zz, w] of [[-3, -19, 1.2], [1.5, -24, 2.2], [3, -16, 0.9], [4, -42, 3], [3, -32, 1.3], [-6, -38, 2.4], [11, -28, 1.5]]) beams.push(new Matrix4().compose(new Vector3(x, 0, zz).addScaledVector(s, 11), q, new Vector3(w, 26, 1)))
     l.many(new PlaneGeometry(1, 1), shaft, beams, { order: 6 })
 
     mist(l, [{ at: [-10, 1, -33], w: 44, h: 4, a: 0.5 }, { at: [14, 2, -45], w: 60, h: 7, a: 0.6 }, { at: [2, 4, -62], w: 100, h: 13, a: 0.65 }, { at: [8, 0.6, -19], w: 16, h: 1.6, a: 0.35 }, { at: [-6, 0.5, -11], w: 12, h: 1, a: 0.4 }])
+    fog(l)
+    owl(l)
     l.shadow([0, 0, -16], 26)
     flakes(l, 220, { kind: 'mote', a: '#fff0c8', box: [12, 6, 16], at: [2, 3, -10], size: 0.01, fall: 0.02, drift: 0.07, power: 1.2 })
     flakes(l, 40, { kind: 'leaf', a: '#a86a28', b: '#70401a', box: [12, 8, 14], at: [1, 4, -9], size: 0.03, fall: 0.3, drift: 0.2 })

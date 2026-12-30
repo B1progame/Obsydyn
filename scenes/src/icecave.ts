@@ -56,8 +56,67 @@ float y=p.y+fb(p.xz*.22)*2.2+p.z*.07; float band=smoothstep(.58,.82,vn(vec2(y*2.
 c*=1.-band*.55*smoothstep(.2,.7,fine);
 c+=vec3(.25,.6,.8)*smoothstep(.83,.95,vn(vec2(p.x*7.+p.z*3.,p.y*8.)))*.12*(near+.2);
 c+=vec3(.6,.8,.9)*smoothstep(11.6,13.2,-p.z)*(.2+.5*fine);
+/* light off the moving water plays on the ice above it */
+vec2 cp=vec2(p.x+p.y*.55,p.z+p.y*.35)*1.25; cp+=vec2(vn(cp*.7+uT*.21),vn(cp*.7+9.-uT*.17))*1.6;
+float ca=pow(1.-abs(vn(cp+vec2(uT*.33,uT*.12))-vn(cp*1.3+17.-vec2(uT*.19,uT*.27))),7.);
+c+=vec3(.16,.5,.66)*ca*.34*near*(1.-smoothstep(3.2,7.,p.y))*smoothstep(-13.2,-11.5,p.z)*smoothstep(.45,-.35,nn.y);
 ${extra}`,
 })
+
+/** Meltwater: drops off the icicles, the rings they leave, and the splash of one that breaks off. */
+const FALL = `float ft(){ return mod(uT+8.,31.)-4.; }
+`, HIT = 1.18
+function melt(l: Land, tips: Vector3[]) {
+  const r = rand(21), M: Matrix4[] = [], ADD = (x: number, y: number, z: number, kind: number, k: number) => M.push(new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeScale(kind + 1, k, 1)))
+  for (const v of tips) { const k = r(); ADD(v.x, v.y, v.z, 0, k); ADD(v.x, v.y, v.z, 1, k) }
+  const x = stream(-5)
+  for (let i = 0; i < 46; i++) ADD(x, 0, -5, 2, r())
+  for (let i = 0; i < 4; i++) ADD(x, 0, -5, 3, i / 4)
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true, decl: FALL + 'varying float vKind,vA;',
+    place: `vec3 o=m[3].xyz; float kind=length(m[0].xyz)-1., k=length(m[1].xyz); vKind=kind;
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+float per=2.6+k*3.4, e=fract(uT/per+k*7.)*per, fall=sqrt(o.y/4.9);
+if(kind<.5){ float y=o.y-4.9*e*e; w=vec3(o.x,y,o.z)+(rt*position.x+up*position.y*(1.5+e*5.))*.022; vA=step(e,fall)*smoothstep(0.,.25,e); }
+else if(kind<1.5){ float a=e-fall; float z=.12+max(a,0.)*.55; w=vec3(o.x+position.x*z,.015,o.z-position.y*z); vA=step(0.,a)*smoothstep(1.9,.2,a); }
+else if(kind<2.5){ float a=ft()-${HIT}-k*.08; float q=fract(k*13.7), an=fract(k*7.31)*6.283, vy=1.+3.6*q*q; vec3 c0=o+vec3(cos(an),0.,sin(an))*(.1+a*(.25+1.3*fract(k*31.)))+vec3(0.,vy*a-4.9*a*a,0.);
+  w=c0+(rt*position.x+up*position.y*2.)*(.018+.03*fract(k*91.)); vA=step(0.,a)*step(0.,c0.y)*.9; }
+else { float a=ft()-${HIT}-k*1.3; float z=.25+max(a,0.)*.85; w=vec3(o.x+position.x*z,.02,o.z-position.y*z); vA=step(0.,a)*smoothstep(3.6,.3,a)*1.1; }
+if(uT<.01) vA=0.; if(vA<=0.) w.y=-60.; vN=vec3(0.,1.,0.);`,
+    frag: `if(vA<.005) discard; vec2 q=vU*2.-1.; float d=length(q);
+if(vKind<.5||(vKind>1.5&&vKind<2.5)){ al=smoothstep(1.,.2,d)*vA; c=vec3(.55,.8,.95)*(.6+.9*smoothstep(.6,0.,length(q-vec2(-.25,.3)))); }
+else { float wd=d+(vn(q*2.6+vK*19.+uT*.6)-.5)*.07; float ring=smoothstep(.085,0.,abs(wd-.87))+.55*smoothstep(.065,0.,abs(wd-.65))+.25*smoothstep(.06,0.,abs(wd-.44));
+  al=ring*vA*.4*(.35+.65*smoothstep(.2,.75,vn(q*3.4+vK*7.)))*smoothstep(1.,.93,d); c=vec3(.42,.68,.86)*(.85+.4*q.y); }
+if(al<.01) discard;`,
+  }), M, { order: 7 })
+
+  // the icicle that lets go, somewhere above the picture
+  const c = new ConeGeometry(0.11, 1.15, 7, 3); c.rotateX(Math.PI)
+  l.add(c, l.mat({
+    side: DoubleSide, blend: true, decl: FALL,
+    place: `float e=ft(); w+=vec3(0.,7.4-4.9*e*e,0.); if(e<0.||e>${HIT + 0.12}) w.y=-60.;`,
+    frag: `vec3 V=normalize(cameraPosition-vW); float fr=pow(1.-abs(dot(n,V)),2.); c=vec3(.14,.48,.7)+vec3(.6,.85,1.)*(fr*.9+pow(max(dot(reflect(-V,n),uSun),0.),6.)*1.2); al=(.7+.3*fr)*smoothstep(-.3,.1,vW.y);`,
+  }), [x, 0, -5], { order: 3 })
+}
+
+/** Outside: snow blowing low over the glacier, and now and then a raven crossing the mouth. */
+function outside(l: Land) {
+  const r = rand(31), M: Matrix4[] = []
+  for (let i = 0; i < 34; i++) { const z = -17 - r() * r() * 55, x = -16 + r() * 44; M.push(new Matrix4().makeTranslation(x, 0.55 + r() * 0.5, z).multiply(new Matrix4().makeScale(3.5 + r() * 5, 0.45 + r() * 0.8, 1))) }
+  M.push(new Matrix4().makeTranslation(0, 10.5, -60).multiply(new Matrix4().makeScale(1.7, 1.7, 3)))
+  l.many(new PlaneGeometry(1, 1), l.mat({
+    blend: true, side: DoubleSide, noAir: true, decl: 'varying float vA,vBird;',
+    shape: 'vBird=step(2.,length(m[2].xyz)); m[2]=vec4(0.,0.,1.,0.);',
+    place: `if(vBird<.5){ float per=9.+sd*7., ph=fract(uT/per+sd*5.); w.x+=(ph-.5)*13.; w.y+=sin(ph*3.1416)*.25*sd; vA=sin(ph*3.1416); }
+else { float t=mod(uT+39.,47.); w.x+=-22.+t*2.25; w.y+=sin(t*.45)*.9-t*.04; vA=step(t,25.)*step(.01,uT); if(vA<.5) w.y=-60.; }`,
+    frag: `if(vBird<.5){ vec2 q=vU*2.-1.; float f=fb(vec2(vU.x*3.-uT*.55+vK*20.,vU.y*4.+vK*7.)), g=fb(vec2(vU.x*9.-uT*1.3,vU.y*11.+vK*3.));
+  al=smoothstep(1.,.2,length(q)+(f-.5)*.9)*smoothstep(1.,.7,length(q))*smoothstep(.3,.75,f*.6+g*.4)*vA*.7; if(al<.01) discard; c=vec3(.86,.89,.95)*(uAmb*.5+uSunC*.3+.15); }
+else { vec2 p=vU*2.-1.; float t=mod(uT+39.,47.), beat=smoothstep(.2,.8,sin(t*.7)); float flap=sin(t*11.)*beat;
+  float ax=abs(p.x); float lift=(.12+.34*flap)*ax-.22*ax*ax; float wing=abs(p.y-lift)-(.085*(1.-ax*.75)+.012); wing=max(wing,ax-.96);
+  float body=length(p*vec2(1.,1.7)-vec2(0.,-.04))-.16; float d=min(wing,body); float aa=fwidth(p.x)*.9; al=smoothstep(aa,-aa,d)*.92; if(al<.01) discard; c=vec3(.035,.045,.07); }
+c=air(c,vW);`,
+  }), M, { order: 5 })
+}
 
 const scene: Build = {
   look: {
@@ -121,6 +180,12 @@ c=vec3(.018,.028,.042)*(.5+a)*(uAmb*.9+vec3(1.,1.6,2.2)*max(dot(nn,M),0.)*(.4+ne
       }
     }
     l.many(cone, drip, hang, { order: 3 })
+    // drops fall from the longer icicles above the stream, and from the roof out of sight
+    const tips: Vector3[] = []
+    for (const k of hang) { const a = new Vector3().setFromMatrixPosition(k), s = new Vector3().setFromMatrixScale(k); if (s.y > 0.4 && tips.length < 8 && Math.abs(a.x - stream(a.z)) < 1.4 && tips.every(t => t.distanceTo(a) > 0.45)) tips.push(a.setY(a.y - s.y)) }
+    for (const z of [-2.2, -3.8, -6.6, -9.4]) tips.push(new Vector3(stream(z) + (r() - 0.5) * 1.1, 6.6, z))
+    melt(l, tips)
+    outside(l)
 
     // outside: three ranges, one behind the other
     const near = rock(l, { rock: '#4a5a74', dark: '#1d2942', snow: '#dfe8fa', snowAt: 3, scale: 0.09, bump: 1.8, rim: 0.3 })

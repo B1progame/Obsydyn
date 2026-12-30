@@ -438,6 +438,7 @@ mod imp {
             let pids: Vec<u32> = out("pgrep", &["-x", "xterm"]).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect();
             let seen = windows_of(&pids);
             for w in &seen { println!("the game's window: full {} minimized {} dialog {} {}x{}", w.full, w.minimized, w.dialog, w.w, w.h) }
+            assert!(seen.iter().any(|w| w.full), "the stand-in for the game is fullscreen");
             if let Some(w) = seen.first() {
                 assert!(once(&focus_script(Some(&w.id))));
                 println!("by its id: [{}]", front());

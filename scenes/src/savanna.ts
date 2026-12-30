@@ -1,5 +1,5 @@
 // Savanna at dusk: flat-topped acacias, tall dry grass, a herd far away, a huge low sun.
-import { Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Vector3, type Matrix4 } from 'three'
 import { fbm, field, rand, ridged, rock, smooth, boulder, type Build, type Land, type V3 } from '../../app/src/lib/land/kit'
 import { bark, crown, flakes, grass, mist, place, plumes, spray, wood, type Grown, type Limb } from '../../app/src/lib/land/plants'
 import { contact, elephant, giraffe, hide } from './parts/animals'
@@ -36,6 +36,42 @@ function acacia(seed: number, tall: number, wide: number): Grown {
     }
   }
   return { limbs, tips }
+}
+
+/** Elephants on the move: they cross the plain from left to right, one round in about 51 s. An instance's x is its
+ *  place in the line; the legs swing with `rig` (x: how far down the leg, y: its turn in the step). */
+const Z = -31, WAY = 54, PACE = 1.05
+function walkers(l: Land, g: ReturnType<typeof elephant>, list: [number, number][], steps: number) {
+  const ground = Array.from({ length: 30 }, (_, i) => h(-30 + i * 2, Z))
+  const m = l.mat({
+    colors: true, side: DoubleSide, uniforms: { uGround: { value: ground }, uStep: { value: steps } },
+    decl: /* glsl */`#ifdef attribute
+attribute vec4 rig;
+#endif
+uniform float uGround[30]; uniform float uStep;`,
+    shape: `{ float ph=(uT*uStep+rig.y+sd)*6.28319; p.x+=sin(ph)*rig.x*.42; p.y+=max(cos(ph),0.)*rig.x*rig.x*.19;
+p.y+=sin(ph*2.)*.025+sin(uT*1.9+sd*9.)*max(rig.z,0.)*.04; p.z+=sin(uT*1.1+sd*7.-rig.w*1.5)*rig.w*.09;
+float ear=max(-rig.z,0.), flap=pow(max(sin(uT*.8+sd*17.),0.),3.); p.z+=sign(p.z)*ear*(.05+.22*flap); p.x+=ear*.1*flap; }`,
+    place: `{ float x=mod(m[3].x+uT*${PACE}+5.,${WAY}.)-29.; float k=(x+30.)*.5; int i=int(clamp(k,0.,28.)); w.x+=x-m[3].x; w.y+=mix(uGround[i],uGround[i+1],fract(k)); }`,
+    frag: 'c=vC*(.8+.4*fb(vW.xy*3.+vW.z)); c=lit(c,n,vW,0.,.6);',
+  })
+  l.many(g, m, list.map(([x, s]) => place([x, -0.05 * s, Z + (s < 0.6 ? 0.9 : 0)], 0, s)))
+}
+
+/** Birds going to roost: a loose ragged flock that drifts across the face of the sun. */
+function roost(l: Land) {
+  const P = [-0.5, 0, 0, 0.5, 0, 0, 0, -0.16, 0, -0.14, 0.02, 0, -1.2, 0.1, 0, 0.12, -0.03, 0, 0.14, 0.02, 0, 1.2, 0.1, 0, -0.12, -0.03, 0]
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3))
+  g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    shape: 'float f=uT*(7.+sd*3.)+sd*50.; p.y+=sin(f)*p.x*p.x*.55*smoothstep(-.6,.2,sin(uT*.9+sd*31.));',
+    place: '{ float t=mod(uT+2.,42.); w.x+=95.-t*4.6+sin(uT*.6+sd*20.)*1.6; w.y+=sin(uT*.8+sd*33.)*.9+t*.07; }',
+    frag: 'c=vec3(.03,.012,.008);',
+  })
+  const r = rand(61), list: Matrix4[] = []
+  for (let i = 0; i < 34; i++) { const a = r() * r(); list.push(place([20 + a * 28 + r() * 5, 13.5 + (r() - 0.5) * (2.5 + a * 7), -112 - r() * 12], 0, 0.75 + r() * 0.3)) }
+  l.many(g, m, list)
 }
 
 const scene: Build = {
@@ -88,6 +124,9 @@ const scene: Build = {
     l.many(giraffe({ walk: true, cell: 0.042 }), coat, [stand(23.5, -54, 1, 3.05, 1.4, 0.7), stand(-18, -58, 1, 0.25, 1.4, 0.7)], { cast: true })
     l.many(giraffe({ neck: 0.75, cell: 0.042 }), coat, [stand(30, -64, 0.93, 3.4, 1.4, 0.7)], { cast: true })
     contact(l, feet)
+    walkers(l, elephant({ cell: 0.065 }), [[0, 0.93], [-9.5, 0.8]], 0.62)
+    walkers(l, elephant({ calf: true, cell: 0.07 }), [[-4.6, 0.47]], 1.15)
+    roost(l)
 
     mist(l, [{ at: [0, 0.5, -135], w: 300, h: 7, a: 0.55 }, { at: [30, 3, -240], w: 520, h: 16, a: 0.7 }, { at: [-60, 8, -460], w: 900, h: 36, a: 0.65 }, { at: [100, 20, -950], w: 1900, h: 90, a: 0.7 }])
 

@@ -24,7 +24,7 @@ jobs:
           cat > inside.sh <<'S'
           env | grep DISPLAY
           target/debug/obsydyn-app > app.log 2>&1 &
-          xterm -title Game &
+          xterm -fullscreen -title Game &
           sleep 15
           cargo test -p obsydyn-app --lib -- --ignored --nocapture kwin_brings > try.log 2>&1
           echo "exit $?" >> try.log

@@ -1,5 +1,5 @@
 // The Milky Way over a mountain lake: dust lanes and a warm core, dark firs, one small tent glowing from inside.
-import { BufferAttribute, BufferGeometry, DoubleSide, Vector3, type Matrix4 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, PlaneGeometry, SphereGeometry, Vector3, type Matrix4 } from 'three'
 import { boulder, box, fbm, field, mix, paint, rand, rock, rod, smooth, solid, type Build, type Land, type Part } from '../kit'
 import { fir, flakes, grass, mist, needles, place, plumes } from '../plants'
 import { range } from './facets'
@@ -107,6 +107,82 @@ else c=vec3(.075,.028,.018)*fold;`,
   g.rotation.y = TURN; g.scale.setScalar(size); g.updateMatrix()
 }
 
+// ---------------------------------------------------------------- a canoe with a lantern, and the fire
+// it paddles from the left and goes behind the tent's spit; not there when the mirror image is drawn (second 0)
+const BOATZ = -88
+const BOAT = `float boatX(){ return uT<.01?-400.:-62.+1.7*mod(uT+6.,75.); }
+`
+
+function canoe(l: Land) {
+  const P: number[] = [], U: number[] = [], NS = 24, NA = 10
+  const at = (i: number, j: number) => {
+    const s = i / NS * 2 - 1, a = j / NA * Math.PI, w = 0.46 * Math.pow(Math.max(0, 1 - s * s), 0.55), top = 0.3 + 0.34 * s ** 4
+    return [s * 2.35, top - Math.sin(a) * (top + 0.16) * (1 - 0.35 * s ** 6), Math.cos(a) * w]
+  }
+  const tri = (...v: number[][]) => v.forEach(p => { P.push(...p); U.push(0, 0) })
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NA; j++) { tri(at(i, j), at(i + 1, j), at(i, j + 1)); tri(at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)) }
+  const hull = new BufferGeometry(); hull.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); hull.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); hull.computeVertexNormals()
+  const coat = '#232b40', parts: Part[] = [
+    { g: hull, c: '#2a1c18' },
+    { g: rod(0.17, 0.27, 0.74, 9), c: coat, at: [-0.55, 0.68, 0], turn: [0, 0, -0.14] },
+    { g: new SphereGeometry(0.15, 10, 8), c: '#4a3428', at: [-0.47, 1.22, 0] },
+    { g: rod(0.02, 0.17, 0.09, 9), c: '#1a1614', at: [-0.47, 1.36, 0] },
+    { g: rod(0.06, 0.07, 0.56, 6), c: coat, at: [-0.3, 0.8, 0.2], turn: [0, 0, 1.25] },
+    // the paddle: the only thing with no blue in it, so the shader can swing it
+    { g: rod(0.024, 0.024, 1.5, 5), c: '#4a3000', at: [-0.05, 0.56, 0.5] }, { g: box(0.17, 0.46, 0.03), c: '#4a3000', at: [-0.05, -0.2, 0.5] },
+    { g: rod(0.02, 0.02, 0.66, 5), c: '#141010', at: [1.75, 0.68, 0] }, { g: box(0.16, 0.22, 0.16), c: '#ffb860', at: [1.75, 1.08, 0] },
+  ]
+  l.add(solid(parts), l.mat({
+    colors: true, side: DoubleSide, decl: BOAT,
+    shape: 'if(tone.b<.001){ float a=.5*sin(uT*2.3)-.12; vec2 q=p.xy-vec2(-.05,.82); p.xy=vec2(-.05,.82+.07*max(cos(uT*2.3),0.))+mat2(cos(a),sin(a),-sin(a),cos(a))*q; }',
+    place: `vH=length(p-vec3(1.75,1.08,0.)); w+=vec3(boatX(),.02*sin(uT*1.9),0.); if(uT<.01) w.y-=60.;`,
+    frag: `c=lit(vC,n,vW,0.,.5)+vC*vec3(5.,2.4,.8)*exp(-vH*vH*.55)+vec3(2.6,1.35,.45)*step(.8,vC.r)*step(vH,.2);`,
+  }), [0, 0, BOATZ])
+}
+
+/** Every light that moves: lantern, its long reflection and wake, the flames and their glow on the water. */
+function lights(l: Land) {
+  const fx = TX - 2.7, fz = TZ + 2.3, fy = shore(fx, fz)
+  const kind = (k: number, x: number, y: number, z: number) => place([x, y, z], 0, [k, 1, 1])
+  const at = [kind(1, 1.75, 1.08, BOATZ + 0.1), kind(2, 1.75, 1.08, BOATZ), kind(3, -2, 0.04, BOATZ),
+    kind(4, fx, fy, fz), kind(4, fx - 0.16, fy, fz + 0.12), kind(4, fx + 0.15, fy - 0.02, fz + 0.1), kind(5, fx, fy + 0.3, fz + 0.2), kind(6, fx, fy + 0.35, fz)]
+  const m = l.mat({
+    blend: true, add: true, noAir: true, side: DoubleSide, decl: 'varying vec2 vQ;\n' + BOAT,
+    shape: 'vQ=uv*2.-1.;',
+    place: /* glsl */`float k=floor(length(m[0].xyz)+.5); vH=k; vec3 o=m[3].xyz;
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+if(k<3.5) o.x+=boatX();
+if(k==1.) w=o+(rt*position.x+up2*position.y)*.85;
+else if(k==3.) w=o+vec3(position.x*4.2-1.6,0.,position.y*(.9-position.x*.55));
+else if(k==4.) w=o+rt*position.x*(.3-.08*vQ.y)+vec3(0.,(position.y+1.)*.46,0.);
+else if(k==5.) w=o+(rt*position.x+up2*position.y)*1.7;
+else { vec3 a=vec3(o.x,-o.y,o.z)+rt*position.x*(k==2.?.3:.55)+vec3(0.,position.y*(k==2.?1.5:1.1),0.); w=cameraPosition+(a-cameraPosition)*((cameraPosition.y-.04)/(cameraPosition.y-a.y)); }
+if(uT<.01) w.y=-60.;`,
+    frag: /* glsl */`float r=length(vQ), g=max(1.-r,0.), flick=.82+.3*vn(vec2(uT*7.,2.))*vn(vec2(uT*2.3,5.));
+if(vH<1.5) c=vec3(1.,.56,.18)*(g*g*g*.55+smoothstep(.2,.04,r)*2.2)*(.9+.1*sin(uT*5.3));
+else if(vH<2.5){ float x=vQ.x+(vn(vec2(vW.z*.9+uT*1.3,vW.z*.3))-.5)*1.1; c=vec3(1.,.5,.15)*smoothstep(.75,0.,abs(x))*g*(.25+1.1*smoothstep(.35,.75,vn(vec2(vW.z*2.2-uT*1.7,3.))))*.8; }
+else if(vH<3.5){ float t=(1.-vQ.x)*.5, arm=abs(abs(vQ.y)-(.12+.8*t)); c=vec3(.17,.24,.46)*smoothstep(.2,0.,arm)*(1.-t)*(1.-t)*smoothstep(1.,.85,vQ.x)*smoothstep(1.,.7,abs(vQ.y))*(.45+.8*vn(vec2(vQ.x*16.+uT*3.,vQ.y*5.))); }
+else if(vH<4.5){ float y=vQ.y*.5+.5; float n_=fb(vec2(vQ.x*2.2+vK*30.,y*2.6-uT*2.6+vK*9.));
+  float d=abs(vQ.x+(n_-.5)*1.1*y)-.62*(1.-y)*smoothstep(0.,.22,y)-(n_-.45)*.5;
+  float f=smoothstep(.18,-.22,d)*smoothstep(1.,.45,y); c=mix(vec3(1.,.22,.03),vec3(1.,.72,.28),smoothstep(.25,-.3,d)*(1.-y))*f*1.2*flick; }
+else if(vH<5.5) c=vec3(1.,.40,.10)*g*g*g*.42*flick;
+else { float x=vQ.x+(vn(vec2(vW.z*.9+uT*1.3,7.))-.5)*.9; c=vec3(1.,.38,.08)*smoothstep(.9,0.,abs(x))*g*(.5+vn(vec2(vW.z*2.-uT*1.5,1.)))*.45*flick; }`,
+  })
+  l.many(new PlaneGeometry(2, 2), m, at, { order: 12 })
+
+  // a thin thread of smoke, leaning with the night air
+  const r = rand(4), puffs: Matrix4[] = []
+  for (let i = 0; i < 26; i++) puffs.push(place([fx, fy + 0.55, fz], 0, [i / 26 + 0.001, 1, 1]))
+  const smoke = l.mat({
+    blend: true, noAir: true, decl: 'varying vec2 vQ;', shape: 'vQ=uv*2.-1.;',
+    place: `float i=length(m[0].xyz), a=fract(uT/9.+i);
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+w=m[3].xyz+vec3(-a*a*2.2+sin(a*7.+uT*.5)*.3*a, a*4.2, 0.)+(rt*position.x+up2*position.y)*(.13+a*.75); vH=smoothstep(0.,.07,a)*(1.-a)*(1.-a); vK=i; if(uT<.01) w.y=-60.;`,
+    frag: `al=smoothstep(1.,.1,length(vQ))*vH*.42*(.4+fb(vQ*1.8+vK*40.+uT*.25)); c=mix(vec3(.12,.15,.26),vec3(.5,.22,.08),smoothstep(.55,.95,vH));`,
+  })
+  l.many(new PlaneGeometry(2, 2), smoke, puffs, { order: 11 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.2, 0.16, -1], sunCol: '#9db2ea', sunPow: 1.0, disc: 0, glow: '#6a6890', glowPow: 0.36,
@@ -152,7 +228,7 @@ vec2 u=vW.xz-vec2(${TX.toFixed(1)},${TZ.toFixed(1)}); c*=1.-.7*exp(-pow(dot(u,u)
     for (const [x, z, s] of [[-12.6, -20, 6.4], [-11, -18.5, 3.6], [-14.5, -19, 4.6], [14.5, -19.5, 4.8], [13, -18, 2.6]]) stand(x, z, shore(x, z), s)
     l.many(tree, pine, A); l.many(tree2, pine, B); l.many(full, pine, C)
 
-    camp(l)
+    camp(l); canoe(l); lights(l)
     const near = rock(l, { rock: '#1a2440', dark: '#05080f', scale: 2.2, bump: 1.8, rim: 1 })
     const pebbles: Matrix4[] = []
     for (let i = 0; i < 90; i++) {

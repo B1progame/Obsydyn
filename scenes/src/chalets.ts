@@ -1,5 +1,5 @@
 // An alpine village in winter at blue hour: timber chalets with lit windows, a church tower, chimney smoke, the last pink on the summits.
-import { BoxGeometry, BufferGeometry, ConeGeometry, DoubleSide, PlaneGeometry, Vector3, Matrix4 } from 'three'
+import { BoxGeometry, BufferGeometry, ConeGeometry, DoubleSide, PlaneGeometry, SphereGeometry, Vector3, Matrix4 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { boulder, box, fbm, field, rand, ridged, rock, rod, smooth, solid, type Build, type Land, type Part } from '../../app/src/lib/land/kit'
 import { fir, flakes, grass, mist, needles, place } from '../../app/src/lib/land/plants'
@@ -44,6 +44,53 @@ const HOUSES: House[] = [
 ]
 const CH: [number, number] = [20, -74]
 
+/** Once a round a one-horse sleigh with a lantern comes down the village street. */
+const DRIVE = `float st(){ return mod(uT+39.3,42.); }
+float roadX(float z){ return 1.5+5.5*sin((z+8.)*.045)*smoothstep(-4.,34.,-z)+1.2*sin(z*.13); }
+vec3 road(float z){ return vec3(roadX(z),6.2*(1.-smoothstep(-6.,38.,-z))-.2,z); }
+`
+const ON_ROAD = `float t=st(); float z0=-92.+t*3.1; vec3 o=road(z0), fw=normalize(road(z0+1.)-o), rt=normalize(cross(vec3(0.,1.,0.),fw)), up=cross(fw,rt);`
+function sleigh(l: Land) {
+  const P: Part[] = []
+  const bx = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, tilt = 0) => P.push({ g: box(w, h, d), c, at: [x, y, z], turn: [tilt, 0, 0] })
+  const tube = (a: number, b: number, len: number, c: string, x: number, y: number, z: number, tilt = 0) => P.push({ g: rod(a, b, len, 10), c, at: [x, y, z], turn: [tilt, 0, 0] })
+  const ball = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, tilt = 0) => P.push({ g: new SphereGeometry(0.5, 12, 9), c, at: [x, y, z], turn: [tilt, 0, 0], size: [w, h, d] })
+  const HIDE = '#6e432a', MANE = '#1c1210', WOOD = '#6a201c', IRON = '#15151a'
+  // the horse, ahead at +z
+  ball(0.66, 0.74, 0.8, HIDE, 0, 1.24, 1.24); ball(0.56, 0.66, 1.1, HIDE, 0, 1.2, 1.7); ball(0.62, 0.72, 0.72, HIDE, 0, 1.24, 2.14)
+  tube(0.13, 0.23, 0.85, HIDE, 0, 1.64, 2.46, 0.75); ball(0.27, 0.3, 0.42, HIDE, 0, 1.98, 2.82, 0.55); ball(0.18, 0.2, 0.44, HIDE, 0, 1.82, 3.03, 0.7)
+  bx(0.07, 0.6, 0.12, MANE, 0, 1.84, 2.32, 0.75); for (const x of [-0.09, 0.09]) P.push({ g: new ConeGeometry(0.045, 0.18, 6), c: HIDE, at: [x, 2.19, 2.74] })
+  tube(0.05, 0.13, 0.75, MANE, 0, 1.08, 0.86, 0.45); tube(0.33, 0.33, 0.07, '#8a2020', 0, 1.24, 2.0, Math.PI / 2)
+  for (const x of [-0.2, 0.2]) for (const z of [1.18, 2.18]) { tube(0.11, 0.065, 0.55, HIDE, x, 0.76, z); tube(0.055, 0.045, 0.5, MANE, x, 0.27, z); ball(0.14, 0.11, 0.17, '#d8d0c4', x, 0.06, z + 0.02) }
+  // shafts, runners curled up in front, the box with its driver and a lantern
+  for (const x of [-0.45, 0.45]) { bx(0.05, 0.05, 2.0, IRON, x, 0.95, 0.9, -0.1); bx(0.09, 0.07, 2.5, IRON, x * 1.35, 0.09, -0.9); bx(0.08, 0.07, 0.55, IRON, x * 1.35, 0.27, 0.52, -0.75); for (const z of [-1.5, -0.3]) bx(0.06, 0.4, 0.06, IRON, x * 1.35, 0.3, z) }
+  bx(1.25, 0.12, 2.0, WOOD, 0, 0.55, -0.9); for (const x of [-0.6, 0.6]) bx(0.08, 0.45, 2.0, WOOD, x, 0.8, -0.9)
+  bx(1.25, 0.75, 0.1, WOOD, 0, 0.95, -1.9, -0.2); bx(1.25, 0.55, 0.1, WOOD, 0, 0.85, 0.12, 0.3)
+  bx(1.1, 0.16, 0.7, '#7a1c1c', 0, 0.98, -0.45); ball(0.62, 0.82, 0.46, '#2c3a5c', 0, 1.34, -0.75); ball(0.26, 0.29, 0.27, '#a87a66', 0, 1.86, -0.72); tube(0.14, 0.17, 0.16, '#241c1c', 0, 2.02, -0.73); tube(0.23, 0.23, 0.03, '#241c1c', 0, 1.95, -0.73); ball(0.36, 0.14, 0.34, '#a02c24', 0, 1.69, -0.7)
+  ball(0.46, 0.66, 0.38, '#2a4a34', -0.3, 1.2, -1.45); ball(0.23, 0.25, 0.23, '#a87a66', -0.3, 1.63, -1.45); ball(0.27, 0.16, 0.27, '#c8c0b0', -0.3, 1.75, -1.45)
+  bx(0.05, 0.8, 0.05, IRON, 0.62, 1.4, 0.1); bx(0.2, 0.26, 0.2, '#ffc060', 0.62, 1.9, 0.1); bx(0.26, 0.06, 0.26, IRON, 0.62, 2.07, 0.1)
+  l.add(solid(P), l.mat({
+    colors: true, side: DoubleSide, decl: DRIVE + 'varying float vOn;',
+    shape: `float t0=st(); if(p.z>.85&&p.y<1.05){ float ph=t0*7.5+(p.x>0.?3.14:0.)+(p.z>1.7?1.57:0.); float k=clamp((1.05-p.y)/1.,0.,1.); p.z+=sin(ph)*.34*k; p.y+=max(cos(ph),0.)*.24*k*k; }
+if(p.z>2.&&p.y>1.5) p.y+=.035*sin(t0*15.); p*=1.18;`,
+    place: `{ ${ON_ROAD} w=o+rt*p.x+up*p.y+fw*p.z; vN=normalize(rt*n.x+up*n.y+fw*n.z); vOn=smoothstep(0.,4.,t); if(t>29.) w=vec3(0.,-60.,0.); }`,
+    frag: `if(h21(gl_FragCoord.xy)>vOn) discard;
+if(vC.r>.9&&vC.b<.5){ c=vC*(2.6+vn(vec2(uT*5.,1.))*.5); }
+else { c=lit(vC,n,vW,0.,1.3)+vC*(uAmb*.3+vec3(.6,.3,.1)*max(n.y*.5+n.x*.5+.25,0.)); c=mix(c,vec3(.36,.4,.52),smoothstep(.93,1.,n.y)*.25); }`,
+  }))
+  // the lantern's light on the snow and in the air around it
+  const g = new PlaneGeometry(2, 2)
+  l.many(g, l.mat({
+    add: true, side: DoubleSide, noAir: true, decl: DRIVE + 'varying float vA,vKind;',
+    place: `{ ${ON_ROAD} vKind=step(1.5,length(m[0].xyz)); vec3 lp=o+rt*.73+up*2.25+fw*.12;
+if(vKind>.5){ w=o+rt*(position.x*4.2+.6)+fw*(position.y*5.+.4); w.y=road(w.z).y+.3; }
+else { vec3 cr=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), cu=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=lp+(cr*position.x+cu*position.y)*1.1; }
+vA=smoothstep(0.,4.,t)*step(t,29.)*(.92+.16*vn(vec2(uT*5.,1.))); if(t>29.) w.y=-60.; }`,
+    frag: `vec2 q=vU*2.-1.; float d=length(q); if(d>1.) discard; float f=(1.-d)*(1.-d);
+c=vec3(1.,.5,.17)*vA*(vKind>.5?f*.55:f*f*1.1+smoothstep(.16,.06,d)*1.2); al=1.;`,
+  }), [new Matrix4(), new Matrix4().makeScale(2, 1, 1)], { order: 6 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.82, 0.16, -0.55], sunCol: '#ffb6a0', sunPow: 0.85, disc: 0, glow: '#d8989c', glowPow: 0.75,
@@ -53,7 +100,10 @@ const scene: Build = {
   },
   shot: { from: [0, 14, 12], to: [2.6, 10.6, -55], fov: 42, sway: [0.4, 0.12, 0.25] },
   make(l) {
-    l.sky()
+    // a falling star now and then
+    l.sky(`float mt=mod(uT+9.,31.); if(mt<1.3){ vec2 sq=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.))); vec2 a0=vec2(-.42,.285), a1=vec2(-.13,.185), dir=normalize(a1-a0);
+vec2 hd=mix(a0,a1,mt/1.3); float back=dot(hd-sq,dir), off=length(hd-sq-dir*back); float tail=step(0.,back)*smoothstep(.11,0.,back);
+c+=vec3(.85,.9,1.)*(smoothstep(.0022,.0004,off)*tail*tail+smoothstep(.006,0.,length(sq-hd))*.8)*sin(mt/1.3*3.1416)*1.1; }`)
     const wood: BufferGeometry[] = [], glow: BufferGeometry[] = [], snow: BufferGeometry[] = []
     const lights: Vector3[] = [], chimneys: Vector3[] = []
     const r = rand(41)
@@ -250,6 +300,7 @@ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMa
 al=e*smoothstep(.0,.05,vH)*pow(1.-vH,1.1)*.85*smoothstep(.15,.6,f+.15); c=mix(vec3(.19,.2,.28),vec3(.52,.48,.56),clamp(q.y*.5+.5+(f-.5),0.,1.));`,
     }), puffs, { order: 7 })
 
+    sleigh(l)
     l.shadow([4, 0, -60], 75)
     flakes(l, 900, { kind: 'snow', a: '#dce4f8', box: [55, 24, 55], at: [0, 11, -20], size: 0.04, fall: 0.8, drift: 0.55, blur: 0.4 })
     flakes(l, 25, { kind: 'snow', a: '#dce4f8', box: [16, 9, 8], at: [0, 12, 4], size: 0.045, fall: 0.8, drift: 0.5, blur: 0.9, lens: true })

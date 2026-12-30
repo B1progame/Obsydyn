@@ -1,6 +1,6 @@
 // Dawn in an old fir and spruce wood: a stream winds through a clearing towards misty mountain ranges; fireflies, ferns, shafts of light.
-import { BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, LinearMipmapLinearFilter, Matrix4, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Texture } from 'three'
-import { boulder, fbm, field, mix, rand, rock, smooth, type Build, type Height } from '../kit'
+import { BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, LinearMipmapLinearFilter, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type Texture } from 'three'
+import { boulder, fbm, field, mix, rand, rock, smooth, type Build, type Height, type Land } from '../kit'
 import { flakes, grass, mist, place } from '../plants'
 import { airy, range } from './ember'
 import { frond } from './maple'
@@ -47,6 +47,97 @@ function bough(): Texture {
   }
   for (let y = 40; y > 4; y -= 4) { needle(128, y, -2.2, 14); needle(128, y, -0.9, 14) }
   const t = new CanvasTexture(cv); t.flipY = false; t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 4; return t
+}
+
+/** A stag, head towards +x, about 1.2 m at the back. uv.x: 0 body, 1 to 4 a leg, 5 neck and head; uv.y: how far down a leg. */
+function deer(): BufferGeometry {
+  const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []
+  const up = new Vector3(0, 1, 0)
+  const take = (g: BufferGeometry, m: Matrix4, part: number) => {
+    g.applyMatrix4(m); const p = g.attributes.position, nn = g.attributes.normal, k = P.length / 3
+    for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(nn.getX(i), nn.getY(i), nn.getZ(i)); U.push(part, part > 0 && part < 5 ? Math.max(0, Math.min(1, (0.98 - p.getY(i)) / 0.98)) : 0) }
+    const ix = g.index!; for (let i = 0; i < ix.count; i++) I.push(k + ix.getX(i)); g.dispose()
+  }
+  const blob = (at: [number, number, number], r: [number, number, number], lean = 0, part = 0) =>
+    take(new SphereGeometry(1, 16, 12), new Matrix4().compose(new Vector3(...at), new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), lean), new Vector3(...r)), part)
+  const bone = (a: [number, number, number], b: [number, number, number], ra: number, rb: number, part: number) => {
+    const A = new Vector3(...a), d = new Vector3(...b).sub(A), len = d.length()
+    take(new CylinderGeometry(rb, ra, len, 9, 3), new Matrix4().compose(A.addScaledVector(d, 0.5), new Quaternion().setFromUnitVectors(up, d.normalize()), new Vector3(1, 1, 1)), part)
+    blob(b, [rb, rb, rb], 0, part)
+  }
+  blob([0, 1.06, 0], [0.58, 0.27, 0.2]); blob([0.33, 1.09, 0], [0.31, 0.32, 0.2], 0.3); blob([-0.38, 1.09, 0], [0.3, 0.28, 0.2], -0.2); blob([-0.66, 1.14, 0], [0.09, 0.13, 0.07], -0.5)
+  bone([0.45, 1.12, 0], [0.76, 1.52, 0], 0.17, 0.085, 5); blob([0.82, 1.59, 0], [0.13, 0.095, 0.082], -0.35, 5); bone([0.86, 1.57, 0], [1.05, 1.46, 0], 0.07, 0.035, 5)
+  for (const z of [-1, 1]) {
+    bone([0.75, 1.65, z * 0.07], [0.66, 1.79, z * 0.17], 0.035, 0.008, 5) // ear
+    const at: [number, number, number][] = [[0.8, 1.68, z * 0.04], [0.7, 1.9, z * 0.2], [0.72, 2.1, z * 0.3], [0.86, 2.25, z * 0.3]]
+    for (let i = 0; i < 3; i++) bone(at[i], at[i + 1], 0.022 - i * 0.004, 0.018 - i * 0.004, 5)
+    bone(at[1], [0.9, 1.96, z * 0.22], 0.015, 0.007, 5); bone(at[2], [0.6, 2.26, z * 0.3], 0.013, 0.006, 5)
+  }
+  for (const [part, x, z, front] of [[1, 0.42, 0.13, 1], [2, 0.42, -0.13, 1], [3, -0.44, 0.13, 0], [4, -0.44, -0.13, 0]]) {
+    const knee: [number, number, number] = front ? [x + 0.02, 0.52, z] : [x - 0.14, 0.6, z]
+    bone([x, 0.98, z * 0.8], knee, front ? 0.085 : 0.12, 0.042, part)
+    bone(knee, [x + (front ? 0.02 : -0.08), 0.1, z], 0.038, 0.027, part)
+    bone([x + (front ? 0.02 : -0.08), 0.1, z], [x + (front ? 0.06 : -0.04), 0.02, z], 0.03, 0.045, part)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setIndex(I); return g
+}
+
+/** Once a round the stag steps out of the trees on the left, stops at the stream to drink, and goes on into the trees. */
+function stag(l: Land) {
+  const Z = -21, ground = Array.from({ length: 24 }, (_, i) => Math.max(-0.12, h(-12 + i, Z)))
+  const drinkAt = stream(Z) - half(Z) - 0.75
+  const m = l.mat({
+    side: DoubleSide, uniforms: { uGround: { value: ground }, uStop: { value: drinkAt } }, decl: 'uniform float uGround[24]; uniform float uStop;',
+    // t: seconds into the round; walks to the water, 9 s there, walks on
+    shape: `{ float t=mod(uT+39.,46.), t1=(uStop+10.)/.95, walk=smoothstep(t1+.8,t1-.8,t)+smoothstep(t1+8.2,t1+9.8,t);
+float head=smoothstep(t1+.3,t1+2.3,t)*smoothstep(t1+8.6,t1+6.6,t);
+float part=floor(uv.x+.5);
+if(part>.5&&part<4.5){ float off=part<1.5?0.:part<2.5?.5:part<3.5?.75:.25; float f=(uT*.78+off)*6.28319;
+  float a=sin(f)*.34*walk, bend=max(cos(f),0.)*walk*smoothstep(.45,.6,uv.y)*.75*(part<2.5?1.:.6);
+  vec2 q=p.xy-vec2(part<2.5?.44:-.5,.55); float cb=cos(-bend), sb=sin(-bend); if(uv.y>.45) p.xy=vec2(part<2.5?.44:-.5,.55)+mat2(cb,sb,-sb,cb)*q;
+  float x0=part<2.5?.42:-.44; q=p.xy-vec2(x0,.98); float ca=cos(a), sa=sin(a); p.xy=vec2(x0,.98)+mat2(ca,sa,-sa,ca)*q; }
+if(part>4.5){ float a=-head*1.95+sin(uT*1.56*6.28319)*.035*walk+sin(uT*.7)*.04*(1.-head); vec2 q=p.xy-vec2(.45,1.12); float ca=cos(a), sa=sin(a); mat2 R=mat2(ca,sa,-sa,ca); p.xy=vec2(.45,1.12)+R*q*(1.+head*.12); n.xy=R*n.xy; }
+}`,
+    place: `{ float t=mod(uT+39.,46.), t1=(uStop+10.)/.95, x=t<t1?-10.+t*.95:uStop+max(t-t1-9.,0.)*.95; float k=clamp(x+12.,0.,22.9); int i=int(k);
+w.x+=x-m[3].x; w.y+=mix(uGround[i],uGround[i+1],fract(k))+abs(sin(uT*.78*12.566))*.015*step(abs(t-t1-4.5),5.5); w.y-=(1.-step(x,11.5))*60.+step(uT,.01)*60.; }`,
+    frag: 'c=mix(vec3(.055,.028,.013),vec3(.16,.105,.06),smoothstep(-.3,-.8,n.y)); c*=.8+.4*vn(vW.xy*30.); c=lit(c,n,vW,0.,1.3);',
+  })
+  l.many(deer(), m, [place([0, -0.04, Z], 0, 1.05)])
+}
+
+/** The stream runs: threads of light and fallen needles carried down towards us. */
+function current(l: Land) {
+  const P: number[] = [], U: number[] = [], I: number[] = [], rows = 90
+  for (let j = 0; j <= rows; j++) {
+    const z = -1 - (j / rows) ** 1.3 * 36, c = stream(z), w = half(z) + 0.35
+    for (let i = 0; i <= 6; i++) { const u = i / 3 - 1; P.push(c + u * w, 0.012, z); U.push(u * w, z); if (i < 6 && j < rows) { const o = j * 7 + i; I.push(o, o + 1, o + 7, o + 1, o + 8, o + 7) } }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide, blend: true,
+    frag: `vec2 q=vec2(vU.x,vU.y-uT*.5); float wob=vn(q*vec2(1.3,.6))*.7;
+float f=vn(vec2((q.x+wob)*6.,q.y*1.3))*.65+vn(vec2((q.x+wob)*13.,q.y*3.-uT*.35))*.35;
+float fw=fwidth(f)+.02; float thread=smoothstep(.66-fw,.72+fw,f)*smoothstep(.86,.72,f);
+vec2 cell=vec2(q.x*3.4,(vU.y-uT*.42)*1.3); vec2 id=floor(cell); vec2 o=fract(cell)-.5-(vec2(h21(id),h21(id+7.))-.5)*.6; float a=h21(id+3.)*6.28+uT*.3*(h21(id+9.)-.5);
+o=mat2(cos(a),sin(a),-sin(a),cos(a))*o; float leaf=smoothstep(1.,.6,length(o*vec2(7.,18.)))*step(.9,h21(id+5.));
+vec3 glint=uSunC*.5+uHor*.5;
+al=max(thread*.17,leaf*.85); c=mix(glint,vec3(.12,.07,.025),step(thread*.17,leaf*.85));`,
+  })
+  l.add(g, m, undefined, { order: 1 })
+}
+
+/** Small birds that cross the morning sky once in a while. */
+function birds(l: Land) {
+  const P = [-0.3, 0, 0, 0.3, 0, 0, 0, -0.1, 0, -0.08, 0.01, 0, -0.75, 0.05, 0, 0.08, -0.02, 0, 0.08, 0.01, 0, 0.75, 0.05, 0, -0.08, -0.02, 0]
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    shape: 'float go=step(0.,sin(uT*1.7+sd*40.)+.35); p.y+=sin(uT*(17.+sd*5.)+sd*50.)*abs(p.x)*.6*go;',
+    place: '{ float t=mod(uT+13.,31.); w.x+=-52.+t*5.2; w.y+=sin(uT*1.1+sd*20.)*.8+sin(t*.35)*2.; if(uT<.01) w.y=-60.; }',
+    frag: 'c=vec3(.02,.016,.014);',
+  })
+  l.many(g, m, [[0, 0, 0], [-1.9, 0.9, -2], [-3.1, -0.5, 1], [-5.4, 0.4, -3], [-6.2, 1.7, 2], [-8.9, -0.2, 0], [-12, 1.1, -1]].map(([x, y, z], i) => place([x, 19 + y, -62 + z], 0, 1.15 - (i % 3) * 0.12)))
 }
 
 const scene: Build = {
@@ -149,6 +240,10 @@ vec3 a=mix(vec3(.006,.022,.022),vec3(.04,.11,.055),t.r*(.4+.6*vK)); a=mix(a,vec3
     for (let i = 0; i < 14; i++) beams.push(new Matrix4().compose(new Vector3(-9 + q() * 16, 2.6 + q() * 2.6, -8 - q() * 18), new Quaternion(), new Vector3(0.5 + q() * 1.2, 1, 1)))
     l.many(new PlaneGeometry(1, 1), beam, beams, { order: 9 })
     mist(l, [{ at: [1, 0.55, -15], w: 13, h: 1.3, a: 0.5 }, { at: [-9, 1.4, -26], w: 24, h: 4, a: 0.65 }, { at: [10, 1.4, -34], w: 30, h: 4.5, a: 0.7 }, { at: [0, 2.5, -62], w: 70, h: 9, a: 0.8 }, { at: [-30, 6, -150], w: 180, h: 18, a: 0.7 }, { at: [60, 8, -280], w: 320, h: 30, a: 0.7 }])
+
+    stag(l)
+    current(l)
+    birds(l)
 
     l.shadow([0, 2, -12], 17)
     flakes(l, 90, { kind: 'ember', a: '#d8ff70', b: '#ffd060', box: [13, 2.6, 17], at: [0, 1.4, -11], size: 0.022, fall: -0.015, drift: 0.14, power: 3 })

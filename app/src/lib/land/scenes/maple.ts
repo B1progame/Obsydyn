@@ -1,5 +1,5 @@
 // Late evening: a lantern-lit stone stair climbs through deep red maples to a gate standing in the mist.
-import { CanvasTexture, DoubleSide, LinearMipmapLinearFilter, Matrix4, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearMipmapLinearFilter, Matrix4, PlaneGeometry, Quaternion, Shape, ShapeGeometry, SRGBColorSpace, Vector2, Vector3, type Texture } from 'three'
 import { box, fbm, field, rand, rod, roof, smooth, solid, boulder, rock, type Build, type Height, type Land, type Part, type V3 } from '../kit'
 import { bark, crown, flakes, grow, mist, place, spray, wood } from '../plants'
 import { gate } from './sakura'
@@ -48,6 +48,58 @@ export function frond(seed: number): Texture {
   }
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; return t
 }
+/** One round: a sika deer walks out at the head of the stair, stands before the moon, browses and goes on. */
+function deer(l: Land) {
+  const P: number[] = [], I: number[] = []
+  // a flat shadow shape facing +x; z marks which leg a point belongs to
+  const poly = (q: [number, number][], z = 0) => {
+    const o = P.length / 3, s = new ShapeGeometry(new Shape(q.map(([x, y]) => new Vector2(x, y)))), at = s.attributes.position
+    for (let i = 0; i < at.count; i++) P.push(at.getX(i), at.getY(i), z)
+    for (const i of s.index!.array) I.push(o + i)
+    s.dispose()
+  }
+  poly([[-0.8, 0.9], [-0.7, 1.02], [-0.5, 1.04], [-0.15, 0.96], [0.22, 1.02], [0.45, 1.24], [0.57, 1.47], [0.7, 1.56], [0.8, 1.52], [1.0, 1.38], [0.97, 1.31], [0.78, 1.33], [0.67, 1.24], [0.62, 1.02], [0.55, 0.78], [0.36, 0.64], [-0.02, 0.62], [-0.36, 0.7], [-0.56, 0.62], [-0.74, 0.74]])
+  poly([[0.6, 1.5], [0.46, 1.7], [0.67, 1.56]])
+  // antlers, a beam and two tines
+  poly([[0.67, 1.53], [0.56, 1.77], [0.55, 1.95], [0.65, 2.13], [0.62, 1.94], [0.64, 1.8], [0.74, 1.55]])
+  poly([[0.57, 1.76], [0.77, 1.89], [0.62, 1.84]]); poly([[0.55, 1.93], [0.43, 2.07], [0.58, 2.0]])
+  for (const [x, leg, back] of [[0.42, 1, 0], [0.3, 2, 0], [-0.56, 3, 1], [-0.42, 4, 1]] as const) {
+    const knee = back ? -0.09 : 0.02
+    poly([[x - 0.1, 0.8], [x + 0.09, 0.8], [x + knee + 0.04, 0.42], [x + knee - 0.03, 0.4]], leg)
+    poly([[x + knee - 0.03, 0.42], [x + knee + 0.04, 0.44], [x + 0.035, 0.06], [x + 0.06, 0], [x - 0.02, 0], [x - 0.015, 0.06]], leg)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2))
+  g.setIndex(I); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide, blend: true,
+    // in for eight and a half seconds, seven seconds standing (head down once), and out again
+    shape: `float ph=mod(uT-10.5,42.); float go=ph<8.5?ph/8.5-1.:ph<15.5?0.:(ph-15.5)/8.5; float walk=ph<8.5?smoothstep(8.5,7.5,ph):smoothstep(15.5,16.5,ph);
+float head=smoothstep(10.,11.2,ph)*smoothstep(14.6,13.4,ph); float w8=smoothstep(.28,.55,p.x)*smoothstep(.85,1.15,p.y);
+float a=-1.45*head*w8; vec2 r=p.xy-vec2(.36,.94); p.xy=vec2(.36,.94)+mat2(cos(a),sin(a),-sin(a),cos(a))*r;
+if(p.z>.5){ float st=go*6.2*4.2+p.z*1.57+step(2.5,p.z)*1.2; float k=max(0.,.8-p.y); p.x+=sin(st)*.3*k*walk; p.y+=max(cos(st),0.)*.16*k*walk; } p.z=0.;
+vH=smoothstep(0.,1.5,ph)*smoothstep(24.,22.5,ph);`,
+    place: `w.x+=go*6.2; w.y+=abs(sin(go*6.2*4.2))*.03;`,
+    frag: 'al=vH; if(al<.01) discard; c=vec3(.028,.006,.014);',
+  })
+  l.many(g, m, [new Matrix4().compose(new Vector3(mid(LANDING) + 0.1, TOP * RISE - 0.02, LANDING - 0.35), new Quaternion(), new Vector3(1.35, 1.35, 1.35))], { order: 2 })
+}
+
+/** Now and then the wind comes down the stair and takes the fallen leaves with it. */
+function gust(l: Land) {
+  const r = rand(77), at: Matrix4[] = []
+  for (let i = l.n(240); i > 0; i--) { const z = -5 - r() * 15, s = 0.036 + r() * 0.035; at.push(new Matrix4().makeTranslation(mid(z) + (r() - 0.5) * 2.6, climb(z) + 0.12, z).scale(new Vector3(s, s, s))) }
+  const m = l.mat({
+    side: DoubleSide, blend: true, decl: LIGHT, uniforms: { uL: { value: LAMPS.map(a => { const q = lampAt(a); return new Vector3(q[0], q[1] + 1.02, q[2]) }) } },
+    // those higher up are caught first; each is lifted, tumbled down the steps and let go
+    shape: `float ph=mod(uT-17.5,31.)-(m[3].z+20.)*-.14-sd*1.2; float k=clamp(ph/4.5,0.,1.); vH=smoothstep(0.,.08,k)*smoothstep(1.,.7,k);
+float a=uT*(4.+sd*5.)+sd*40., b=uT*(3.+sd*3.)+sd*17.; mat3 R=mat3(cos(a),sin(a),0.,-sin(a),cos(a),0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cos(b),sin(b),0.,-sin(b),cos(b)); p=R*p; n=R*n;`,
+    place: `float roll=k*k*(3.-2.*k); w.z+=roll*(3.+sd*4.); w.y+=-roll*(3.+sd*4.)*.33+sin(3.14159*k)*(.35+fract(sd*7.)*1.5); w.x+=sin(k*9.+sd*30.)*.55*sin(3.14159*k)+sin(3.14159*k)*(fract(sd*13.)-.4)*1.2; if(vH<.001) w.y=-60.;`,
+    frag: 'vec2 q=vU*2.-1.; float ang=atan(q.x,q.y); if(length(q)>.45+.55*pow(abs(cos(ang*2.5)),3.)) discard; al=vH; c=mix(vec3(.13,.006,.008),vec3(.5,.05,.012),vK*vK); c*=.4+.5*abs(n.y)+.2*abs(n.z)+lamps(vW,vec3(0.,1.,0.))*.9;',
+  })
+  l.many(new PlaneGeometry(2, 2), m, at, { order: 9 })
+}
+
 export function lantern(l: Land) {
   const S = '#77707a', p: Part[] = [
     { g: rod(0.26, 0.31, 0.14, 8), c: S, at: [0, 0.07, 0] }, { g: rod(0.09, 0.12, 0.62, 8), c: S, at: [0, 0.45, 0] },
@@ -110,6 +162,8 @@ c=mix(c,vec3(.035,.065,.02),smoothstep(.56,.72,fb(vec2(vW.x*1.3,vW.z*1.1)+3.)));
     })
     l.many(new PlaneGeometry(1, 1), halo, at, { order: 8 })
 
+    deer(l)
+    gust(l)
     gate(l, mid(-29.4), -29.4, TOP * RISE - 0.03, -0.06, 1.3)
 
     // the maples that lean over the stair

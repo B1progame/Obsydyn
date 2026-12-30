@@ -9,7 +9,7 @@ const CELL = 24
 
 /** Windows in rows: most dark, some warm, some cold; far away they melt into a soft shimmer. */
 function city(l: Land) {
-  const r = rand(21), walls: Matrix4[] = [], gear: Part[] = [], beacons: V3[] = []
+  const r = rand(21), walls: Matrix4[] = [], gear: Part[] = [], beacons: V3[] = [], vents: V3[] = []
   const unit = box(1, 1, 1).translate(0, 0.5, 0)
   const block = (x: number, y: number, z: number, w: number, h: number, d: number) => walls.push(new Matrix4().makeTranslation(x, y, z).scale(new Vector3(w, h, d)))
   for (let i = -18; i <= 18; i++) for (let j = 0; j < 24; j++) {
@@ -38,6 +38,8 @@ function city(l: Land) {
           gear.push({ g: rod(1.45, 1.45, 2.4, 14), c: '#3b2c24', at: [tx, top + 3.6, tz] }, { g: rod(0.05, 1.6, 0.9, 14), c: '#25201f', at: [tx, top + 5.25, tz] })
         }
       }
+      // some near roofs let off steam (no random number: the town must stay as it is)
+      if (z > -130 && z < -30 && Math.abs(x) < 75 && (i * 7 + j * 3 + (u > 0 ? 1 : 0) + 700) % 6 === 0) vents.push([px + tw * 0.2, top + 0.6, pz])
       if (top > 62 && r() < 0.6) { const tall = 6 + r() * 14; gear.push({ g: rod(0.08, 0.3, tall, 6), c: '#2c2c33', at: [px, top + tall / 2, pz] }); beacons.push([px, top + tall, pz]) }
     }
   }
@@ -52,6 +54,8 @@ if(side>.5){
   float wx=smoothstep(.14-fw.x,.14+fw.x,f.x)*smoothstep(.86+fw.x,.86-fw.x,f.x), wy=smoothstep(.27-fw.y,.27+fw.y,f.y)*smoothstep(.8+fw.y,.8-fw.y,f.y);
   float k=h21(i+vec2(floor(K*91.),ax?13.:2.)), k2=h21(i*1.7+floor(K*53.)), row=h21(vec2(i.y,floor(K*71.)));
   float part=.1+.3*fract(K*3.7); float on=step(1.-part,k); if(row>.9) on=step(.2,k2); if(row<.14) on=0.;
+  // now and then somebody switches a light on or off
+  float own=h21(i*2.3+floor(K*29.)+5.); if(own>.86&&row>=.14){ float slot=floor(uT/(7.+fract(own*71.)*16.)+own*40.); on=step(.55,h21(i+vec2(slot,floor(K*19.)))); }
   vec3 warm=vec3(1.,.55,.22), white=vec3(.95,.82,.6), cold=vec3(.45,.66,.85);
   vec3 lc=k2<.55?warm:k2<.82?white:cold; if(kind>.7) lc=mix(lc,cold,.5);
   float blind=1.-.6*step(f.y,.8)*smoothstep(.8-h21(i+7.)*.5,.82-h21(i+7.)*.5,f.y);
@@ -71,6 +75,44 @@ if(side>.5){
   l.add(solid(gear), l.mat({ colors: true, side: DoubleSide, frag: 'c=vC*(.6+.7*vn(vec2(vW.x+vW.z,vW.y*2.)*1.3)); c=lit(c,n,vW,0.,.5)+c*.4;' }))
   // red lamps on the masts
   l.many(new SphereGeometry(0.55, 8, 6), l.mat({ frag: 'float on=.35+.65*smoothstep(.6,.95,sin(uT*1.6+vK*40.)); c=vec3(2.4,.12,.06)*on;' }), beacons.map(b => new Matrix4().makeTranslation(...b)))
+  steam(l, vents)
+}
+
+/** Warm air from the plant rooms, rising off the roofs and leaning with the wind. */
+function steam(l: Land, vents: V3[]) {
+  const at: Matrix4[] = []
+  for (const [x, y, z] of vents) for (let k = 0; k < 4; k++) at.push(new Matrix4().makeTranslation(x, y, z))
+  const m = l.mat({
+    blend: true,
+    // four puffs a vent, one after the other; each grows, drifts and thins out
+    shape: 'float born=uT/11.+float(gl_InstanceID)*.25+sd*3.; vH=fract(born);',
+    place: `float s=1.5+vH*5.5; vec3 c0=m[3].xyz+vec3(vH*vH*7.+sin(vH*5.+sd*30.)*.5, vH*7.5, 0.);
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=c0+(rt*position.x+up*position.y)*s;`,
+    frag: `vec2 h=vU*2.-1.; float f=fb(vU*3.+vK*40.+vec2(-uT*.09,-uT*.14)); al=max(0.,1.-dot(h,h))*smoothstep(.25,.75,f)*smoothstep(0.,.18,vH)*(1.-vH)*.6;
+c=vec3(.14,.115,.135)+vec3(.12,.07,.035)*(1.-vH);`,
+  })
+  l.many(new PlaneGeometry(1, 1), m, at, { order: 5 })
+}
+
+/** One round: an airliner passes high over the town, its trail still pink from the sun below the edge of the world. */
+function airliner(l: Land) {
+  const m = l.mat({
+    blend: true, noAir: true,
+    // half way over at second 20
+    shape: 'float t=mod(uT+1.,47.);',
+    place: 'w.x+=t*9.5-300.; w.y+=t*.35; if(t>44.) w.y=-60.;',
+    frag: `vec2 q=vec2((vU.x-1.)*90.,(vU.y-.5)*9.); // metres: the plane is at x=-6
+float back=-q.x-9.; float tr=step(0.,back)*exp(-back/34.)*smoothstep(0.,5.,back); float th=.28+back*.022;
+float trail=tr*smoothstep(th,th*.25,abs(q.y+sin(q.x*.19)*.12*(1.+back*.02)))*(.45+.75*fb(vec2(q.x*.2+uT*1.9,q.y*.9)));
+float body=max(smoothstep(.75,.45,length(vec2((q.x+6.)*.17,q.y*1.15))),smoothstep(.55,.2,abs(q.x+8.4+q.y*.6))*step(0.,q.y)*step(q.y,1.8));
+float blink=step(.9,fract(uT*.85)), twin=step(.93,fract(uT*.85+.5))+step(.93,fract(uT*.85+.62));
+float red=exp(-dot(q-vec2(-5.6,.7),q-vec2(-5.6,.7))*1.4)*blink, white=exp(-dot(q-vec2(-7.,-.5),q-vec2(-7.,-.5))*1.6)*twin, green=exp(-dot(q-vec2(-3.8,-.2),q-vec2(-3.8,-.2))*3.);
+c=vec3(.42,.2,.22); al=trail*.6;
+c=mix(c,vec3(.13,.12,.17),body); al=max(al,body);
+vec3 glow=vec3(3.,.25,.15)*red+vec3(2.6,2.6,2.9)*white+vec3(.2,1.2,.6)*green*.7; float g=min(1.,red+white+green*.7); c=mix(c,glow/max(g,.001),g); al=max(al,g);
+if(al<.01) discard;`,
+  })
+  l.add(new PlaneGeometry(90, 9).translate(-45, 0, 0), m, [0, 82, -300], { order: 1 })
 }
 
 /** Streets far below: lamps, wet-looking asphalt and the lights of cars going their way. */
@@ -166,8 +208,10 @@ function strings(l: Land) {
   run([-5.9, F + 2.73, 3.25], [6.4, F + 2.73, 3.0], 0.85, 27)
   run([6.4, F + 2.73, 3.0], [5.6, F + 2.9, 11], 0.6, 16)
   run([-5.9, F + 2.73, 3.25], [-6.4, F + 3.0, 11], 0.6, 16)
-  l.add(solid(wire), l.mat({ colors: true, frag: 'c=vC;' }))
-  l.many(new SphereGeometry(0.045, 10, 8).scale(1, 1.3, 1), l.mat({ frag: 'vec3 V=normalize(cameraPosition-vW); c=vec3(1.,.55,.2)*(1.1+2.2*pow(abs(dot(n,V)),3.))*(.93+.07*sin(uT*2.+vK*30.));' }), bulbs)
+  // the strings swing a little in the night air, most where they hang lowest
+  const SWAY = `float hang=clamp((${(F + 2.75).toFixed(2)}-w.y)/.8,0.,1.); w.z+=sin(uT*.9+w.x*.3)*.05*hang*uWind; w.x+=sin(uT*.63+w.z)*.012*hang;`
+  l.add(solid(wire), l.mat({ colors: true, place: SWAY, frag: 'c=vC;' }))
+  l.many(new SphereGeometry(0.045, 10, 8).scale(1, 1.3, 1), l.mat({ place: SWAY, frag: 'vec3 V=normalize(cameraPosition-vW); c=vec3(1.,.55,.2)*(1.1+2.2*pow(abs(dot(n,V)),3.))*(.93+.07*sin(uT*2.+vK*30.));' }), bulbs)
 }
 
 /** The tall tower that stands out from the others, with its lit crown. */
@@ -199,6 +243,7 @@ const scene: Build = {
     landmark(l)
     terrace(l)
     strings(l)
+    airliner(l)
     flakes(l, 70, { kind: 'mote', a: '#ffb060', box: [12, 3, 7], at: [0, F + 1.6, 5], size: 0.007, fall: -0.03, drift: 0.08, power: 1.1 })
   },
 }

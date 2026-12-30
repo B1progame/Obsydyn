@@ -1,5 +1,5 @@
 // A forest at night: moonlight, a still pool, moss, and clusters of softly glowing fungi a little larger than life.
-import { BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, LatheGeometry, Matrix4, Quaternion, Vector2, Vector3, Vector4 } from 'three'
+import { BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, LatheGeometry, Matrix4, Quaternion, Vector2, Vector3, Vector4, PlaneGeometry } from 'three'
 import { boulder, fbm, field, rand, rgb, ridged, smooth, type Build, type Land } from '../../app/src/lib/land/kit'
 import { crown, flakes, mist, place, spray, strew, wood, type Grown, type Limb } from '../../app/src/lib/land/plants'
 
@@ -12,9 +12,12 @@ const h = (x: number, z: number) => {
 
 /** where the light of the fungi comes from: x, y, z and how strong */
 const LAMPS: [number, number, number, number][] = [[1.9, 0.85, -5, 1], [2.9, 0.5, -5.6, 0.5], [-2.7, 0.75, -4.7, 0.35], [1.1, 0.25, -3.2, 0.14], [-3.3, 0.6, -9.5, 0.45], [4.4, 0.8, -10.5, 0.55], [0.4, 0.3, -12, 0.35], [-6, 1.2, -15, 0.6]]
+/** Once a round a slow wave of light runs out from the big parasol through all the fungi. */
+const WAVE = `float wave(vec3 w){ float t=mod(uT+20.,34.); float d=length((w.xz-vec2(1.9,-5.))*vec2(1.,.8)); float k=(d-(t-2.)*1.5)/1.3; return exp(-k*k)*exp(-d*.05)*smoothstep(0.,2.,t)*smoothstep(16.,11.,t); }
+`
 /** what a surface of colour `a` picks up from them */
-const GLOW = `uniform vec4 uL[8]; uniform vec3 uG;
-vec3 glow(vec3 a,vec3 n,vec3 w){ vec3 s=vec3(0.); for(int i=0;i<8;i++){ vec3 v=uL[i].xyz-w; float d=dot(v,v); s+=uG*uL[i].w/(1.+d*2.6)*max(dot(n,v*inversesqrt(d+.02))*.7+.3,0.); } return a*s*(.93+.07*sin(uT*.9)); }`
+const GLOW = WAVE + `uniform vec4 uL[8]; uniform vec3 uG;
+vec3 glow(vec3 a,vec3 n,vec3 w){ vec3 s=vec3(0.); for(int i=0;i<8;i++){ vec3 v=uL[i].xyz-w; float d=dot(v,v); s+=uG*uL[i].w/(1.+d*2.6)*max(dot(n,v*inversesqrt(d+.02))*.7+.3,0.); } return a*s*(.88+.12*sin(uT*.62))*(1.+1.3*wave(w)); }`
 
 /** A cap as a turned shape: `bell` high and narrow, else a broad dome; the rim waves. */
 function cap(seed: number, bell: boolean, under: boolean, seg: number): BufferGeometry {
@@ -63,6 +66,64 @@ function fern(seed: number): BufferGeometry {
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2))
   return g
+}
+
+// a small card that always faces the camera, round `at`, `z` to every side
+const CARD = 'vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=at+(rt*position.x+up2*position.y)*z; vN=vec3(0.,1.,0.);'
+
+/** Spores drifting out from under the two parasols, rising and leaning away on the night air. */
+function spores(l: Land) {
+  const r = rand(77), k = l.n(260), list: Matrix4[] = []
+  for (let i = 0; i < k; i++) list.push(new Matrix4().makeTranslation(i % 3 ? 0 : 1, r(), r()))
+  const m = l.mat({
+    side: DoubleSide, blend: true, add: true, noAir: true, decl: WAVE,
+    place: `{ vec3 s=m[3].xyz; bool small=s.x>.5; float life=fract(uT/11.+s.y), a=s.z*6.2832+sd*3.;
+vec3 from=small?vec3(2.66,.5,-4.66):vec3(1.79,.82,-4.96); float R=(small?.2:.36)*sqrt(fract(sd*7.3));
+float out_=R+.34*life;
+vec3 at=from+vec3(cos(a)*out_-.75*life*life+.06*sin(uT*.9+sd*30.+life*6.), -.1*sin(life*3.14)+.95*life*life, sin(a)*out_*.8+.05*cos(uT*.7+sd*20.));
+float z=.0055+.006*fract(sd*13.7); vH=smoothstep(0.,.12,life)*smoothstep(1.,.45,life)*(.55+.45*sin(uT*(1.3+sd*2.)+sd*40.))*(1.+1.6*wave(from)); ${CARD} }`,
+    frag: 'float d=length(vU*2.-1.); al=smoothstep(1.,.15,d)*vH*.85; c=vec3(.3,1.,.72);',
+  })
+  l.many(new PlaneGeometry(2, 2), m, list, { order: 11 })
+}
+
+/** A few fireflies wandering over the moss, and two pale moths that keep coming back to the big cap. */
+function insects(l: Land) {
+  const r = rand(91), list: Matrix4[] = []
+  for (let i = 0; i < 17; i++) {
+    const moth = i < 2, x = moth ? 1.9 : -3.6 + r() * 7.4, z = moth ? -4.85 : -3.4 - r() * r() * 9, y = moth ? 1.14 + i * 0.12 : 0.3 + r() * 1.1
+    list.push(new Matrix4().makeScale(moth ? 2 : 1, 1, 1).setPosition(x, y, z))
+  }
+  const m = l.mat({
+    side: DoubleSide, blend: true, noAir: true, decl: 'varying float vMoth;',
+    place: `{ vec3 home=m[3].xyz; vMoth=step(1.5,length(m[0].xyz)); float t=uT+sd*200.; vec3 at; float z;
+if(vMoth>.5){ float a=uT*(.55+.2*sd)+sd*40.; at=home+vec3(cos(a)*.52+.13*sin(t*2.3), .14*sin(a*1.7)+.05*sin(t*5.1), sin(a)*.3+.1*cos(t*1.9)); z=.038; }
+else { at=home+vec3(sin(t*.21)*.7+sin(t*.57)*.25, sin(t*.33)*.22+sin(t*.9)*.08, cos(t*.17)*.8+sin(t*.49)*.2); z=.034; }
+vH=vMoth>.5?1.:smoothstep(.1,.75,sin(t*.9+sin(t*.37)*2.)); ${CARD} }`,
+    frag: `vec2 q=vU*2.-1.;
+if(vMoth>.5){ float open=.3+.7*abs(sin(uT*15.+vK*30.)); vec2 p=vec2(abs(q.x)/open,q.y-abs(q.x)*.35);
+  float wing=smoothstep(1.,.82,length((p-vec2(.48,.12))*vec2(1.9,2.1))), hind=smoothstep(1.,.8,length((p-vec2(.3,-.32))*vec2(2.8,3.)));
+  float body=smoothstep(1.,.6,length(q*vec2(8.,2.2))); al=max(max(wing,hind)*.85,body); c=mix(vec3(.34,.52,.46)*(.7+.5*wing),vec3(.07,.08,.07),body); }
+else { float d=length(q); al=(smoothstep(.3,.08,d)+exp(-d*d*5.)*.45*smoothstep(1.,.6,d))*vH; c=vec3(.75,1.,.35)*(1.+smoothstep(.3,0.,d)); }`,
+  })
+  l.many(new PlaneGeometry(2, 2), m, list, { order: 12 })
+}
+
+/** Dew dripping into the pool: rings that widen and die, in three places. */
+function drips(l: Land) {
+  const g = new PlaneGeometry(5.4, 7.4); g.rotateX(-Math.PI / 2)
+  const m = l.mat({
+    blend: true, add: true, noAir: true,
+    frag: `vec2 p=vW.xz; float sum=0.;
+for(int i=0;i<3;i++){ float fi=float(i), period=7.+fi*2.3, t=mod(uT+fi*3.1,period), round=floor((uT+fi*3.1)/period);
+  vec2 o=vec2(-.9,-6.3)+(vec2(h21(vec2(fi,round)),h21(vec2(round,fi+5.)))-.5)*vec2(2.4,3.2);
+  float d=length(p-o), R=t*.3, age=smoothstep(0.,.25,t)*smoothstep(4.4,.8,t);
+  for(int k=0;k<3;k++){ float rk=R-float(k)*.13; if(rk>0.){ float x=(d-rk)/(.03+fwidth(d)*1.5+t*.006); sum+=exp(-x*x)*(1.-float(k)*.3)*age; } }
+}
+float near=smoothstep(2.9,1.2,length((p-vec2(-.9,-6.6))*vec2(1.2,.8)));
+c=vec3(.28,.46,.75)*sum*.22*near*(.6+.8*vn(p*3.+uT*.3)); al=1.;`,
+  })
+  l.add(g, m, [-0.9, 0.006, -6.6], { order: 1 })
 }
 
 const scene: Build = {
@@ -128,13 +189,13 @@ al_=mix(al_,vec3(.025,.085,.025)*(.4+1.2*fb(vW.xy*19.+vW.z*7.)),smoothstep(.5,.6
     l.many(tuft, moss, strew(l, l.n(7000), { near: 1.6, far: 12, h, seed: 44, power: 1.2, ok: (x, z) => pool(x, z) > 1.05 && fbm(x * 1.3, z * 1.3, 3) > 0.02 }).map(p => place([p.x, p.y - 0.01, p.z], p.r() * 6, [0.5 + p.r() * 0.5, 0.03 + p.r() * 0.08, 0.6], new Vector3((p.r() - 0.5) * 0.9, 1, (p.r() - 0.5) * 0.9))))
 
     // the fungi: most are tiny bonnets, a few broad parasols
-    const skin = l.mat({ side: DoubleSide, frag: `float a=vU.x*6.2832; float rim=1.-vU.y; float e=fb(vec2(cos(a),sin(a))*7.+vU.y*9.+vK*30.), line=pow(.5+.5*sin(a*46.+e*9.),3.)*fb(vec2(a*5.,vU.y*4.));
+    const skin = l.mat({ side: DoubleSide, decl: WAVE, frag: `float a=vU.x*6.2832; float rim=1.-vU.y; float e=fb(vec2(cos(a),sin(a))*7.+vU.y*9.+vK*30.), line=pow(.5+.5*sin(a*46.+e*9.),3.)*fb(vec2(a*5.,vU.y*4.));
 vec3 tint=mix(vec3(.10,.62,.46),vec3(.18,.50,.66),smoothstep(.4,.7,vK)); tint=mix(tint,vec3(.75,.45,.16),step(.93,vK));
 vec3 al_=mix(vec3(.10,.12,.10),vec3(.22,.18,.12),e); c=lit(al_,n,vW,.2,1.1); float thin=smoothstep(.15,1.,vU.y<.5?vU.y*2.:1.);
-float edge=smoothstep(.55,0.,vU.y); c+=tint*(.05+edge*(.34+line*.22)+smoothstep(.62,.8,fb(vec2(cos(a),sin(a))*13.+vU.y*21.))*.2)*(.6+.8*e)*(.92+.08*sin(uT*.8+vK*40.));` })
-    const gills = l.mat({ side: DoubleSide, frag: `float a=vU.x*6.2832; float line=abs(fract(vU.x*64.+vn(vec2(vU.x*200.,vU.y*3.))*.25)-.5)*2.; vec3 tint=mix(vec3(.16,.95,.66),vec3(.3,.78,1.),smoothstep(.4,.7,vK)); tint=mix(tint,vec3(1.,.66,.26),step(.93,vK));
-c=tint*(.12+.72*pow(line,1.6))*(1.15-vU.y*.55)*(.92+.08*sin(uT*.8+vK*40.))+vec3(.02);` })
-    const flesh = l.mat({ side: DoubleSide, frag: `float f=vn(vec2(vU.x*60.,vU.y*5.)); vec3 al_=vec3(.20,.21,.18)*(.6+.7*f); c=lit(al_,n,vW,.3,.8); vec3 tint=mix(vec3(.12,.7,.5),vec3(.2,.55,.75),smoothstep(.4,.7,vK)); tint=mix(tint,vec3(.8,.5,.2),step(.93,vK)); c+=tint*(.03+.3*pow(vU.y,2.5))*(.6+.8*f);` })
+float edge=smoothstep(.55,0.,vU.y); c+=tint*(.05+edge*(.34+line*.22)+smoothstep(.62,.8,fb(vec2(cos(a),sin(a))*13.+vU.y*21.))*.2)*(.6+.8*e)*(.8+.2*sin(uT*.8+vK*40.))*(1.+2.2*wave(vW));` })
+    const gills = l.mat({ side: DoubleSide, decl: WAVE, frag: `float a=vU.x*6.2832; float line=abs(fract(vU.x*64.+vn(vec2(vU.x*200.,vU.y*3.))*.25)-.5)*2.; vec3 tint=mix(vec3(.16,.95,.66),vec3(.3,.78,1.),smoothstep(.4,.7,vK)); tint=mix(tint,vec3(1.,.66,.26),step(.93,vK));
+c=tint*(.12+.72*pow(line,1.6))*(1.15-vU.y*.55)*(.8+.2*sin(uT*.8+vK*40.))*(1.+1.3*wave(vW))+vec3(.02);` })
+    const flesh = l.mat({ side: DoubleSide, decl: WAVE, frag: `float f=vn(vec2(vU.x*60.,vU.y*5.)); vec3 al_=vec3(.20,.21,.18)*(.6+.7*f); c=lit(al_,n,vW,.3,.8); vec3 tint=mix(vec3(.12,.7,.5),vec3(.2,.55,.75),smoothstep(.4,.7,vK)); tint=mix(tint,vec3(.8,.5,.2),step(.93,vK)); c+=tint*(.03+.3*pow(vU.y,2.5))*(.6+.8*f)*(1.+2.*wave(vW));` })
     type F = { at: Vector3; tall: number; R: number; bell: boolean; lean: Vector3; turn: number }
     const fungi: F[] = []
     const one = (x: number, z: number, tall: number, R: number, bell: boolean, lx = 0, lz = 0, y = h(x, z)) => fungi.push({ at: new Vector3(x, y - 0.03, z), tall, R, bell, lean: new Vector3(lx, 1, lz), turn: r() * 6.283 })
@@ -162,6 +223,10 @@ c=tint*(.12+.72*pow(line,1.6))*(1.15-vU.y*.55)*(.92+.08*sin(uT*.8+vK*40.))+vec3(
       l.many(cap(bell ? 3 : 5, bell, true, seg), gills, M)
       l.many(stalk(), flesh, mine.map(f => place(f.at.toArray(), 0, [f.R * 0.16, f.tall + f.R * 0.2, f.R * 0.16], f.lean)), { cast: true })
     }
+
+    spores(l)
+    insects(l)
+    drips(l)
 
     mist(l, [{ at: [-1, 0.25, -9], w: 9, h: 0.8, a: 0.5 }, { at: [3, 0.6, -17], w: 30, h: 2.4, a: 0.55 }, { at: [-12, 1.2, -26], w: 44, h: 4, a: 0.6 }, { at: [6, 3, -42], w: 80, h: 9, a: 0.6 }], '#22405a')
     l.shadow([0, 0, -9], 16)

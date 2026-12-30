@@ -1,5 +1,5 @@
 // Neon: a rainy night on a canal in a future city, seen from a bridge. Towers on stone quays, a few big neon shapes, wet mirrors.
-import { BufferGeometry, Color, Matrix4, PlaneGeometry, TorusGeometry, Vector4, type ShaderMaterial } from 'three'
+import { BufferGeometry, Color, DoubleSide, Matrix4, PlaneGeometry, TorusGeometry, Vector4, type ShaderMaterial } from 'three'
 import { box, rand, rgb, rod, solid, type Build, type Land, type Part, type V3 } from '../kit'
 import { flakes, mist } from '../plants'
 
@@ -31,6 +31,8 @@ side*=step(.5,id.y); // the ground floor has its own doors and shop fronts
 float glass=mix(wx*wy,.37,far)*side;
 float k=h21(id+house*91.), row=h21(vec2(id.y,house*37.));
 float on=step(.74-.2*step(.8,row),k);
+// here and there somebody comes home or goes to bed
+if(h21(id*3.1+house*7.)>.9) on=step(.5,fract(uT/(17.+29.*h21(id+house*3.))+h21(id*2.3)));
 vec3 warm=mix(vec3(1.,.55,.22),vec3(.55,.78,1.),step(.62,h21(id*1.7+house*13.)));
 float blind=.55+.45*step(h21(id+4.)*.6+.3,1.-f.y);
 float people=.75+.25*vn(vec2(u*2.3,vW.y*1.7));
@@ -179,6 +181,59 @@ function city(l: Land) {
   l.add(solid(k.glow), l.mat({ colors: true, frag: 'float s=step(.5,max(vC.r,vC.b)); c=vC*(1.+s*(1.7+.25*sin(uT*.9+floor(vW.z/30.)*2.))); if(vC.r<.4&&vC.g<.1) c=vC*1.2;' }))
 }
 
+/** A water taxi comes up out of the haze, runs down the canal and passes below us: one round in 52 s. */
+const WAY = 'float boatZ(){ return -262.+mod(uT+18.,52.)*5.; }'
+function taxi(l: Land) {
+  const P: Part[] = []
+  // the bow points at us (+z)
+  P.push(at(box(3, 0.9, 6.2), '#141a28', 0, 0.35, 0), at(box(2.12, 0.9, 2.12), '#141a28', 0, 0.35, 3.1, [0, Math.PI / 4, 0]), at(box(3.15, 0.14, 6.3), '#3a4260', 0, 0.84, 0), at(box(2.24, 0.14, 2.24), '#3a4260', 0, 0.84, 3.1, [0, Math.PI / 4, 0]))
+  P.push(at(box(2.3, 1.15, 3.4), '#20273a', 0, 1.45, -0.7), at(box(2.55, 0.14, 3.8), '#3c4462', 0, 2.1, -0.7), at(box(1.9, 0.66, 0.06), '#e8a85c', 0, 1.5, 1.02))
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) P.push(at(box(0.06, 0.6, 0.62), '#e8a85c', s * 1.16, 1.52, -2.0 + i * 0.82))
+    P.push(at(box(0.05, 0.08, 5.9), '#2ad8ff', s * 1.53, 0.62, 0), at(box(0.22, 0.2, 0.1), '#fff2d8', s * 0.5, 0.66, 4.45), at(box(0.2, 0.2, 0.1), '#ff2a30', s * 1.1, 0.66, -3.16))
+  }
+  P.push(at(rod(0.04, 0.05, 0.9, 6), '#20242f', 0, 2.6, -1.6), at(box(0.2, 0.2, 0.2), '#ff2fa8', 0, 3.1, -1.6))
+  const where = 'w+=vec3(-2.6,sin(uT*1.9)*.04,boatZ()); if(uT<.01) w.y-=60.;'
+  l.add(solid(P), l.mat({
+    colors: true, uniforms: spill(), decl: SPILL_DECL + WAY, place: where,
+    frag: `float shine=step(.3,max(vC.r,vC.b)); ${SPILL} c=vC*(uAmb+uSunC*max(dot(n,uSun),0.))*(1.-shine)+add*vC*3.*(1.-shine)+vC*shine*2.1; c+=add*.02*step(.8,n.y)*(1.-shine);`,
+  }))
+  // what it does to the water: its lights standing in it, the lamp's pool ahead, the wake spreading behind
+  const g = new PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2)
+  const wake = l.mat({
+    side: DoubleSide, blend: true, add: true, noAir: true, decl: WAY,
+    place: 'float bz=boatZ(); w=vec3(-2.6+position.x*22.,.06,bz+mix(-34.,max(-bz*.5,14.),vU.y)); vU=vec2(position.x*22.,w.z-bz); if(uT<.01) w.y=-60.;',
+    frag: `vec2 q=vU; float x=q.x, z=q.y; float rip=vn(vec2(vW.x*1.4,vW.z*3.-uT*2.6)), rip2=vn(vec2(vW.x*3.,vW.z*.9+uT*1.7));
+float xx=x+(rip-.5)*.7;
+float far=clamp(-boatZ()*.34,5.,60.);
+float down=step(3.2,z)*smoothstep(3.+far,3.,z)*smoothstep(.3,.8,rip2+.25);
+float warm=smoothstep(.55,.1,abs(abs(xx)-1.05))*down, cool=smoothstep(.22,.02,abs(abs(xx)-1.55))*down, head=smoothstep(.3,.04,abs(abs(xx)-.5))*down;
+float pool=exp(-xx*xx*.35)*smoothstep(4.,6.,z)*smoothstep(16.,6.,z);
+float back=max(-z-2.,0.), arm=1.4+back*.34, foam=smoothstep(.9,.1,abs(abs(x+(rip-.5)*1.3)-arm))*step(z,0.)*exp(-back*.075);
+float churn=smoothstep(1.6,.2,abs(x))*step(z,-3.)*exp(-back*.13)*smoothstep(.45,.8,vn(vec2(x*3.,z*2.+uT*7.)));
+c=vec3(.9,.5,.2)*warm*.55+vec3(.1,.7,.95)*cool*.4+vec3(.95,.85,.65)*(head*.5+pool*.16)+vec3(.24,.22,.46)*(foam*(.35+rip)*.8+churn*.7); al=1.;`,
+  })
+  l.add(g, wake, undefined, { order: 2 })
+}
+
+/** Air traffic far up between the towers: a white light ahead, a red one behind. */
+function traffic(l: Land) {
+  const r = rand(97), list: Matrix4[] = []
+  for (let i = 0; i < 16; i++) {
+    const z = i < 3 ? -105 - r() * 30 : -170 - r() * 190, y = i < 3 ? 34 + i * 6 : 30 + r() * 75 - z * 0.04
+    list.push(new Matrix4().makeScale(r() < 0.5 ? -1 : 1, 1, 1).setPosition(r() * 300, y, z))
+  }
+  const m = l.mat({
+    side: DoubleSide, blend: true, add: true, noAir: true,
+    place: `{ float dir=sign(m[0].x), x=mod(m[3].x+uT*(6.+sd*9.),300.)-150.; vec3 at=vec3(x*dir,m[3].y+sin(uT*.3+sd*30.)*.8,m[3].z);
+float len=4.5-m[3].z*.008; w=at+vec3(position.x*len*dir,position.y*len*.16,0.); vN=vec3(0.,0.,1.); if(uT<.01) w.y=-60.; }`,
+    frag: `vec2 q=vU*2.-1.; float nose=smoothstep(.16,.03,length((q-vec2(.72,0.))*vec2(1.,.22))), tail=smoothstep(.14,.03,length((q-vec2(.3,0.))*vec2(1.,.24)));
+float trail=step(q.x,.3)*smoothstep(-1.,.3,q.x)*smoothstep(.22,0.,abs(q.y)); float blink=step(.9,fract(uT*.8+vK*7.));
+c=vec3(1.5,1.7,2.)*nose+vec3(1.8,.12,.18)*tail+vec3(.45,.12,.4)*trail*.35+vec3(1.5)*blink*smoothstep(.16,.03,length((q-vec2(.5,.5))*vec2(1.,.22))); al=.9;`,
+  })
+  l.many(new PlaneGeometry(2, 2), m, list, { order: 3 })
+}
+
 /** Fine rain, slanted by the wind. */
 function rain(l: Land, count: number, box3: V3, centre: V3, width: number, alpha: number) {
   const r = rand(count), n = l.n(count), m = Array.from({ length: n }, () => new Matrix4().makeTranslation(r(), r(), r()))
@@ -202,6 +257,8 @@ const scene: Build = {
   make(l) {
     l.sky()
     city(l)
+    taxi(l)
+    traffic(l)
     const water = l.sea(0, { deep: '#000000' }), old = water.material as ShaderMaterial
     water.material = l.mat({
       uniforms: { ...spill(), uMir: old.uniforms.uMir, uMirM: old.uniforms.uMirM }, decl: `uniform sampler2D uMir; uniform mat4 uMirM; ${SPILL_DECL}`,

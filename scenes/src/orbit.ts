@@ -1,5 +1,5 @@
 // Out of a station window: the night side of a world with its city lights and clouds, and the sun just rising over the rim.
-import { BackSide, Data3DTexture, ExtrudeGeometry, LinearFilter, Path, RedFormat, RepeatWrapping, PlaneGeometry, Shape, SphereGeometry, Vector3 } from 'three'
+import { BackSide, ConeGeometry, Data3DTexture, ExtrudeGeometry, LinearFilter, Path, RedFormat, RepeatWrapping, PlaneGeometry, Shape, SphereGeometry, Vector3 } from 'three'
 import { box, paint, rand, rgb, rod, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, place } from '../../app/src/lib/land/plants'
 
@@ -42,10 +42,15 @@ float grain=n3(p*760.), fine=n3(p*330.+7.); float lamps=smoothstep(.6,.86,grain)
 float road=smoothstep(.016,.0,abs(n3(p*48.+f3(p*20.)*2.)-.5))*smoothstep(.4,.62,f3(p*15.+9.))*shore*step(.45,grain);
 float knot=smoothstep(.7,.86,f3(p*34.+3.))*urban*(.35+.9*smoothstep(.3,.8,n3(p*600.)));
 c+=(vec3(1.,.55,.18)*(lamps+road*.55)+vec3(1.,.82,.5)*knot*.9)*(1.-day)*(1.-cl*.85)*1.7;
+// storms on the night side: a cloud lights up from inside for a blink, now here, now there
+vec3 sc=p*9., id=floor(sc); float k=fract(dot(id,vec3(.1731,.3179,.5113))*13.7); float beat=uT*(.11+.14*k)+k*9., t_=fract(beat);
+float on=step(.62,fract(k*31.+floor(beat)*.618)), flash=on*(exp(-t_*38.)+.7*exp(-abs(t_-.085)*75.));
+float near_=smoothstep(.44,.0,length(fract(sc)-.5));
 // clouds: blue by the night, rose and gold where the sun reaches them
 vec3 night=vec3(.03,.048,.11); vec3 rose=vec3(.55,.16,.07), white=vec3(.95,.82,.7);
 vec3 cc=mix(night,rose*uSunC*.55,dusk); cc=mix(cc,white*uSunC*.5,day);
 c=mix(c,cc,cl*.82);
+c+=vec3(.55,.66,1.)*flash*near_*near_*(1.-day)*smoothstep(.05,.6,cl)*(.2+1.5*f3(p*46.))*.8;
 float toward=pow(max(dot(-V,uSun),0.),24.); c+=uSunC*vec3(1.,.5,.25)*pow(max(dot(reflect(-V,N),uSun),0.),60.)*(1.-shore)*(1.-cl)*dusk*.6;
 float g=pow(1.-max(dot(N,V),0.),3.5); c=mix(c,mix(vec3(.02,.09,.26),vec3(1.,.36,.08)*1.3,toward*dusk),g*(.75+.2*toward));`,
   })
@@ -121,6 +126,36 @@ function wing(l: Land) {
   m.position.set(22.5, 11.5, -46); m.rotation.set(0.35, -0.5, 0.3); m.updateMatrix()
 }
 
+/** A supply ship drifts past on its way to the docking port, once a minute, its strobe flashing. */
+function visitor(l: Land) {
+  const white = '#b9b4ac', dark = '#34343c', panel = '#2c3a86', gold = '#8c6c34'
+  // lying along x, nose to the right
+  const flat: V3 = [0, 0, -Math.PI / 2]
+  const P: Part[] = [
+    { g: rod(0.95, 0.95, 3, 20), c: white, turn: flat }, { g: rod(1.02, 1.02, 1.5, 20), c: gold, at: [-2.2, 0, 0], turn: flat },
+    { g: new ConeGeometry(0.95, 1.1, 20), c: white, at: [2.05, 0, 0], turn: flat }, { g: rod(0.3, 0.3, 0.4, 14), c: dark, at: [2.6, 0, 0], turn: flat },
+    { g: rod(0.35, 0.6, 0.5, 14), c: dark, at: [-3.2, 0, 0], turn: flat },
+    ...[-1.2, 0.1, 1.2].map(x => ({ g: rod(0.98, 0.98, 0.07, 20), c: dark, at: [x, 0, 0] as V3, turn: flat })),
+    { g: box(0.3, 0.3, 0.3), c: '#ff0000', at: [1.6, 0.95, 0] }, { g: box(0.3, 0.3, 0.3), c: '#00ff00', at: [-2.2, -1.05, 0] },
+  ]
+  for (const s of [-1, 1]) {
+    P.push({ g: rod(0.05, 0.05, 1.2, 6), c: dark, at: [-1.6, s * 1.5, 0] })
+    for (let i = 0; i < 3; i++) P.push({ g: box(1.5, 1.05, 0.04), c: panel, at: [-1.6, s * (2.6 + i * 1.15), 0] }, { g: box(1.56, 0.05, 0.07), c: gold, at: [-1.6, s * (3.13 + i * 1.15), 0] })
+  }
+  l.add(solid(P), l.mat({
+    colors: true, decl: 'float trip(){ return mod(uT+55.,60.); }',
+    place: `float t=trip(), a=.95+.05*sin(t*.11), c_=cos(.38), s_=sin(.38), c2=cos(a), s2=sin(a);
+mat3 roll=mat3(1.,0.,0.,0.,c2,s2,0.,-s2,c2), yaw=mat3(c_,0.,-s_,0.,1.,0.,s_,0.,c_), tip=mat3(.995,.1,0.,-.1,.995,0.,0.,0.,1.);
+mat3 R=tip*yaw*roll; w=vec3(-36.+1.6*t,-.6+.085*t,-40.)+R*p*.82; vN=R*n; if(t>45.||uT<.01) w.y=-600.;`,
+    frag: `vec3 V=normalize(cameraPosition-vW); vec3 S=normalize(uSun+vec3(-.25,.75,.35));
+float sun=max(dot(n,S),0.), under=max(dot(n,normalize(vec3(.2,-1.,.1))),0.), rim=pow(1.-max(dot(n,V),0.),2.5);
+c=vC*(uSunC*sun*.3+vec3(.09,.13,.3)*under+vec3(.035,.04,.07))+uSunC*rim*(.05+.3*max(dot(n,normalize(uSun+vec3(0.,.4,0.))),0.))*(.3+vC);
+float blink=mod(uT,1.6);
+if(vC.r>.9&&vC.g<.01) c=vec3(7.,.7,.4)*(step(blink,.09)+.02);
+if(vC.g>.9&&vC.r<.01) c=vec3(.5,5.,1.6)*(step(.8,blink)*step(blink,.89)+.04);`,
+  }))
+}
+
 const scene: Build = {
   look: {
     sun: [SUN.x, SUN.y, SUN.z], sunCol: '#ffd2a0', sunPow: 3.2, disc: 0.017, glow: '#ff9048', glowPow: 0.13,
@@ -134,6 +169,7 @@ const scene: Build = {
 float band=exp(-pow((d.y-.25+d.x*.42)*8.,2.)); c+=vec3(.014,.018,.042)*band*(.3+1.4*smoothstep(.35,.75,fb(d.xy*11.)))*(1.-.6*smoothstep(.45,.75,fb(d.xy*26.+5.)));`)
     planet(l)
     wing(l)
+    visitor(l)
     cabin(l)
     // the glare of the sun in the glass
     const flare = l.mat({

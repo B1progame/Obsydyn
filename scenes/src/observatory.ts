@@ -15,7 +15,37 @@ const h = (x: number, z: number) => {
   const crag = (ridged(x * 0.085 + 3, z * 0.085, 6) - 0.45) * Math.min(e, 9) * 0.95 + (ridged(x * 0.33, z * 0.33 + 7, 4) - 0.4) * Math.min(e, 3) * 0.6
   return base + rough - Math.pow(e, 1.22) * 0.85 + crag
 }
+// the telescope's mouth and the way it looks, for the guide laser
+const MOUTH = 'vec3(9.11,16.62,-34.98)', AIM = 'normalize(vec3(-.257,.682,.684))'
 const LAMPS: [number, number][] = [[-5, 1], [-11, -1], [-17, 1], [-23, -1], [-29, 1]]
+
+/** Every 42 seconds the telescope sends up its sodium laser for a while, to steady its view. */
+function guideLaser(l: Land) {
+  const g = new PlaneGeometry(2, 1, 1, 40); g.translate(0, 0.5, 0)
+  l.add(g, l.mat({
+    blend: true, add: true, noAir: true, side: DoubleSide, decl: 'varying vec2 vQ;',
+    shape: 'vQ=vec2(uv.x*2.-1.,uv.y);',
+    place: `float s=position.y*position.y*48.; vec3 o=${MOUTH}+${AIM}*s, side=normalize(cross(${AIM},o-cameraPosition)); vQ.y=s;
+w=o+side*position.x*length(o-cameraPosition)*.0085;`,
+    frag: `float ph=mod(uT+30.,42.), on=smoothstep(0.,2.5,ph)*smoothstep(21.,18.,ph); float x=abs(vQ.x);
+float core=exp(-x*x*60.), halo=exp(-x*x*5.)*.16*(1.-x); float dust=.75+.5*vn(vec2(vQ.y*1.4-uT*.8,3.))*vn(vec2(vQ.y*.35-uT*.25,9.));
+c=vec3(1.,.56,.12)*(core*1.05+halo)*dust*on*exp(-vQ.y*.028)*smoothstep(0.,.5,vQ.y); al=1.;`,
+  }), undefined, { order: 11 })
+}
+
+/** Smoke from the warden's stove, carried off by the night wind. */
+function chimney(l: Land, x: number, y: number, z: number) {
+  const at: Matrix4[] = []
+  for (let i = 0; i < 34; i++) at.push(new Matrix4().makeTranslation(x, y, z).scale(new Vector3(i / 34 + 0.001, 1, 1)))
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, noAir: true, decl: 'varying vec2 vQ;', shape: 'vQ=uv*2.-1.;',
+    place: `float i=length(m[0].xyz), a=fract(uT/11.+i);
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+w=m[3].xyz+vec3(a*a*6.+sin(a*9.+uT*.6)*.4*a, a*3.6+sin(i*40.)*.2*a, 0.)+(rt*position.x+up2*position.y)*(.24+a*1.25); vK=i; vH=smoothstep(0.,.05,a)*pow(1.-a,1.6);`,
+    frag: `float f=fb(vQ*1.8+vK*40.+vec2(-uT*.2,uT*.1)); al=smoothstep(1.,.1,length(vQ)+(f-.5)*.8)*vH*.5*(.5+f);
+c=mix(vec3(.07,.09,.14),vec3(.22,.26,.36),smoothstep(-.6,.8,vQ.y+vQ.x*.4+(f-.5)))+vec3(.12,.05,.01)*smoothstep(.75,1.,vH);`,
+  }), at, { order: 10 })
+}
 
 const scene: Build = {
   look: {
@@ -34,7 +64,12 @@ float dust=smoothstep(.45,.72,fb(dr.xz*14.+dr.y*9.+4.)*.65+cl2*.35)*exp(-pow(off
 c+=1.35*band*up0*(vec3(.038,.043,.058)*smoothstep(.2,.9,cl)+vec3(.05,.04,.036)*smoothstep(.4,.85,cl2)*cl+vec3(.02)*cl3)*(1.-.75*dust);
 for(int k=0;k<3;k++){ float sc=k==0?110.:k==1?260.:520.; vec3 g=dr*sc, ce=floor(g); float a=h21(ce.xy+ce.z*37.7), b=h21(ce.zx+ce.y*11.3);
  float th=k==0?.94:k==1?.91-band*.2:.88-band*.5; vec3 jit=vec3(h21(ce.xy+2.),h21(ce.yz+5.),h21(ce.zx+8.))-.5; float pt=smoothstep(.25,.02,length(fract(g)-.5-jit*.4));
- c+=pt*step(th,a)*up0*(1.-.7*dust)*(k==0?1.5*b*b*b+.08:k==1?.4*b*b+.04:.16*b)*mix(vec3(.72,.82,1.),vec3(1.,.86,.68),h21(ce.xz+5.))*(.88+.12*sin(uT*(1.+b*2.)+a*300.)); }`)
+ c+=pt*step(th,a)*up0*(1.-.7*dust)*(k==0?1.5*b*b*b+.08:k==1?.4*b*b+.04:.16*b)*mix(vec3(.72,.82,1.),vec3(1.,.86,.68),h21(ce.xz+5.))*(.88+.12*sin(uT*(1.+b*2.)+a*300.)); }
+// a falling star now and then, high on the left
+float mt=mod(uT+14.,27.), mk=floor((uT+14.)/27.);
+if(mt<1.2&&d.z<0.){ vec2 u=d.xy/-d.z, a0=vec2(-.5+.34*h21(vec2(mk,3.)),.34+.07*h21(vec2(mk,7.))), dir=normalize(vec2(1.,-.4-.3*h21(vec2(mk,11.))));
+  vec2 q=u-(a0+dir*mt*.2); float back=clamp(-dot(q,dir),0.,.1), al_=1.-back/.1, off=length(q+dir*back);
+  c+=vec3(.75,.86,1.)*smoothstep(0.,.18,mt)*smoothstep(1.2,.5,mt)*(smoothstep(.0022,.0002,off)*al_*al_*1.3+exp(-off*520.)*.18*al_+exp(-length(q)*320.)*.4); }`)
 
     // lamp light, shared by everything near the path
     const lamps = LAMPS.map(([z, s]) => new Vector3(px(z) + s * 1.75, h(px(z) + s * 1.75, z) + 1.05, z))
@@ -160,7 +195,7 @@ else{ float az=atan(o.z,o.x); float seam=smoothstep(.02,.0,abs(fract(az*5.0)-.5)
       G.push({ g: box(0.17, 0.3, 0.17), c: '#f0b060', at: [x, y + 1.1, z] })
     })
     l.add(solid(P), building, undefined, { cast: true })
-    l.add(solid(G), l.mat({ colors: true, side: DoubleSide, frag: 'c=vC*2.4; c*=(.85+.15*sin(uT*1.7+vW.x*3.))*(.7+.6*vn(vW.xy*3.+vW.z));' }))
+    l.add(solid(G), l.mat({ colors: true, side: DoubleSide, frag: 'c=vC*2.4; c*=(.85+.15*sin(uT*1.7+vW.x*3.))*(.7+.6*vn(vW.xy*3.+vW.z)); if(vW.y>16.) c=vC*(.3+3.4*smoothstep(.25,.0,abs(mod(uT,2.4)-.25)));' }))
 
     // ---------------------------------------------------------------- far ranges standing out of the clouds
     const snowy = rock(l, { rock: '#343a4a', dark: '#161a26', snow: '#8b99b4', snowAt: -6, scale: 0.035, bump: 1.6, rim: 0.3 })
@@ -195,6 +230,8 @@ float e=(1.-pow(abs(q.x*2.-1.),2.))*smoothstep(0.,.3,q.y)*smoothstep(1.,.25,q.y)
 al=smoothstep(.42,.78,f*.75+e*.38)*smoothstep(0.,.5,e)*.82; float top=smoothstep(.25,.85,q.y+(f-.5)*1.3);
 c=mix(vec3(.022,.033,.064),vec3(.14,.17,.25),top); vec3 V=normalize(cameraPosition-vW); c+=uSunC*.1*pow(max(dot(-V,uSun),0.),5.)*top;`,
     }), puffs.sort((a, b) => a.elements[14] - b.elements[14]), { order: 4 })
+
+    guideLaser(l); chimney(l, hx + 1.8, T + 5.05, hz)
 
     l.shadow([6, 4, -30], 38)
     flakes(l, 90, { kind: 'mote', a: '#aebcd8', box: [34, 10, 30], at: [0, 9, -16], size: 0.016, fall: 0.06, drift: 0.7, power: 0.6 })

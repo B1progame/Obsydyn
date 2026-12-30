@@ -1,5 +1,5 @@
 // Mars at the end of the day: a small pale sun in a blue halo, domes and a rover on the plain, dust devils, layered mesas.
-import { CylinderGeometry, DoubleSide, SphereGeometry, TorusGeometry, type BufferGeometry } from 'three'
+import { CylinderGeometry, DoubleSide, PlaneGeometry, SphereGeometry, TorusGeometry, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, fbm, field, paint, rand, ridged, rock, rod, smooth, solid, boulder, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, place } from '../../app/src/lib/land/plants'
@@ -30,6 +30,76 @@ function mesas(l: Land, m: ReturnType<Land['mat']>, z: number, deep: number, wid
 
 function dome(R: number, at: V3): BufferGeometry {
   const g = new SphereGeometry(R, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2); g.translate(...at); return g
+}
+
+// ---------------------------------------------------------------- someone checks the panels, once a minute
+// out of the airlock, over to the panels, back inside
+const WAY = [[13.4, -40.8], [12.2, -37.6], [-0.5, -37.8], [-3.6, -44.4]]
+const num = (v: number) => v.toFixed(3)
+const [W0, W1, W2, W3] = WAY.map(([x, z]) => `vec3(${num(x)},${num(h(x, z) + 0.02)},${num(z)})`)
+const WALK = `float round_(){ return mod(uT+2.,60.); }
+vec3 way(float d){ return d<5.?mix(${W0},${W1},d/5.):d<17.7?mix(${W1},${W2},(d-5.)/12.7):mix(${W2},${W3},clamp((d-17.7)/7.3,0.,1.)); }
+// xyz where, w which way he faces; stepping: 1 while he walks
+vec4 walker(out float stepping){ float t=round_(), d=t<23.?t*1.1:t<34.?25.:25.-(t-34.)*1.1; vec3 q=way(clamp(d,0.,25.));
+  vec3 a=way(clamp(d-.4,0.,24.2)), b=way(clamp(d+.4,.8,25.)); float face=atan(b.x-a.x,b.z-a.z)+3.1416*smoothstep(32.6,34.,t); stepping=t<23.||(t>34.&&t<57.)?1.:0.; if(d<0.||t>56.8) q.y=-60.; return vec4(q,face); }
+`
+
+function astronaut(l: Land) {
+  const suit = '#cfc4ba', dark = '#3a3030', parts: Part[] = []
+  for (const s of [-1, 1]) parts.push(
+    { g: box(0.2, 0.8, 0.24), c: suit, at: [s * 0.14, 0.5, 0] }, { g: box(0.22, 0.13, 0.34), c: dark, at: [s * 0.14, 0.07, 0.04] },
+    { g: box(0.15, 0.68, 0.18), c: suit, at: [s * 0.4, 1.1, 0] }, { g: box(0.14, 0.13, 0.16), c: dark, at: [s * 0.4, 0.72, 0] })
+  parts.push({ g: box(0.58, 0.66, 0.34), c: suit, at: [0, 1.22, 0] }, { g: box(0.46, 0.58, 0.26), c: '#a89c94', at: [0, 1.3, -0.29] },
+    { g: box(0.6, 0.09, 0.36), c: '#d8702c', at: [0, 1.02, 0] }, { g: new SphereGeometry(0.23, 16, 12), c: suit, at: [0, 1.74, 0] },
+    { g: new SphereGeometry(0.17, 14, 10), c: '#1c1a22', at: [0, 1.74, 0.09] })
+  const g = solid(parts)
+  l.add(g, l.mat({
+    colors: true, decl: WALK,
+    shape: `float go; walker(go); float t=uT*4.6, side=sign(p.x);
+float leg=step(p.y,.9)*step(abs(p.x),.27), arm=step(.3,abs(p.x))*step(p.y,1.45);
+if(leg>.5){ float k=clamp((.9-p.y)/.9,0.,1.); p.z+=sin(t)*side*k*.3*go; p.y+=max(cos(t)*side,0.)*k*.09*go; }
+else if(arm>.5){ float k=clamp((1.45-p.y)/.75,0.,1.); p.z+=-sin(t)*side*k*.2*go+(1.-go)*k*(.32+.07*sin(uT*2.1+side*2.)); p.y+=(1.-go)*k*k*.25; }
+p.y+=abs(cos(t))*.04*go;`,
+    place: 'float go2; vec4 a=walker(go2); float c_=cos(a.w), s_=sin(a.w); mat3 R=mat3(c_,0.,-s_,0.,1.,0.,s_,0.,c_); w=a.xyz+R*p*1.08; vN=R*n;',
+    frag: 'c=lit(vC,n,vW,0.,2.2)+vC*(uAmb*.2+uSunC*.04*max(n.y,0.));',
+  }))
+}
+
+// ---------------------------------------------------------------- far off, a ship lifts for orbit, every 44 seconds
+const SHIP = `float lift(){ return mod(uT+32.,44.); }
+vec3 ship(float t){ return vec3(-56.+.36*t*t, -5.+1.15*t*t*(1.-.0045*t), -330.); }
+`
+function launch(l: Land) {
+  const at = [], kind = (k: number, i: number) => at.push(place([0, 0, 0], 0, [k, 1 + i, 1]))
+  kind(4, 0)
+  for (let i = 0; i < 70; i++) kind(1, i)
+  kind(3, 0); kind(2, 0)
+  const m = l.mat({
+    blend: true, noAir: true, side: DoubleSide, decl: 'varying vec2 vQ;\n' + SHIP + WALK,
+    shape: 'vQ=uv*2.-1.;',
+    place: /* glsl */`float k=floor(length(m[0].xyz)+.5), i=length(m[1].xyz)-1.; vH=0.; vK=k;
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+float t=lift(), on=step(t,19.);
+if(k==1.){ float born=i*.23, age=t-born, r=h21(vec2(i,3.));
+  vec3 o=ship(born)-vec3(0.,4.,0.)+vec3(age*.85+sin(i*.7+age*.3)*age*.25,age*.12,0.);
+  w=o+(rt*position.x+up2*position.y)*(2.2+sqrt(max(age,0.))*2.1+r);
+  vH=age<0.||age>15.?0.:smoothstep(0.,.5,age)*pow(1.-age/15.,1.5); vK=1.+r*.5; }
+else if(k<3.5){ vec3 o=ship(t); vec3 dir=normalize(ship(t+.5)-ship(max(t-.5,0.))+vec3(0.,.001,0.)), sd_=normalize(cross(dir,vec3(0.,0.,1.)));
+  if(k==3.) w=o+sd_*position.x*1.1+dir*(position.y*4.+3.6); else w=o+sd_*position.x*13.+dir*(position.y*17.-6.);
+  vH=on*smoothstep(0.,.6,t); }
+else { float go; vec4 a=walker(go); float along=(position.y+1.)*4.6; w=vec3(a.x,a.y+.05,a.z)+vec3(-.26,0.,.966)*along+vec3(.966,0.,.26)*position.x*(.34+along*.02); vH=a.y<-9.?0.:smoothstep(-40.2,-38.8,a.z); }
+if(vH<.002) w.y=-600.;`,
+    frag: /* glsl */`float r=length(vQ);
+if(vK<1.9){ float f=fb(vQ*1.6+vK*37.+vec2(uT*.05,0.)); al=smoothstep(1.,.15,r+(f-.5)*.9)*vH*.55*(.5+f);
+  c=mix(vec3(.30,.13,.12),vec3(1.05,.66,.50),smoothstep(-.6,.8,vQ.x*.8+vQ.y*.5+(f-.5))); }
+else if(vK<2.5){ vec2 q=vec2(vQ.x*13., (vQ.y)*17.-6.); float fl=.85+.15*vn(vec2(uT*23.,1.));
+  float core=exp(-q.x*q.x*.9)*smoothstep(-14.,0.,q.y)*smoothstep(1.2,0.,q.y)*fl, glow=pow(max(1.-r,0.),3.);
+  al=clamp(core*1.4+glow*.6,0.,1.)*vH; c=mix(vec3(1.6,.6,.25),vec3(5.,3.8,2.4),core); }
+else if(vK<3.5){ float body=smoothstep(1.,.7,abs(vQ.x)-.0+max(vQ.y-.35,0.)*1.5)*smoothstep(1.,.9,abs(vQ.y));
+  al=body*vH; c=mix(vec3(.12,.06,.07),vec3(.9,.66,.55),smoothstep(-.1,.8,vQ.x)); }
+else { al=smoothstep(1.,.25,abs(vQ.x))*smoothstep(1.,-.6,vQ.y)*vH*.6; c=vec3(.035,.008,.008); }`,
+  })
+  l.many(new PlaneGeometry(2, 2), m, at, { order: 2 })
 }
 
 const scene: Build = {
@@ -140,6 +210,8 @@ al=clamp(e*(.25+1.1*smoothstep(.35,.75,s))*smoothstep(0.,.04,vU.y)*smoothstep(1.
     })
     const tube = new CylinderGeometry(1, 1, 1, 24, 30, true); tube.translate(0, 0.5, 0)
     l.many(tube, devil, [place([-52, -0.5, -150], 0, [9, 40, 9]), place([-112, -1, -200], 2, [7, 30, 7])], { order: 3 })
+
+    astronaut(l); launch(l)
 
     l.shadow([8, 0, -35], 42)
     flakes(l, 300, { kind: 'mote', a: '#ffb080', box: [30, 8, 26], at: [0, 3, -14], size: 0.025, fall: 0.03, drift: 1.4, power: 0.8 })

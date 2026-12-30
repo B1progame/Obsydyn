@@ -1,5 +1,5 @@
 // A stone viaduct across a heather valley at evening; now and then a small steam train crosses it.
-import { DoubleSide, ExtrudeGeometry, Matrix4, OctahedronGeometry, PlaneGeometry, Shape, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, ExtrudeGeometry, Matrix4, OctahedronGeometry, PlaneGeometry, Shape, Vector3 } from 'three'
 import { boulder, box, fbm, field, paint, rand, rgb, ridged, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { fir, flakes, grass, mist, needles, place, plumes, strew } from '../../app/src/lib/land/plants'
 import { range } from '../../app/src/lib/land/scenes/ocean'
@@ -87,6 +87,52 @@ if(al<.01) discard; c=mix(uAmb*.55,uAmb*.8+uSunC*.42,clamp(q.y*.45+q.x*.35+.45+(
   l.many(new PlaneGeometry(2, 2), smoke, at, { order: 6 })
 }
 
+/** Geese going south: a skein that crosses the sky while the line is empty. */
+function skein(l: Land) {
+  const P: number[] = [], U: number[] = []
+  // seen from the side and flying towards +x; uv.x: how far out on a wing, uv.y: which wing
+  const tri = (pts: number[][]) => { for (const [x, y, z, u, v] of pts) { P.push(x, y, z); U.push(u, v) } }
+  const bar = (a: number, ay: number, b: number, by: number, wa: number, wb: number) => { tri([[a, ay + wa, 0, 0, 0], [a, ay - wa, 0, 0, 0], [b, by + wb, 0, 0, 0]]); tri([[b, by + wb, 0, 0, 0], [a, ay - wa, 0, 0, 0], [b, by - wb, 0, 0, 0]]) }
+  bar(-0.6, 0, -0.05, 0, 0.03, 0.17); bar(-0.05, 0, 0.45, 0.02, 0.17, 0.08); bar(0.45, 0.02, 1.0, 0.12, 0.06, 0.035); bar(1.0, 0.12, 1.22, 0.1, 0.07, 0.01)
+  for (const side of [0, 1]) {
+    const z = side ? -0.1 : 0.1
+    tri([[0.35, 0, z, 0, side], [-0.3, 0, z, 0, side], [0.1, 0, z, 0.55, side]]); tri([[0.1, 0, z, 0.55, side], [-0.3, 0, z, 0, side], [-0.3, 0, z, 0.55, side]])
+    tri([[0.1, 0, z, 0.55, side], [-0.3, 0, z, 0.55, side], [-0.42, 0, z, 1.25, side]])
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.computeVertexNormals()
+  const m = l.mat({
+    side: DoubleSide,
+    shape: 'float f=uT*(4.6+sd*.6)+sd*40.-uv.y*.25; float a=sin(f)*.85+.12; p.y+=uv.x*sin(a+(uv.x>.6?sin(f-1.1)*.4:0.))*(uv.y>.5?.8:1.); p.x-=uv.x*uv.x*.14;',
+    place: '{ float t=mod(uT+4.,74.); w.x+=-78.+(t-36.)*5.6; w.y+=(t-36.)*.06+sin(uT*.6+sd*9.)*.45; if(uT<.01) w.y=-60.; }',
+    frag: 'c=vec3(.028,.022,.024);',
+  })
+  l.many(g, m, [[0, 0, 0], [-3, 1.1, -2], [-3.3, -1, 1.5], [-6.1, 2.2, -4], [-6.8, -2, 3], [-9.4, 3.3, -6], [-10.3, -3.2, 5], [-13, 4.2, -8], [-14, -4, 7], [-17, 5.3, -10], [-17.5, -5, 9]].map(([x, y, z], i) => place([x, 24 + y * 0.8, -104 + z], 0, 1.25 - (i % 3) * 0.08)))
+}
+
+/** Low cloud creeping along the valley, through and under the arches. */
+function drift(l: Land) {
+  const r = rand(19), list: Matrix4[] = []
+  // height, depth, width, tall, speed, how many
+  for (const [y, z, w, tall, v, n] of [[-24, -98, 66, 8, 1.5, 4], [-25, -152, 100, 10, 2.1, 5], [-21, -235, 150, 14, 2.6, 4]]) {
+    const span = -z * 1.4 + w * 1.5
+    for (let i = 0; i < n; i++) {
+      const k = new Matrix4().makeScale(w * (0.7 + r() * 0.6), tall * (0.75 + r() * 0.5), 1).setPosition((i + r() * 0.7) / n * span, y + (r() - 0.5) * 4, z + (r() - 0.5) * 16)
+      // the third column of a flat card is free: speed, length of way, strength
+      k.elements[8] = v * (0.85 + r() * 0.3); k.elements[9] = span; k.elements[10] = 0.34 + r() * 0.16; list.push(k)
+    }
+  }
+  const m = l.mat({
+    side: DoubleSide, blend: true, noAir: true,
+    shape: 'vec2 way=m[2].xy; vH=m[2].z; m[2]=vec4(0.,0.,1.,0.);',
+    place: '{ float X=mod(m[3].x+uT*way.x,way.y); w.x+=X-way.y*.5-m[3].x; vH*=smoothstep(0.,way.y*.1,X)*smoothstep(way.y,way.y*.9,X); }',
+    frag: `vec2 q=vU-.5; float t=uT*.03; vec2 k=vec2(fb(vU*vec2(3.,2.)+vK*30.+vec2(t,-t*.6)),fb(vU*vec2(3.,2.)+vK*11.-vec2(t*.7,0.)));
+float f=fb(vU*vec2(8.,3.2)+k*2.4+vK*7.); float round=1.-length(q*vec2(2.,2.25)+(k-.5)*1.3);
+al=clamp(smoothstep(0.,.95,round+(f-.5)*2.)*vH,0.,1.)*smoothstep(.5,.3,abs(q.x))*smoothstep(.5,.28,abs(q.y));
+vec3 d=normalize(vW-cameraPosition); c=skyBase(normalize(vec3(d.x,.03,d.z)))*(.8+.35*smoothstep(-.3,.4,q.y+(f-.5)*.5));`,
+  })
+  l.many(new PlaneGeometry(1, 1), m, list, { order: 5 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.46, 0.2, -1], sunCol: '#ffbd80', sunPow: 3.4, disc: 0.028, glow: '#ff9e60', glowPow: 0.6,
@@ -117,6 +163,8 @@ if(wat>0.){ vec3 V=normalize(cameraPosition-vW); vec3 N=normalize(vec3((vn(p*.5+
     l.add(field(-520, 520, -950, 22, 320, 220, h, 1.7), ground, undefined, { cast: true })
     viaduct(l)
     train(l)
+    skein(l)
+    drift(l)
 
     const crag = rock(l, { rock: '#716a68', dark: '#2c2c36', grow: '#474634', growAt: 0.66, scale: 0.11, bump: 3.2, rim: 0.2 })
     const far = rock(l, { rock: '#6e6e80', dark: '#2a3048', scale: 0.035, bump: 3, rim: 0.15 })

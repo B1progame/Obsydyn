@@ -1,5 +1,5 @@
 // Obsidian: spires of black volcanic glass standing in still water under a big pale moon.
-import { BufferAttribute, BufferGeometry, Vector3, type Matrix4, type ShaderMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, PlaneGeometry, Vector3, type Matrix4, type ShaderMaterial } from 'three'
 import { boulder, fbm, field, rand, ridged, rock, smooth, type Build, type Height, type Land, type V3 } from '../kit'
 import { flakes, mist, place } from '../plants'
 
@@ -39,12 +39,10 @@ function shard(seed: number, sides: number): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.computeVertexNormals(); return g
 }
 
-// black glass: mirrors the night sky, catches the moon, bright rim on the side that turns to it
-const glass = (l: Land) => l.mat({
-  // normals stay true although the crystals are stretched
-  shape: 'n/=vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz));',
-  frag: /* glsl */`vec3 V=normalize(cameraPosition-vW); vec3 d=-V;
-vec2 q=vec2(vW.x+vW.z*.6,vW.y);
+// black glass: mirrors the night sky, catches the moon, bright rim on the side that turns to it.
+// SP is the point the patterns sit on, ON the normal that picks a face's tone.
+const GLASS = /* glsl */`vec3 V=normalize(cameraPosition-vW); vec3 d=-V;
+vec2 q=vec2(SP.x+SP.z*.6,SP.y);
 float a=fb(q*vec2(.55,.16)+vK*31.), b=fb(q*vec2(1.6,.5)+a*4.);
 vec3 nn=normalize(n+vec3(a-.5,(b-.5)*.6,0.)*.34);
 vec3 R=reflect(-V,nn); float F=pow(1.-max(dot(nn,V),0.),3.);
@@ -53,22 +51,70 @@ vec3 side=normalize(uSun-d*dot(uSun,d));
 float turn=max(dot(n,side),0.);
 c=vec3(.0022,.0042,.0105)*(.6+b);
 // every cut face has its own tone, with glassy shell-shaped breaks inside
-float cut=h21(floor(n.xz*9.+n.y*5.)+vK*17.);
+float cut=h21(floor(ON.xz*9.+ON.y*5.)+vK*17.);
 float shell=fb(q*vec2(.42,.3)+vec2(cut*40.,vK*9.));
 float arc=1.-smoothstep(.0,.09,abs(fract(shell*5.)-.5));
 c+=sk*(.04+.55*F)*(.1+2.1*cut*cut)*(.45+1.1*smoothstep(.35,.7,b));
 c+=sk*arc*smoothstep(.4,.7,a)*.5;
 c+=vec3(.012,.034,.085)*smoothstep(.56,.72,shell)*(.25+cut)*1.6;
 // long soft streaks, as if the moon shone a little way into the glass
-float st=smoothstep(.62,.9,vn(vec2(vU.x*5.+cut*30.,vW.y*.13+vK*7.)));
+float st=smoothstep(.62,.9,vn(vec2(vU.x*5.+cut*30.,SP.y*.13+vK*7.)));
 c+=vec3(.016,.05,.13)*st*smoothstep(.1,.9,vU.y)*(.3+turn);
 c+=vec3(.010,.026,.062)*pow(turn,1.5)*(.3+1.4*a)*smoothstep(0.,.55,vU.y);
 c+=uSunC*pow(max(dot(R,uSun),0.),18.)*.5;
 float fw=fwidth(vU.x)+.001; float edge=1.-smoothstep(fw*.6,fw*1.9,min(vU.x,1.-vU.x));
 c+=vec3(.20,.40,.80)*edge*(.06+pow(turn,1.6)*1.8)*(.3+.7*smoothstep(.0,.6,vU.y))*(.4+1.2*a);
 c+=vec3(.16,.34,.72)*pow(1.-abs(dot(n,V)),3.)*turn*2.2;
-c*=mix(.35,1.,smoothstep(-.2,2.8,vW.y));`,
+c*=mix(.35,1.,smoothstep(-.2,2.8,HY));
+// every half minute a cold light climbs through the glass, from the foot to the points
+float run=mod(uT+26.-vW.x*.05,32.), rise=(HY-(run*1.5-3.))/1.3;
+c+=vec3(.07,.19,.46)*exp(-rise*rise)*(.16+1.7*edge+.8*st+arc*.5);`
+
+const glass = (l: Land) => l.mat({
+  // normals stay true although the crystals are stretched
+  shape: 'n/=vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz));',
+  frag: '\n#define SP vW\n#define ON n\n#define HY vW.y\n' + GLASS,
 })
+
+/** Loose splinters that have risen from the water and wheel slowly round the two groups.
+ *  An instance's place holds: start on the ring (0..1), radius, height; its matrix scale is the length.
+ *  The water's own mirror is drawn only once, so their image on it is drawn here (`mirror`). */
+const loose = (l: Land, mirror: boolean) => l.mat({
+  side: DoubleSide, blend: mirror,
+  decl: 'varying vec3 vL,vO; varying float vHi;',
+  place: /* glsl */`{ vec3 P=m[3].xyz; float len=length(m[0].xyz); bool far=P.x>1.; float turn=far?-.062:.084;
+float a=fract(P.x)*6.2832+uT*turn*(.85+.3*sd);
+vec3 C=far?vec3(-25.,0.,-86.):vec3(14.,0.,-54.);
+vec3 at=C+vec3(cos(a)*P.y, P.z+sin(a+2.2)*1.5+sin(uT*.31+sd*40.)*.45, sin(a)*P.y*.6);
+vec3 q=(position-vec3(0.,.5,0.))*vec3(.34,1.,.28)*len, nn=normal/vec3(.34,1.,.28);
+float u=uT*(.07+.11*sd)+sd*50., t=sin(uT*.13+sd*20.)*.55+(sd-.5)*.9;
+mat3 Y=mat3(cos(u),0.,-sin(u), 0.,1.,0., sin(u),0.,cos(u)), Z=mat3(cos(t),sin(t),0., -sin(t),cos(t),0., 0.,0.,1.);
+vL=q+vec3(sd*17.,3.+sd*5.,0.); vO=normalize(nn);
+w=at+Z*(Y*q); vHi=w.y; vN=normalize(Z*(Y*nn));
+if(uT<.01) w.y=-60.; ${mirror ? 'vec3 e=cameraPosition, b=vec3(w.x,-w.y,w.z); w=e+(b-e)*((e.y-.03)/(e.y-b.y)); w.x+=sin(w.z*2.6+uT*1.1)*.07+sin(w.z*7.-uT*1.7)*.03;' : ''} }`,
+  frag: '\n#define SP vL\n#define ON vO\n#define HY vHi\n' + GLASS + (mirror ? ' c*=.5; al=.72;' : ''),
+})
+
+/** The still water moves a little: long swells catching the moon, rings spreading from the two groups. */
+function swell(l: Land) {
+  const g = new PlaneGeometry(150, 130, 1, 1); g.rotateX(-Math.PI / 2)
+  const m = l.mat({
+    blend: true, add: true, noAir: true,
+    frag: /* glsl */`vec2 p=vW.xz; float dist=length(cameraPosition-vW);
+float nz=vn(p*vec2(.09,.16)+vec2(uT*.05,0.));
+float y=p.y*.75+nz*5.+sin(p.x*.11+uT*.12)*2.-uT*.55; float wd=fwidth(y)+.02;
+float line=smoothstep(.55+wd,1.,sin(y))*smoothstep(.45,.8,vn(p*vec2(.07,.3)+vec2(-uT*.07,uT*.04)))/(1.+wd*3.);
+float ring=0.;
+for(int i=0;i<2;i++){ vec2 o=i==0?vec2(13.5,-52.):vec2(-25.,-85.); float r=length((p-o)*vec2(1.,1.45));
+  float k=r*.85-uT*.9+float(i)*2.; float fw=fwidth(k)+.02;
+  ring+=smoothstep(.72,1.,sin(k))/(1.+fw*2.5)*exp(-max(r-14.,0.)*.11)*smoothstep(10.,16.,r)*smoothstep(.2,.6,vn(vec2(atan(p.y-o.y,p.x-o.x)*4.,r*.2-uT*.2))); }
+float path=exp(-pow((p.x+p.y*.245)/(2.5-p.y*.05),2.));
+float spark=smoothstep(.76,.96,vn(p*vec2(3.2,4.6)+vec2(uT*.5,uT*.9)))*step(.55,vn(p*.7-uT*.3))*path/(1.+dist*.03);
+float fade=smoothstep(120.,45.,dist)*smoothstep(5.,14.,dist);
+c=vec3(.10,.22,.48)*(line*.13+ring*.22)*fade+vec3(.45,.62,.95)*spark*.4; al=1.;`,
+  })
+  l.add(g, m, [0, 0.03, -68], { order: 1 })
+}
 
 const scene: Build = {
   look: {
@@ -87,7 +133,7 @@ const scene: Build = {
     vec3 moon=vec3(.60,.71,.92)*(1.18-.42*sea)*(.84+.3*pit)*(.62+.38*z);
     c=mix(c,moon,disc);
     c+=vec3(.18,.30,.55)*(exp(-max(r-1.,0.)*3.2)*.34+exp(-max(r-1.,0.)*.8)*.12)*(1.-disc);
-    float band=smoothstep(.45,.8,fb(vec2(m.x*.55+uT*.012,m.y*2.6)+7.));
+    float band=smoothstep(.45,.8,fb(vec2(m.x*.55+uT*.045,m.y*2.6)+7.));
     c=mix(c,vec3(.040,.072,.15),band*.45*smoothstep(3.,.6,r)*smoothstep(.55,-.5,m.y));
   } }`)
     l.sea(0, { deep: '#01030a', wave: 0.012, scale: 2.2, glint: 0.03, mirror: 0.95 })
@@ -154,6 +200,17 @@ const scene: Build = {
     }
     l.many(slab, G, S)
     l.many(flat(boulder(5, 0.4, 10)), stone, feet)
+
+    // the splinters that wheel round the two groups, and their image on the water
+    const F: Matrix4[] = [], q = rand(23)
+    for (let i = 0; i < 24; i++) {
+      const far = i >= 17, k = far ? (i - 17) / 7 : i / 17
+      const len = i % 6 === 2 ? 2.3 + q() * 0.7 : 0.55 + q() * q() * 1.5
+      F.push(place([(far ? 2 : 0) + ((k + q() * 0.05) % 1) * 0.999, far ? 8 + q() * 4 : 13 + q() * 6, far ? 5 + q() * 4 : 4.5 + q() * 6], 0, len * 1.2))
+    }
+    l.many(blade, loose(l, false), F)
+    l.many(shard(11, 5), loose(l, true), F, { order: 2 })
+    swell(l)
 
     mist(l, [
       { at: [-30, 1.6, -70], w: 90, h: 5.5, a: 0.55 }, { at: [30, 1.2, -44], w: 60, h: 3.6, a: 0.45 }, { at: [0, 3.5, -118], w: 230, h: 15, a: 0.7 },

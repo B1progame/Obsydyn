@@ -61,7 +61,10 @@ c=mix(cool,warm*(.62+.9*clamp(d,0.,.6)),sun);
 c+=vec3(.14,.04,.07)*max(N.y,0.)*.25;
 // glancing light along the ridges and glitter of single grains
 c+=vec3(1.,.42,.16)*pow(1.-clamp(dot(Ng,V),0.,1.),4.)*.3*smoothstep(-.1,.3,d);
-c+=vec3(1.,.7,.4)*step(.985,h21(floor(q*24.)))*sun*near*.5;`,
+c+=vec3(1.,.7,.4)*step(.985,h21(floor(q*24.)))*sun*near*.5;
+// low threads of sand running with the wind, stronger in the gusts
+if(l<120.){ float run=vn(vec2(q.x*.3-uT*1.5+vn(q*.23)*3.,q.y*1.5+vn(q*.11+4.)*7.)), blow=smoothstep(.42,.75,vn(vec2(q.x*.06-uT*.3,q.y*.09)));
+  c+=mix(vec3(.11,.05,.06),vec3(.75,.33,.13),sun)*smoothstep(.56,.86,run)*blow*smoothstep(120.,30.,l)*smoothstep(.5,.85,Ng.y)*.5; }`,
   })
   l.add(g, m, undefined, { cast: true })
 }
@@ -86,7 +89,8 @@ function camel(rider: boolean) {
   return solid(parts)
 }
 function caravan(l: Land) {
-  const m = l.mat({ colors: true, side: DoubleSide, frag: 'c=vC*.6+vec3(.012,.004,.012);' })
+  // the legs swing in pairs as the beast walks; only what is below the belly moves
+  const m = l.mat({ colors: true, side: DoubleSide, shape: 'float leg=max(0.,1.-p.y)*step(.5,abs(p.x)+step(1.2,p.y)); float ph=uT*2.5+m[3].x*.9+(p.x<-1.?0.:p.x<0.?3.14:p.x<.6?1.57:4.71); p.x+=sin(ph)*.24*leg; p.y+=max(cos(ph),0.)*.1*leg;', frag: 'c=vC*.6+vec3(.012,.004,.012);' })
   const [cx, cz, a, , , , , amp] = D[3], c = Math.cos(a), s = Math.sin(a)
   const crest = (u: number): V3 => { const v = swing(u, amp, 3), x = cx + u * c - v * s, z = cz + u * s + v * c; return [x, height(x, z), z] }
   const man = (x: number): ReturnType<typeof solid> => solid([{ g: rod(0.12, 0.42, 1.5, 6), c: '#1c0c18', at: [x, 0.75, 0] }, { g: rod(0.17, 0.17, 0.32, 6), c: '#1c0c18', at: [x, 1.65, 0] }, { g: rod(0.025, 0.025, 2.2, 4), c: '#1c0c18', at: [x + 0.4, 1.1, 0] }])
@@ -94,8 +98,22 @@ function caravan(l: Land) {
   for (const [u, g] of list) {
     const o = l.add(g, m)
     o.scale.setScalar(1.3)
-    l.each(t => { const w = u + Math.sin(t * 0.05) * 1.2, p = crest(w), q = crest(w + 1.2), r = crest(w - 1.2); o.position.set(p[0], p[1] - 0.24 + Math.abs(Math.sin(t * 1.3 + u)) * 0.07, p[2]); o.rotation.set(0, 0, Math.atan2(q[1] - r[1], 2.4) * 0.8); o.updateMatrix() })
+    l.each(t => { // on along the crest, round out of sight and back again
+      const w = (((u + (t - 20) * 0.62 + 85) % 170) + 170) % 170 - 85, p = crest(w), q = crest(w + 1.2), r = crest(w - 1.2); o.position.set(p[0], p[1] - 0.24 + Math.abs(Math.sin(t * 1.3 + u)) * 0.07, p[2]); o.rotation.set(0, 0, Math.atan2(q[1] - r[1], 2.4) * 0.8); o.updateMatrix() })
   }
+}
+
+/** A dust devil that rises on the far flats, wanders, and falls apart again. */
+function devil(l: Land) {
+  const m = l.mat({
+    side: DoubleSide, blend: true,
+    place: 'float t=mod(uT-6.,47.); vH=smoothstep(0.,6.,t)*smoothstep(30.,21.,t); w.x+=t*1.7+sin(uv.y*4.-uT*.8)*3.*uv.y; if(t>30.) w.y=-60.;',
+    frag: `float v=vU.y, x=vU.x*2.-1.; float wide=.16+.6*pow(v,1.6); float r=x/wide;
+float spin=fb(vec2(asin(clamp(r,-1.,1.))*1.6-uT*2.6+v*9.,v*14.-uT*1.3));
+al=smoothstep(1.,.25,abs(r))*smoothstep(.25,.72,spin)*smoothstep(1.,.55,v)*vH*.85;
+c=mix(vec3(.34,.11,.08),vec3(.95,.45,.2),smoothstep(-.6,1.,r)*.8+.1);`,
+  })
+  l.add(new PlaneGeometry(17, 52).translate(0, 26, 0), m, [-68, 0, -215], { order: 2 })
 }
 
 /** Sand torn off the crests by the wind. */
@@ -134,7 +152,10 @@ const scene: Build = {
   c=mix(c,mix(vec3(1.25,.36,.2),vec3(1.7,1.12,.55),up),disc); c+=vec3(1.,.42,.2)*exp(-a*13.)*.4;
   vec2 p=vec2(az*2.2+uT*.002,el*38.); float f=fb(p+vec2(fb(p*.7),0.)*1.6); float band=smoothstep(.56,.74,f)*smoothstep(.015,.05,el)*smoothstep(.34,.12,el);
   vec3 cc=mix(vec3(.15,.045,.16),vec3(1.,.36,.2),pow(max(dot(d,uSun),0.),9.)); c=mix(c,cc,band*.8);
-  float hi=smoothstep(.55,.82,fb(vec2(az*3.+el*7.,el*24.-az*2.)+4.))*smoothstep(.1,.22,el); c=mix(c,vec3(.8,.22,.28),hi*.4); }`)
+  float hi=smoothstep(.55,.82,fb(vec2(az*3.+el*7.,el*24.-az*2.)+4.))*smoothstep(.1,.22,el); c=mix(c,vec3(.8,.22,.28),hi*.4);
+  // one falling star in each half minute
+  float mt=mod(uT-23.,33.); if(mt<1.3){ float k=mt/1.3; vec2 A=vec2(-.1,.315), B=vec2(-.34,.205), along=normalize(B-A), o=vec2(az,el)-mix(A,B,k); float x=dot(o,along), y=abs(o.x*along.y-o.y*along.x);
+    float tail=smoothstep(-.11,0.,x)*step(x,0.); c+=vec3(1.15,1.,.9)*(tail*tail*smoothstep(.0022,.0003,y)+exp(-dot(o,o)*180000.))*sin(3.1416*k); } }`)
     sand(l)
     // bare desert mountains in three ranges beyond the sand
     const stone = rock(l, { rock: '#8a4a3c', dark: '#3a1c2c', scale: 0.04, bump: 1.8, rim: 0.35 })
@@ -144,6 +165,7 @@ const scene: Build = {
     caravan(l)
     l.shadow([0, 5, -110], 190)
     plume(l)
+    devil(l)
     mist(l, [{ at: [-60, 6, -215], w: 420, h: 16, a: 0.6 }, { at: [90, 8, -320], w: 600, h: 28, a: 0.65 }, { at: [0, 12, -700], w: 1600, h: 70, a: 0.7 }])
     // dry tufts on the near ridge
     plumes(l, 46, { stalk: '#2a1420', head: '#b8684a', tall: 0.95, full: 40, slim: 0.06 }, { near: 14, far: 25, h: height, seed: 6, power: 1, ok: x => Math.abs(x) > 5.5 })

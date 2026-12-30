@@ -1,5 +1,5 @@
 // A desert on a world with two suns: wind-carved sandstone arches and a small farm that combs water out of the air.
-import { BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, LatheGeometry, Matrix4, PlaneGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import { boulder, box, fbm, field, paint, rand, ridged, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, grass, mist, place } from '../../app/src/lib/land/plants'
 
@@ -32,6 +32,60 @@ function arch(path: (t: number) => V3, thick: (t: number) => number, seed: numbe
     }
   }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setIndex(I); g.computeVertexNormals(); return g
+}
+
+/** A skiff crosses the far sand every 40 seconds with its long tail of dust; a small whirlwind wanders off to the left. */
+function travel(l: Land) {
+  const Z = -76, ys = Array.from({ length: 21 }, (_, i) => Math.max(h(-100 + i * 10, Z), h(-100 + i * 10, Z + 8)) + 1.1)
+  const at: Matrix4[] = [], add = (kind: number, i: number) => at.push(place([0, 0, 0], 0, [kind, 1 + i, 1]))
+  for (let i = 0; i < 26; i++) add(3, i)
+  for (let i = 56; i >= 0; i--) add(1, i)
+  add(2, 0)
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, uniforms: { uY: { value: ys } }, decl: `uniform float uY[21]; varying vec2 vQ;
+float skiffX(float t){ return -96.+8.6*t; }
+float sandY(float x){ float k=clamp((x+100.)/10.,0.,19.99); int i=int(k); return mix(uY[i],uY[i+1],fract(k)); }`,
+    shape: 'vQ=uv*2.-1.;',
+    place: `float k=floor(length(m[0].xyz)+.5), i=length(m[1].xyz)-1.; vK=k;
+vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+float t=mod(uT+27.,40.), r=h21(vec2(i,5.));
+if(k==1.){ float born=i*.4, age=t-born, x=skiffX(born)-2.5;
+  w=vec3(x+age*(1.1+r), sandY(x)-.7+age*(.25+.3*r)+r*.5, ${Z}.+(r-.5)*3.)+(rt*position.x+up2*position.y)*(.9+sqrt(max(age,0.))*(1.7+r*.6));
+  vH=age<0.||age>8.||born>22.?0.:smoothstep(0.,.25,age)*pow(1.-age/8.,1.4); vK=1.+r*.5; }
+else if(k==2.){ float x=skiffX(min(t,22.)); w=vec3(x,sandY(x)+.12*sin(uT*7.),${Z}.+2.)+rt*position.x*4.4+up2*position.y*2.2; vH=t<22.?1.:0.; }
+else { float a=fract(i/26.+uT*.11), turn=uT*2.2+i*2.4, wide=.5+a*a*3.4;
+  w=vec3(-62.+sin(uT*.05)*14.+cos(turn)*wide+a*a*2.5, -.3+a*17., -125.+sin(turn)*wide)+(rt*position.x+up2*position.y)*(.9+a*2.4);
+  vH=smoothstep(0.,.12,a)*smoothstep(1.,.45,a); vK=3.+r*.5; }
+if(vH<.003) w.y=-600.;`,
+    frag: `float r=length(vQ);
+if(vK<1.9){ float f=fb(vQ*1.7+vK*37.+vec2(uT*.1,0.)); al=smoothstep(1.,.1,r+(f-.5)*1.1)*vH*.7*(.45+f);
+  c=mix(vec3(.26,.14,.08),vec3(.92,.62,.38),smoothstep(-.7,.8,vQ.x*.5+vQ.y*.7+(f-.5))); }
+else if(vK<2.5){ vec2 q=vec2(vQ.x*3.6,vQ.y*1.8);
+  float hull=length(vec2(q.x/3.1,(q.y+.25+.06*q.x)/(.42-.05*q.x)))-1.; float nose=length(vec2((q.x-2.2)/1.3,(q.y+.38)/.22))-1.;
+  float rider=min(length(vec2((q.x+.45-q.y*.25)/.3,(q.y-.35)/.55))-1., length(q-vec2(-.2,1.05))/.27-1.); float fin=max(abs(q.x+2.4+q.y*.5)-.28,abs(q.y-.2)-.55);
+  float d=min(min(hull,nose),min(rider,fin*3.)); al=smoothstep(.07,-.05,d)*vH;
+  c=vec3(.028,.016,.012)+vec3(.09,.05,.03)*smoothstep(.1,.9,vQ.y+vQ.x*.3);
+  float jet=exp(-pow((q.x+3.05)*3.,2.)-pow((q.y+.25)*4.5,2.)); c=mix(c,vec3(2.6,1.4,.6),smoothstep(.1,.6,jet)); al=max(al,jet*vH); }
+else { float f=fb(vQ*1.8+vK*29.+vec2(-uT*.6,uT*.2)); al=smoothstep(1.,.1,r+(f-.5)*.9)*vH*.3*(.4+f); c=mix(vec3(.30,.18,.11),vec3(.68,.47,.30),smoothstep(-.6,.8,vQ.x+(f-.5))); }`,
+  }), at, { order: 5 })
+}
+
+/** Big birds riding the warm air above the yard, hardly beating their wings. */
+function birds(l: Land) {
+  const g = new BufferGeometry(), P = [0, 0, 0.55, 0.12, 0, 0, -0.12, 0, 0, 0.12, 0, 0, 0, 0, -0.5, -0.12, 0, 0]
+  for (const s of [-1, 1]) P.push(s * 0.1, 0, 0.2, s * 0.8, 0, 0.18, s * 0.8, 0, -0.16, s * 0.1, 0, 0.2, s * 0.8, 0, -0.16, s * 0.1, 0, -0.12, s * 0.8, 0, 0.18, s * 1.5, 0, -0.08, s * 0.8, 0, -0.16)
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.computeVertexNormals()
+  const r = rand(5)
+  l.many(g, l.mat({
+    side: DoubleSide,
+    place: `vec3 s0=m[3].xyz; float a=uT*(.17+s0.y*.05)+s0.x*6.28, R=7.+s0.z*9.;
+vec3 o=vec3(-30.+s0.y*9.+cos(a)*R, 24.+s0.x*11.+sin(uT*.13+s0.z*9.)*1.5, -112.+sin(a)*R);
+vec3 dir=vec3(-sin(a),0.,cos(a)), side=vec3(cos(a),0.,sin(a)); float out_=abs(position.x);
+float flap=sin(uT*5.+s0.z*30.)*smoothstep(.86,.97,sin(uT*.37+s0.x*20.));
+vec3 up=normalize(vec3(0.,1.,0.)-side*.5); side=normalize(cross(up,dir));
+w=o+(side*position.x+up*(out_*(.16+.4*flap)+position.z*.32)+dir*position.z)*1.5; vN=up;`,
+    frag: `c=vec3(.028,.018,.016);`,
+  }), Array.from({ length: l.n(6) }, () => new Matrix4().makeTranslation(r(), r(), r())))
 }
 
 const scene: Build = {
@@ -168,6 +222,8 @@ ${SECOND} vec3 al_=c; c=lit(c,n,vW,0.,.8); c+=al_*(vec3(1.,.42,.2)*.55*max(dot(n
     range(-640, 150, 1100, 95, 5.3)
     range(-1300, 300, 2200, 190, 8.1)
     mist(l, [{ at: [-90, 3, -200], w: 260, h: 14, a: 0.45 }, { at: [110, 4, -420], w: 400, h: 24, a: 0.55 }, { at: [-60, 6, -850], w: 900, h: 50, a: 0.6 }])
+
+    travel(l); birds(l)
 
     l.shadow([6, 0, -40], 50)
     flakes(l, 260, { kind: 'mote', a: '#e8b880', box: [34, 8, 28], at: [0, 3, -12], size: 0.016, fall: 0.02, drift: 2.2, power: 0.55 })

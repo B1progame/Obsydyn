@@ -1,5 +1,5 @@
 // An old town street on a snowy evening: timbered houses with jutting upper floors, lit shop windows, iron lamps, footprints.
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, SphereGeometry, Vector4 } from 'three'
+import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Matrix4, PlaneGeometry, SphereGeometry, Vector4 } from 'three'
 import { box, fbm, field, noise, rand, rock, rod, smooth, solid, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, mist } from '../../app/src/lib/land/plants'
 import { range } from '../../app/src/lib/land/scenes/ocean'
@@ -7,7 +7,15 @@ import { range } from '../../app/src/lib/land/scenes/ocean'
 const N_LIGHT = 22
 /** Warm light from windows and lamps: where, and how strong. Filled while the street is built. */
 type Lights = Vector4[]
-const GLOW = `vec3 warm=vec3(0.); for(int i=0;i<${N_LIGHT};i++){ vec3 L=uL[i].xyz-vW; float d2=dot(L,L); warm+=vec3(1.,.52,.2)*uL[i].w*(max(dot(n,L*inversesqrt(d2)),0.)*.8+.2)/(1.+d2*.55); }`
+/** Flames breathe a little, each on its own. */
+const GLOW = `vec3 warm=vec3(0.); for(int i=0;i<${N_LIGHT};i++){ vec3 L=uL[i].xyz-vW; float d2=dot(L,L); float fk=1.+(vn(vec2(uT*3.1,float(i)*7.3))-.5)*.16+(vn(vec2(uT*.7,float(i)*3.1))-.5)*.1; warm+=vec3(1.,.52,.2)*uL[i].w*fk*(max(dot(n,L*inversesqrt(d2)),0.)*.8+.2)/(1.+d2*.55); }`
+/** Window panes and chimney tops, noted while the street is built. */
+const PANES: { at: V3; lit: boolean }[] = [], FLUES: V3[] = []
+/** Glass with lamplight behind, and glass that mirrors the evening. */
+const PANE = `vec3 litGlass(vec3 k,vec2 q){ float a=vn(q*vec2(1.3,.9)), b=vn(q*4.+3.); vec3 c=k*(.22+1.2*a*a+.3*b); c*=.7+.55*smoothstep(.15,.95,fract(vW.y*.77)); c*=1.-.6*smoothstep(.55,.68,vn(q*vec2(2.6,.8)+9.)); c*=1.-.35*smoothstep(.45,.8,vn(q*vec2(9.,.35))); c*=mix(vec3(1.),vec3(1.,.82,.62),vn(q*.45+5.)); return c*(1.+(vn(vec2(uT*2.7,floor(vW.z*.6)*7.+floor(vW.y*.4)))-.5)*.12); }
+vec3 darkGlass(vec3 k,vec2 q,vec3 n,vec3 warm){ vec3 rf=reflect(normalize(vW-cameraPosition),n); return k*.6+skyBase(normalize(vec3(rf.x,abs(rf.y)+.05,rf.z)))*(.1+.3*smoothstep(.4,.75,fb(q*1.3)))+warm*.02; }
+/* one round of 44 s: second 20 has two windows lit and one gone dark */
+float lampOn(float a,float b){ float t=mod(uT,44.); return smoothstep(a,a+.5,t)*smoothstep(b+.3,b,t)*(1.-.35*smoothstep(.25,.0,abs(t-a-.55))); }`
 
 type P = Part[]
 const DARKWOOD = ['#2e1f16', '#36261a', '#2a1c14'], GLASS = '#18222e', LIT = '#ffb050', SNOW = '#c9d0dc'
@@ -35,6 +43,7 @@ function house(p: P, shelf: P, lights: Lights, h: House, r: () => number) {
   // stone plinth, coursed
   for (let y = 0.14; y < 0.62; y += 0.24) for (let u = -w / 2; u < w / 2 - 0.1;) { const len = Math.min(0.4 + r() * 0.5, w / 2 - u); put(len - 0.025, 0.22, 0.1, ['#6d6862', '#5d5953', '#777169'][(r() * 3) | 0], u + len / 2, y, 0.02); u += len }
   const win = (u: number, y: number, v: number, lit: boolean, ww = 0.82, wh = 1.1) => {
+    if (ww < 1) PANES.push({ at: at(u, y, v + 0.07), lit })
     put(ww + 0.18, wh + 0.18, 0.08, wood, u, y, v + 0.02)
     put(ww, wh, 0.04, lit ? LIT : GLASS, u, y, v + 0.055)
     put(0.05, wh, 0.03, wood, u, y, v + 0.085); for (const k of [-0.17, 0.2]) put(ww, 0.04, 0.03, wood, u, y + wh * k, v + 0.085)
@@ -110,6 +119,7 @@ function house(p: P, shelf: P, lights: Lights, h: House, r: () => number) {
   }
   const cu = (r() - 0.5) * (w - 1.2), top = eave + 3.4
   put(0.55, 1.8, 0.55, '#5a3a30', cu, top - 0.1, -2); put(0.7, 0.14, 0.7, SNOW, cu, top + 0.86, -2)
+  FLUES.push(at(cu, top + 0.95, -2))
 }
 
 /** A cast-iron lamp with a glazed head. */
@@ -123,8 +133,10 @@ function lamp(p: P, lights: Lights, x: number, z: number) {
   if (lights.length < N_LIGHT) lights.push(new Vector4(x, 3.42, z, 3.2))
 }
 
+const SMIN = `float smin(float a,float b){ float h=clamp(.5+.5*(b-a)/.018,0.,1.); return mix(b,a,h)-.018*h*(1.-h); }\n`
 function town(l: Land) {
   const r = rand(17), p: P = [], shelf: P = [], lights: Lights = []
+  PANES.length = 0; FLUES.length = 0
   const WALLS = ['#b7a488', '#a88a5c', '#8c5a48', '#7f8a78', '#b9b0a0', '#94705a', '#6f7e8c', '#a9946c']
   lamp(p, lights, 3.7, -3.5); lamp(p, lights, -3.8, -12); lamp(p, lights, 3.9, -23); lamp(p, lights, -3.6, -34); lamp(p, lights, 3.6, -46)
   for (const side of [1, -1] as (1 | -1)[]) {
@@ -162,14 +174,19 @@ function town(l: Land) {
   l.add(solid(shelf), l.mat({ colors: true, frag: 'c=vC*(.35+.9*max(n.y,0.)+.25*vn(vec2(vW.z,vW.y)*30.))+vec3(.02,.01,.004);' }))
   while (lights.length < N_LIGHT) lights.push(new Vector4(0, -50, 0, 0))
   const uL = { value: lights }
+  // three upper windows of the near houses change now and then: two are lit, one is put out
+  const near = PANES.filter(w => w.at[1] > 4 && w.at[1] < 7.6 && w.at[2] < -3 && w.at[2] > -24).sort((a, b) => b.at[2] - a.at[2])
+  const dark = near.filter(w => !w.lit), lit = near.filter(w => w.lit)
+  const chosen = [dark.find(w => w.at[0] < 0), dark.find(w => w.at[0] > 0), lit.find(w => w.at[0] < 0) ?? lit[0]]
+  const uW = { value: chosen.map(w => new Vector4(...(w?.at ?? [0, -50, 0]), 0)) }
   l.add(solid(p), l.mat({
-    colors: true, side: DoubleSide, uniforms: { uL }, decl: `uniform vec4 uL[${N_LIGHT}];`,
+    colors: true, side: DoubleSide, uniforms: { uL, uW }, decl: `uniform vec4 uL[${N_LIGHT}]; uniform vec4 uW[3];\n${PANE}`,
     frag: `vec2 q=vec2(vW.x+vW.z,vW.y); ${GLOW}
-if(vC.r>.9&&vC.b<.5){
-  float a=vn(q*vec2(1.3,.9)), b=vn(q*4.+3.); c=vC*(.22+1.2*a*a+.3*b); c*=.7+.55*smoothstep(.15,.95,fract(vW.y*.77)); c*=1.-.6*smoothstep(.55,.68,vn(q*vec2(2.6,.8)+9.)); c*=1.-.35*smoothstep(.45,.8,vn(q*vec2(9.,.35))); c*=mix(vec3(1.),vec3(1.,.82,.62),vn(q*.45+5.));
-} else if(vC.b>.008&&vC.b>vC.r*2.){
-  vec3 rf=reflect(normalize(vW-cameraPosition),n); c=vC*.6+skyBase(normalize(vec3(rf.x,abs(rf.y)+.05,rf.z)))*(.1+.3*smoothstep(.4,.75,fb(q*1.3)))+warm*.02;
-} else {
+float on=-1.; for(int i=0;i<3;i++){ vec3 d=abs(vW-uW[i].xyz); if(d.x<.06&&d.y<.56&&d.z<.43&&((vC.r>.9&&vC.b<.5)||(vC.b>.008&&vC.b>vC.r*2.))) on=i==0?lampOn(8.,33.):i==1?lampOn(17.,39.):1.-lampOn(13.,30.); }
+if(on>=0.){ c=mix(darkGlass(vec3(.009,.016,.027),q,n,warm),litGlass(vec3(1.,.434,.08),q),on); }
+else if(vC.r>.9&&vC.b<.5){ c=litGlass(vC,q); }
+else if(vC.b>.008&&vC.b>vC.r*2.){ c=darkGlass(vC,q,n,warm); }
+else {
   float a=fb(q*1.7), gr=vn(q*23.), st=fb(vec2(q.x*5.,q.y*.6));
   vec3 base=vC*(.68+.4*a+.24*gr); base*=1.-.38*smoothstep(.45,.75,st); base*=1.-.3*smoothstep(.6,.66,fb(q*.8+11.))+.1*smoothstep(.55,.7,vn(q*6.)); base=mix(base,base*.55,smoothstep(1.2,.1,vW.y+(a-.5)));
   vec3 nn=normalize(n+vec3(vn(q*9.)-.5,vn(q*9.+4.)-.5,vn(q*9.+8.)-.5)*.3);
@@ -179,6 +196,60 @@ if(vC.r>.9&&vC.b<.5){
 }`,
   }), undefined, { cast: true })
   return uL
+}
+
+/** Thin wood smoke from the chimneys, leaning with the light wind. */
+function smoke(l: Land) {
+  const at: Matrix4[] = [], r = rand(5)
+  for (const f of [...FLUES.filter(f => f[2] < -5 && f[2] > -50), [-6.5, 10, -68] as V3, [9.5, 10.5, -68] as V3]) { const o = r(); for (let i = 0; i < 9; i++) at.push(new Matrix4().makeTranslation(...f).multiply(new Matrix4().makeScale((i + o) / 9, 1, 1))) }
+  l.many(new PlaneGeometry(2, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    place: `float ph=fract(uT/13.+length(m[0].xyz)), k=fract(sd*7.+floor(uT/13.+length(m[0].xyz))*.37);
+vec3 c0=m[3].xyz+vec3(ph*ph*4.2+ph*.8+sin(uT*.6+ph*9.+sd*9.)*.3*ph,ph*6.8,sin(ph*7.+m[3].z)*.5*ph);
+float z=.35+ph*1.6+k*.25; vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+w=c0+(rt*position.x+up*position.y)*z; vH=smoothstep(0.,.1,ph)*smoothstep(1.,.35,ph); vK=m[3].z+length(m[0].xyz)*9.;`,
+    frag: `vec2 q=vU*2.-1.; float f=fb(q*1.7+vK*3.+vec2(-uT*.12,-uT*.2)); al=smoothstep(1.,.15,length(q)+(f-.5)*1.3)*smoothstep(1.,.7,length(q))*vH*.62; if(al<.01) discard; c=uAmb*.72+uGlow*.26+vec3(.07,.045,.035)*(1.-vU.y); c=air(c,vW);`,
+  }), at, { order: 5 })
+}
+
+/** A cat crosses the snow: walks out, sits for a while, looks about, walks on. */
+function cat(l: Land) {
+  l.add(new PlaneGeometry(1.2, 0.9).translate(0, 0.39, 0), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    // round of 41 s; at second 20 it sits in the street
+    decl: SMIN + `float ct(){ return mod(uT+1.,41.); }
+float walked(float t){ return t<8.?t:t<18.?8.:t-10.; }`,
+    place: `float t=ct(); w.x+=-4.7+walked(t)*.6; w.z+=-3.6; if(t>25.6) w.y=-60.;`,
+    frag: `float t=ct(); vec2 p=(vU-.5)*vec2(1.2,.9)+vec2(0.,.39);
+float sit=smoothstep(7.7,8.6,t)*smoothstep(18.3,17.4,t), s=walked(t)*.6/.34*6.2832;
+float d=9.; vec2 a,b;
+#define CAP(A,B,R0,R1) { vec2 pa=p-(A), ba=(B)-(A); float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); d=smin(d,length(pa-ba*h)-mix(R0,R1,h)); }
+/* body: level when walking, upright on its haunches when sitting */
+a=mix(vec2(-.16,.22),vec2(-.1,.1),sit); b=mix(vec2(.11,.23),vec2(.05,.28),sit); CAP(a,b,mix(.078,.098,sit),mix(.082,.066,sit));
+vec2 hd=mix(vec2(.24,.32),vec2(.09,.41),sit)+vec2(0.,(1.-sit)*.006*sin(s*2.));
+float look=sit*smoothstep(11.,11.6,t)*smoothstep(15.2,14.6,t);
+hd.x-=look*.012;
+CAP(b,hd,.05,.04); d=smin(d,length((p-hd)*vec2(1.,1.08))-.062);
+d=smin(d,length(p-hd-vec2(mix(.052,.025,look),-.014))-.027);
+vec2 e1=hd+vec2(-.035+.01*look,.045), e2=hd+vec2(.025+.012*look,.05);
+CAP(e1,e1+vec2(-.008,.052),.022,.002); CAP(e2,e2+vec2(.008,.052),.022,.002);
+/* four legs, in pairs */
+for(int i=0;i<4;i++){ float front=i<2?1.:0., ph=s+(i==0?0.:i==1?3.1416:i==2?4.71:1.57);
+  vec2 top=front>0.?vec2(.1,.2):vec2(-.15,.2); vec2 foot=vec2(top.x+.075*sin(ph)+(front>0.?.015:-.015),.012+.035*max(cos(ph),0.));
+  vec2 sTop=front>0.?vec2(.055,.22):vec2(-.11,.09), sFoot=front>0.?vec2(.09+float(i)*.03,.012):vec2(.0+float(i-2)*.035,.014);
+  top=mix(top,sTop,sit); foot=mix(foot,sFoot,sit); vec2 knee=mix(top,foot,.5)+vec2(front>0.?.008:-.035*(1.-sit)+.02*sit,0.);
+  CAP(top,knee,front>0.?.034:.046,.022); CAP(knee,foot,.022,.018); }
+/* tail: up while walking, curled round the paws when sitting, the tip flicking */
+float fl=sin(uT*2.3)*smoothstep(.2,.9,sin(uT*.9));
+vec2 t0=mix(vec2(-.22,.24),vec2(-.15,.06),sit), t1=mix(vec2(-.34,.31+.012*sin(s)),vec2(-.24,.025),sit), t2=mix(vec2(-.36,.43),vec2(-.1,.02),sit), t3=mix(vec2(-.31+.02*sin(s*.5),.51),vec2(.02,.025+.035*max(fl,0.)),sit);
+CAP(t0,t1,.028,.024); CAP(t1,t2,.024,.022); CAP(t2,t3,.022,.016);
+float aa=fwidth(p.x)*.9; float body=smoothstep(aa,-aa,d);
+float sh=(1.-smoothstep(.3,1.,length((p-vec2(mix(-.03,-.05,sit),.005))/vec2(.3,.045))))*.45;
+float fade=smoothstep(0.,1.2,t)*smoothstep(25.5,24.2,t);
+float rim=smoothstep(-.022,-.002,d)*smoothstep(.1,.45,p.y+(p.x-.0)*.3);
+vec3 fur=vec3(.012,.01,.011)*(.8+.5*vn(p*60.))+vec3(.16,.09,.045)*rim*.55;
+al=max(body,sh)*fade; if(al<.01) discard; c=mix(vec3(.02,.025,.045),fur,body); c=air(c,vW);`,
+  }), [0, 0, 0], { order: 6 })
 }
 
 /** Trodden snow: banks along the walls, cobbles showing through, and two trails of footprints. */
@@ -222,11 +293,15 @@ const scene: Build = {
     l.sky()
     const uL = town(l)
     ground(l, uL)
+    smoke(l)
+    cat(l)
     // snowy mountains above the roofs
     range(l, rock(l, { rock: '#4a4c58', dark: '#1c2028', snow: '#c4ccdc', snowAt: 24, scale: 0.35, rim: 0.2 }), { x0: -420, x1: 420, z: -300, depth: 80, high: 56, base: 0, seed: 3.2 })
     range(l, rock(l, { rock: '#565a6c', dark: '#2a3044', snow: '#b9c2d6', snowAt: 50, scale: 0.18, rim: 0.2 }), { x0: -760, x1: 760, z: -560, depth: 130, high: 120, base: 0, seed: 7.5 })
     mist(l, [{ at: [0, 3, -56], w: 30, h: 5, a: 0.55 }, { at: [0, 16, -240], w: 420, h: 30, a: 0.75 }])
     flakes(l, 3200, { kind: 'snow', a: '#fff4e8', power: 1.9, box: [22, 12, 40], at: [0, 6, -19], size: 0.015, fall: 0.55, drift: 0.22 })
+    // larger flakes drifting down nearer by
+    flakes(l, 520, { kind: 'snow', a: '#fff4e8', power: 1.6, box: [14, 8, 18], at: [0, 4, -5], size: 0.024, fall: 0.62, drift: 0.34, blur: 0.3 })
     flakes(l, 34, { kind: 'snow', a: '#fff0e0', power: 1.7, box: [8, 5, 5], at: [1, 2.6, 3.5], size: 0.013, fall: 0.5, drift: 0.25, blur: 0.5, lens: true })
     l.shadow([0, 2, -22], 34, 2048)
   },

@@ -1,5 +1,5 @@
 // A salt flat under a finger of still water: the whole evening sky twice, a line of old posts, a small boat, far ranges.
-import { BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, type Mesh, type ShaderMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Matrix4, PlaneGeometry, type Mesh, type ShaderMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { boulder, box, fbm, noise, rand, rock, solid, paint, type Build, type Land, type Part, type V3 } from '../../app/src/lib/land/kit'
 import { flakes, place } from '../../app/src/lib/land/plants'
@@ -74,6 +74,56 @@ function birds(l: Land) {
   l.many(g, m, Array.from({ length: 9 }, (_, i) => place([-4 + i * 4.6 + r() * 3, 36 + Math.abs(i - 4) * 0.8 + r() * 1.5, -150 - r() * 12], (r() - 0.5) * 0.3, 1 + r() * 0.35)))
 }
 
+/** A file of flamingos comes by low over the water, once a round; each is drawn a second time lying in the mirror. */
+function flamingos(l: Land) {
+  const M: Matrix4[] = [], r = rand(14)
+  for (let i = 0; i < 7; i++) { const x = -i * 2.5 - r() * 0.9, y = 2.3 + r() * 0.7 + Math.abs(i - 3) * 0.16, z = -33 - r() * 3 - i * 0.5
+    for (const mirrored of [0, 1]) M.push(new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeScale(mirrored + 1, 1, 1))) }
+  l.many(new PlaneGeometry(2.4, 2), l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    // round of 37 s: 17 of them passing; at second 20 they are in the middle
+    decl: 'float ft(){ return mod(uT+25.,37.); }\nvarying float vM;',
+    shape: 'vM=step(1.5,length(m[0].xyz)); m[0]=vec4(1.,0.,0.,0.); float fk=h21(vec2(m[3].x,3.));',
+    place: `float t=ft(); w.x+=-24.+t*4.3; w.y+=sin(uT*1.1+fk*20.)*.14; vK=fk;
+if(vM>.5){ w.y=-w.y; w=cameraPosition+(w-cameraPosition)*((cameraPosition.y-.012)/(cameraPosition.y-w.y)); }
+if(t>17.) w=vec3(0.,-60.,0.);`,
+    frag: `vec2 p=(vU-.5)*vec2(2.4,2.);
+if(vM>.5) p.x+=(vn(vec2(vW.x*3.,vW.z*9.+uT*1.3))-.5)*.035;
+float fl=sin(uT*(7.2+vK)+vK*40.);
+#define CAP(A,B,R0,R1) min(d,length(p-(A)-((B)-(A))*clamp(dot(p-(A),(B)-(A))/dot((B)-(A),(B)-(A)),0.,1.))-mix(R0,R1,clamp(dot(p-(A),(B)-(A))/dot((B)-(A),(B)-(A)),0.,1.)))
+float d=9.; d=CAP(vec2(-.24,0.),vec2(.18,.02),.085,.14); d=CAP(vec2(.2,.04),vec2(.58,.08),.06,.032); d=CAP(vec2(.58,.08),vec2(.86,.13+.012*fl),.032,.028); d=CAP(vec2(.87,.135+.012*fl),vec2(.94,.12),.048,.036);
+float bill=CAP(vec2(.95,.11),vec2(1.02,.03),.03,.012); float legs=CAP(vec2(-.28,-.03),vec2(-1.08,-.09),.018,.014);
+float tip=fl*.78+.06, k=clamp(p.y/(abs(tip)<.07?.07:tip),0.,1.); float wx=mix(.02,-.3,k*k), ww=mix(.25,.035,k); float wing=max(abs(p.x-wx)-ww,max(-p.y*sign(tip),p.y*sign(tip)-abs(tip)));
+float flight=smoothstep(.0,-.1,p.x-wx+ww*.1)*step(wing,.01)*smoothstep(.08,.2,abs(p.y));
+float all_=min(min(d,wing),min(bill,legs)); float aa=fwidth(p.x)*.8; al=smoothstep(aa,-aa,all_); if(al<.01) discard;
+vec3 pink=vec3(1.05,.36,.33); c=pink*(uAmb*.5+uSunC*.09)*(.8+.35*smoothstep(-.1,.2,p.y));
+if(wing<d) c=vec3(1.,.2,.17)*(uAmb*.45+uSunC*.11)*(1.+.3*fl);
+c=mix(c,vec3(.014,.01,.014),max(flight,step(bill,min(d,wing)))); if(legs<min(d,wing)) c=pink*.16;
+c+=uSunC*.07*smoothstep(-.035,-.003,all_)*step(.0,p.y);
+c=air(c,vW); if(vM>.5){ al*=.62; c=c*.8+vec3(.015,.017,.03); }`,
+  }), M, { order: 3 })
+}
+
+/** Small things on the still water: rings from the rocking boat, and breaths of wind that roughen a patch as they pass. */
+function ripples(l: Land) {
+  const g = new PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2)
+  const M: Matrix4[] = []
+  const add = (x: number, z: number, sx: number, sz: number, kind: number) => M.push(new Matrix4().makeTranslation(x, 0.01, z).multiply(new Matrix4().makeScale(sx, kind, sz)))
+  for (let i = 0; i < 3; i++) add(0.5, -10.8, 3.6, 2.6, 1 + i * 0.1)
+  add(-9, -19, 8, 3.5, 2); add(5, -34, 12, 5, 2.1); add(-16, -55, 20, 8, 2.2)
+  l.many(g, l.mat({
+    blend: true, side: DoubleSide, noAir: true,
+    decl: 'varying float vKind,vA;',
+    shape: 'float kk=length(m[1].xyz); vKind=step(1.5,kk); float ph=fract(uT/7.+(kk-1.)*3.34); vA=1.; if(vKind<.5){ p.xz*=.45+.55*ph; vA=sin(ph*3.1416)*(1.-ph*.5); }',
+    place: 'if(vKind>.5){ float per=26.+sd*14., ph=fract(uT/per+sd*3.+.3); w.x+=(ph-.4)*11.; vA=smoothstep(0.,.25,ph)*smoothstep(1.,.65,ph); }',
+    frag: `vec2 q=vU*2.-1.; float d=length(q);
+if(vKind<.5){ float wd=d+(vn(vW.xz*2.+uT*.3)-.5)*.06; float li=smoothstep(.05,0.,abs(wd-.9))+.6*smoothstep(.045,0.,abs(wd-.72)), dk=smoothstep(.06,0.,abs(wd-.83))+.6*smoothstep(.05,0.,abs(wd-.655)); al=max(li,dk)*vA*.62*smoothstep(1.,.96,d)*smoothstep(.3,.6,d); c=li>dk?uHor*1.25+uSunC*.06:vec3(.035,.045,.075); }
+else { float r1=vn(vec2(vW.x*5.+uT*.7,vW.z*17.-uT*2.1)), r2=vn(vec2(vW.x*11.-uT*1.3,vW.z*33.+uT*1.1)); float patch_=smoothstep(1.,.15,d+(fb(vW.xz*.45+vec2(uT*.11,0.))-.5)*1.3)*smoothstep(1.,.8,d);
+  float s_=r1*.6+r2*.4; al=patch_*vA*smoothstep(.12,.3,abs(s_-.5))*.55; c=s_>.5?uMid*.55:uHor*1.05+uSunC*.05; }
+if(al<.01) discard; c=air(c,vW);`,
+  }), M, { order: 1 })
+}
+
 const scene: Build = {
   look: {
     sun: [0.34, 0.052, -1], sunCol: '#ffb479', sunPow: 2.6, disc: 0.022, glow: '#ff9a58', glowPow: 0.55,
@@ -99,6 +149,8 @@ c+=vec3(1.3,.6,.22)*smoothstep(.55,.62,bar)*smoothstep(.72,.62,bar)*sun_*smooths
     posts(l)
     boat(l, 0.5, -10.8, 0.45)
     birds(l)
+    flamingos(l)
+    ripples(l)
 
     const far = rock(l, { rock: '#3c4456', dark: '#171c2e', scale: 0.03, bump: 3, rim: 0.12 })
     range(l, far, { x0: -900, x1: -130, z: -900, depth: 170, high: 66, base: -3, seed: 5.1, nx: l.q ? 220 : 120 })
