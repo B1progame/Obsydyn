@@ -6226,5 +6226,7 @@
   "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: de kopie in de cloud is nog niet compleet. De saves op deze pc zijn niet veranderd.",
   "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: de saves zijn niet met je cloudmap gesynchroniseerd. De saves op deze pc zijn niet veranderd.",
   "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: deze pc en je cloudmap hebben verschillende saves. Kies op de pagina van de game welke je houdt.",
-  "It closed a few seconds after starting.": "Hij sloot een paar seconden na het starten."
+  "It closed a few seconds after starting.": "Hij sloot een paar seconden na het starten.",
+  "Still working. On a slow connection this can take several minutes.": "Nog bezig. Met een trage verbinding kan dit enkele minuten duren.",
+  "The update did not finish within 30 minutes and was stopped. Please try again later.": "De update was na 30 minuten niet klaar en is gestopt. Probeer het later opnieuw."
 }

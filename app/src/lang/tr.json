@@ -6226,5 +6226,7 @@
   "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: buluttaki kopya henüz tamamlanmadı. Bu bilgisayardaki kayıtlar değiştirilmedi.",
   "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: kayıtlar bulut klasörünüzle eşitlenmedi. Bu bilgisayardaki kayıtlar değiştirilmedi.",
   "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: bu bilgisayar ile bulut klasörünüzde farklı kayıtlar var. Hangilerinin kalacağını oyunun sayfasından seçin.",
-  "It closed a few seconds after starting.": "Başladıktan birkaç saniye sonra kapandı."
+  "It closed a few seconds after starting.": "Başladıktan birkaç saniye sonra kapandı.",
+  "Still working. On a slow connection this can take several minutes.": "Hâlâ sürüyor. Yavaş bir bağlantıda bu birkaç dakika sürebilir.",
+  "The update did not finish within 30 minutes and was stopped. Please try again later.": "Güncelleme 30 dakika içinde bitmedi ve durduruldu. Lütfen daha sonra tekrar dene."
 }

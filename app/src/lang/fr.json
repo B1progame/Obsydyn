@@ -6225,5 +6225,7 @@
   "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0} : la copie dans le cloud n'est pas encore complète. Les sauvegardes de ce PC n'ont pas été modifiées.",
   "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0} : les sauvegardes n'ont pas été synchronisées avec votre dossier cloud. Les sauvegardes de ce PC n'ont pas été modifiées.",
   "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0} : ce PC et votre dossier cloud contiennent des sauvegardes différentes. Choisissez lesquelles garder sur la page du jeu.",
-  "It closed a few seconds after starting.": "Il s'est fermé quelques secondes après le démarrage."
+  "It closed a few seconds after starting.": "Il s'est fermé quelques secondes après le démarrage.",
+  "Still working. On a slow connection this can take several minutes.": "Toujours en cours. Avec une connexion lente, cela peut prendre plusieurs minutes.",
+  "The update did not finish within 30 minutes and was stopped. Please try again later.": "La mise à jour ne s’est pas terminée en 30 minutes et a été arrêtée. Réessaie plus tard."
 }

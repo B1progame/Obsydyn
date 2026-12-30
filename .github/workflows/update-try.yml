@@ -1,0 +1,89 @@
+# Lets the Flatpak (a release's, or one built from this branch with an older version number) update itself from the
+# public repository, as a person does with "Install now". Nothing is published. Started by hand.
+name: Update try
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Older release that updates itself; empty: this branch is built', required: false, default: '' }
+permissions:
+  contents: read
+jobs:
+  deb:
+    if: inputs.tag == ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file >/dev/null
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # an older version number, so that the newest release is an update
+      - run: V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); grep -lF "$V" Cargo.toml Cargo.lock app/package.json app/package-lock.json app/src-tauri/tauri.conf.json | xargs sed -i "s/$V/0.2.0-beta.28.1/g"
+      - run: npm ci && npx tauri build --bundles deb
+        working-directory: app
+        env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: target/release/bundle/deb/*.deb, retention-days: 1 }
+  pack:
+    needs: deb
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: deb, path: packaging/flatpak/deb }
+      - run: mv packaging/flatpak/deb/*.deb packaging/flatpak/obsydyn.deb
+      # built without the call engine, which the manifest asks for
+      - run: sed -i '/engine\/obsydyn-engine/d' packaging/flatpak/dev.obsydyn.app.yml
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with: { bundle: o.flatpak, manifest-path: packaging/flatpak/dev.obsydyn.app.yml, cache: false, upload-artifact: false }
+      - uses: actions/upload-artifact@v4
+        with: { name: built, path: o.flatpak, retention-days: 1 }
+  update:
+    needs: pack
+    if: always() && (inputs.tag != '' || needs.pack.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.tag == ''
+        with: { name: built }
+      - name: Tools
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q && sudo apt-get install -yq flatpak xvfb dbus-x11 imagemagick sqlite3 openbox >/dev/null
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          v="${{ inputs.tag }}"; v="${v#v}"
+          [ -z "$v" ] || curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
+          flatpak install --user -y --noninteractive o.flatpak >/dev/null
+          flatpak info --user dev.obsydyn.app | grep -E "Version|Commit|Origin"
+      - name: Update through Obsydyn
+        run: |
+          cat > go.sh <<'S'
+          openbox & sleep 1
+          A=dev.obsydyn.app
+          flatpak run $A > app1.log 2>&1 & sleep 25; flatpak kill $A; sleep 2
+          db=$(find ~/.var/app/$A ~/.local/share -name obsydyn.db | head -1)
+          put() { sqlite3 "$db" "INSERT OR REPLACE INTO settings (profile,key,value) VALUES (0,'$1','$2')"; }
+          sqlite3 "$db" "INSERT INTO profiles (id,name,kind) VALUES (1,'Player','{\"kind\":\"full\"}')"
+          for k in onboarded guide_done tour_done auto_login recorder_asked upd_beta; do put $k true; done
+          put last_profile 1; put startup_anim off; put telemetry off; put lang en; put upd_mode start; put upd_self false; put upd_last 0
+          before=$(flatpak info --user --show-commit $A)
+          flatpak run $A > app2.log 2>&1 &
+          for i in $(seq 1 40); do sleep 6; [ "$(flatpak info --user --show-commit $A)" != "$before" ] && break; [ $i = 4 ] && import -window root shot-during.png; done
+          echo "installed after $((i*6)) s"; flatpak info --user $A | grep -E "Version|Commit|Origin"
+          sleep 45; import -window root shot-after.png
+          echo "== running copies"; flatpak ps --columns=instance,application,commit
+          now=$(flatpak info --user --show-commit $A); n=$(flatpak ps --columns=application | grep -c "^$A$"); r=$(flatpak ps --columns=application,commit | grep "^$A" | awk '{print $2}' | sort -u | tr '\n' ' ')
+          echo "copies $n, running $r, installed $now"; tail -15 app2.log
+          [ "$now" != "$before" ] && [ "$n" = 1 ] && case "$now" in ${r%% *}*) echo "THE UPDATE CAME BACK"; flatpak kill $A; exit 0;; esac
+          echo "THE UPDATE DID NOT COME BACK"; flatpak kill $A; exit 1
+          S
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2; export DISPLAY=:9; dbus-run-session -- bash go.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'update-shots', path: "shot*.png\napp*.log", retention-days: 3 }

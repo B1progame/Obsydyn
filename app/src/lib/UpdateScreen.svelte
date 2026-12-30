@@ -9,6 +9,9 @@
   let shown = $state(0)
   let ver = $state('')
   let leaving = $state(false)
+  // a big download without a number: say that it goes on
+  let long = $state(false)
+  $effect(() => { if (mode !== 'out' || pct < 1) return; const t = setTimeout(() => (long = true), 30000); return () => clearTimeout(t) })
   let cv: HTMLCanvasElement
   const heads: string[] = (() => { try { return JSON.parse(gs('upd_notes', '[]')) } catch { return [] } })()
 
@@ -69,7 +72,7 @@
 
   const installing = $derived(mode === 'out' && pct >= 1)
   const text = $derived(mode === 'back' ? 'Obsydyn is up to date' : installing ? 'Installing' : 'Updating Obsydyn')
-  const sub = $derived(mode === 'back' ? (ver ? 'Version ' + ver : '') : installing ? 'Obsydyn is back in a moment. Your games and settings stay.' : app.updRel ? 'Version ' + app.updRel.version : '')
+  const sub = $derived(mode === 'back' ? (ver ? 'Version ' + ver : '') : installing ? long ? 'Still working. On a slow connection this can take several minutes.' : 'Obsydyn is back in a moment. Your games and settings stay.' : app.updRel ? 'Version ' + app.updRel.version : '')
   const R = 128, C = 2 * Math.PI * R
 </script>
 

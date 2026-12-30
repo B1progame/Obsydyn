@@ -87,6 +87,12 @@ fn flatpak_result(before: &Option<String>, now: &Option<String>, offered: &Optio
     if before != now { After::Done } else if offered.is_none() { After::OtherSource } else { After::NotThereYet }
 }
 
+/// Whether the new version is started by the update, so this one has to close.
+pub fn comes_back() -> bool { cfg!(windows) || std::env::var_os("APPIMAGE").is_some() || obsydyn_core::host::in_flatpak() }
+
+/// The build this running copy belongs to, out of the sandbox's own description.
+fn running_build(info: &str) -> Option<String> { info.lines().find_map(|l| l.strip_prefix("app-commit=")).map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) }
+
 /// The Flatpak updates itself through flatpak, from the Obsydyn remote it was installed from
 /// (the release's .flatpak file only shows the update is built). Runs on the host, like the
 /// desktop's software centre would, then starts the new version.
@@ -94,8 +100,10 @@ fn flatpak_update() -> Result<(), String> {
     let id = flatpak_id();
     let scope = flatpak_scope(&id);
     let run = |args: &[&str]| -> Result<(), String> {
-        let out = obsydyn_core::host::command("flatpak").args(args).output().map_err(|e| format!("flatpak could not start: {e}"))?;
+        // a download that stands still, or a password question nobody sees, must not hold the update screen forever
+        let out = obsydyn_core::host::command("timeout").args(["-k", "10", "1800", "flatpak"]).args(args).output().map_err(|e| format!("flatpak could not start: {e}"))?;
         if out.status.success() { return Ok(()) }
+        if matches!(out.status.code(), Some(124 | 137)) { return Err("The update did not finish within 30 minutes and was stopped. Please try again later.".into()) }
         let e = String::from_utf8_lossy(&out.stderr);
         Err(format!("flatpak update failed: {}", e.trim().lines().last().unwrap_or("unknown error")))
     };
@@ -104,6 +112,9 @@ fn flatpak_update() -> Result<(), String> {
     let (before, offered) = flatpak_builds(&id, scope);
     let first = run(&["update", scope, "-y", "--noninteractive", &id]);
     let now = flatpak_says(&["info", scope, "--show-commit", &id]);
+    // updated already while this copy kept running: only the restart is missing
+    let running = std::fs::read_to_string("/.flatpak-info").ok().and_then(|t| running_build(&t));
+    let before = running.or(before);
     match flatpak_result(&before, &now, &offered) {
         After::Done => {}
         After::NotThereYet => { first?; return Err("This update is not in the Flatpak source yet. Please try again later.".into()) }
@@ -113,7 +124,8 @@ fn flatpak_update() -> Result<(), String> {
         }
     }
     // the new version starts once this one has closed
-    obsydyn_core::host::command("sh").args(["-c", &format!("sleep 2; flatpak run {id} >/dev/null 2>&1 &")]).spawn().map_err(|e| e.to_string())?;
+    let line = format!("sleep 3; flatpak run {id} >/dev/null 2>&1 &");
+    obsydyn_core::host::command_in("sh", ["-c", line.as_str()], None, &obsydyn_core::host::screen_env()).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -547,6 +559,12 @@ pub fn run_as_admin(file: &std::path::Path, args: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_running_flatpak_build_is_read() {
+        assert_eq!(running_build("[Application]\nname=dev.obsydyn.app\n\n[Instance]\ninstance-id=1\napp-commit=abc123\nruntime-commit=def\n").as_deref(), Some("abc123"));
+        assert_eq!(running_build("[Instance]\n"), None);
+    }
 
     #[test]
     fn a_flatpak_update_that_did_nothing_is_not_called_done() {

@@ -916,7 +916,7 @@ async fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String
     if let Ok(mut r) = update::READY.lock() { *r = None }
     // a moment for the "back in a moment" screen before the installer replaces the program
     std::thread::sleep(std::time::Duration::from_millis(900));
-    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { callx::goodbye(&app); app.exit(0) }
+    if update::comes_back() { callx::goodbye(&app); app.exit(0) }
     Ok(())
 }
 
@@ -945,7 +945,7 @@ async fn update_apply(app: tauri::AppHandle, file: String) -> Result<(), String>
     tauri::async_runtime::spawn_blocking(move || update::apply(std::path::Path::new(&file))).await.map_err(err)??;
     if let Ok(mut r) = update::READY.lock() { *r = None }
     std::thread::sleep(std::time::Duration::from_millis(900));
-    if cfg!(windows) || std::env::var_os("APPIMAGE").is_some() { callx::goodbye(&app); app.exit(0) }
+    if update::comes_back() { callx::goodbye(&app); app.exit(0) }
     Ok(())
 }
 
