@@ -65,7 +65,7 @@ const FLATPAK_REPO: &str = "https://b1progame.github.io/Obsydyn/obsydyn.flatpakr
 fn flatpak_id() -> String { std::env::var("FLATPAK_ID").unwrap_or_else(|_| "dev.obsydyn.app".into()) }
 /// One answer of the host's flatpak, None when it fails or says nothing.
 fn flatpak_says(args: &[&str]) -> Option<String> {
-    let out = obsydyn_core::host::command("flatpak").args(args).output().ok()?;
+    let out = obsydyn_core::host::command("timeout").args(["-k", "10", "90", "flatpak"]).args(args).output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !s.is_empty()).then_some(s)
 }

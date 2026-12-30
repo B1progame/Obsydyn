@@ -7,8 +7,8 @@ export type InstallerInfo = { path: string; kind: string; title: string }
 export type ProtonFound = { title: string; store: string; umu_id: string; by: string }
 export type ProtonCand = { exe: string; name: string; why: string; score: number }
 export type LangInfo = { chosen: string; obsydyn: string; effective: string | null; method: string; sentence: string; detail: string; languages: { code: string; name: string }[]; steam_app: string | null; refused: string | null; restorable: boolean; source: string }
-export type WithItem = { path: string; args: string; after: number; close: boolean; on: boolean; name: string; missing: boolean; launch_option: string | null }
-export type WithInfo = { items: WithItem[]; anticheat: boolean; steam_linux: boolean }
+export type WithItem = { path: string; args: string; after: number; close: boolean; on: boolean; name: string; missing: boolean; launch_option: string | null; heroic_value?: string | null }
+export type WithInfo = { items: WithItem[]; anticheat: boolean; steam_linux: boolean; bakkes?: { way: 'steam' | 'heroic' | 'legendary' | 'epic'; on: boolean; found: boolean } | null }
 export type WithProblem = { kind: 'missing' | 'notprogram' | 'noprefix' | 'admin' | 'failed'; name: string }
 export type NameInfo = { kind: 'emulator' | 'config' | 'account' | 'none'; who: string; name: string | null; sentence: string; game_on: boolean; profile_on: boolean; restorable: boolean; steam_edit: boolean }
 export type SteamLangInfo = { emu: boolean; manifest: boolean; current: string | null; backup: boolean; running: boolean; available: { api: string; label: string }[] }
@@ -690,8 +690,8 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
     case 'proton_candidates': return { candidates: [{ exe: '/p/drive_c/GOG Games/Sample/sample.exe', name: 'sample.exe', why: 'GOG says this starts the game', score: 100 }, { exe: '/p/drive_c/GOG Games/Sample/editor.exe', name: 'editor.exe', why: 'a program in the installed folder', score: 14 }], gog_id: '1207658883' } as T
     case 'playername_info': return { kind: 'emulator', who: 'RetroArch', name: 'Player', sentence: 'Obsydyn sets your profile name in RetroArch before it starts.', game_on: true, profile_on: true, restorable: false, steam_edit: false } as T
     case 'playername_open_steam': case 'playername_restore': return undefined as T
-    case 'withgame_info': return { anticheat: true, steam_linux: false, items: [{ path: 'C:\\Tools\\BakkesMod.exe', args: '', after: 10, close: true, on: true, name: 'BakkesMod.exe', missing: false, launch_option: null }, { path: 'C:\\Tools\\RLBotGUI.exe', args: '', after: 0, close: true, on: false, name: 'RLBotGUI.exe', missing: false, launch_option: null }] } as T
-    case 'withgame_save': return undefined as T
+    case 'withgame_info': return { anticheat: true, steam_linux: false, bakkes: { way: 'epic', on: true, found: true }, items: [{ path: 'C:\\Tools\\BakkesMod.exe', args: '', after: 10, close: true, on: true, name: 'BakkesMod.exe', missing: false, launch_option: null }, { path: 'C:\\Tools\\RLBotGUI.exe', args: '', after: 0, close: true, on: false, name: 'RLBotGUI.exe', missing: false, launch_option: null }] } as T
+    case 'withgame_save': case 'bakkes_set': return undefined as T
     case 'proton_prefix': return { path: '/home/player/.local/share/obsydyn/prefixes/x', exists: true } as T
     case 'lang_info': return { chosen: '', obsydyn: 'de', effective: 'de', method: 'config-key', sentence: 'Obsydyn sets this language in the game\'s settings file before it starts.', detail: '', languages: [{ code: 'en', name: 'English' }, { code: 'de', name: 'Deutsch' }, { code: 'fr', name: 'Français' }], steam_app: null, refused: null, restorable: false, source: '' } as T
     case 'steam_lang_info': return { emu: false, manifest: true, current: 'english', backup: false, running: true, available: [{ api: 'english', label: 'English' }, { api: 'german', label: 'Deutsch' }, { api: 'french', label: 'Français' }] } as T
@@ -1305,6 +1305,7 @@ export const api = {
   playerNameOpenSteam: () => core<void>('playername_open_steam'),
   playerNameRestore: (id: string) => core<void>('playername_restore', { id }),
   withGameInfo: (id: string) => core<WithInfo>('withgame_info', { id }),
+  bakkesSet: (id: string, on: boolean, path: string | null, pin: string | null) => core<void>('bakkes_set', { id, on, path, pin }),
   withGameSave: (id: string, items: { path: string; args: string; after: number; close: boolean; on: boolean }[], pin: string | null) => core<void>('withgame_save', { id, items, pin }),
   onWithGameProblem: async (cb: (p: WithProblem) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<WithProblem>('withgame-problem', e => cb(e.payload)) },
   langInfo: (id: string) => core<LangInfo>('lang_info', { id }),

@@ -41,8 +41,21 @@
     open = info.items.length
     await save([...info.items.map(plain), { path, args: '', after: 0, close: true, on: true }])
   }
-  async function copy(line: string) {
-    try { await navigator.clipboard.writeText(line); toast(tr('Copied. In Steam: the game, Properties, Launch options, paste.'), 8000) }
+  // Rocket League without anti-cheat together with the mod: one switch for both
+  async function bakkes(on: boolean) {
+    const id = g.id
+    let path: string | null = null
+    if (on && !info?.bakkes?.found) { path = await api.pickPath(false, 'BakkesMod.exe').catch(() => null); if (!path) return }
+    try { await api.bakkesSet(id, on, path, null) }
+    catch (e) {
+      const pin = String(e) === DENIED ? await askParent('Parent PIN', pid()) : null
+      if (pin) await api.bakkesSet(id, on, path, pin).catch(x => toast(tr(String(x))))
+      else toast(tr(String(e)), 7000)
+    }
+    await load()
+  }
+  async function copy(line: string, done = 'Copied. In Steam: the game, Properties, Launch options, paste.') {
+    try { await navigator.clipboard.writeText(line); toast(tr(done), 8000) }
     catch { toast(tr('Could not copy.')) }
   }
 
@@ -53,7 +66,12 @@
 
 {#if info}
   <div class="sub">{tr('Programs with this game')}</div>
-  {#if info.anticheat}<div class="lead">{tr('This game has anti-cheat. Extra programs can lead to a ban or be blocked online.')}</div>{/if}
+  {#if info.bakkes}
+    <Row label={tr('Play with BakkesMod')} desc={tr('Starts Rocket League without anti-cheat, then BakkesMod. For training, offline, LAN and replays. Turn it off for online matches.')} kind="toggle" on={info.bakkes.on} onchange={v => bakkes(!!v)} />
+    {#if !info.bakkes.found}<Row label="bakkesmod.com" desc={tr('BakkesMod is not on this PC. Get it from bakkesmod.com, then come back.')} kind="button" value="Open" onclick={() => api.openUrl('https://bakkesmod.com').catch(() => {})} />{/if}
+    {#if info.bakkes.on && info.bakkes.way === 'epic'}<Row label={tr('One step in the Epic Games Launcher')} desc={tr('Epic takes this only in its own launcher: Library, the three dots at Rocket League, Manage, Launch options, enter -noeac. Remove it there again for online matches.')} />{/if}
+  {/if}
+  {#if info.anticheat && !info.bakkes?.on}<div class="lead">{tr('This game has anti-cheat. Extra programs can lead to a ban or be blocked online.')}</div>{/if}
   {#each info.items as e, i (e.path + i)}
     <Row label={raw(e.name)} desc={e.missing ? tr('The file is not there any more. The game starts without it.') : delay(e.after)} kind="button" value={open === i ? 'Close' : e.on ? 'On' : 'Off'} onclick={() => (open = open === i ? -1 : i)} />
     {#if open === i}
@@ -63,6 +81,9 @@
       <Row label={tr('Start options')} desc={e.args ? raw(e.args) : tr('None')} kind="button" value="Change" onclick={() => (argsFor = i)} />
       {#if e.launch_option}
         <Row label={tr('Copy the line for Steam')} desc={tr('When Steam starts this game, Steam has to start the program too: paste the line into the game\'s launch options. It then starts together with the game, and the two settings above do not apply.')} kind="button" value="Copy" onclick={() => copy(e.launch_option!)} />
+      {/if}
+      {#if e.heroic_value}
+        <Row label={tr('Copy the value for Heroic')} desc={tr('Heroic has to start this program: in the game\'s settings under Advanced, add the variable PROTON_REMOTE_DEBUG_CMD and paste this value. It then starts together with the game, and the two settings above do not apply.')} kind="button" value="Copy" onclick={() => copy(e.heroic_value!, 'Copied. In Heroic: the game\'s settings, Advanced, environment variables.')} />
       {/if}
       <Row label={tr('Remove from this game')} desc={tr('The program itself stays on this PC.')} kind="button" danger value="Remove" onclick={() => remove(i)} />
     {/if}

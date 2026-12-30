@@ -6,7 +6,8 @@
 //! style files (see configs.rs and buttons.rs). Windows games under Proton can also get `LANG`.
 
 use crate::buttons::{norm, Outcome};
-use crate::{err, App, Shared};
+use crate::{err, langfind, App, Shared};
+use langfind::{Found, How};
 use obsydyn_core::run::LaunchSpec;
 use obsydyn_core::GameId;
 use serde::{Deserialize, Serialize};
@@ -215,13 +216,66 @@ pub struct LangInfo {
     pub source: String,
 }
 
+/// A language the person picked (not "follow" or "off"): only then is a game changed that the
+/// database does not know.
+fn picked(choice: &str) -> bool { !matches!(choice.trim(), "" | "follow" | "off") }
+
+/// Store links start the game elsewhere: no argument, variable or file of ours applies.
+fn by_link(g: &obsydyn_core::Game) -> bool {
+    obsydyn_adapters::launch_spec(g).map(|s| ["explorer.exe", "xdg-open", "steam"].iter().any(|l| s.program.as_os_str() == *l)).unwrap_or(false)
+}
+
+fn known(g: &obsydyn_core::Game) -> bool {
+    lookup(db(), &crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title }).is_some()
+}
+
+/// The disk part of looking at a game the database does not know. Never called with the app locked.
+pub fn look(g: &obsydyn_core::Game) -> Option<Found> {
+    if g.source == obsydyn_core::Source::Steam || known(g) || by_link(g) { return None }
+    let exe = g.exe.as_deref()?;
+    langfind::scan(exe, &crate::game_folder(g)?)
+}
+
+/// `look` for a game id; the app is locked only to read the game.
+pub fn look_id(app: &std::sync::Mutex<App>, id: &str) -> Option<Found> {
+    let g = app.lock().ok()?.store.get_game(&GameId(id.to_string())).ok().flatten()?;
+    look(&g)
+}
+
+/// `look` before a start: only when this player picked a language for the game.
+pub fn look_for_launch(app: &std::sync::Mutex<App>, game: &str, profile: i64) -> Option<Found> {
+    if !picked(&choice_for(&*app.lock().ok()?, game, profile)) { return None }
+    look_id(app, game)
+}
+
+/// Applies what was found in the game's folder.
+fn apply_found(f: &Found, code: &str, folder: Option<&Path>, args: &mut Vec<String>, env: &mut Vec<(String, String)>) -> Outcome {
+    let mut o = Outcome::default();
+    if let Some(why) = found_refusal(f, folder) { o.refused = Some(why); return o }
+    let Some(v) = f.values.get(code) else { return o };
+    match &f.how {
+        How::Renpy => env.push(("RENPY_LANGUAGE".into(), v.clone())),
+        How::Unreal { .. } => args.push(format!("-culture={v}")),
+        How::Godot => args.extend(["--language".to_string(), v.clone()]),
+        How::Ini { file, key } => match langfind::write_ini(file, key, v) { Ok(true) => o.files.push(file.clone()), Ok(false) => {}, Err(m) => o.problems.push(m) },
+        How::Gog { .. } => {}
+    }
+    o
+}
+
+fn found_refusal(f: &Found, folder: Option<&Path>) -> Option<String> {
+    if matches!(f.how, How::Gog { .. }) { return None }
+    let root = langfind::root_of(folder?);
+    crate::filepatch::anticheat_found(&root).map(|x| format!("This game has anti-cheat ({x}). Obsydyn leaves it alone."))
+}
+
 fn setting(a: &App, k: &str) -> String { a.store.get_setting(None, k).ok().flatten().unwrap_or_default() }
 /// The app's language for games: without a region ("pt-BR" -> "pt"), English until one is chosen.
 fn app_lang(a: &App) -> String { let l = setting(a, "lang"); match l.split('-').next() { Some(x) if !x.is_empty() => x.to_string(), _ => "en".to_string() } }
 
 fn is_windows_on_linux(g: &obsydyn_core::Game) -> bool { !cfg!(windows) && g.exe.as_ref().map(|e| crate::proton::is_windows_program(e)).unwrap_or(false) }
 
-pub fn info_for(a: &App, g: &obsydyn_core::Game) -> LangInfo {
+pub fn info_for(a: &App, g: &obsydyn_core::Game, found: Option<&Found>) -> LangInfo {
     let d = db();
     let chosen = setting(a, &format!("glang:{}", g.id.0));
     let obsydyn = app_lang(a);
@@ -252,6 +306,34 @@ pub fn info_for(a: &App, g: &obsydyn_core::Game) -> LangInfo {
         else { i.sentence = "This game does not offer that language, so Obsydyn leaves it as it is.".into() }
         return i;
     }
+    if let Some(f) = found {
+        i.detail = f.from.clone();
+        if let How::Gog { installed } = &f.how {
+            i.method = "hint".into();
+            i.sentence = "GOG installed this game in these languages. Change it in GOG Galaxy or Heroic.".into();
+            i.detail = installed.clone();
+            return i;
+        }
+        i.method = match &f.how { How::Ini { .. } => "config-key", How::Renpy => "env", _ => "arg" }.into();
+        i.languages = d.languages.iter().filter(|l| f.values.contains_key(&l.code)).cloned().collect();
+        i.refused = found_refusal(f, folder.as_deref());
+        if let How::Ini { file, .. } = &f.how { i.restorable = crate::configs::backup_of(file).is_file() }
+        let wanted = code.filter(|c| picked(&i.chosen) && f.values.contains_key(c));
+        if i.refused.is_some() { i.sentence = "Obsydyn leaves this game's language alone.".into() }
+        else if i.chosen == "off" { i.sentence = "Obsydyn does not touch this game's language.".into() }
+        else if wanted.is_none() { i.sentence = "Pick a language here and Obsydyn uses it. Following Obsydyn does not change this game.".into() }
+        else {
+            i.effective = wanted;
+            i.sentence = match &f.how {
+                How::Ini { .. } => "Obsydyn sets this language in the game's settings file before it starts.",
+                How::Renpy => "Obsydyn sets this language through a variable before it starts.",
+                How::Unreal { proven: false } => "Unreal Engine takes a language at start. The game uses it only if it contains that language.",
+                How::Godot => "Godot takes a language at start. The game uses it only if it contains that language.",
+                _ => "Obsydyn starts the game with this language.",
+            }.into();
+        }
+        return i;
+    }
     if is_windows_on_linux(g) {
         i.method = "locale".into();
         i.languages = d.languages.iter().filter(|l| crate::umu::locale_for(&l.code).is_some()).cloned().collect();
@@ -260,7 +342,7 @@ pub fn info_for(a: &App, g: &obsydyn_core::Game) -> LangInfo {
         i.sentence = (if on { "Obsydyn sets the Windows language of this game's Proton prefix to this language when it starts. Many games follow it." } else { "Obsydyn does not know this game's own language option. Switch on the language setting in the Proton page so games that follow the Windows language use this one." }).into();
         return i;
     }
-    i.sentence = "Obsydyn does not know this game's language option yet. Look for it in the game's own settings.".into();
+    i.sentence = "Obsydyn found no language option in this game's files. Look in the game's own settings.".into();
     i
 }
 
@@ -289,7 +371,7 @@ pub fn code_for_profile(a: &App, game: &str, profile: i64) -> Option<String> {
 
 /// The step before a start: the database's language method for the game, never fatal.
 /// Steam games: only the player's own choice, only while Steam is closed (see `spielerspiel::steam_language`).
-pub fn on_launch(a: &App, game: &str, profile: i64, spec: &mut LaunchSpec) {
+pub fn on_launch(a: &App, game: &str, profile: i64, spec: &mut LaunchSpec, found: Option<&Found>) {
     let Ok(Some(g)) = a.store.get_game(&GameId(game.to_string())) else { return };
 
     let link = ["explorer.exe", "xdg-open", "steam"].iter().any(|l| spec.program.as_os_str() == *l);
@@ -298,21 +380,34 @@ pub fn on_launch(a: &App, game: &str, profile: i64, spec: &mut LaunchSpec) {
     let Some(code) = code_for_profile(a, game, profile) else { return };
     let who = crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
     let d = db();
-    let Some(e) = lookup(d, &who) else { return };
+    let Some(e) = lookup(d, &who) else {
+        let Some(f) = found.filter(|_| picked(&choice_for(a, game, profile))) else { return };
+        let folder = crate::game_folder(&g);
+        let file = match &f.how { How::Ini { file, .. } => Some(file.clone()), _ => None };
+        let mut run = || apply_found(f, &code, folder.as_deref(), &mut spec.args, &mut spec.env);
+        let o = match &file { Some(p) => crate::zurueck::around(a, game, p, run), None => run() };
+        report(a, &g.title, &o);
+        return
+    };
     let folder = crate::game_folder(&g);
     let file = (e.method == "config-key" && e.engine.is_empty()).then(|| find_file(e)).flatten();
     let mut run = || apply(e, d, &code, folder.as_deref(), &mut spec.args, &mut spec.env);
     let o = match &file { Some(f) => crate::zurueck::around(a, game, f, run), None => run() };
+    report(a, &g.title, &o);
+}
+
+fn report(a: &App, title: &str, o: &Outcome) {
     if !o.files.is_empty() { crate::buttons_log_add(a, &o.files) }
-    if let Some(why) = &o.refused { eprintln!("game language left alone for {}: {why}", g.title) }
+    if let Some(why) = &o.refused { eprintln!("game language left alone for {title}: {why}") }
     for p in &o.problems { eprintln!("game language: {p}") }
 }
 
 #[tauri::command(async)]
 pub fn lang_info(app: Shared, id: String) -> Result<LangInfo, String> {
+    let found = look_id(&app, &id);
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
-    Ok(info_for(&a, &g))
+    Ok(info_for(&a, &g, found.as_ref()))
 }
 
 /// The languages the Steam store lists for a game.
@@ -331,11 +426,13 @@ pub fn lang_open_steam(appid: String) -> Result<(), String> {
 /// Puts the game's settings file back as it was before Obsydyn changed its language.
 #[tauri::command(async)]
 pub fn lang_restore(app: Shared, id: String) -> Result<(), String> {
+    let found = look_id(&app, &id);
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id)).map_err(err)?.ok_or("unknown game")?;
     let who = crate::buttons::Who { store: g.source.key(), game_id: &g.id.0, native_id: g.native_id.as_deref(), title: &g.title };
     if a.runs.contains_key(&g.id.0) || g.exe.as_deref().and_then(|p| p.file_name()).map(|n| crate::playername::process_running(&n.to_string_lossy())).unwrap_or(false) { return Err("The game is running".into()) }
-    let f = lookup(db(), &who).and_then(find_file).ok_or("There is no settings file to restore")?;
+    let found = found.and_then(|f| match f.how { How::Ini { file, .. } => Some(file), _ => None });
+    let f = lookup(db(), &who).and_then(find_file).or(found).ok_or("There is no settings file to restore")?;
     crate::configs::restore(&f.to_string_lossy())
 }
 

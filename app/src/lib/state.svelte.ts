@@ -657,7 +657,8 @@ export async function pollNow() {
   for (const r of run) if (!startedAt.has(r.game) || app.running.some(p => p.game === r.game && p.starting && !r.starting)) startedAt.set(r.game, Date.now())
   const was = app.running.length
   const prev = app.running
-  app.running = run
+  // an empty list again is no change: without this everything that reads it ran again every second
+  if (run.length || prev.length) app.running = run
   // a game its store started (Epic, Steam, Xbox...) opens behind Obsydyn: Windows does not let it take
   // the front from another program. Once its own program is seen, Obsydyn hands the screen over.
   for (const r of run) {
@@ -800,6 +801,8 @@ if (typeof window !== 'undefined') for (const e of ['keydown', 'pointerdown', 'p
 api.onPadState(m => { if (m.buttons !== 0 || m.lt > 0.1 || m.rt > 0.1 || m.axes.some(a => Math.abs(a) > 0.3)) lastInput = Date.now() }).catch(() => {})
 
 async function selfUpdate(r: import('./api').Release) {
+  // the Flatpak updates through flatpak: its file would be downloaded for nothing
+  if (r.download?.endsWith('.flatpak')) return
   // while a game runs nothing is downloaded; the next look after it tries again
   if (selfBusy || app.updFor === r.version || app.running.length || app.offline || !r.download || failed(r.version) >= 2) return
   if (dlFailed.version === r.version && Date.now() - dlFailed.at < 3_600_000) return
@@ -836,7 +839,7 @@ export async function installUpdate(auto: unknown = false) {
   try {
     if (app.updFile && app.updFor === r.version) await api.updateApply(app.updFile)
     else await api.installUpdate(r.download)
-  } catch (e) { app.upd = 'error'; await setG('upd_from', ''); await setG('upd_fail:' + r.version, String(failed(r.version) + 1)); toast(String(e)) }
+  } catch (e) { app.upd = 'available'; await setG('upd_from', ''); await setG('upd_fail:' + r.version, String(failed(r.version) + 1)); toast(String(e)) }
 }
 
 /** After a restart: did the update arrive? If not, it counts as a failed try. */

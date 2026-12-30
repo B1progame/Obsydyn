@@ -89,7 +89,15 @@ fn linux_resume_loop() {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
     loop {
-        let child = obsydyn_core::host::command("dbus-monitor")
+        let mut c = obsydyn_core::host::command("dbus-monitor");
+        // it ends with Obsydyn: left alone it keeps the Flatpak's sandbox alive, and the old copy never goes away
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::CommandExt;
+            // SAFETY: prctl is async-signal-safe and touches only the new process
+            unsafe { c.pre_exec(|| { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM); Ok(()) }); }
+        }
+        let child = c
             .args(["--system", "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'"])
             .stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null()).spawn();
         let Ok(mut child) = child else { return };

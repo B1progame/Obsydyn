@@ -374,6 +374,8 @@ pub struct PlayersInfo {
 #[tauri::command(async)]
 pub fn players_info(app: Shared, h: tauri::AppHandle, id: String) -> Result<PlayersInfo, String> {
     use tauri::Manager;
+    // disk scan before the lock
+    let found = crate::gamelang::look_id(&app, &id);
     let a = app.lock().map_err(err)?;
     if let Ok(d) = h.path().app_data_dir() { set_root(d) }
     let g = a.store.get_game(&GameId(id.clone())).map_err(err)?.ok_or("unknown game")?;
@@ -382,7 +384,7 @@ pub fn players_info(app: Shared, h: tauri::AppHandle, id: String) -> Result<Play
     let gid = GameId(id.clone());
     let swap = root().map(|r| SaveSwap::new(&r.join("saves")));
     let owner = swap.as_ref().map(|s| s.owner(&gid)).unwrap_or(Owner::Nobody);
-    let li = crate::gamelang::info_for(&a, &g);
+    let li = crate::gamelang::info_for(&a, &g, found.as_ref());
     let ni = crate::playername::info_for(&a, &g, players(&a).first().map(|p| p.0).unwrap_or(0));
     let holders = swap.as_ref().map(|s| s.holders(&gid)).unwrap_or_default();
     let rows = players(&a).into_iter().map(|(pid, name)| {

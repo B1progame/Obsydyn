@@ -38,7 +38,7 @@ fn yes() -> bool { true }
 
 pub fn parse(json: &str) -> Vec<Extra> { serde_json::from_str(json).unwrap_or_default() }
 
-fn load(a: &App, game: &str) -> Vec<Extra> {
+pub fn load(a: &App, game: &str) -> Vec<Extra> {
     a.store.get_setting(None, &format!("{KEY}{game}")).ok().flatten().map(|j| parse(&j)).unwrap_or_default()
 }
 
@@ -109,13 +109,17 @@ pub fn let_game_join(game: &mut LaunchSpec) {
 
 fn quoted(s: &str) -> String { format!("'{}'", s.replace('\'', r"'\''")) }
 
+/// A program and its arguments as Proton's PROTON_REMOTE_DEBUG_CMD wants them.
+fn remote_words(path: &Path, args: &[String]) -> String {
+    std::iter::once(quoted(&path.to_string_lossy())).chain(args.iter().map(|a| quoted(a))).collect::<Vec<_>>().join(" ")
+}
+
 /// The line a person pastes into Steam's launch options: Proton itself then starts the program in the
 /// game's own prefix (PROTON_REMOTE_DEBUG_CMD), together with the game.
 pub fn steam_option(path: &Path, args: &[String]) -> String {
-    let mut words = vec![quoted(&path.to_string_lossy())];
-    words.extend(args.iter().map(|a| quoted(a)));
+    let words = remote_words(path, args);
     let folder = path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    format!("PRESSURE_VESSEL_FILESYSTEMS_RW={} PROTON_REMOTE_DEBUG_CMD={} %command%", quoted(&folder), quoted(&words.join(" ")))
+    format!("PRESSURE_VESSEL_FILESYSTEMS_RW={} PROTON_REMOTE_DEBUG_CMD={} %command%", quoted(&folder), quoted(&words))
 }
 
 // ---- running programs ----
@@ -171,7 +175,7 @@ fn report(app: Option<&tauri::AppHandle>, kind: &'static str, e: &Extra) {
 
 /// A Windows program that only Steam's own launch option can reach: nothing to start and nothing to report.
 fn left_to_steam(game: &str, base: &LaunchSpec, e: &Extra) -> bool {
-    !cfg!(windows) && is_windows_exe(Path::new(&e.path)) && game.starts_with("steam:") && !in_prefix(base)
+    !cfg!(windows) && is_windows_exe(Path::new(&e.path)) && (game.starts_with("steam:") || base.args.iter().any(|a| a.starts_with("heroic://"))) && !in_prefix(base)
 }
 
 /// Just before the game starts: what runs first is started, the rest waits for the game.
@@ -306,10 +310,12 @@ pub struct Item {
     missing: bool,
     /// Linux, a Steam game, a Windows program: the line to paste into Steam
     launch_option: Option<String>,
+    /// Linux, a game Heroic starts, a Windows program: the value of PROTON_REMOTE_DEBUG_CMD to set in Heroic
+    heroic_value: Option<String>,
 }
 
 #[derive(Serialize)]
-pub struct Info { items: Vec<Item>, anticheat: bool, steam_linux: bool }
+pub struct Info { items: Vec<Item>, anticheat: bool, steam_linux: bool, bakkes: Option<crate::bakkes::Info> }
 
 fn has_anticheat(g: &obsydyn_core::Game) -> bool {
     let folder = crate::game_folder(g);
@@ -324,16 +330,19 @@ pub fn withgame_info(app: Shared, id: String) -> Result<Info, String> {
     let a = app.lock().map_err(err)?;
     let g = a.store.get_game(&GameId(id.clone())).map_err(err)?.ok_or("unknown game")?;
     let steam_linux = cfg!(not(windows)) && g.source == Source::Steam;
-    let items = load(&a, &id).into_iter().map(|extra| {
+    let heroic_linux = cfg!(not(windows)) && g.native_id.as_deref().is_some_and(|n| n.starts_with("heroic:"));
+    let items: Vec<Item> = load(&a, &id).into_iter().map(|extra| {
         let p = PathBuf::from(&extra.path);
         Item {
             name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| extra.path.clone()),
             missing: !p.is_file(),
             launch_option: (steam_linux && is_windows_exe(&p)).then(|| steam_option(&p, &split_args(&extra.args))),
+            heroic_value: (heroic_linux && is_windows_exe(&p)).then(|| remote_words(&p, &split_args(&extra.args))),
             extra,
         }
     }).collect();
-    Ok(Info { items, anticheat: has_anticheat(&g), steam_linux })
+    let bakkes = crate::bakkes::info(&a, &g, items.iter().any(|i| !i.missing && i.name.eq_ignore_ascii_case("BakkesMod.exe")));
+    Ok(Info { items, anticheat: has_anticheat(&g), steam_linux, bakkes })
 }
 
 /// Whether going from `old` to `new` lets something run that did not before. Taking away never does.

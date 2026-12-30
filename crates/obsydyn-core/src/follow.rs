@@ -66,6 +66,10 @@ impl Target {
                 // a non-Steam game's link carries a 64-bit id; Steam's processes name its upper half
                 if let Ok(n) = id.parse::<u64>() { steam = Some(if n > u32::MAX as u64 { n >> 32 } else { n }.to_string()) }
             }
+            // the long form, which carries start options
+            if let Some(q) = a.strip_prefix("heroic://launch?") {
+                app = q.split('&').find_map(|p| p.strip_prefix("appName=")).map(String::from);
+            }
             if let Some(r) = a.strip_prefix("heroic://launch/") {
                 app = r.split('?').next().and_then(|r| r.rsplit('/').next()).map(String::from);
             }

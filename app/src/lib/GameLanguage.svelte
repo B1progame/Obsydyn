@@ -39,7 +39,7 @@
   const opts = $derived(info ? [{ v: 'follow', l: tr("Follow Obsydyn's language") }, { v: 'off', l: tr('Leave the game as it is') }, ...info.languages.map(l => ({ v: l.code, l: l.name }))] : [])
 </script>
 
-{#if info && info.method !== 'none' && !(info.method === 'steam' && (!steam || steam.emu))}
+{#if info && !(info.method === 'steam' && (!steam || steam.emu))}
   <div class="sub">{tr('Game language')}</div>
   {#if info.method === 'steam' && info.steam_app}
     {#if steam && !steam.emu}
@@ -54,7 +54,7 @@
         <Row label="Change the language in Steam" desc="Obsydyn could not edit this game's Steam settings, so it opens the game in Steam: Properties, then Language." kind="button" value="Open in Steam" onclick={() => api.langOpenSteam(info!.steam_app!).catch(e => toast(String(e)))} />
       {/if}
     {/if}
-  {:else if info.method === 'hint'}
+  {:else if info.method === 'hint' || info.method === 'none'}
     <Row label="Game language" desc={tr(info.sentence) + (info.detail ? ' ' + tr(info.detail) : '')} />
   {:else}
     <Row label="Game language" desc="Applied before the game starts. Follow Obsydyn uses the language you chose for Obsydyn." kind="cycle" value={info.chosen || 'follow'} options={opts} onchange={v => choose(String(v))} />

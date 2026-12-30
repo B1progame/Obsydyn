@@ -51,7 +51,7 @@ export async function applyRoom(room: Room) {
 let lastKey = ''
 export async function lookAtScreen() {
   const s = await api.screenNow().catch(() => null)
-  living.screen = s
+  if (JSON.stringify(s) !== JSON.stringify(living.screen)) living.screen = s
   // never in the middle of a game: the same screen is looked at again once it has ended
   if (!s || !pid() || app.running.length || s.key === lastKey) return
   // a question has to wait for a quiet moment: Home with nothing open
