@@ -111,7 +111,7 @@ jobs:
           if pgrep -x obsydyn-app >/dev/null; then echo "OBSYDYN still runs"; else echo "OBSYDYN IS GONE"; fi
           echo "== run log"; find ~/.var/app/dev.obsydyn.app -name '*.run.log' -exec tail -n 12 {} +
           echo "== a program that is none"; printf 'MZ this is no program' > "$HOME/Games/Little Game/LittleGame.exe.bad"
-          sleep 45; mv "$exe" "$exe.good"; mv "$exe.bad" "$exe"
+          for i in $(seq 1 45); do ps -eo args | grep -F LittleGame.exe | grep -vq grep || break; sleep 2; done; sleep 15; mv "$exe" "$exe.good"; mv "$exe.bad" "$exe"
           curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:47810/start/native%3Acustom%3Alittle"; for i in 1 2 3 4 5 6 7 8; do sleep 5; echo "$i: $(ps -eo args | grep -F LittleGame | grep -v grep | cut -c1-110 | tr "\n" "|")"; done; import -window root shot-bad.png; mv "$exe.good" "$exe"
           find ~/.var/app/dev.obsydyn.app -name '*.run.log' -exec tail -n 6 {} +; sqlite3 "$db" "SELECT count(*) FROM plays"
           pgrep -x obsydyn-app >/dev/null && echo "OBSYDYN still runs"
