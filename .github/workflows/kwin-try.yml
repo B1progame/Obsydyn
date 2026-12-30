@@ -1,0 +1,34 @@
+# A real KWin (Wayland, no screen needed): does Obsydyn come back over a fullscreen window? Started by hand.
+name: KWin try
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  kwin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev kwin-wayland xwayland xterm dbus-x11 >/dev/null
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci && npm run build
+        working-directory: app
+      - run: cargo build -p obsydyn-app && cargo test -p obsydyn-app --lib --no-run
+      - name: Obsydyn over a fullscreen window
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d) XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=wayland KWIN_COMPOSE=Q LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          chmod 700 "$XDG_RUNTIME_DIR"
+          cat > inside.sh <<'S'
+          env | grep DISPLAY
+          target/debug/obsydyn-app > app.log 2>&1 &
+          xterm -title Game &
+          sleep 15
+          cargo test -p obsydyn-app --lib -- --ignored --nocapture kwin_brings > try.log 2>&1
+          echo "exit $?" >> try.log
+          S
+          timeout 300 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 720 --xwayland --exit-with-session "bash $PWD/inside.sh" > kwin.log 2>&1 || true
+          grep -v "^warning" try.log | tail -20; echo == app; tail -5 app.log; echo == kwin; tail -8 kwin.log
+          grep -q "^exit 0" try.log && grep -q "1 passed" try.log

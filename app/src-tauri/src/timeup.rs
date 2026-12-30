@@ -123,7 +123,7 @@ pub fn web_check(h: &AppHandle) -> Result<(), String> {
 pub fn web_allowed(app: AppHandle) -> Result<(), String> { web_check(&app) }
 
 fn raise(h: &AppHandle) {
-    if let Some(w) = h.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+    if let Some(w) = h.get_webview_window("main") { let _ = crate::startx::bring_to_front(w); }
 }
 
 #[derive(Default)]

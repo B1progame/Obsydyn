@@ -15,9 +15,7 @@ fn in_front(app: &AppHandle) -> bool {
 /// The person pressed it: the window comes up, the page shows the ring screen (or the party).
 fn answered(app: &AppHandle, party: bool) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        let _ = crate::startx::bring_to_front(w);
     }
     let _ = app.emit("call-answer", party);
 }

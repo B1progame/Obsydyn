@@ -81,7 +81,14 @@ export function gameEnded(title: string, secs: number, id?: string) {
   st.ended = { title, mins: Math.max(1, Math.round(secs / 60)), id }
   clearTimeout(endTimer)
   endTimer = setTimeout(() => (st.ended = null), 7000)
-  if (app.native && gbool('return_front', true)) api.bringToFront().catch(() => {})
+  comeBack()
+}
+/** The game is gone, whatever way it went: Obsydyn is on the screen again. A launcher that closes a moment later can
+ *  take the screen once more, so it is looked at a second time. */
+export function comeBack() {
+  if (!app.native || !gbool('return_front', true)) return
+  api.bringToFront().catch(() => {})
+  setTimeout(() => { if (!app.running.length && document.hidden) api.bringToFront().catch(() => {}) }, 1500)
 }
 export const endedText = () => (st.ended ? tf('Game ended, played {0} min', st.ended.mins) : '')
 

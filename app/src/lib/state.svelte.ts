@@ -689,7 +689,7 @@ export async function pollNow() {
       if (raw !== id) {
         const g = byId(id)
         startedAt.delete(id); quitAsked.delete(id)
-        if (g) { app.crash = { id, title: g.title, notStarted: true, store: g.source }; openOv('crash') }
+        if (g) { app.crash = { id, title: g.title, notStarted: true, store: g.source }; openOv('crash'); import('./start.svelte').then(m => m.comeBack()) }
         continue
       }
       import('./playing.svelte').then(m => m.volumeEnd(id))
@@ -698,7 +698,7 @@ export async function pollNow() {
       const short = Date.now() - (startedAt.get(id) ?? Date.now()) < 15000 && !quitAsked.has(id)
       const secs = prev.find(r => r.game === id)?.elapsed_secs ?? (Date.now() - (startedAt.get(id) ?? Date.now())) / 1000
       startedAt.delete(id); quitAsked.delete(id)
-      if (g && short) { app.crash = { id, title: g.title, direct: directStarts.has(id), store: g.source }; openOv('crash') }
+      if (g && short) { app.crash = { id, title: g.title, direct: directStarts.has(id), store: g.source }; openOv('crash'); import('./start.svelte').then(m => m.comeBack()) }
       else if (g) import('./start.svelte').then(m => m.gameEnded(g.title, secs, g.id))
     }
   }

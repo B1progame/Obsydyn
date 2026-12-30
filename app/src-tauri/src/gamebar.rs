@@ -94,9 +94,7 @@ fn may_toggle_unfocused() -> bool { may_toggle(APP.get().is_some_and(crate::padi
 #[tauri::command(async)]
 pub fn game_bar_focus(app: AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
-    let _ = w.unminimize();
-    let _ = w.show();
-    let _ = w.set_focus();
+    let _ = crate::startx::bring_to_front(w);
 }
 
 /// Puts the bar over the game. "open": it is there. "exclusive": the game owns the whole screen, Obsydyn came
@@ -326,10 +324,12 @@ mod os {
             let _ = w.show();
             let _ = w.set_fullscreen(true);
             let _ = w.set_focus();
+            // KDE under Wayland: only the window manager can put a window over a fullscreen game
+            crate::linuxdesk::own_window(true, true);
         }
         *SAVED.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
         // a Wayland compositor may refuse to hand over the focus: then nothing of this stays
-        let front = gamescope || (0..10).any(|_| { std::thread::sleep(std::time::Duration::from_millis(40)); w.is_focused().unwrap_or(false) });
+        let front = gamescope || (0..20).any(|_| { std::thread::sleep(std::time::Duration::from_millis(40)); w.is_focused().unwrap_or(false) });
         if !front { close(w, true); return "no" }
         "open"
     }
@@ -344,7 +344,7 @@ mod os {
     pub fn close(w: &tauri::WebviewWindow, to_game: bool) {
         let Some(s) = SAVED.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         if s.overlay { let _ = crate::gamebar_linux::overlay_off("Obsydyn"); }
-        else { let _ = w.set_always_on_top(false); }
+        else { let _ = w.set_always_on_top(false); crate::linuxdesk::own_window(!to_game, false); }
         if !s.fullscreen { let _ = w.set_fullscreen(false); }
         // stepping back is the only way a client can give the focus to the game again
         if to_game && !s.overlay { let _ = w.minimize(); }

@@ -88,6 +88,12 @@ pub fn apply_script(ids: &[(String, bool)]) -> String {
     format!("var ids=[{}],l=workspace.windowList?workspace.windowList():workspace.clientList();\nfor(var i=0;i<l.length;i++)for(var j=0;j<ids.length;j++)if(String(l[i].internalId)===ids[j][0]){{l[i].noBorder=true;l[i].fullScreen=true;if(ids[j][1]){{if(workspace.windowList)workspace.activeWindow=l[i];else workspace.activeClient=l[i];}}}}\n", list.join(","))
 }
 
+/// Obsydyn's own main window: brought back and to the front (`front`), kept over every other window or not (`above`).
+/// Under Wayland a program may do neither for itself. The process number does not help: a Flatpak sees another one.
+pub fn own_script(front: bool, above: bool) -> String {
+    format!("var l=workspace.windowList?workspace.windowList():workspace.clientList();\nfor(var i=0;i<l.length;i++){{var w=l[i],c=String(w.resourceClass)+' '+String(w.desktopFileName);\nif(!w.normalWindow||!/^Obsydyn( <\\d+>)?$/.test(String(w.caption))||!/obsydyn/i.test(c)||/lite/i.test(c))continue;\nw.keepAbove={above};if({front}){{w.minimized=false;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;}}}}\n")
+}
+
 /// `busctl`'s answers: `i 80`, `as 2 "a" "b"`.
 pub fn bus_int(s: &str) -> Option<i64> { s.split_whitespace().nth(1)?.parse().ok() }
 pub fn bus_strings(s: &str) -> Vec<String> { if !s.starts_with("as ") { return vec![] } s.split('"').skip(1).step_by(2).map(str::to_string).collect() }
@@ -366,6 +372,47 @@ mod imp {
         Some(got)
     }
 
+    /// `own_script` through KWin. False: this is another desktop, or KWin did not take it.
+    pub fn own_window(front: bool, above: bool) -> bool {
+        if desk() != Desk::Kde { return false }
+        let script = format!("obsydyn-{}-own{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let ok = load(&script, &own_script(front, above));
+        // the script has to stay a moment until KWin has run it; nobody waits for that
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            unload(&script);
+            if let Some(d) = script_dir() { let _ = std::fs::remove_file(d.join(format!("{script}.js"))); }
+        });
+        ok
+    }
+
+    /// Needs a real KWin with Obsydyn and a fullscreen window in it: .github/workflows/kwin-try.yml.
+    #[cfg(test)]
+    mod live {
+        use super::*;
+        fn front() -> String { std::thread::sleep(Duration::from_millis(1500)); lock(&FRONT).clone().map(|f| format!("{} {}", f.1, f.2)).unwrap_or_default() }
+
+        #[test]
+        #[ignore]
+        fn kwin_brings_obsydyn_over_a_fullscreen_window() {
+            let name = bus().and_then(|c| c.unique_name()).expect("a session bus");
+            assert!(load("obsydyn-try-front", &front_script(&name)), "KWin takes scripts");
+            for above in [true, false] {
+                // the game takes the screen and Obsydyn is minimized, as after a start
+                let game = "var l=workspace.windowList?workspace.windowList():workspace.clientList();for(var i=0;i<l.length;i++){var w=l[i],o=/obsydyn/i.test(String(w.resourceClass)+w.desktopFileName);if(o)w.minimized=true;}for(var i=0;i<l.length;i++){var w=l[i];if(/xterm/i.test(String(w.resourceClass))){w.fullScreen=true;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;}}";
+                assert!(load("obsydyn-try-game", game));
+                let before = front();
+                unload("obsydyn-try-game");
+                assert!(before.to_lowercase().contains("xterm"), "the game is in front first: {before}");
+                assert!(own_window(true, above));
+                let after = front();
+                println!("above {above}: before [{before}], after [{after}]");
+                assert!(after.to_lowercase().contains("obsydyn"), "Obsydyn is in front: {after}");
+            }
+            unload("obsydyn-try-front");
+        }
+    }
+
     /// `front` per window: the first time it is also brought forward.
     pub fn make_full(ids: &[(String, bool)]) {
         if ids.is_empty() { return }
@@ -463,6 +510,8 @@ mod tests {
         assert!(s.contains("':1.42evil'") || !s.contains(";evil()"));
         assert!(s.contains("var p=[5,9]"));
         assert!(apply_script(&[("{ab-1}".into(), true)]).contains("['{ab-1}',true]"));
+        let s = own_script(true, false);
+        assert!(s.contains("w.keepAbove=false;if(true)") && s.contains(r"/^Obsydyn( <\d+>)?$/"), "{s}");
         assert!(front_script(":1.2").contains("windowActivated"));
         let f: Vec<String> = ["{a}", "0", "0", "0", "1", "1280", "720"].map(String::from).to_vec();
         assert_eq!(kwindow(&f), Some(KWindow { id: "{a}".into(), frame: true, dialog: false, minimized: false, full: true, w: 1280, h: 720 }));

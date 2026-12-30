@@ -121,7 +121,11 @@ pub fn bring_to_front(window: tauri::WebviewWindow) -> Result<(), String> {
     let _ = window.show();
     #[cfg(windows)]
     if let Ok(h) = window.hwnd() { win::raise(h.0 as isize) }
-    window.set_focus().map_err(err)
+    let r = window.set_focus().map_err(err);
+    // KDE under Wayland: a minimized window cannot come back by itself, the window manager has to do it
+    #[cfg(target_os = "linux")]
+    crate::linuxdesk::own_window(true, false);
+    r
 }
 
 /// Whether Obsydyn may push itself forward after sleep: never over another program that fills a screen.
