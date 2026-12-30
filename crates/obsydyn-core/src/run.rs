@@ -40,6 +40,10 @@ const GONE_AFTER: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 6 })
 /// A runner that ends with an error this soon did not start the game.
 const FAILED_AT_ONCE: Duration = Duration::from_secs(20);
 
+/// Proton also ends without an error when Windows refuses the program. Later than this the game may be one that
+/// runs from another folder, and its play must not be dropped.
+const NEVER_THERE: Duration = Duration::from_secs(60);
+
 /// How long the real game has to run before its start is learned.
 const LEARN_AFTER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(40) };
 
@@ -543,8 +547,9 @@ impl RunHandle {
         if let Some(st) = exited.as_ref() {
             // umu, Proton or Wine ended with an error and the game was never there: it did not start
             // without a folder to look in (a game right in Downloads) only an end right away says so
-            let no_game = self.folder.is_some() || (self.runner && self.started.elapsed() < FAILED_AT_ONCE);
-            if !self.handed_over && self.watch.is_none() && no_game && self.seen.is_none() && self.quit_asked.is_none() && !st.success() { self.runner_failed = true }
+            let took = self.started.elapsed();
+            let failed = if st.success() { self.runner && self.folder.is_some() && took < NEVER_THERE } else { self.folder.is_some() || (self.runner && took < FAILED_AT_ONCE) };
+            if failed && !self.handed_over && self.watch.is_none() && self.seen.is_none() && self.quit_asked.is_none() { self.runner_failed = true }
             self.handed_over = true;
         }
         if self.forced { return Some(exited.unwrap_or_else(finished)) }
@@ -1009,6 +1014,24 @@ mod direct_start_tests {
 
     /// A program started from its folder that is gone at once: ended after a moment, not after the
     /// long wait a store's link gets.
+    /// Proton ends without an error when Windows refuses the program.
+    #[cfg(unix)]
+    #[test]
+    fn a_runner_that_ends_quietly_without_the_game_did_not_start_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Games").join("Storm");
+        std::fs::create_dir_all(&dir).unwrap();
+        let runner = t.path().join("umu-run");
+        std::fs::write(&runner, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let spec = LaunchSpec { program: runner, args: vec![dir.join("storm.exe").display().to_string()], ..Default::default() };
+        let mut h = start(&spec).unwrap();
+        let t0 = Instant::now();
+        while h.try_wait().is_none() && t0.elapsed() < Duration::from_secs(15) { std::thread::sleep(Duration::from_millis(100)) }
+        assert!(h.never_started());
+    }
+
     #[test]
     fn a_direct_start_that_quits_at_once_is_over() {
         let t = tempfile::tempdir().unwrap();

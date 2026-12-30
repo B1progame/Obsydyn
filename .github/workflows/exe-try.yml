@@ -112,11 +112,13 @@ jobs:
           echo "== run log"; find ~/.var/app/dev.obsydyn.app -name '*.run.log' -exec tail -n 12 {} +
           echo "== a program that is none"; printf 'MZ this is no program' > "$HOME/Games/Little Game/LittleGame.exe.bad"
           sleep 45; mv "$exe" "$exe.good"; mv "$exe.bad" "$exe"
-          curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:47810/start/native%3Acustom%3Alittle"; sleep 40; import -window root shot-bad.png; mv "$exe.good" "$exe"
+          curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:47810/start/native%3Acustom%3Alittle"; for i in 1 2 3 4 5 6 7 8; do sleep 5; echo "$i: $(ps -eo args | grep -F LittleGame | grep -v grep | cut -c1-110 | tr "\n" "|")"; done; import -window root shot-bad.png; mv "$exe.good" "$exe"
+          find ~/.var/app/dev.obsydyn.app -name '*.run.log' -exec tail -n 6 {} +; sqlite3 "$db" "SELECT count(*) FROM plays"
           pgrep -x obsydyn-app >/dev/null && echo "OBSYDYN still runs"
+          if [ "$SEEN" = hidden ]; then flatpak kill dev.obsydyn.app; exit 0; fi
           echo "== the same by hand"; rm -f "$HOME/Games/Little Game/"*.txt
           U=$(command -v umu-run || echo ~/.local/share/obsydyn/tools/umu/umu-run)
-          timeout 100 flatpak run --command=flatpak-spawn dev.obsydyn.app --host "--directory=$HOME/Games/Little Game" "--env=WINEPREFIX=$HOME/pfx" --env=GAMEID=umu-default "$U" "$exe" 2>&1 | tail -40
+          timeout -k 5 100 flatpak run --command=flatpak-spawn dev.obsydyn.app --host "--directory=$HOME/Games/Little Game" "--env=WINEPREFIX=$HOME/pfx" --env=GAMEID=umu-default "$U" "$exe" 2>&1 | tail -40
           cat "$HOME/Games/Little Game/"*.txt; echo; flatpak run --command=flatpak-spawn dev.obsydyn.app --host env | grep -E "DISPLAY|XAUTH|XDG_RUNTIME|^PATH" 
           flatpak kill dev.obsydyn.app || true
           S
