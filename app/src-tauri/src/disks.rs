@@ -28,6 +28,12 @@ pub struct Disk {
     pub system_only: bool,
 }
 
+impl Disk {
+    /// Shown as a place for games. On Linux a USB drive counts too (it is where a handheld keeps them);
+    /// on Windows sticks and card readers stay out.
+    pub fn for_games(&self) -> bool { !self.removable || (!cfg!(windows) && !self.system_only) }
+}
+
 /// The disks right now; empty when the system does not tell.
 pub fn real() -> Vec<Disk> {
     let Ok(list) = sysinfo::Disks::new_with_refreshed_list() else { return vec![] };

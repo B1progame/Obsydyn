@@ -110,8 +110,13 @@ pub fn list() -> Result<Vec<AppUpdate>, String> {
     #[cfg(not(windows))]
     {
         let o = quiet(obsydyn_core::host::command("flatpak").args(["remote-ls", "--updates", "--app", "--columns=application,name,version"]))
-            .stderr(Stdio::null()).output().map_err(|_| "Flatpak is not on this system".to_string())?;
-        Ok(parse_flatpak(&String::from_utf8_lossy(&o.stdout)))
+            .output().map_err(|_| "Flatpak is not on this system".to_string())?;
+        let v = parse_flatpak(&String::from_utf8_lossy(&o.stdout));
+        // a failed look (no network) is not "everything is up to date"
+        if v.is_empty() && !o.status.success() {
+            return Err(format!("Flatpak said no: {}", String::from_utf8_lossy(&o.stderr).trim().lines().last().unwrap_or("unknown reason")));
+        }
+        Ok(v)
     }
 }
 
@@ -253,8 +258,14 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     let mut cmd = obsydyn_core::host::command("flatpak");
     #[cfg(not(windows))]
     cmd.args(["update", "-y", "--noninteractive", id]);
-    let mut child = quiet(&mut cmd).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    // winget says why on its output, flatpak on its error output
+    let mut child = quiet(&mut cmd).stdout(Stdio::piped()).stderr(if cfg!(windows) { Stdio::null() } else { Stdio::piped() }).spawn().map_err(|e| e.to_string())?;
     let out = child.stdout.take();
+    let errors = child.stderr.take().map(|mut e| std::thread::spawn(move || {
+        let mut s = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut e, &mut s);
+        String::from_utf8_lossy(&s).trim().lines().last().unwrap_or_default().to_string()
+    }));
     let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let keep = last.clone();
@@ -319,6 +330,7 @@ pub fn update(id: &str, tell: &dyn Fn(Step)) -> Result<(), String> {
     tell(Step { phase: "check", got: 0, total: 0 });
     let said = last.lock().unwrap().clone();
     if !status.success() {
+        let said = errors.and_then(|t| t.join().ok()).filter(|e| !e.is_empty()).unwrap_or(said);
         let code = status.code().unwrap_or(-1) as u32;
         // installed for all accounts (an app from Microsoft's package format, like WSL): winget does
         // not ask for administrator rights itself, so it is run again with Windows' own prompt

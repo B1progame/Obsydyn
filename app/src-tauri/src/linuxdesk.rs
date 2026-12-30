@@ -127,7 +127,9 @@ mod imp {
     }
 
     fn out(program: &str, args: &[&str]) -> Option<String> {
-        let o = host::command(program).args(args).stderr(std::process::Stdio::null()).output().ok()?;
+        // the screen tool needs a screen, which Flatpak's helper on the host does not always have
+        let env = if program == "kscreen-doctor" { host::screen_env() } else { Vec::new() };
+        let o = host::command_in(program, args, None, &env).stderr(std::process::Stdio::null()).output().ok()?;
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
     }
 

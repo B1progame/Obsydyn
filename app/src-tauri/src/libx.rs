@@ -147,7 +147,14 @@ fn drain(r: Option<impl std::io::Read + Send + 'static>) -> (std::sync::Arc<std:
 
 /// Runs one command line through the shell with a time limit, and appends what it printed to the game's log.
 pub fn run_hook(id: &str, label: &str, cmd: &str, secs: u64) -> String {
-    let mut c = if cfg!(windows) { let mut c = std::process::Command::new("cmd"); c.args(["/C", cmd]); c } else { let mut c = std::process::Command::new("sh"); c.args(["-c", cmd]); c };
+    // on the host, where the person's own programs are; --watch-bus so the time limit reaches them
+    let mut c = if cfg!(windows) { let mut c = std::process::Command::new("cmd"); c.args(["/C", cmd]); c }
+        else if obsydyn_core::host::in_flatpak() {
+            let mut c = std::process::Command::new("flatpak-spawn");
+            c.args(["--host", "--watch-bus"]);
+            for (k, v) in obsydyn_core::host::screen_env() { c.arg(format!("--env={k}={v}")); }
+            c.args(["sh", "-c", cmd]); c
+        } else { let mut c = std::process::Command::new("sh"); c.args(["-c", cmd]); c };
     c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x08000000); }

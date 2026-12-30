@@ -36,6 +36,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: deb, path: packaging/flatpak/deb }
       - run: mv packaging/flatpak/deb/*.deb packaging/flatpak/obsydyn.deb
+      # built without the call engine, which the manifest asks for
+      - run: sed -i '/engine\/obsydyn-engine/d' packaging/flatpak/dev.obsydyn.app.yml
       - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
         with: { bundle: o.flatpak, manifest-path: packaging/flatpak/dev.obsydyn.app.yml, cache: false, upload-artifact: false }
       - uses: actions/upload-artifact@v4

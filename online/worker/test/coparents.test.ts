@@ -144,6 +144,18 @@ describe("several parents", () => {
     expect((await call(env, "GET", "/api/app/keys", undefined, APP)).status).toBe(401);
   });
 
+  it("takes the child away from a parent the first parent blocks, not the other way round", async () => {
+    await join(bo);
+    await upload([ada.deviceId, bo.deviceId]);
+    expect((await call(env, "POST", "/api/blocks", { userId: ada.id }, bo.cookie)).status).toBe(200);
+    expect((await reports(ada)).status).toBe(200);
+    expect((await call(env, "POST", "/api/blocks", { userId: bo.id }, ada.cookie)).status).toBe(200);
+    expect((await reports(bo)).status).toBe(404);
+    expect(await stored(bo)).toBe(0);
+    expect((await list(bo)).children).toHaveLength(0);
+    expect((await list(ada)).children).toHaveLength(1);
+  });
+
   it("keeps the child when the first parent deletes the account", async () => {
     await join(bo);
     // the owner of the server cannot go, so bo passes it on to cy

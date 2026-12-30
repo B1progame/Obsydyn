@@ -198,7 +198,8 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
         _ => game.exe.as_ref().filter(|e| !e.is_dir()).map(|exe| LaunchSpec {
             program: exe.clone(),
             args: game.args.clone(),
-            cwd: exe.parent().map(|p| p.to_path_buf()),
+            // a bare name ("flatpak" for Bottles) has no folder, and an empty one stops the start
+            cwd: exe.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()),
             // a program found on this PC that starts its game from another folder: that folder is followed
             watch: pcapp_parts(game.native_id.as_deref()).1.into_iter().next(),
             ..Default::default()
@@ -209,6 +210,14 @@ pub fn launch_spec_with(game: &Game, skip_launcher: bool) -> Option<LaunchSpec> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_known_by_name_gets_no_empty_working_folder() {
+        let mut g = Game::new(Source::Native, "bottles-gaming-storm", "Storm");
+        g.native_id = Some("bottles:Gaming".into());
+        g.exe = Some("flatpak".into());
+        assert_eq!(launch_spec(&g).unwrap().cwd, None);
+    }
 
     #[test]
     fn a_port_starts_its_game_not_its_launcher() {

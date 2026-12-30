@@ -80,7 +80,7 @@ fn read() -> PcSpecs {
         ghz: cpu.map(|c| c.frequency() as f32 / 1000.0).unwrap_or(0.0),
         ram_mb: s.as_ref().map_or(0, |s| s.total_memory() >> 20),
         gpus: gpus(),
-        free_mb: crate::disks::real().iter().filter(|d| !d.removable).map(|d| d.free >> 20).max().unwrap_or(0),
+        free_mb: crate::disks::real().iter().filter(|d| d.for_games()).map(|d| d.free >> 20).max().unwrap_or(0),
     }
 }
 

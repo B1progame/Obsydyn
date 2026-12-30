@@ -1580,6 +1580,13 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     }
     // a profile with its own Steam account: Steam is switched to it first (only after every check above passed)
     if direct.is_none() { if let Some(r) = steam_account_for(&app, &h, &game, profile, &spec).await { return Ok(r) } }
+    // a moved game or an unplugged drive: in a Flatpak the start itself would not fail, so nothing was said
+    if spec.program.is_absolute() && obsydyn_core::host::visible_here(&spec.program) && std::fs::symlink_metadata(&spec.program).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(refuse("error", &format!("{} was not found", spec.program.display())));
+    }
+    // only a Flatpak Steam here: there is no `steam` program, its links open through the desktop
+    #[cfg(target_os = "linux")]
+    if spec.program.as_os_str() == "steam" && proton::on_path("steam").is_none() { spec.program = "xdg-open".into(); }
     // a Windows program on Linux: through umu, Proton or Wine, without Steam
     #[cfg(target_os = "linux")]
     if picked_by_hand(&game, over.as_ref().is_some_and(|o| !o.exe.trim().is_empty())) && !proton::is_windows_program(&spec.program) { spec = runnable(spec); }
@@ -1634,6 +1641,8 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     // the game's own command before it starts: runs with a time limit, its output goes to the start log
     let pre = { let a = app.lock().map_err(err)?; libx::pre_of(&libx::hooks_of(&a, &game)) };
     if let Some((cmd, secs)) = pre { let id = game.clone(); tauri::async_runtime::spawn_blocking(move || { libx::run_hook(&id, "before start", &cmd, secs); }).await.map_err(err)?; }
+    // a Flatpak asks the PC where its screen is: before the lock is taken, the start then has the answer
+    if obsydyn_core::host::in_flatpak() { tauri::async_runtime::spawn_blocking(obsydyn_core::host::screen_env).await.map_err(err)?; }
     let mut a = app.lock().map_err(err)?;
     // the awaits above gave room for another start of the same game that is not a second click of ours
     if a.runs.contains_key(&game) { return Ok(refuse("already_running", "This game is already running.")) }
@@ -2212,14 +2221,19 @@ fn set_autostart(on: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(err)?;
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
         const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-        let status = if on {
-            Command::new("reg").args(["add", RUN, "/v", "Obsydyn", "/t", "REG_SZ", "/d"]).arg(format!("\"{}\" --boot", exe.display())).arg("/f").status()
+        // no console window flashing up
+        let mut reg = Command::new("reg");
+        reg.creation_flags(0x0800_0000);
+        if on {
+            let status = reg.args(["add", RUN, "/v", "Obsydyn", "/t", "REG_SZ", "/d"]).arg(format!("\"{}\" --boot", exe.display())).arg("/f").status().map_err(err)?;
+            if !status.success() { return Err(format!("reg add: {status}")) }
         } else {
-            Command::new("reg").args(["delete", RUN, "/v", "Obsydyn", "/f"]).status()
-        };
-        status.map_err(err)?;
+            // fails when there is no entry, which is what was asked for
+            reg.args(["delete", RUN, "/v", "Obsydyn", "/f"]).status().map_err(err)?;
+        }
     }
     #[cfg(not(windows))]
     {

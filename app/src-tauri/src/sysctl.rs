@@ -189,7 +189,9 @@ mod imp {
     use super::*;
 
     fn out(cmd: &str, args: &[&str]) -> Option<String> {
-        let o = obsydyn_core::host::command(cmd).args(args).output().ok()?;
+        // the screen tool needs a screen, which Flatpak's helper on the host does not always have
+        let env = if cmd == "kscreen-doctor" { obsydyn_core::host::screen_env() } else { Vec::new() };
+        let o = obsydyn_core::host::command_in(cmd, args, None, &env).output().ok()?;
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
     }
 
@@ -284,9 +286,4 @@ pub use imp::{audio, display, set_mode, set_output, set_volume, set_volume_of, v
 
 /// Is Sunshine (the streaming server) installed? Only looked for, never installed or configured here.
 #[tauri::command(async)]
-pub fn sunshine_found() -> bool {
-    #[cfg(windows)]
-    { ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os).any(|p| std::path::Path::new(&p).join("Sunshine").join("sunshine.exe").is_file()) }
-    #[cfg(not(windows))]
-    { ["/usr/bin/sunshine", "/usr/local/bin/sunshine", "/var/lib/flatpak/app/dev.lizardbyte.app.Sunshine"].iter().any(|p| std::path::Path::new(p).exists()) }
-}
+pub fn sunshine_found() -> bool { crate::livingroom::installed("sunshine") }

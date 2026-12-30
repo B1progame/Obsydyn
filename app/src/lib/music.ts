@@ -29,6 +29,8 @@ let master: GainNode, verb: ConvolverNode, dry: GainNode
 let timer: ReturnType<typeof setInterval> | undefined
 let packName = 'off', want = 0, playing = false
 let nextChord = 0, nextBell = 0, chordIdx = 0, nextMel = 0, nextBird = 0
+// the first chord out of silence swells in quickly: the slow rise is for crossfades
+let quick = false
 let amb: { stop(): void } | null = null, noise: AudioBuffer | null = null
 
 /** The pack to play for a setting: "theme" picks the one that suits the theme. */
@@ -73,6 +75,8 @@ function boot(): AudioContext {
 }
 
 function chord(p: Pack, at: number) {
+  const swell = quick ? 0.8 : p.len * 0.3
+  quick = false
   const c = ctx!, k = chordIdx++ % p.chords.length, f = p.chords[k]
   cur = p.midi![k]
   // each chord rises, holds and fades out while the next one rises: a crossfade, not two chords at once
@@ -80,7 +84,7 @@ function chord(p: Pack, at: number) {
   const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.4
   lp.frequency.setValueAtTime(p.cutoff * 0.6, at); lp.frequency.linearRampToValueAtTime(p.cutoff, at + p.len * 0.5); lp.frequency.linearRampToValueAtTime(p.cutoff * 0.6, end)
   const g = c.createGain(); g.gain.setValueAtTime(0, at)
-  g.gain.linearRampToValueAtTime(p.padGain, at + p.len * 0.3); g.gain.setValueAtTime(p.padGain, at + p.len * 0.72); g.gain.linearRampToValueAtTime(0, end)
+  g.gain.linearRampToValueAtTime(p.padGain, at + swell); g.gain.setValueAtTime(p.padGain, at + p.len * 0.72); g.gain.linearRampToValueAtTime(0, end)
   lp.connect(g); g.connect(dry); g.connect(verb)
   // two slightly detuned voices per note, together as loud as one
   for (const hz of f) for (const det of [-4, 4]) {
@@ -90,7 +94,7 @@ function chord(p: Pack, at: number) {
   }
   // a soft sine an octave under the root, for warmth
   const sub = c.createOscillator(), sg = c.createGain(); sub.type = 'sine'; sub.frequency.value = f[0] / 2
-  sg.gain.setValueAtTime(0, at); sg.gain.linearRampToValueAtTime(p.padGain * 0.35, at + p.len * 0.35); sg.gain.setValueAtTime(p.padGain * 0.35, at + p.len * 0.7); sg.gain.linearRampToValueAtTime(0, end)
+  sg.gain.setValueAtTime(0, at); sg.gain.linearRampToValueAtTime(p.padGain * 0.35, at + Math.min(swell + p.len * 0.05, p.len * 0.35)); sg.gain.setValueAtTime(p.padGain * 0.35, at + p.len * 0.7); sg.gain.linearRampToValueAtTime(0, end)
   sub.connect(sg); sg.connect(dry); sub.start(at); sub.stop(end + 0.1)
 }
 /** notes that belong to the chord now playing, within a range (MIDI), as Hz */
@@ -184,11 +188,12 @@ function start(pack: string) {
   const c = boot()
   if (c.state === 'suspended') c.resume().catch(() => {})
   const changed = pack !== packName || !playing
-  if (pack !== packName) { packName = pack; chordIdx = 0; nextChord = c.currentTime + 0.1; nextBell = c.currentTime + 3; nextMel = c.currentTime + 8; nextBird = c.currentTime + 5 }
+  if (pack !== packName) { quick = true; packName = pack; chordIdx = 0; nextChord = c.currentTime + 0.1; nextBell = c.currentTime + 3; nextMel = c.currentTime + 8; nextBird = c.currentTime + 5 }
   if (changed) startAmb(PACKS[pack])
   if (!playing) { playing = true; nextChord = Math.max(nextChord, c.currentTime + 0.1); nextBell = Math.max(nextBell, c.currentTime + 3); clearInterval(timer); timer = setInterval(tick, 400); tick() }
   master.gain.cancelScheduledValues(c.currentTime)
-  master.gain.setTargetAtTime(want * 0.9, c.currentTime, 1.2)
+  // coming out of silence the level is there in about a second; a volume change stays soft
+  master.gain.setTargetAtTime(want * 0.9, c.currentTime, changed ? 0.4 : 1.2)
 }
 /** Music that should play but is held back (no key pressed yet, or the PC slept) goes on. */
 export function wakeMusic() { if (playing && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }

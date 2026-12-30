@@ -341,7 +341,8 @@ pub fn guard_main(args: &[String]) -> i32 {
     let Ok(lock) = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join("guard.lock")) else { return 1 };
     if lock.try_lock().is_err() { return 0 }
     let beat = crate::hangdiag::heartbeat_path();
-    let began = now() * 1000;
+    let mut began = now() * 1000;
+    let mut seen = now();
     let mut watch = HangWatch::default();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
@@ -349,6 +350,9 @@ pub fn guard_main(args: &[String]) -> i32 {
         let mut st = load();
         let n = now();
         if !watching(&st, n) { break }
+        // a gap in this loop is sleep or a moved clock, not a hang of the app: its beat gets a fresh start
+        if n - seen > 10 { began = n * 1000 }
+        seen = n;
         // no beat yet counts from the guard's own start: a start that never answers is a hang too
         let last = beat.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| t.trim().parse::<i64>().ok()).unwrap_or(0).max(began);
         let silent = (n * 1000 - last) / 1000;

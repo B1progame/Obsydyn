@@ -40,7 +40,7 @@
   import StorageDrive from './StorageDrive.svelte'
   import CloudSaves from './CloudSaves.svelte'
   import { gb as storageGb } from './storage-calc'
-  import { api, type StorageOverview, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps, type SteamAccount } from './api'
+  import { api, type StorageOverview, type DisplayInfo, type AudioInfo, type Mode, type UpscaleCaps, type SteamAccount, type PadBt } from './api'
   import Pin from './Pin.svelte'
   import AskText from './AskText.svelte'
   let tokArm = $state(false)
@@ -184,9 +184,9 @@ import { btModeOf } from './ctlfx'
 
   $effect(watchDevices)
   // a Bluetooth PlayStation pad in the enhanced report may not be seen by games until it reconnects
-  let btst = $state({ bt: false, enhanced: false, full: false, known: false })
+  let btst = $state<PadBt>({ bt: false, enhanced: false, full: false, known: false })
   $effect(() => {
-    if (!hasPs) return
+    if (!hasPs && pads.list.length) return
     const ask = () => api.padBtStatus().then(s => (btst = s)).catch(() => {})
     ask(); const t = setInterval(ask, 3000)
     return () => clearInterval(t)
@@ -240,7 +240,10 @@ import { btModeOf } from './ctlfx'
   }
   let gm = $state({ on: false, can_add: false })
   api.gameMode().then(v => (gm = v ?? gm)).catch(() => {})
-  async function autostart(v: unknown) { await setG('autostart', String(v)); await api.setAutostart(!!v); toast(v ? 'Obsydyn starts with the system' : 'Autostart off') }
+  async function autostart(v: unknown) {
+    try { await api.setAutostart(!!v) } catch (e) { toast(String(e), 7000); return }
+    await setG('autostart', String(v)); toast(v ? 'Obsydyn starts with the system' : 'Autostart off')
+  }
   async function homekey(v: unknown) { await setG('homekey', String(v)); await api.setHomeKey(!!v); toast(v ? 'The Windows key now opens Obsydyn' : 'Windows key is back to normal') }
   async function eschold(v: unknown) { await setG('esc_hold', String(v)); await api.setEscHold(!!v); toast(v ? 'Hold Esc for 3 seconds opens the control center in a game' : 'Holding Esc no longer opens the control center') }
   async function fullscreen(v: unknown) { await setG('fullscreen', String(v)); await api.setFullscreen(!!v) }
@@ -312,7 +315,7 @@ import { btModeOf } from './ctlfx'
       if (--pending.left <= 0) { clearInterval(tick); const o = pending.old; pending = null; await api.setDisplayMode(o, true).catch(() => {}); if (disp) disp.current = o; toast('Screen switched back') }
     }, 1000)
   }
-  async function keepMode() { if (!pending) return; clearInterval(tick); const m = pending.now; pending = null; await api.setDisplayMode(m, true).catch(() => {}); toast(`Kept ${label(m)} at ${m.hz} Hz`) }
+  async function keepMode() { if (!pending) return; clearInterval(tick); const m = pending.now; pending = null; try { await api.setDisplayMode(m, true) } catch (e) { toast(String(e)); return } toast(`Kept ${label(m)} at ${m.hz} Hz`) }
   function pickSize(v: string) {
     const [w, h] = v.split('x').map(Number); const hz = disp?.current?.hz ?? 60
     const list = (disp?.modes ?? []).filter(m => m.w === w && m.h === h)
@@ -451,7 +454,7 @@ import { btModeOf } from './ctlfx'
         {#if aud?.outputs.length}
           <Row label="Output" kind="cycle" value={aud.outputs.find(o => o[2])?.[0] ?? ''} options={pairs(aud.outputs.map(o => [o[0], o[1]]))} onchange={(v) => output(String(v))} />
         {:else}
-          <Row label="Output" desc="Speakers, TV or headphones" kind="button" value="Sound settings" onclick={() => api.openOs('sound')} />
+          <Row label="Output" desc="Speakers, TV or headphones" kind="button" value="Sound settings" onclick={() => api.openOs('sound').catch(e => toast(String(e)))} />
         {/if}
         <Row label="Obsydyn volume" desc="Music and interface sounds" kind="slider" pct={num('vol_main', 0.8)} onchange={P('vol_main')} />
         <Row label="Interface sounds" desc="Moving, selecting and opening. Never random pitch." kind="slider" pct={num('vol_ui', 0.6)} onchange={P('vol_ui')} />
@@ -463,7 +466,7 @@ import { btModeOf } from './ctlfx'
 
       {:else if cat === 'controllers'}
         <Row label="Hold [a] to confirm" desc="On the controller, [a] has to be held this long, so nothing starts by accident. For this profile; mouse and keyboard stay as they are." kind="cycle" value={pv('hold_ms', '0')} options={pairs([['0', 'Off'], ['300', '0.3 seconds'], ['600', '0.6 seconds'], ['1000', '1 second']])} onchange={P('hold_ms')} />
-        {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc="Connect one with a cable or over Bluetooth, then press a button on it" />{/each}
+        {#each pads.list as p, i (p.index)}<Row label={p.name} desc="Connected" value="Player {i + 1}" />{:else}<Row label="No controller connected" desc={btst.locked ? 'A controller is connected, but Obsydyn has no permission to open it.' : 'Connect one with a cable or over Bluetooth, then press a button on it'} />{/each}
         <Row label="Test buttons" desc="See every button, stick and trigger live, and try the rumble" kind="button" value="Open test" onclick={() => openOv('padtest')} />
         <Row label="Use a phone as a controller" desc="Scan a code with the phone's camera. Sideways it is a full controller, upright a remote with a keyboard." kind="button" value="Connect" onclick={() => openOv('phone')} />
         <Row label="Button style" desc="Which buttons games should show. Each game can have its own on its game page. Automatic follows the controller you hold." kind="cycle" value={gs('buttons', 'auto')} options={pairs([['auto', 'Automatic'], ['xbox', 'Xbox'], ['playstation', 'PlayStation'], ['nintendo', 'Nintendo']])} onchange={G('buttons')} />
@@ -653,9 +656,9 @@ import { btModeOf } from './ctlfx'
           <Row label="Resolution" desc="Switches back by itself after 15 seconds if you do not keep it" kind="cycle" value={`${disp.current.w}x${disp.current.h}`} options={pairs(sizes.map(m => [`${m.w}x${m.h}`, label(m)]))} onchange={(v) => pickSize(String(v))} />
           <Row label="Refresh rate" kind="cycle" value={String(disp.current.hz)} options={pairs(rates.map(h => [String(h), `${h} Hz`]))} onchange={(v) => disp?.current && tryMode({ ...disp.current, hz: Number(v) })} />
         {:else}
-          <Row label="Screen mode" desc={disp?.output === 'gamescope' ? 'Set by gamescope in this session' : 'Not available here'} kind="button" value="Display settings" onclick={() => api.openOs('display')} />
+          <Row label="Screen mode" desc={disp?.output === 'gamescope' ? 'Set by gamescope in this session' : 'Not available here'} kind="button" value="Display settings" onclick={() => api.openOs('display').catch(e => toast(String(e)))} />
         {/if}
-        <Row label="HDR" desc="Turn it on where the system keeps it" kind="button" value="Open" onclick={() => api.openOs('hdr')} />
+        <Row label="HDR" desc="Turn it on where the system keeps it" kind="button" value="Open" onclick={() => api.openOs('hdr').catch(e => toast(String(e)))} />
         <Rooms />
         <Row label="Upscaling" desc={upDesc(gs('upscale', 'off'))} kind="cycle" value={gs('upscale', 'off')} options={pairs([['off', 'Off'], ...(caps?.dlss ? [['dlss', 'DLSS']] : []), ...(caps?.fsr ? [['fsr', 'FSR']] : []), ...(caps?.lossless ? [['lossless', 'Lossless Scaling']] : [])] as [string, string][])} onchange={G('upscale')} />
         {#if caps?.lossless && gs('upscale', 'off') === 'lossless'}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import HintText from './HintText.svelte'
+  import { untrack } from 'svelte'
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import { tr, tf, raw } from './lang.svelte'
@@ -135,6 +136,8 @@
   }
   let from = $state(-1) // the card a PIN pad or a profile's page was opened from: back leads there
   function back() { if (picking !== null) { from = picking === 'new' ? -1 : picking; picking = null } else if (mode !== 'pick') { from = target; mode = 'pick' } else if (app.profiles.length && !app.mustPick && !app.pinPending) closeOv('who') }
+  let afterPin = $state<'menu' | 'add'>('menu')
+  $effect(() => { const id = app.setPinFor; if (id === null) return; app.setPinFor = null; const i = app.profiles.findIndex(p => p.id === id); if (i < 0) return; afterPin = untrack(() => mode) === 'add' ? 'add' : 'menu'; target = i; mode = 'setpin'; loadAsk(i) })
   $effect(() => { const id = app.removeAsk; if (id === null) return; app.removeAsk = null; const i = app.profiles.findIndex(p => p.id === id); if (i >= 0) askRemove(i) })
   $effect(() => { backHandlers.who = back; return () => { delete backHandlers.who; sw.focus = -1 } })
   // a profile's options (Y, or O on the keyboard) open with their first button focused, like every other step
@@ -190,7 +193,7 @@
       <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={setNew} oncancel={() => (unlocking = null)} />
     {/if}
   {:else if mode === 'setpin'}
-    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; const r = await api.pinSet(p.id!, code); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = 'set'; toast('PIN set'); mode = 'pick' }} oncancel={() => (mode = 'menu')} />
+    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; const r = await api.pinSet(p.id!, code); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = 'set'; toast('PIN set'); mode = afterPin === 'add' ? 'add' : 'pick'; afterPin = 'menu' }} oncancel={() => { mode = afterPin; afterPin = 'menu' }} />
   {:else if mode === 'menu'}
     <div class="lg-title title">{app.profiles[target].name}</div>
     <div class="menu">

@@ -160,9 +160,16 @@ fn program(which: &str) -> Option<(String, Vec<String>)> {
         return ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os)
             .map(|p| std::path::Path::new(&p).join(folder).join(exe)).find(|p| p.is_file()).map(|p| (p.to_string_lossy().into_owned(), vec![]));
     }
-    if [format!("/usr/bin/{unix}"), format!("/usr/local/bin/{unix}")].iter().any(|p| std::path::Path::new(p).exists()) { return Some((unix.into(), vec![])) }
-    std::path::Path::new("/var/lib/flatpak/app").join(flatpak).exists().then(|| ("flatpak".into(), vec!["run".into(), flatpak.into()]))
+    // asked on the host: inside a Flatpak, /usr and /var are the sandbox's own
+    const FIND: &str = "command -v \"$1\" >/dev/null 2>&1 && echo path && exit; flatpak info \"$2\" >/dev/null 2>&1 && echo flatpak";
+    match run(host("sh", &["-c", FIND, "sh", unix, flatpak]), "", Duration::from_secs(3))?.trim() {
+        "path" => Some((unix.into(), vec![])),
+        "flatpak" => Some(("flatpak".into(), vec!["run".into(), flatpak.into()])),
+        _ => None,
+    }
 }
+
+pub fn installed(which: &str) -> bool { program(which).is_some() }
 
 /// Sunshine's own page answers on this PC while it runs.
 fn sunshine_running() -> bool { std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], 47990).into(), Duration::from_millis(250)).is_ok() }
@@ -175,7 +182,7 @@ pub fn stream_state() -> StreamState { StreamState { sunshine: program("sunshine
 pub fn stream_start(which: String) -> Result<(), String> {
     if which == "sunshine" && sunshine_running() { return Ok(()) }
     let (p, args) = program(&which).ok_or("Not installed")?;
-    let mut c = if cfg!(windows) { Command::new(&p) } else { obsydyn_core::host::command(&p) };
+    let mut c = if cfg!(windows) { Command::new(&p) } else { obsydyn_core::host::command_in(&p, std::iter::empty::<&str>(), None, &obsydyn_core::host::screen_env()) };
     c.args(&args);
     if let Some(dir) = std::path::Path::new(&p).parent().filter(|d| d.is_absolute()) { c.current_dir(dir); }
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)

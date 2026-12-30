@@ -907,7 +907,7 @@ const MOCK_TEMPLATES: PadTemplate[] = [
 ]
 export type RemapStatus = { vigem: boolean; hidhide: boolean; active: boolean; hidden: boolean; source: string; why: string }
 export type PadConfig = { rumble: boolean; light: [number, number, number] | null; leds: number; mute: boolean; click: boolean; mouse: boolean; fullBt?: boolean }
-export type PadBt = { bt: boolean; enhanced: boolean; full: boolean; known: boolean; ours?: boolean }
+export type PadBt = { bt: boolean; enhanced: boolean; full: boolean; known: boolean; ours?: boolean; locked?: boolean }
 export type PadTouch = { kind: 'ds5' | 'ds4'; points: ([number, number] | null)[] }
 export type AppStep = { phase: 'start' | 'download' | 'install' | 'check' | 'admin'; got: number; total: number }
 /** One download in the install queue. state: queued, active, paused, done, failed, canceled. store: steam, epic, gog, amazon. */

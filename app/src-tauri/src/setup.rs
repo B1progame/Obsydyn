@@ -59,19 +59,29 @@ const MACHINE_CFG: &str = "/etc/obsydyn/console-users";
 #[cfg(not(windows))]
 const PLASMALOGIN_FILE: &str = "/etc/plasmalogin.conf.d/zz-obsydyn.conf";
 
+/// A system file or folder of the PC: inside the Flatpak the sandbox has its own /etc and /usr, the host's are under /run/host.
+#[cfg(not(windows))]
+fn pc(path: &str) -> std::path::PathBuf {
+    if obsydyn_core::host::in_flatpak() {
+        let host = std::path::PathBuf::from(format!("/run/host{path}"));
+        if std::fs::symlink_metadata(&host).is_ok() { return host }
+    }
+    path.into()
+}
+
 /// Which login manager starts the sessions: the display-manager.service link names it.
 #[cfg(not(windows))]
 fn login_manager() -> &'static str {
-    let t = std::fs::read_link("/etc/systemd/system/display-manager.service").map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let t = std::fs::read_link(pc("/etc/systemd/system/display-manager.service")).map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     if t.contains("plasmalogin") { "plasmalogin" } else if t.contains("sddm") { "sddm" } else if t.contains("gdm") { "gdm" }
-    else if std::path::Path::new("/etc/sddm.conf.d").is_dir() || std::path::Path::new("/usr/bin/sddm").exists() { "sddm" } else { "other" }
+    else if pc("/etc/sddm.conf.d").is_dir() || pc("/usr/bin/sddm").exists() { "sddm" } else { "other" }
 }
 
 /// The session that starts Steam Gaming Mode on this PC: Bazzite's own image names it
 /// gamescope-session-ogui-steam (usr/lib/sddm/sddm.conf.d/holo.conf), other builds gamescope-session-steam.
 #[cfg(not(windows))]
 fn steam_session() -> String {
-    let have = |id: &str| ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions", "/usr/share/xsessions"].iter().any(|d| std::path::Path::new(&format!("{d}/{id}.desktop")).is_file());
+    let have = |id: &str| ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions", "/usr/share/xsessions"].iter().any(|d| pc(&format!("{d}/{id}.desktop")).is_file());
     ["gamescope-session-steam", "gamescope-session-ogui-steam"].iter().find(|id| have(id)).map(|s| s.to_string()).unwrap_or_else(|| "gamescope-session-steam".into())
 }
 
@@ -91,10 +101,10 @@ fn ini_value(text: &str, section: &str, key: &str) -> Option<String> {
 #[cfg(not(windows))]
 pub fn info() -> SysInfo {
     let mut s = SysInfo { os: "linux".into(), ..Default::default() };
-    let rel = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let rel = std::fs::read_to_string(pc("/etc/os-release")).unwrap_or_default();
     s.distro = rel.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).map(|v| v.trim_matches('"').to_string()).unwrap_or_else(|| "Linux".into());
     s.me = std::env::var("USER").unwrap_or_default();
-    for l in std::fs::read_to_string("/etc/passwd").unwrap_or_default().lines() {
+    for l in std::fs::read_to_string(pc("/etc/passwd")).unwrap_or_default().lines() {
         let f: Vec<&str> = l.split(':').collect();
         if f.len() < 7 { continue }
         let uid: u32 = f[2].parse().unwrap_or(0);
@@ -107,13 +117,13 @@ pub fn info() -> SysInfo {
     for (lib, etc, main) in [("/usr/lib/sddm/sddm.conf.d", "/etc/sddm.conf.d", "/etc/sddm.conf"), ("/usr/lib/plasmalogin/plasmalogin.conf.d", "/etc/plasmalogin.conf.d", "/etc/plasmalogin.conf")] {
         if (s.login == "plasmalogin") != main.contains("plasmalogin") { continue }
         for dir in [lib, etc] {
-            if let Ok(rd) = std::fs::read_dir(dir) {
+            if let Ok(rd) = std::fs::read_dir(pc(dir)) {
                 let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
                 v.sort();
                 files.extend(v);
             }
         }
-        files.push(std::path::PathBuf::from(main));
+        files.push(pc(main));
     }
     for f in files {
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -122,7 +132,7 @@ pub fn info() -> SysInfo {
         }
     }
     for dir in ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions", "/usr/share/xsessions"] {
-        let Ok(rd) = std::fs::read_dir(dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(pc(dir)) else { continue };
         for e in rd.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) != Some("desktop") { continue }
@@ -133,7 +143,7 @@ pub fn info() -> SysInfo {
         }
     }
     if !s.sessions.iter().any(|(i, _)| i == "obsydyn") { s.sessions.insert(0, ("obsydyn".into(), "Obsydyn".into())) }
-    s.console_users = std::fs::read_to_string(MACHINE_CFG).unwrap_or_default().lines().map(str::trim).filter(|l| safe(l)).map(String::from).collect();
+    s.console_users = std::fs::read_to_string(pc(MACHINE_CFG)).unwrap_or_default().lines().map(str::trim).filter(|l| safe(l)).map(String::from).collect();
     s
 }
 
@@ -215,7 +225,8 @@ pub fn apply(user: Option<&str>, mode: &str, autologin: bool, desktop_session: O
 pub fn open_os(what: &str) -> Result<(), String> {
     let target = match what { "accounts" => "systemsettings kcm_users", "login" => "systemsettings kcm_sddm", "sound" => "systemsettings kcm_pulseaudio", "display" | "hdr" => "systemsettings kcm_kscreen", "network" => "systemsettings kcm_networkmanagement", "bluetooth" => "systemsettings kcm_bluetooth", "microphone" => "systemsettings kcm_pulseaudio", _ => return Err("unknown".into()) };
     let mut it = target.split(' ');
-    obsydyn_core::host::command(it.next().unwrap()).args(it).spawn().map(|_| ()).map_err(|e| e.to_string())
+    // with the screen: a window started from a Flatpak may otherwise never appear
+    obsydyn_core::host::command_in(it.next().unwrap(), it, None, &obsydyn_core::host::screen_env()).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- Windows
@@ -321,7 +332,7 @@ fn info_console_users() -> Vec<String> {
     #[cfg(windows)]
     let path = machine_cfg();
     #[cfg(not(windows))]
-    let path = std::path::PathBuf::from(MACHINE_CFG);
+    let path = pc(MACHINE_CFG);
     std::fs::read_to_string(path).unwrap_or_default().lines().map(str::trim).filter(|l| safe(l)).map(String::from).collect()
 }
 

@@ -29,6 +29,8 @@ export const app = $state({
   prof: 0,                                // index into profiles
   /** Settings asked to remove this profile id: the Who screen opens straight at the question */
   removeAsk: null as number | null,
+  /** a profile whose first PIN is to be chosen now (asked from the parents of a child) */
+  setPinFor: null as number | null,
   restoreFailed: '',
   /** the signed-in profile was removed: the Who screen stays until someone is picked */
   mustPick: false,

@@ -39,8 +39,10 @@ fn grab_game() -> Result<(u32, u32, Vec<u8>), String> {
     let _ = std::fs::remove_file(&tmp);
     let t = tmp.to_string_lossy().to_string();
     let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
+    // Flatpak's helper on the host does not always have the screen
+    let env = obsydyn_core::host::screen_env();
     for (prog, args) in tries {
-        if obsydyn_core::host::command(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
+        if obsydyn_core::host::command_in(prog, &args, None, &env).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
     }
     let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
     let _ = std::fs::remove_file(&tmp);

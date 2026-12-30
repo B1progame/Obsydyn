@@ -13,13 +13,17 @@ pub fn game_folder(exe: &Path) -> Result<PathBuf, String> {
 }
 
 fn size(p: &Path) -> u64 {
-    std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| { let t = e.path(); if t.is_dir() { size(&t) } else { e.metadata().map(|m| m.len()).unwrap_or(0) } }).sum()
+    std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| { let t = e.path(); if e.file_type().is_ok_and(|k| k.is_dir()) { size(&t) } else { e.metadata().map(|m| m.len()).unwrap_or(0) } }).sum()
 }
 fn copy_dir(from: &Path, to: &Path, done: &mut u64, total: u64, tell: &dyn Fn(u64, u64)) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {
         let (s, d) = (e.path(), to.join(e.file_name()));
-        if e.file_type()?.is_dir() { copy_dir(&s, &d, done, total, tell)? } else {
+        let kind = e.file_type()?;
+        // a link stays a link: following one fails on folders and doubles files
+        #[cfg(unix)]
+        if kind.is_symlink() { std::os::unix::fs::symlink(std::fs::read_link(&s)?, &d)?; continue }
+        if kind.is_dir() { copy_dir(&s, &d, done, total, tell)? } else {
             *done += std::fs::copy(&s, &d)?;
             tell(*done, total);
         }

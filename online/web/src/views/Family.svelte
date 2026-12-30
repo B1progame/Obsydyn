@@ -77,8 +77,8 @@
   function leave() {
     if (child && me && confirm(t("family.parents.leaveConfirm", { name: child.nickname }))) { const c = child.id; parentsOpen = false; act(() => removeParent(c, me)); }
   }
-  async function pick(id: string) { parents.selected = id; await loadReports(); }
-  async function unlink() { if (child && confirm(t("family.unlinkConfirm", { name: child.nickname }))) await unlinkChild(child.id); }
+  async function pick(id: string) { parents.selected = id; error = ""; try { await loadReports(); } catch (err) { error = errText(err instanceof ApiError ? err.code : "generic"); } }
+  async function unlink() { if (child && confirm(t("family.unlinkConfirm", { name: child.nickname }))) { const c = child.id; await act(() => unlinkChild(c)); } }
 </script>
 
 <a class="btn small back self-start" href="#/profile"><Icon name="back" />{t("nav.profile")}</a>

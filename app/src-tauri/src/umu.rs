@@ -516,9 +516,10 @@ fn tools_or_err() -> Result<Tools, String> {
 /// Runs a spec in the background and tells the screen (`obs-proton`) when it ends.
 fn run_and_tell(h: tauri::AppHandle, id: String, what: &'static str, spec: LaunchSpec) -> Result<(), String> {
     use tauri::Emitter;
-    let mut cmd = std::process::Command::new(&spec.program);
-    cmd.args(&spec.args).envs(spec.env.iter().map(|(k, v)| (k, v)));
-    if let Some(d) = spec.cwd.as_ref().filter(|d| d.is_dir()) { cmd.current_dir(d); }
+    // on the host: a Flatpak has no umu of its own
+    let mut env = spec.env.clone();
+    for (k, v) in obsydyn_core::host::screen_env() { if !env.iter().any(|(e, _)| *e == k) { env.push((k, v)) } }
+    let mut cmd = obsydyn_core::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref().filter(|d| d.is_dir()), &env);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start it: {e}"))?;
     std::thread::spawn(move || {
         let ok = child.wait().map(|s| s.success()).unwrap_or(false);

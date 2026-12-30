@@ -112,6 +112,12 @@ export async function respond(req: Request, env: Env, s: Session, child: string)
 const forgetCopies = (env: Env, child: string, userId: string) =>
   env.DB.prepare("DELETE FROM reports WHERE child_id = ? AND recipient_device IN (SELECT id FROM devices WHERE user_id = ?)").bind(child, userId);
 
+/** What a block takes away: the blocked person is no longer a parent of the children this account manages. */
+export const dropBlocked = (env: Env, owner: string, blocked: string) => [
+  env.DB.prepare("DELETE FROM reports WHERE child_id IN (SELECT id FROM children WHERE parent_user = ?1) AND recipient_device IN (SELECT id FROM devices WHERE user_id = ?2)").bind(owner, blocked),
+  env.DB.prepare("DELETE FROM child_parents WHERE user_id = ?2 AND child_id IN (SELECT id FROM children WHERE parent_user = ?1)").bind(owner, blocked),
+];
+
 /** Removes one parent, or oneself. When the first parent leaves and others stay, the longest standing one takes over;
  *  when nobody stays, the child is unlinked. */
 export async function remove(env: Env, s: Session, child: string, target: string): Promise<Response> {

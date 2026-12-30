@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte'
   import { app, closeOv, toast, pbool, setP } from './state.svelte'
   import { backHandlers } from './nav'
-  import { api } from './api'
+  import { api, type PadBt } from './api'
   import { tp } from './touchpad.svelte'
   import PadArt from './PadArt.svelte'
   import Device3D from './Device3D.svelte'
@@ -32,7 +32,7 @@
   let silent = $state(false)
   let culprits = $state<string[]>([])
   // Bluetooth pads: motion and touchpad need the enhanced report, which some games cannot read (only on the person's say-so)
-  let btst = $state({ bt: false, enhanced: false, full: false, known: false })
+  let btst = $state<PadBt>({ bt: false, enhanced: false, full: false, known: false })
   const needsFull = $derived(btst.bt && !btst.enhanced && !btst.full)
   const btReset = () => api.padBtReset().then(m => toast(tr(m)), m => toast(tr(String(m)), 7000))
 
@@ -136,8 +136,9 @@
       {#if !on}
         <div class="wait lg">
           <span class="ring"><Icon name="pad" size={40} /></span>
-          <div class="h3">Press any button on your controller</div>
-          <div class="muted">Plugged in or paired, it shows up here as soon as it sends a press.</div>
+          {#if btst.locked}<div class="h3">{tr('A controller is connected, but Obsydyn has no permission to open it.')}</div>
+          {:else}<div class="h3">Press any button on your controller</div>
+          <div class="muted">Plugged in or paired, it shows up here as soon as it sends a press.</div>{/if}
         </div>
       {/if}
     </div>

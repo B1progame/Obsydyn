@@ -21,7 +21,13 @@ pub fn ensure_steam_at(exe: &Path) {
     // from the Flatpak only the host's own list shows its Steam
     let running = || crate::host::program_running(&[if cfg!(windows) { "steam.exe" } else { "steam" }]);
     if running() { return }
-    if crate::host::command(exe).arg("-silent").spawn().is_err() { return }
+    // a Flatpak Steam's own script must not be run outside its Flatpak
+    let mut start = if norm(exe).contains("/.var/app/com.valvesoftware.Steam/") {
+        let mut c = crate::host::command("flatpak");
+        c.args(["run", "com.valvesoftware.Steam"]);
+        c
+    } else { crate::host::command(exe) };
+    if start.arg("-silent").spawn().is_err() { return }
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(40) && !running() { std::thread::sleep(Duration::from_millis(700)) }
     // signed in and ready takes a little longer than the process appearing
@@ -30,6 +36,9 @@ pub fn ensure_steam_at(exe: &Path) {
 
 /// See `RunHandle::gone_early`.
 const GONE_AFTER: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 6 });
+
+/// A runner that ends with an error this soon did not start the game.
+const FAILED_AT_ONCE: Duration = Duration::from_secs(20);
 
 /// How long the real game has to run before its start is learned.
 const LEARN_AFTER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(40) };
@@ -132,6 +141,8 @@ pub struct RunHandle {
     forced: bool,
     /// umu, Proton or Wine ended with an error before the game was seen
     runner_failed: bool,
+    /// started through one of them
+    runner: bool,
 }
 
 /// A path in its full form (no short 8.3 names, no `\\?\` prefix), as running programs report theirs.
@@ -402,7 +413,9 @@ fn same(a: &Path, b: &Path) -> bool {
 /// The game's own folder when `args` hand a Windows program to a runner (umu-run, proton, wine). None for a
 /// folder that holds more than one game: the home folder, one right in it (Downloads), a drive's top.
 fn runner_folder(program: &Path, args: &[String], home: Option<&Path>) -> Option<PathBuf> {
-    let runner = program.file_name()?.to_string_lossy().to_lowercase();
+    let mut runner = program.file_name()?.to_string_lossy().to_lowercase();
+    // gamemoderun stands in front of umu-run
+    if runner == "gamemoderun" { runner = Path::new(args.first()?).file_name()?.to_string_lossy().to_lowercase() }
     if runner != "umu-run" && runner != "proton" && !runner.starts_with("wine") { return None }
     let dir = args.iter().map(Path::new).find(|a| a.has_root() && a.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))?.parent()?;
     let depth = |p: &Path| p.components().filter(|c| matches!(c, std::path::Component::Normal(_))).count();
@@ -452,7 +465,7 @@ fn handle(spec: &LaunchSpec, begin: bool, log: Option<&Path>) -> Result<RunHandl
     let sys = followed.filter(|_| !crate::host::in_flatpak()).and_then(|_| System::new().ok());
     let watched = watch.is_some();
     let learn = spec.learn.then(|| spec.program.clone());
-    Ok(RunHandle { child: if begin { Some(cmd.spawn()?) } else { None }, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false, runner_failed: false })
+    Ok(RunHandle { child: if begin { Some(cmd.spawn()?) } else { None }, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false, runner_failed: false, runner: through_runner(spec) })
 }
 
 impl RunHandle {
@@ -529,7 +542,9 @@ impl RunHandle {
         let exited = match self.child.as_mut() { Some(c) => c.try_wait().ok().flatten(), None => Some(finished()) };
         if let Some(st) = exited.as_ref() {
             // umu, Proton or Wine ended with an error and the game was never there: it did not start
-            if !self.handed_over && self.watch.is_none() && self.folder.is_some() && self.seen.is_none() && self.quit_asked.is_none() && !st.success() { self.runner_failed = true }
+            // without a folder to look in (a game right in Downloads) only an end right away says so
+            let no_game = self.folder.is_some() || (self.runner && self.started.elapsed() < FAILED_AT_ONCE);
+            if !self.handed_over && self.watch.is_none() && no_game && self.seen.is_none() && self.quit_asked.is_none() && !st.success() { self.runner_failed = true }
             self.handed_over = true;
         }
         if self.forced { return Some(exited.unwrap_or_else(finished)) }
@@ -710,6 +725,8 @@ mod tests {
         assert_eq!(of("/usr/bin/umu-run", "/home/player/storm.exe"), None);
         assert_eq!(of("/usr/bin/wine", "/run/media/player/storm.exe"), None);
         assert_eq!(of("/usr/bin/lutris", "/home/player/Games/Storm/storm.exe"), None, "not a runner");
+        let gm = runner_folder(Path::new("/usr/bin/gamemoderun"), &["/usr/bin/umu-run".into(), "/home/player/Games/Storm/storm.exe".into()], home);
+        assert_eq!(gm, Some(PathBuf::from("/home/player/Games/Storm")));
     }
 
     #[cfg(windows)]

@@ -368,7 +368,15 @@ fn run_job(h: tauri::AppHandle, spec: LaunchSpec, game: String, what: &str, verb
 
 pub fn cancel() {
     CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
-    if let Some(c) = lock(&CHILD).as_mut() { let _ = c.kill(); }
+    if let Some(c) = lock(&CHILD).as_mut() {
+        // killing flatpak-spawn leaves the tool running on the PC; SIGINT is passed on to its whole process group
+        #[cfg(target_os = "linux")]
+        if obsydyn_core::host::in_flatpak() {
+            unsafe { libc::kill(c.id() as libc::pid_t, libc::SIGINT) };
+            return;
+        }
+        let _ = c.kill();
+    }
 }
 
 // ---- finding out what can be done for a game ----

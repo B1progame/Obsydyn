@@ -145,25 +145,73 @@ pub fn run_installer(path: &std::path::Path) -> Result<(), String> {
 
 // ---------------------------------------------------------------- Linux: Flatpak and vkBasalt
 
+/// The host's flatpak. --watch-bus: it ends on the host too when the flatpak-spawn that started it ends.
 #[cfg(not(windows))]
-fn flatpak(args: &[&str]) -> Result<(), String> {
+fn host_flatpak() -> std::process::Command {
+    if !obsydyn_core::host::in_flatpak() { return std::process::Command::new("flatpak") }
+    let mut c = std::process::Command::new("flatpak-spawn");
+    c.args(["--host", "--watch-bus", "flatpak"]);
+    c
+}
+
+/// Runs to the end, or ends the program it started once `stop` says so.
+#[cfg(not(windows))]
+fn run_stoppable(mut c: std::process::Command, stop: impl Fn() -> bool) -> Result<(), String> {
+    use std::io::Read;
     use std::process::Stdio;
-    let o = obsydyn_core::host::command("flatpak").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| format!("Flatpak could not be started ({e})"))?;
-    if o.status.success() { Ok(()) } else { Err(format!("Flatpak said no: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("unknown reason").trim())) }
+    let wait = || std::thread::sleep(std::time::Duration::from_millis(200));
+    let mut child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Flatpak could not be started ({e})"))?;
+    let err = child.stderr.take();
+    let said = std::thread::spawn(move || { let mut s = Vec::new(); if let Some(mut e) = err { let _ = e.read_to_end(&mut s); } String::from_utf8_lossy(&s).into_owned() });
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? { break s }
+        if stop() {
+            // flatpak-spawn passes SIGTERM on to the program on the host
+            unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM); }
+            for _ in 0..25 { if child.try_wait().map_err(|e| e.to_string())?.is_some() { break } wait() }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Cancelled".into());
+        }
+        wait()
+    };
+    if status.success() { return Ok(()) }
+    let said = said.join().unwrap_or_default();
+    Err(format!("Flatpak said no: {}", said.trim().lines().last().unwrap_or("unknown reason").trim()))
+}
+
+#[cfg(not(windows))]
+fn flatpak(args: &[&str], stop: impl Fn() -> bool) -> Result<(), String> {
+    let mut c = host_flatpak();
+    c.args(args);
+    run_stoppable(c, stop)
 }
 
 /// GPU Screen Recorder from Flathub, for this user only.
 pub fn flatpak_install(id: &str) -> Result<(), String> {
     #[cfg(not(windows))]
-    { if id != RECORDER_FLATPAK { return Err("Not a tool Obsydyn installs".into()) } flatpak(&["install", "--user", "-y", "--noninteractive", "flathub", id]) }
+    {
+        if id != RECORDER_FLATPAK { return Err("Not a tool Obsydyn installs".into()) }
+        // Bazzite has Flathub for the whole system only: a user install needs it for the user too
+        flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"], crate::toolsetup::cancelled)?;
+        flatpak(&["install", "--user", "-y", "--noninteractive", "flathub", id], crate::toolsetup::cancelled)
+    }
     #[cfg(windows)]
     { let _ = id; Err("Not available on this system".into()) }
 }
 pub fn flatpak_remove(id: &str) -> Result<(), String> {
     #[cfg(not(windows))]
-    { if id != RECORDER_FLATPAK { return Err("Not a tool Obsydyn removes".into()) } flatpak(&["uninstall", "--user", "-y", "--noninteractive", id]) }
+    { if id != RECORDER_FLATPAK { return Err("Not a tool Obsydyn removes".into()) } flatpak(&["uninstall", "--user", "-y", "--noninteractive", id], || false) }
     #[cfg(windows)]
     { let _ = id; Err("Not available on this system".into()) }
+}
+
+/// Whether the host has this Flatpak; `user_only`: installed for this user, which Obsydyn may remove.
+#[cfg(not(windows))]
+pub fn flatpak_installed(id: &str, user_only: bool) -> bool {
+    use std::process::Stdio;
+    let args: &[&str] = if user_only { &["info", "--user", id] } else { &["info", id] };
+    obsydyn_core::host::command("flatpak").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 // ---------------------------------------------------------------- the rows
@@ -216,7 +264,7 @@ pub fn refine_recorder(t: &mut Tool) {
     {
         let fp = crate::tricks::flatpak_present();
         if t.state == "ready" {
-            if t.source == "flatpak" { t.removable = true }
+            if t.source == "flatpak" { t.removable = flatpak_installed(RECORDER_FLATPAK, true) }
         } else if fp {
             t.installable = true;
             t.blocker = "";
@@ -326,6 +374,16 @@ mod tests {
     use super::*;
 
     const REG: &str = "\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{AAAA}\n    DisplayName    REG_SZ    Nefarius Virtual Gamepad Emulation Bus Driver\n    DisplayVersion    REG_SZ    1.22.0.0\n    UninstallString    REG_EXPAND_SZ    MsiExec.exe /X{0F2A3B4C-1D2E-4F50-8A9B-0C1D2E3F4A5B}\n\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NoName\n    Foo    REG_DWORD    0x1\n\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\HidHide\n    DisplayName    REG_SZ    HidHide\n    DisplayVersion    REG_SZ    1.5.230\n    UninstallString    REG_SZ    \"C:\\x\\unins000.exe\"\n";
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_program_is_ended() {
+        let mut c = std::process::Command::new("sleep");
+        c.arg("30");
+        let at = std::time::Instant::now();
+        assert_eq!(run_stoppable(c, || true), Err("Cancelled".into()));
+        assert!(at.elapsed().as_secs() < 10);
+    }
 
     #[test]
     fn reads_the_installed_programs() {

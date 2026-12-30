@@ -97,7 +97,7 @@
   function prev() { if (i > 0) go(i - 1) }
   async function finish() { if (only) { closeOv('guide'); return } await setG('guide_done', 'true'); closeOv('guide'); toast('Welcome') }
   async function skip() { await setG('guide_done', 'true'); closeOv('guide') }
-  async function autostart(v: boolean) { await setG('autostart', String(v)); await api.setAutostart(v) }
+  async function autostart(v: boolean) { try { await api.setAutostart(v); await setG('autostart', String(v)) } catch (e) { toast(String(e), 7000) } }
   // the recorder is off until the person says yes here
   async function record(v: boolean) { try { await api.recorderSet(v); app.g['recorder'] = v ? 'on' : 'off' } catch (e) { toast(String(e)) } }
   async function fullscreen(v: boolean) { await setG('fullscreen', String(v)); await api.setFullscreen(v) }

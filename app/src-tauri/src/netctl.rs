@@ -301,8 +301,14 @@ mod imp {
     use std::io::Write;
     use std::process::Stdio;
 
+    /// nmcli translates its words ("enabled", "connected"), also in terse mode; they are read here in English.
+    /// UTF-8 keeps network names whole. `env` on the command would not reach the host from a Flatpak.
+    fn nmcli(args: &[&str]) -> std::process::Command {
+        obsydyn_core::host::command_in("nmcli", args, None, &[("LC_ALL".to_string(), "C.UTF-8".to_string())])
+    }
+
     fn out(args: &[&str]) -> Option<String> {
-        let o = obsydyn_core::host::command("nmcli").args(args).output().ok()?;
+        let o = nmcli(args).output().ok()?;
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
     }
 
@@ -326,9 +332,9 @@ mod imp {
 
     pub fn connect(ssid: &str, password: Option<&str>) -> Result<(), String> {
         if !safe_ssid(ssid) { return Err(SYSTEM.into()) }
-        let mut cmd = obsydyn_core::host::command("nmcli");
+        let mut cmd = nmcli(&["--ask", "dev", "wifi", "connect", ssid]);
         // --ask: nmcli reads the password from its standard input, so it never shows up in the process list
-        cmd.args(["--ask", "dev", "wifi", "connect", ssid]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(|_| SYSTEM.to_string())?;
         if let Some(mut si) = child.stdin.take() { if let Some(p) = password { let _ = writeln!(si, "{p}"); } }
         let o = child.wait_with_output().map_err(|_| SYSTEM.to_string())?;

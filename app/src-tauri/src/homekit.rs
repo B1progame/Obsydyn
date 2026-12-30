@@ -197,7 +197,8 @@ pub fn plan(games: &[(String, String)], selected: &[String], launcher: bool, aid
 
 /// A short fingerprint of what the bridge shows; the config number rises when it changes.
 pub fn layout_hash(bridge: &str, accs: &[Acc]) -> String {
-    let mut s = format!("{bridge}\n");
+    // the firmware too: a controller keeps its copy of the accessories until the config number rises
+    let mut s = format!("{bridge}\n{}\n", firmware());
     for a in accs { s += &format!("{}|{}|{}\n", a.aid, a.key, a.name) }
     hap::hex(&hap::sha512(&[s.as_bytes()])[..16])
 }

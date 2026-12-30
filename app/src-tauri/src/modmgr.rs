@@ -197,14 +197,15 @@ impl Lib {
                     std::fs::copy(&to, &keep).map_err(|e| e.to_string())?;
                     backed.push(f.clone());
                 }
-                std::fs::copy(&from, &to).map_err(|e| format!("{f}: {e}"))?;
+                // noted first: a copy cut short (full drive) is taken out again as well
                 done.push(f.clone());
+                std::fs::copy(&from, &to).map_err(|e| format!("{f}: {e}"))?;
             }
             Ok(())
         })();
         if let Err(e) = result {
             // half done: put back what was touched
-            for f in &done { self.take_out(f, id, backed.contains(f)) }
+            for f in &done { self.take_out(f, id, backed.contains(f)); }
             return Err(e);
         }
         for f in &m.files { st.placed.insert(f.clone(), id.to_string()); }
@@ -213,16 +214,18 @@ impl Lib {
         self.save(&st)
     }
 
-    fn take_out(&self, f: &str, id: &str, restore: bool) {
+    /// False when the original could not be put back.
+    fn take_out(&self, f: &str, id: &str, restore: bool) -> bool {
         let to = self.folder.join(f);
         let _ = std::fs::remove_file(&to);
-        if restore { let _ = std::fs::copy(self.backup_dir(id).join(f), &to); }
+        let back = !restore || std::fs::copy(self.backup_dir(id).join(f), &to).is_ok();
         // folders the mod made go away when empty, never the game's own folder
         let mut p = to.parent().map(Path::to_path_buf);
         while let Some(d) = p {
             if d == self.folder || !d.starts_with(&self.folder) || std::fs::remove_dir(&d).is_err() { break }
             p = d.parent().map(Path::to_path_buf);
         }
+        back
     }
 
     /// Switches a mod off: its files leave the game and the originals come back.
@@ -231,8 +234,16 @@ impl Lib {
         let i = st.mods.iter().position(|m| m.id == id).ok_or("Unknown mod")?;
         if !st.mods[i].enabled { return Ok(()) }
         let m = st.mods[i].clone();
+        let mut stuck = None;
         for f in &m.files {
-            if st.placed.get(f).map(|o| o == id).unwrap_or(false) { self.take_out(f, id, m.backed.contains(f)); st.placed.remove(f); }
+            if st.placed.get(f).map(|o| o == id).unwrap_or(false) {
+                if self.take_out(f, id, m.backed.contains(f)) { st.placed.remove(f); } else { stuck = Some(f) }
+            }
+        }
+        // the kept originals stay until every one is back
+        if let Some(f) = stuck {
+            self.save(&st)?;
+            return Err(format!("The original of {f} could not be put back. It is still kept; try again."));
         }
         st.mods[i].enabled = false;
         st.mods[i].backed.clear();
@@ -509,6 +520,23 @@ mod tests {
         Lib { root: base.join("data"), folder }
     }
     fn e(n: &str, b: &str) -> (String, Vec<u8>) { (n.to_string(), b.as_bytes().to_vec()) }
+
+    #[test]
+    fn a_kept_original_survives_a_failed_restore() {
+        let l = lib("stuck");
+        let m = l.add("A", "1", "file", "", vec![e("mods/a.jar", "new")], 0).unwrap();
+        let f = l.folder.join(&m.files[0]);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "old").unwrap();
+        l.enable(&m.id).unwrap();
+        // a folder in the file's place: nothing can be written there
+        std::fs::remove_file(&f).unwrap();
+        std::fs::create_dir_all(f.join("x")).unwrap();
+        assert!(l.disable(&m.id).is_err());
+        std::fs::remove_dir_all(&f).unwrap();
+        l.disable(&m.id).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "old");
+    }
 
     #[test]
     fn targets_stay_in_the_folder_and_skip_programs_and_emulators() {

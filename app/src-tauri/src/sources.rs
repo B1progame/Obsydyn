@@ -29,6 +29,11 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).find_map(|d| exts.iter().map(|e| d.join(format!("{name}{e}"))).find(|p| p.is_file()))
 }
 
+/// A program the PC can start: inside a Flatpak the host is asked, not the sandbox's own PATH.
+fn on_host(name: &str) -> Option<PathBuf> {
+    if obsydyn_core::host::in_flatpak() { crate::proton::on_path(name) } else { on_path(name) }
+}
+
 pub fn steam_roots() -> Vec<PathBuf> {
     let h = home();
     let mut v = vec![h.join(".local/share/Steam"), h.join(".steam/steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), PathBuf::from("C:/Program Files (x86)/Steam"), PathBuf::from("C:/Program Files/Steam")];
@@ -232,9 +237,9 @@ pub fn all(extra: &str) -> Vec<Src> {
     let egl = PathBuf::from("C:/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat");
     let xbox_app = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("Microsoft.GamingApp_"));
     let mut v = vec![
-        Src { id: "steam", name: "Steam", present: steam_roots().iter().any(|r| r.exists()) || on_path("steam").is_some(), install: Some("https://store.steampowered.com/about/"), how: "Starts through Steam", adapter: Box::new(SteamAdapter::new(steam_libraries())) },
+        Src { id: "steam", name: "Steam", present: steam_roots().iter().any(|r| r.exists()) || on_host("steam").is_some(), install: Some("https://store.steampowered.com/about/"), how: "Starts through Steam", adapter: Box::new(SteamAdapter::new(steam_libraries())) },
         Src { id: "heroic", name: "Heroic (Epic, GOG, Amazon)", present: heroic_roots().iter().any(|r| r.is_dir()) || app_present("heroic"), install: Some("https://heroicgameslauncher.com/"), how: "Starts through Heroic, with its Wine or Proton", adapter: Box::new(HeroicAdapter::new(heroic_roots())) },
-        Src { id: "legendary", name: "Legendary (Epic)", present: h.join(".config/legendary").is_dir() || on_path("legendary").is_some(), install: None, how: "Starts with legendary", adapter: Box::new(LegendaryAdapter::new(h.join(".config/legendary"))) },
+        Src { id: "legendary", name: "Legendary (Epic)", present: h.join(".config/legendary").is_dir() || on_host("legendary").is_some(), install: None, how: "Starts with legendary", adapter: Box::new(LegendaryAdapter::new(h.join(".config/legendary"))) },
         Src { id: "prism", name: "Prism Launcher instances", present: prism.is_dir() || prism_flat.is_dir(), install: None, how: "Starts the instance in Prism Launcher", adapter: Box::new(PrismAdapter::new(if prism_flat.is_dir() { prism_flat } else { prism })) },
         Src { id: "recomplauncher", name: "RecompLauncher ports", present: recomplauncher_data().iter().any(|d| d.join("library.json").is_file()) || app_present("recomplauncher"), install: Some("https://recomplauncher.com/"), how: "Starts the port's own program; RecompLauncher only sets it up", adapter: Box::new(RecompLauncherAdapter::new(recomplauncher_data(), apps.iter().find(|a| a.key == "recomplauncher").and_then(|a| a.find(&search_dirs())))) },
         Src { id: "recomp", name: "Other PC ports and recomps", present: true, install: None, how: "Starts the port's own program", adapter: Box::new(RecompAdapter::new(recomp)) },
@@ -324,17 +329,17 @@ fn more_sources(v: &mut Vec<Src>, extra: &str) {
         v.push(Src { id: "minigalaxy", name: "Minigalaxy", present: h.join(".config/minigalaxy").is_dir() || mg.iter().any(|d| d.is_dir()), install: Some("https://flathub.org/apps/io.github.sharkwouter.Minigalaxy"), how: "Starts the game's start.sh", adapter: Box::new(MinigalaxyAdapter::new(mg)) });
         let mm = [("multimc", h.join(".local/share/multimc/instances")), ("polymc", h.join(".local/share/PolyMC/instances"))].into_iter().find(|(_, d)| d.is_dir());
         let (mname, mdir) = mm.clone().unwrap_or(("multimc", h.join(".local/share/multimc/instances")));
-        v.push(Src { id: "multimc", name: "MultiMC and PolyMC instances", present: mm.is_some(), install: None, how: "Starts the instance in its launcher", adapter: Box::new(MultiMcAdapter::new(mdir, on_path(mname))) });
+        v.push(Src { id: "multimc", name: "MultiMC and PolyMC instances", present: mm.is_some(), install: None, how: "Starts the instance in its launcher", adapter: Box::new(MultiMcAdapter::new(mdir, on_host(mname))) });
     }
     let itch = [roaming.join("itch/db/butler.db"), h.join(".var/app/io.itch.itch/config/itch/db/butler.db")].into_iter().find(|p| p.is_file()).unwrap_or_else(|| roaming.join("itch/db/butler.db"));
     v.push(Src { id: "itch", name: "itch.io app", present: itch.is_file(), install: Some("https://itch.io/app"), how: "Starts the game's own program, or through the itch app", adapter: Box::new(ItchAdapter::new(itch)) });
     let ra_dirs = vec![env_dir("APPDATA", h.join(".config")).join("RetroArch/playlists"), h.join(".config/retroarch/playlists"), h.join(".var/app/org.libretro.RetroArch/config/retroarch/playlists"), PathBuf::from("C:/RetroArch-Win64/playlists")];
-    let ra_exe = on_path("retroarch").or_else(|| flatpak("org.libretro.RetroArch").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/RetroArch-Win64/retroarch.exe"), PathBuf::from("C:/Program Files/RetroArch/retroarch.exe"), PathBuf::from("C:/RetroArch/retroarch.exe")].into_iter().find(|p| p.is_file()));
+    let ra_exe = on_host("retroarch").or_else(|| flatpak("org.libretro.RetroArch").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/RetroArch-Win64/retroarch.exe"), PathBuf::from("C:/Program Files/RetroArch/retroarch.exe"), PathBuf::from("C:/RetroArch/retroarch.exe")].into_iter().find(|p| p.is_file()));
     v.push(Src { id: "retroarch", name: "RetroArch playlists", present: ra_dirs.iter().any(|d| d.is_dir()), install: Some("https://www.retroarch.com/"), how: "Starts RetroArch with the playlist's core and game", adapter: Box::new(RetroArchAdapter::new(ra_dirs, ra_exe)) });
     let _ = extra;
     // streaming: Moonlight, Steam Link, Xbox Cloud Gaming
-    let moon = on_path("moonlight").or_else(|| flatpak("com.moonlight_stream.Moonlight").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/Program Files/Moonlight Game Streaming/Moonlight.exe"), local.join("Programs/Moonlight Game Streaming/Moonlight.exe")].into_iter().find(|p| p.is_file()));
-    let link = on_path("steamlink").or_else(|| flatpak("com.valvesoftware.SteamLink").into_iter().find(|p| p.is_file()));
+    let moon = on_host("moonlight").or_else(|| flatpak("com.moonlight_stream.Moonlight").into_iter().find(|p| p.is_file())).or_else(|| [PathBuf::from("C:/Program Files/Moonlight Game Streaming/Moonlight.exe"), local.join("Programs/Moonlight Game Streaming/Moonlight.exe")].into_iter().find(|p| p.is_file()));
+    let link = on_host("steamlink").or_else(|| flatpak("com.valvesoftware.SteamLink").into_iter().find(|p| p.is_file()));
     v.push(Src { id: "remote", name: "Remote play", present: true, install: None, how: "Opens the streaming app or web page", adapter: Box::new(RemotePlayAdapter::new(moon, link)) });
     // add-ons: one source per file in <app data>/sources
     if let Some(dir) = ADDON_DIR.get() {
@@ -351,7 +356,7 @@ fn more_sources(v: &mut Vec<Src>, extra: &str) {
 pub fn scan(s: &Src) -> Vec<Game> {
     let mut games = s.adapter.scan();
     if games.iter().any(|g| g.source == Source::MinecraftJava) {
-        let prism = on_path("prismlauncher").or_else(|| app_entries().into_iter().find(|a| a.key == "prism").and_then(|a| a.find(&[])));
+        let prism = on_host("prismlauncher").or_else(|| app_entries().into_iter().find(|a| a.key == "prism").and_then(|a| a.find(&[])));
         for g in games.iter_mut().filter(|g| g.source == Source::MinecraftJava) {
             g.exe = prism.clone();
         }
@@ -474,7 +479,7 @@ pub fn analyze_with(extra: &str, progress: &dyn Fn(usize, usize, &str)) -> Vec<C
     // what the system has to offer for starting things
     if !win {
         for (id, name, need) in [("xdg-open", "Link opener (xdg-open)", "Steam, Heroic and store links open with it"), ("flatpak", "Flatpak", "Most launchers on Bazzite are flatpaks"), ("gamescope", "gamescope", "Needed for the console session")] {
-            let have = on_path(id);
+            let have = on_host(id);
             out.push(Check { id: format!("tool:{id}"), group: "System", name: name.into(), status: if have.is_some() { "ok" } else if id == "gamescope" { "info" } else { "warn" }, detail: have.map(|p| p.display().to_string()).unwrap_or_else(|| format!("Not found. {need}.")), how: String::new(), games: 0, install: None });
         }
     }

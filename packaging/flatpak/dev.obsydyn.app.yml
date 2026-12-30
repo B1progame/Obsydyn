@@ -17,6 +17,10 @@ finish-args:
   - --socket=pulseaudio
   - --device=all
   - --filesystem=host
+  # "host" leaves these out: without them Flatpak Heroic, Lutris, Bottles, Prism and their games are invisible
+  - --filesystem=~/.var/app
+  - --filesystem=/var/lib/flatpak:ro
+  - --filesystem=xdg-data/flatpak:ro
   - --talk-name=org.freedesktop.Flatpak
   # "Use this account?": where Obsydyn Lite puts its socket (as a Flatpak; as AppImage, .deb or .rpm)
   - --filesystem=xdg-run/app/dev.obsydyn.lite:create

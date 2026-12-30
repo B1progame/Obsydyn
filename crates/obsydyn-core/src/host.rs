@@ -4,10 +4,25 @@
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 /// True when Obsydyn runs as a Flatpak.
 pub fn in_flatpak() -> bool {
     cfg!(target_os = "linux") && Path::new("/.flatpak-info").exists()
+}
+
+/// Whether this process sees `p` as the host does. A Flatpak has its own system folders, so a missing file
+/// there says nothing about the PC.
+pub fn visible_here(p: &Path) -> bool {
+    !in_flatpak() || shared_with_host(p)
+}
+
+fn shared_with_host(p: &Path) -> bool {
+    const OWN: [&str; 13] = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/app", "/dev", "/proc", "/sys", "/tmp", "/boot"];
+    !OWN.iter().any(|d| p.starts_with(d))
+        && (!p.starts_with("/run") || p.starts_with("/run/media"))
+        // of /var only what /home and /mnt lead to on an atomic system
+        && (!p.starts_with("/var") || p.starts_with("/var/home") || p.starts_with("/var/mnt"))
 }
 
 /// A command for a host program, with its working folder and extra environment.
@@ -92,10 +107,17 @@ exit 0
 "#;
 
 /// What to add so that a program started on the host finds the screen; empty outside a Flatpak and when nothing is missing.
+/// An answer is kept for a few seconds, so that a start can ask before it takes any lock; a new sign-in takes longer.
 pub fn screen_env() -> Vec<(String, String)> {
     if !in_flatpak() { return Vec::new() }
+    static LAST: std::sync::Mutex<Option<(Instant, Vec<(String, String)>)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = last.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(15)) { return v.clone() }
     let out = command("sh").args(["-c", SCREEN_SH]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
-    out.map(|o| parse_screen(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+    match out {
+        Ok(o) if o.status.success() => { let v = parse_screen(&String::from_utf8_lossy(&o.stdout)); *last = Some((Instant::now(), v.clone())); v }
+        _ => Vec::new(),
+    }
 }
 
 fn parse_screen(text: &str) -> Vec<(String, String)> {
@@ -138,6 +160,12 @@ mod tests {
         assert!(is_link_open("explorer.exe".as_ref(), &a("shell:AppsFolder\\X!App")));
         assert!(!is_link_open("explorer".as_ref(), &a("C:\\Users\\me\\Pictures")));
         assert!(!is_link_open("steam".as_ref(), &a("steam://x")));
+    }
+
+    #[test]
+    fn the_sandbox_own_folders_say_nothing_about_the_pc() {
+        for p in ["/home/player/Games/x.exe", "/run/media/player/SD/x.exe", "/var/mnt/games/x"] { assert!(shared_with_host(Path::new(p)), "{p}") }
+        for p in ["/usr/bin/umu-run", "/var/games/x.exe", "/tmp/x", "/run/user/1000/x"] { assert!(!shared_with_host(Path::new(p)), "{p}") }
     }
 
     #[test]

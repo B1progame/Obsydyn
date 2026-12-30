@@ -125,6 +125,8 @@ pub fn step(s: &mut Session, now: u64, running: &[String]) -> Act {
         if mine > 0 { s.ends = Some(now + s.secs); return Act::Nothing }
         return if now >= s.armed + ARM_WAIT { Act::Drop } else { Act::Nothing };
     };
+    // the clock was set back: the time left never grows past the time given
+    let ends = if ends > now + s.secs { s.ends = Some(now + s.secs); now + s.secs } else { ends };
     if now < ends {
         let left = ends - now;
         if left <= 60 {
@@ -426,9 +428,12 @@ pub fn api_play(app: &AppHandle, query: &str, minutes: u64) -> (u16, Value) {
 pub fn api_stop(app: &AppHandle) -> (u16, Value) {
     let st = app.state::<Mutex<App>>();
     let Ok(mut a) = st.lock() else { return (500, json!({"error": "busy"})) };
-    if let Some(mut s) = load_session(&a) {
-        s.ends = Some(unix()); s.quit_at = None;
-        save_session(&a, Some(&s));
+    // the session is dropped, not run out: an ended one would lock the console
+    if let Some(s) = load_session(&a) {
+        let mine: Vec<String> = a.runs.iter().filter(|(k, r)| covers(&s, k) && applies(&a, &s, r.profile.0)).map(|(k, _)| k.clone()).collect();
+        for k in mine { if let Some(r) = a.runs.get_mut(&k) { let _ = r.handle.request_quit(); } }
+        save_session(&a, None);
+        let _ = app.emit("kt-state", ());
     } else {
         for r in a.runs.values_mut() { let _ = r.handle.request_quit(); }
     }
@@ -612,6 +617,13 @@ mod tests {
         let mut g2 = Game::new(Source::Steam, "2", "Race Game"); g2.installed = true;
         store.upsert_game(&g2).unwrap();
         App { store, runs: Default::default(), track: Default::default(), scanner: Default::default(), watcher: Default::default(), folders: Vec::new(), folders_at: 0 }
+    }
+
+    #[test]
+    fn a_clock_set_back_gives_no_more_time_than_was_given() {
+        let mut s = Session { secs: 600, ends: Some(10_600), ..Default::default() };
+        assert_eq!(step(&mut s, 2_000, &["a".to_string()]), Act::Nothing);
+        assert_eq!(s.ends, Some(2_600));
     }
 
     #[test]

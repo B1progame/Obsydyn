@@ -115,7 +115,8 @@ fn save_record(r: &Record) -> Result<(), String> {
 }
 fn remember(id: &str, version: &str, path: &Path) -> Result<(), String> {
     let mut r = load_record();
-    r.items.retain(|i| i.id != id);
+    // an older GE-Proton stays on disk after an update: its record stays too, so it can still be removed
+    r.items.retain(|i| i.id != id || (id == "ge-proton" && Path::new(&i.path) != path && Path::new(&i.path).exists()));
     r.items.push(Rec { id: id.into(), version: version.into(), path: path.to_string_lossy().into() });
     save_record(&r)
 }
@@ -124,7 +125,14 @@ fn remember(id: &str, version: &str, path: &Path) -> Result<(), String> {
 
 /// The numbers in a version name, to compare: "GE-Proton10-3" is [10, 3], "1.4.4" is [1, 4, 4].
 pub fn nums(s: &str) -> Vec<u32> { s.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse().ok()).collect() }
-pub fn newer(latest: &str, have: &str) -> bool { nums(latest) > nums(have) }
+pub fn newer(latest: &str, have: &str) -> bool {
+    let (mut a, mut b) = (nums(latest), nums(have));
+    // "1.5.230.0" is the same version as "1.5.230"
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a > b
+}
 
 // ---------------------------------------------------------------- what is on this PC
 
@@ -140,7 +148,8 @@ fn mangohud_present() -> bool {
     on_path_flag("mangohud") || Path::new("/usr/lib/mangohud").exists() || Path::new("/usr/lib64/mangohud").exists()
 }
 
-fn rec_of(id: &str) -> Option<Rec> { load_record().items.into_iter().find(|i| i.id == id) }
+/// The newest record of a tool (only GE-Proton can have several).
+fn rec_of(id: &str) -> Option<Rec> { load_record().items.into_iter().filter(|i| i.id == id).max_by_key(|i| (Path::new(&i.path).exists(), nums(&i.version))) }
 
 pub(crate) fn base(id: &'static str, size: u64) -> Tool { Tool { id, state: "missing", size, size_approx: true, ..Default::default() } }
 
@@ -168,7 +177,7 @@ pub fn local(app_dir: &Path) -> Vec<Tool> {
         let best = crate::proton::protons(&roots).into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("GE-Proton"))).max_by_key(|p| nums(&p.file_name().unwrap_or_default().to_string_lossy()));
         if let Some(p) = best {
             let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-            let mine = rec_of("ge-proton").is_some_and(|r| Path::new(&r.path) == p);
+            let mine = load_record().items.iter().any(|r| r.id == "ge-proton" && Path::new(&r.path) == p);
             t.state = "ready";
             t.source = if mine { "own" } else { "system" };
             t.version = name;
@@ -176,11 +185,16 @@ pub fn local(app_dir: &Path) -> Vec<Tool> {
         }
         v.push(t);
         // used only when present: detected, never installed from here
-        for (id, present) in [("mangohud", mangohud_present()), ("gamescope", on_path_flag("gamescope")), ("gamemode", on_path_flag("gamemoderun")), ("recorder", on_path_flag("gpu-screen-recorder") || home().is_some_and(|h| h.join(".var/app/com.dec05eba.gpu_screen_recorder").exists()))] {
+        for (id, present) in [("mangohud", mangohud_present()), ("gamescope", on_path_flag("gamescope")), ("gamemode", on_path_flag("gamemoderun")), ("recorder", false)] {
             let mut t = base(id, 0);
             t.size_approx = false;
             t.blocker = "system";
             if present { t.state = "ready"; t.source = "system" }
+            if id == "recorder" {
+                if on_path_flag("gpu-screen-recorder") { t.state = "ready"; t.source = "system" }
+                // asked from Flatpak itself: its data folder appears only after a first run and stays after removal
+                else if crate::extrasx::flatpak_installed(crate::extrasx::RECORDER_FLATPAK, false) { t.state = "ready"; t.source = "flatpak" }
+            }
             v.push(t);
         }
     }
@@ -355,7 +369,8 @@ pub fn plan(app_dir: &Path, ids: &[String]) -> Result<Vec<PlanItem>, String> {
     for t in check(app_dir) {
         if !ids.iter().any(|i| i == t.id) || !t.installable { continue }
         let github = kind_of(t.id).is_some();
-        if github && t.latest.is_empty() { return fail("GitHub could not be reached, so the size is not known yet.") }
+        // asked once more for the reason: no connection, or GitHub's rate limit
+        if let Some(k) = kind_of(t.id).filter(|_| t.latest.is_empty()) { return latest(repo_of(k)).and_then(|_| fail("GitHub could not be reached, so the size is not known yet.")) }
         let pinned = t.id.starts_with("whisper");
         out.push(PlanItem { id: t.id.into(), version: if github { t.latest } else if pinned { crate::dictate::VERSION.into() } else { "Flathub".into() }, size: if github || pinned { t.size } else { 0 }, admin: t.admin });
     }
@@ -760,6 +775,8 @@ pub fn start(h: tauri::AppHandle, app_dir: PathBuf, ids: Vec<String>) -> Result<
 }
 
 pub fn cancel() { CANCEL.store(true, Ordering::Relaxed) }
+#[cfg(not(windows))]
+pub(crate) fn cancelled() -> bool { CANCEL.load(Ordering::Relaxed) }
 pub fn decline() { DECLINED.store(true, Ordering::Relaxed) }
 
 /// Removes a tool Obsydyn fetched itself (only what it wrote down, only inside its own folders).
@@ -768,7 +785,7 @@ pub fn remove(id: &str, app_dir: &Path) -> Result<(), String> {
     if crate::extrasx::is_driver(id) { return crate::extrasx::uninstall(id) }
     if id == "recorder" { return crate::extrasx::flatpak_remove(crate::extrasx::RECORDER_FLATPAK) }
     let mut r = load_record();
-    let rec = r.items.iter().find(|i| i.id == id).cloned().ok_or("Obsydyn did not install this one")?;
+    let rec = rec_of(id).ok_or("Obsydyn did not install this one")?;
     let path = PathBuf::from(&rec.path);
     let allowed: Vec<PathBuf> = [tools_root(), ge_parent(), Some(app_dir.to_path_buf())].into_iter().flatten().collect();
     if !allowed.iter().any(|a| path.starts_with(a)) || path == *app_dir || allowed.iter().any(|a| &path == a) { return fail("That folder is not one Obsydyn manages") }
@@ -779,7 +796,7 @@ pub fn remove(id: &str, app_dir: &Path) -> Result<(), String> {
         Err(_) => {}
     }
     // removing Whisper takes its better model along
-    r.items.retain(|i| i.id != id && !(id == "whisper" && i.id == "whisper-small"));
+    r.items.retain(|i| !(i.id == id && i.path == rec.path) && !(id == "whisper" && i.id == "whisper-small"));
     save_record(&r)
 }
 
@@ -998,6 +1015,8 @@ mod tests {
         assert!(!newer("GE-Proton10-3", "GE-Proton10-3"));
         assert!(newer("1.4.4", "1.4.3"));
         assert!(!newer("1.4.4", "1.10.0"));
+        assert!(!newer("v1.5.230.0", "1.5.230"));
+        assert!(newer("v1.5.231.0", "1.5.230"));
     }
 
     #[test]

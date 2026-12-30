@@ -154,7 +154,7 @@ pub fn finish(store: &obsydyn_core::store::Store, game: &str, started: i64, secs
 #[derive(Serialize)]
 pub struct History { pub sessions: Vec<Session>, pub on: bool, pub now: bool, pub fps_tool: bool, pub left_min: Option<u32> }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn perf_history(st: tauri::State<'_, Mutex<crate::App>>, game: String) -> Result<History, String> {
     let a = st.lock().map_err(|e| e.to_string())?;
     let sessions = load(&a.store, &game);
@@ -165,7 +165,7 @@ pub fn perf_history(st: tauri::State<'_, Mutex<crate::App>>, game: String) -> Re
     Ok(History { sessions, on, now, fps_tool, left_min })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn perf_history_clear(st: tauri::State<'_, Mutex<crate::App>>, game: String) -> Result<(), String> {
     let a = st.lock().map_err(|e| e.to_string())?;
     a.store.set_setting(None, &key(&game), "").map_err(|e| e.to_string())

@@ -206,16 +206,26 @@ fn exchange_dir(flatpak: bool, cache: Option<std::ffi::OsString>, home: Option<s
     cache.filter(|c| !c.is_empty()).map(PathBuf::from).or_else(|| home.map(|h| PathBuf::from(h).join(".cache"))).unwrap_or(temp)
 }
 
+// gamescope has no screenshot program of the desktop's: saying one is missing would send the person looking for it
+#[cfg(not(windows))]
+fn no_tool() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if crate::gamebar_linux::in_gamescope() { return "Obsydyn cannot take screenshots in console mode. Steam's own screenshot shortcut works there." }
+    "No screenshot tool found (Spectacle or grim)"
+}
+
 #[cfg(not(windows))]
 pub fn grab(title: &str) -> Result<PathBuf, String> {
     let tmp = exchange_file("obsydyn-shot.png");
     let _ = std::fs::remove_file(&tmp);
     let t = tmp.to_string_lossy().to_string();
     let tries: [(&str, Vec<&str>); 3] = [("spectacle", vec!["-b", "-n", "-f", "-o", &t]), ("grim", vec![&t]), ("gnome-screenshot", vec!["-f", &t])];
+    // Flatpak's helper on the host does not always have the screen
+    let env = obsydyn_core::host::screen_env();
     for (prog, args) in tries {
-        if obsydyn_core::host::command(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
+        if obsydyn_core::host::command_in(prog, &args, None, &env).status().map(|s| s.success()).unwrap_or(false) && tmp.is_file() { break }
     }
-    let file = std::fs::File::open(&tmp).map_err(|_| "No screenshot tool found (Spectacle or grim)".to_string())?;
+    let file = std::fs::File::open(&tmp).map_err(|_| no_tool().to_string())?;
     // open files stay readable: nothing is left behind, whatever fails from here
     let _ = std::fs::remove_file(&tmp);
     let mut dec = png::Decoder::new(std::io::BufReader::new(file));

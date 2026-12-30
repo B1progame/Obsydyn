@@ -372,7 +372,7 @@ pub fn launch_env(env: &mut Vec<(String, String)>) {
 }
 
 #[cfg(target_os = "linux")]
-pub use device::{apply, desk_ok, desk_send, feeding, has_system_touchpad, status, uinput_ok, Virtual};
+pub use device::{apply, locked, desk_ok, desk_send, feeding, has_system_touchpad, status, uinput_ok, Virtual};
 
 // ------------------------------------------------------------------ the devices
 
@@ -397,6 +397,16 @@ mod device {
     fn open_uinput() -> std::io::Result<File> { OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open("/dev/uinput") }
 
     pub fn uinput_ok() -> bool { open_uinput().is_ok() }
+
+    /// A controller is there, but this user may not open it (no udev rule for it).
+    pub fn locked() -> bool {
+        let denied = |path: String, write: bool| OpenOptions::new().read(true).write(write).custom_flags(libc::O_NONBLOCK).open(path).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+        found().iter().any(|f| denied(format!("/dev/{}", f.0), true))
+            || std::fs::read_dir("/sys/class/input").into_iter().flatten().flatten().any(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                name.starts_with("event") && has_key(&std::fs::read_to_string(e.path().join("device/capabilities/key")).unwrap_or_default(), BTN_SOUTH) && denied(format!("/dev/input/{name}"), false)
+            })
+    }
 
     /// One virtual pad. Closing the file removes it, also when the process dies.
     pub struct Virtual { f: File, sent: XState, effects: HashMap<i16, (u8, u8, u16)>, playing: Option<(i16, Option<Instant>)> }

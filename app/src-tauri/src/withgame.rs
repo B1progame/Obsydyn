@@ -151,6 +151,8 @@ fn start_one(base: &LaunchSpec, e: &Extra, before: bool) -> Result<Started, &'st
     let marker = format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let mut env = spec.env.clone();
     env.push(("OBSYDYN_WITH".into(), marker.clone()));
+    // started from a Flatpak it needs to be told the screen, like the game itself
+    for (k, v) in obsydyn_core::host::screen_env() { if !env.iter().any(|(e, _)| *e == k) { env.push((k, v)) } }
     let mut cmd = obsydyn_core::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &env);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     match cmd.spawn() {

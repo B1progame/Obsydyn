@@ -31,7 +31,7 @@
 </script>
 
 {#if pin !== null}
-  <Sheet eyebrow="Family" title="Add time for today" sub="Extra time counts only for today. The parent PIN was accepted." z={85}>
+  <Sheet eyebrow="Family" title="Add time for today" sub={pin ? 'Extra time counts only for today. The parent PIN was accepted.' : 'Extra time counts only for today.'} z={85}>
     {#snippet mark()}<Icon name="clock" size={54} />{/snippet}
     {#snippet actions()}
       <button class="lg-pill" data-f data-default onclick={() => add(15)}>15 minutes</button>

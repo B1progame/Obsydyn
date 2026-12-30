@@ -105,7 +105,7 @@ pub struct GameSize {
 pub struct Overview { pub drives: Vec<DriveInfo>, pub games: Vec<GameSize>, pub scanning: bool, pub done: usize, pub total: usize, pub at: u64 }
 
 fn drives() -> Vec<DriveInfo> {
-    crate::disks::real().into_iter().filter(|d| d.total > 1_000_000_000 && !d.removable).map(|d| DriveInfo { name: d.name, mount: d.mount.display().to_string(), free: d.free, total: d.total, label: d.label, aliases: d.aliases.iter().map(|a| a.display().to_string()).collect() }).collect()
+    crate::disks::real().into_iter().filter(|d| d.total > 1_000_000_000 && d.for_games()).map(|d| DriveInfo { name: d.name, mount: d.mount.display().to_string(), free: d.free, total: d.total, label: d.label, aliases: d.aliases.iter().map(|a| a.display().to_string()).collect() }).collect()
 }
 
 /// The drive a folder is on: the longest mount point (or other mount of that disk) it starts with.
@@ -260,6 +260,8 @@ pub async fn storage_move(app: Shared<'_>, h: tauri::AppHandle, id: String, dest
     let mut list = crate::customs(&a);
     for c in list.iter_mut().filter(|c| c.key == key) { c.exe = new.display().to_string() }
     a.store.set_setting(None, "custom_games", &serde_json::to_string(&list).map_err(err)?).map_err(err)?;
+    // the library's own record too: without it the game starts from the old place until the next search
+    for c in list.iter().filter(|c| c.key == key) { a.store.upsert_game(&crate::custom_game(c)).map_err(err)?; }
     Ok(new.display().to_string())
 }
 

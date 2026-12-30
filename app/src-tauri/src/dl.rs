@@ -501,7 +501,7 @@ pub fn drives() -> Vec<Drive> {
     if !cfg!(windows) { if let Ok(h) = std::fs::canonicalize(&home) { home = h } }
     let disks = crate::disks::real();
     let home_disk = crate::disks::holding(&disks, &home).map(|d| d.mount.clone());
-    let mut list: Vec<&crate::disks::Disk> = disks.iter().filter(|d| d.total > 4_000_000_000 && !d.removable).collect();
+    let mut list: Vec<&crate::disks::Disk> = disks.iter().filter(|d| d.total > 4_000_000_000 && d.for_games()).collect();
     // a disk that shows only system folders cannot take games, unless it is all there is
     if list.iter().any(|d| !d.system_only) { list.retain(|d| !d.system_only) }
     let mut v: Vec<Drive> = list.into_iter().map(|d| {

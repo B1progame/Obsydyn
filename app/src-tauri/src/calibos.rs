@@ -266,7 +266,10 @@ mod os {
     use super::*;
 
     fn run(program: &str, args: &[&str]) -> Option<String> {
-        let out = obsydyn_core::host::command(program).args(args).env("LC_ALL", "C").output().ok()?;
+        // passed this way so that it reaches the host from a Flatpak, with the screen for the tools that draw on it
+        let mut env = vec![("LC_ALL".to_string(), "C.UTF-8".to_string())];
+        if program != "colormgr" { env.extend(obsydyn_core::host::screen_env()) }
+        let out = obsydyn_core::host::command_in(program, args, None, &env).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
     fn way() -> Option<&'static str> {

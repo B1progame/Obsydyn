@@ -121,6 +121,12 @@ fn manager(a: &App) -> Option<ProfileId> { approvers(a, None).into_iter().next()
 /// Any one of these profiles' PIN is right. Nobody to ask: ok. Wrong: the longest lock-out, else the fewest tries left.
 fn check_any(a: &App, ids: &[ProfileId], pin: &str) -> PinResult {
     if ids.is_empty() { return PinResult { ok: true, ..Default::default() } }
+    // the right PIN of one parent must not count as a wrong try for the others, or the second parent locks the first out
+    let now = unix();
+    let waits = |id: &ProfileId| a.store.get_setting(None, &format!("pinlock:{}", id.0)).ok().flatten().is_some_and(|s| Lock::parse(&s).wait(now).is_some());
+    if let Some(id) = ids.iter().find(|id| !waits(id) && a.store.profile_pin(id).ok().flatten().is_some_and(|h| family::verify_pin(&h, pin))) {
+        return check_pin(a, id, pin);
+    }
     let mut worst = PinResult::default();
     for (n, id) in ids.iter().enumerate() {
         let r = check_pin(a, id, pin);
@@ -287,6 +293,8 @@ fn set_pin(a: &App, profile: i64, pin: &str, current: Option<String>) -> Result<
         if !own.ok && !(child && parent_ok(a, Some(profile), Some(&cur), false)) { return Ok(own) }
     }
     a.store.set_profile_pin(&pid, pin).map_err(err)?;
+    // wrong tries counted against the old PIN must not lock the new one
+    let _ = a.store.set_setting(None, &format!("pinlock:{profile}"), "");
     Ok(PinResult { ok: true, ..Default::default() })
 }
 
@@ -515,7 +523,9 @@ pub fn gate(a: &App, g: &Game, pid: &ProfileId, approved: bool, pin: Option<&str
     if let Some((bed, wake)) = r.bed {
         let allowed_until = a.store.get_setting(Some(pid), "bed_ok").ok().flatten().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
         if family::bed_left(bed, wake, t.minutes) <= 0 && allowed_until < unix() {
-            if parent_ok(a, Some(pid.0), pin, approved) {
+            // `parent` already checked this PIN: a second check would count one wrong try twice
+            let ok = if approvers(a, Some(pid.0)).is_empty() { approved } else { parent };
+            if ok {
                 // one more game is allowed for two hours
                 let _ = a.store.set_setting(Some(pid), "bed_ok", &(unix() + 7200).to_string());
             } else { log("refused_bedtime"); return Some(refuse("bedtime", "It is past bedtime. A parent can allow one more game.")) }
@@ -1046,6 +1056,16 @@ mod tests {
         assert_eq!(approvers(&a, Some(cy.0)), vec![ada.clone()]);
         assert_eq!(approvers(&a, Some(bo.0)), vec![bo.clone()], "an adult is approved by the adult alone");
         assert_eq!(approvers(&a, None), vec![ada, bo]);
+    }
+
+    #[test]
+    fn one_parents_right_pin_is_no_wrong_try_for_the_other() {
+        let (a, ada, _bo, _cy, di, _) = two_families();
+        for _ in 0..8 { assert!(parent_ok(&a, Some(di.0), Some("2222"), false), "Bo, listed second") }
+        assert!(check_pin(&a, &ada, "1111").ok, "Ada was not locked out");
+        // a wrong PIN still counts for both
+        for _ in 0..5 { assert!(!parent_ok(&a, Some(di.0), Some("9999"), false)) }
+        assert!(!parent_ok(&a, Some(di.0), Some("2222"), false), "locked after five wrong tries");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 // Block and mute. Blocking is enforced here, on the server: the blocker is told plainly ("blocked_by_you"),
 // the blocked person is never told anything; what they send is accepted and goes nowhere.
 import { Env, HttpError, Session } from "./env";
+import { dropBlocked } from "./coparents";
 import { json, memLimit, now, readJson, validId } from "./util";
 
 /** everyone this person has blocked, and everyone who has blocked them */
@@ -43,6 +44,7 @@ export async function block(req: Request, env: Env, s: Session): Promise<string>
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO blocks (blocker, blocked, created_at) VALUES (?, ?, ?)").bind(s.userId, other, now()),
     env.DB.prepare("DELETE FROM sealed WHERE kind = 'trophies' AND ((owner = ?1 AND dst_device IN (SELECT id FROM devices WHERE user_id = ?2)) OR (owner = ?2 AND dst_device IN (SELECT id FROM devices WHERE user_id = ?1)))").bind(s.userId, other),
+    ...dropBlocked(env, s.userId, other),
   ]);
   return other;
 }

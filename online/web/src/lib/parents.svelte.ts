@@ -52,6 +52,9 @@ export async function loadReports() {
   parents.loading = true;
   try {
     const r = await api("GET", `/api/parent/reports?child=${encodeURIComponent(child.id)}`);
+    // another child was picked while this one was on its way: never show these under that name
+    if (parents.selected !== child.id) return;
+    parents.wrapped = []; parents.unreadable = 0;
     const days: Record<string, DayReport> = {};
     for (const x of r.reports as { kind: string; key: string; blob: string }[]) {
       try {
@@ -63,7 +66,7 @@ export async function loadReports() {
     }
     parents.days = days;
     parents.wrapped.sort((a, b) => b.year - a.year);
-  } finally { parents.loading = false; }
+  } finally { if (parents.selected === child.id) parents.loading = false; }
 }
 
 export async function linkChild(code: string, nickname: string) {

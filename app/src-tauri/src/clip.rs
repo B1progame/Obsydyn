@@ -63,15 +63,13 @@ mod linux {
     pub const FLATPAK: &str = "com.dec05eba.gpu_screen_recorder";
     static CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
-    fn on_path(prog: &str) -> bool {
-        std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(prog).is_file())).unwrap_or(false)
-    }
     fn flatpak_has() -> bool {
         obsydyn_core::host::command("flatpak").args(["info", FLATPAK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
     }
     /// How to start it: the program on the PATH, else the Flatpak.
     fn launcher() -> Option<(String, Vec<String>)> {
-        if on_path("gpu-screen-recorder") { Some(("gpu-screen-recorder".into(), vec![])) }
+        // proton's on_path asks the PC inside a Flatpak, where this program's own PATH says nothing
+        if let Some(p) = crate::proton::on_path("gpu-screen-recorder") { Some((p.to_string_lossy().into(), vec![])) }
         else if flatpak_has() { Some(("flatpak".into(), vec!["run".into(), FLATPAK.into()])) }
         else { None }
     }
@@ -102,10 +100,17 @@ mod linux {
         // in the Flatpak the recorder runs on the host: --watch-bus ends it there when Obsydyn is gone
         let mut c = if obsydyn_core::host::in_flatpak() {
             let mut c = std::process::Command::new("flatpak-spawn");
-            c.args(["--host", "--watch-bus", &prog]);
+            c.args(["--host", "--watch-bus"]);
+            for (k, v) in obsydyn_core::host::screen_env() { c.arg(format!("--env={k}={v}")); }
+            c.arg(&prog);
             c
         } else { obsydyn_core::host::command(&prog) };
-        let child = c.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        let mut child = c.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        // a recorder that cannot capture ends at once: then nothing may say it is recording
+        for _ in 0..15 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if child.try_wait().ok().flatten().is_some() { return Err("The recorder stopped right away. It could not capture this screen.".into()) }
+        }
         *CHILD.lock().map_err(|e| e.to_string())? = Some(child);
         Ok(())
     }

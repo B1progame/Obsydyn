@@ -86,12 +86,18 @@ pub struct BtStatus {
     pub known: bool,
     /// Obsydyn itself put it into full mode
     pub ours: bool,
+    /// Linux: a controller is there, but may not be opened
+    pub locked: bool,
 }
 
 #[tauri::command(async)]
 pub fn pad_bt_status() -> BtStatus {
     let s = SEEN.lock().map(|s| (s.bt, s.enhanced, !s.addr.is_empty())).unwrap_or_default();
-    BtStatus { bt: s.0, enhanced: s.0 && s.1, full: FULL_BT.load(Ordering::Relaxed), known: s.2, ours: OURS.load(Ordering::Relaxed) }
+    #[cfg(target_os = "linux")]
+    let locked = crate::linuxpad::locked();
+    #[cfg(not(target_os = "linux"))]
+    let locked = false;
+    BtStatus { locked, bt: s.0, enhanced: s.0 && s.1, full: FULL_BT.load(Ordering::Relaxed), known: s.2, ours: OURS.load(Ordering::Relaxed) }
 }
 
 /// A game starts or ends (any way it started, also one Obsydyn only noticed).
