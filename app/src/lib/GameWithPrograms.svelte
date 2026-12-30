@@ -88,6 +88,8 @@
       <Row label={tr('Remove from this game')} desc={tr('The program itself stays on this PC.')} kind="button" danger value="Remove" onclick={() => remove(i)} />
     {/if}
   {/each}
+  <!-- RLBot needs the game started by itself; beside a normal start its bots never join -->
+  {#if info.bakkes && info.items.some(e => e.on && /rlbot/i.test(e.name))}<div class="lead">{tr('RLBot is not BakkesMod: it starts Rocket League itself, in its own mode. Turn it off here, add it to Obsydyn as its own app and start a match from there.')}</div>{/if}
   <Row label={tr('Add a program')} desc={tr('For example a helper or mod tool. Only what you add here is started.')} kind="button" value="Choose" onclick={add} />
 {/if}
 

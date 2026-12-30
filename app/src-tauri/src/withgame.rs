@@ -1,5 +1,5 @@
 //! "Programs with this game": programs the person added by hand start before or after a game and close
-//! with it (BakkesMod, RLBot, ...). Saved as `withgame:<game>`; only this file writes that key, so no
+//! with it (BakkesMod, a trainer, ...). Saved as `withgame:<game>`; only this file writes that key, so no
 //! shared profile, chat message or page setting can put an entry there.
 //!
 //! - Paths and arguments are passed as they are, never through a shell. Nothing is started as admin.

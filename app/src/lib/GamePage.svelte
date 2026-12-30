@@ -224,7 +224,7 @@
       <GameWithPrograms {g} />
       <div class="sub">Collections</div>
       {#each Object.keys(cols) as c}<Row label={c} kind="toggle" on={cols[c].includes(g.id)} onchange={() => toggleIn(c, g.id)} />{/each}
-      <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Create" onclick={() => (newCol = true)} />
+      <Row label="New collection" desc="For example Co-op, Racing, With the kids" kind="button" value="Add" onclick={() => (newCol = true)} />
       <Row label="Favorite" desc="Favorites get a shelf of their own at the top of the library, and a filter." kind="toggle" on={isFav(g.id)} onchange={() => toggleFav(g.id)} />
       <Row label="Completed" desc="You finished it. It counts toward your completed games under Home, Your play." kind="toggle" on={pv('done:' + g.id) === 'true'} onchange={v => setP('done:' + g.id, v ? 'true' : 'false')} />
       <div class="sub">Profiles</div>

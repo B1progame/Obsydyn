@@ -6251,5 +6251,6 @@
   "Copy the value for Heroic": "Skopiuj wartość dla Heroic",
   "Heroic has to start this program: in the game's settings under Advanced, add the variable PROTON_REMOTE_DEBUG_CMD and paste this value. It then starts together with the game, and the two settings above do not apply.": "Ten program musi uruchomić Heroic: w ustawieniach gry, w sekcji Zaawansowane, dodaj zmienną PROTON_REMOTE_DEBUG_CMD i wklej tę wartość. Uruchomi się wtedy razem z grą, a dwa ustawienia powyżej nie obowiązują.",
   "Copied. In Heroic: the game's settings, Advanced, environment variables.": "Skopiowano. W Heroic: ustawienia gry, Zaawansowane, zmienne środowiskowe.",
-  "This is not Rocket League.": "To nie jest Rocket League."
+  "This is not Rocket League.": "To nie jest Rocket League.",
+  "RLBot is not BakkesMod: it starts Rocket League itself, in its own mode. Turn it off here, add it to Obsydyn as its own app and start a match from there.": "RLBot to nie BakkesMod: sam uruchamia Rocket League, we własnym trybie. Wyłącz go tutaj, dodaj do Obsydyn jako osobną aplikację i stamtąd rozpocznij mecz."
 }
