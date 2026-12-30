@@ -1,0 +1,83 @@
+# Starts a small Windows program through the released Flatpak, the way a person does on Bazzite: Obsydyn in its
+# sandbox, umu-launcher on the host. Nothing is published. Started by hand.
+name: Exe try
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release whose Flatpak is used', required: true }
+permissions:
+  contents: read
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # seen: the host's session knows the screen (a desktop). hidden: it does not (some game sessions)
+        display: [seen, hidden]
+        umu: [host, own]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q && sudo apt-get install -yq flatpak xvfb dbus-x11 imagemagick x11-utils sqlite3 gcc-mingw-w64-x86-64 openbox >/dev/null
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          v="${{ inputs.tag }}"; v="${v#v}"
+          curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
+          flatpak install --user -y --noninteractive o.flatpak >/dev/null
+          curl -fsSL -o umu.tar https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar
+          mkdir -p u && tar -xf umu.tar -C u && f=$(find u -name umu-run -type f | head -1)
+          if [ "${{ matrix.umu }}" = host ]; then sudo install -m755 "$f" /usr/local/bin/umu-run; else install -Dm755 "$f" ~/.local/share/obsydyn/tools/umu/umu-run; fi
+      - name: A game that is only an exe
+        run: |
+          d="$HOME/Games/Little Game"; mkdir -p "$d"
+          cat > g.c <<'C'
+          #include <windows.h>
+          #include <stdio.h>
+          int WINAPI WinMain(HINSTANCE h, HINSTANCE p, LPSTR c, int s) {
+            FILE *f = fopen("started.txt", "w"); fprintf(f, "yes"); fclose(f);
+            HWND w = CreateWindowA("STATIC", "Little Game is running", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 600, 400, 0, 0, h, 0);
+            f = fopen("window.txt", "w"); fprintf(f, "%d", w != 0); fclose(f);
+            MSG m; DWORD t = GetTickCount();
+            while (GetTickCount() - t < 60000) { while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) DispatchMessageA(&m); Sleep(20); }
+            return 0;
+          }
+          C
+          x86_64-w64-mingw32-gcc -mwindows -o "$d/LittleGame.exe" g.c
+      - name: Start it through Obsydyn
+        run: |
+          cat > go.sh <<'S'
+          # the services the session bus starts (the Flatpak helper too) get exactly this environment
+          if [ "$SEEN" = hidden ]; then S="env -u DISPLAY"; else S=""; fi
+          openbox & sleep 1
+          D="$HOME/.var/app/dev.obsydyn.app/data/dev.obsydyn.app"
+          flatpak run dev.obsydyn.app > app1.log 2>&1 & sleep 25; flatpak kill dev.obsydyn.app; sleep 2
+          db=$(find ~/.var/app/dev.obsydyn.app ~/.local/share -name obsydyn.db | head -1); echo "db $db"
+          exe="$HOME/Games/Little Game/LittleGame.exe"; T=$(printf 'a%.0s' $(seq 48))
+          put() { sqlite3 "$db" "INSERT OR REPLACE INTO settings (profile,key,value) VALUES ($1,'$2','$3')"; }
+          sqlite3 "$db" "INSERT INTO profiles (id,name,kind) VALUES (1,'Player','{\"kind\":\"full\"}')"
+          G=$GLOBAL_ID
+          for k in onboarded guide_done tour_done auto_login recorder_asked; do put $G $k true; done
+          put $G last_profile 1; put $G startup_anim off; put $G telemetry off; put $G lang en; put $G local_api local; put $G local_api_token $T
+          put $G custom_games "[{\"key\":\"little\",\"title\":\"Little Game\",\"exe\":\"$exe\"}]"
+          flatpak run dev.obsydyn.app > app2.log 2>&1 & sleep 25
+          curl -s -H "x-obsydyn-token: $T" http://127.0.0.1:47800/games || true; ss -ltnp | grep -i 127.0.0.1 || true
+          P=$(ss -ltn | grep -oE '127.0.0.1:[0-9]+' | cut -d: -f2 | head -5); for p in $P; do curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:$p/start/native%3Acustom%3Alittle"; echo " port $p"; done
+          for i in $(seq 1 60); do [ -f "$HOME/Games/Little Game/window.txt" ] && break; sleep 5; [ $i = 3 ] && import -window root shot-early.png; done
+          echo "waited $((i*5)) s"; cat "$HOME/Games/Little Game/"*.txt; echo; sleep 6; import -window root shot.png
+          ps -eo args | grep -iE "umu|proton|LittleGame|wine" | grep -v grep | cut -c1-200 | head
+          sqlite3 "$db" "SELECT key, value FROM settings WHERE key LIKE 'startlog%'"; tail -30 app2.log
+          echo "== the same by hand"; rm -f "$HOME/Games/Little Game/"*.txt
+          U=$(command -v umu-run || echo ~/.local/share/obsydyn/tools/umu/umu-run)
+          timeout 100 flatpak run --command=flatpak-spawn dev.obsydyn.app --host "--directory=$HOME/Games/Little Game" "--env=WINEPREFIX=$HOME/pfx" --env=GAMEID=umu-default "$U" "$exe" 2>&1 | tail -40
+          cat "$HOME/Games/Little Game/"*.txt; echo; flatpak run --command=flatpak-spawn dev.obsydyn.app --host env | grep -E "DISPLAY|XAUTH|XDG_RUNTIME|^PATH" 
+          flatpak kill dev.obsydyn.app || true
+          S
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2
+          export SEEN=${{ matrix.display }} GLOBAL_ID=0
+          if [ $SEEN = hidden ]; then dbus-run-session -- sh -c 'export DISPLAY=:9; bash go.sh'; else export DISPLAY=:9; dbus-run-session -- bash go.sh; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'exe-${{ matrix.display }}-${{ matrix.umu }}', path: "shot*.png\napp*.log", retention-days: 3 }
