@@ -135,8 +135,11 @@
     toast(tr('Profile removed'))
   }
   let from = $state(-1) // the card a PIN pad or a profile's page was opened from: back leads there
-  function back() { if (picking !== null) { from = picking === 'new' ? -1 : picking; picking = null } else if (mode !== 'pick') { from = target; mode = 'pick' } else if (app.profiles.length && !app.mustPick && !app.pinPending) closeOv('who') }
+  function back() { if (mode === 'setpin' && (forPin || afterPin === 'add')) return leavePin(false); if (picking !== null) { from = picking === 'new' ? -1 : picking; picking = null } else if (mode !== 'pick') { from = target; mode = 'pick' } else if (app.profiles.length && !app.mustPick && !app.pinPending) closeOv('who') }
   let afterPin = $state<'menu' | 'add'>('menu')
+  // opened only to choose a PIN: done or cancelled leads straight back to where that was asked
+  const forPin = app.setPinFor !== null
+  function leavePin(done: boolean) { if (forPin) closeOv('who'); else mode = afterPin === 'add' ? 'add' : done ? 'pick' : 'menu'; afterPin = 'menu' }
   $effect(() => { const id = app.setPinFor; if (id === null) return; app.setPinFor = null; const i = app.profiles.findIndex(p => p.id === id); if (i < 0) return; afterPin = untrack(() => mode) === 'add' ? 'add' : 'menu'; target = i; mode = 'setpin'; loadAsk(i) })
   $effect(() => { const id = app.removeAsk; if (id === null) return; app.removeAsk = null; const i = app.profiles.findIndex(p => p.id === id); if (i >= 0) askRemove(i) })
   $effect(() => { backHandlers.who = back; return () => { delete backHandlers.who; sw.focus = -1 } })
@@ -173,7 +176,7 @@
       <button class="lg-pill" data-f onclick={() => { name = ''; kidNew = false; mode = 'pick' }}>Cancel</button>
     </div>
     {#if kidNew && !guest && adults().filter(p => p.id !== null).length > 1}
-      <ParentPick chosen={kidParents} onpick={(ids) => (kidParents = ids)} />
+      <ParentPick center chosen={kidParents} onpick={(ids) => (kidParents = ids)} />
     {/if}
     <Keys bind:value={name} onenter={create} max={16} />
     <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : kidNew ? 'Every parent you choose can decide for this child. You can change this later in Settings, Profiles.' : 'Profiles keep their own saves, look, favourites and play time. Every adult has their own PIN and private data.'}</div>
@@ -193,7 +196,7 @@
       <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={setNew} oncancel={() => (unlocking = null)} />
     {/if}
   {:else if mode === 'setpin'}
-    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; const r = await api.pinSet(p.id!, code); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = 'set'; toast('PIN set'); mode = afterPin === 'add' ? 'add' : 'pick'; afterPin = 'menu' }} oncancel={() => { mode = afterPin; afterPin = 'menu' }} />
+    <Pin title="Choose a PIN for {app.profiles[target].name}" onsubmit={async (code: string) => { const p = app.profiles[target]; const r = await api.pinSet(p.id!, code); if (!r.ok) { toast(lockText(r) || 'Wrong PIN'); return } p.pin = 'set'; toast('PIN set'); leavePin(true) }} oncancel={() => leavePin(false)} />
   {:else if mode === 'menu'}
     <div class="lg-title title">{app.profiles[target].name}</div>
     <div class="menu">

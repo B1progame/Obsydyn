@@ -1418,6 +1418,8 @@ export const api = {
   snReset: (id: string, what: 'lang' | 'name') => core<void>('sn_reset', { id, what }),
   playersAdopt: (game: string, profile: number) => core<void>('players_adopt', { game, profile }),
   playersLater: (game: string) => core<void>('players_later', { game }),
+  /** Saves that could not be synced with the person's cloud folder (said once a session by the app). */
+  onCloudNote: async (cb: (n: { kind: 'folder' | 'incomplete' | 'failed' | 'conflict'; name: string }) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<{ kind: 'folder' | 'incomplete' | 'failed' | 'conflict'; name: string }>('cloud-note', e => cb(e.payload)) },
   /** The app gave unclaimed saves to the player signed in, on the way into a game. */
   onSavesClaimed: async (cb: (name: string) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('saves-claimed', e => cb(e.payload)) },
   playersRestore: (game: string, profile: number, backup: string) => core<void>('players_restore', { game, profile, backup }),

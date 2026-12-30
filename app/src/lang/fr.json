@@ -6220,5 +6220,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "Le pare-feu de ce PC bloque probablement l’app Maison. Si votre téléphone ne trouve pas Obsydyn ou ne peut pas l’ajouter, exécutez ceci dans un terminal :",
  "Choose one or more parents. You can change them later.": "Choisissez un ou plusieurs parents. Vous pourrez changer cela plus tard.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Choisissez autant de parents que vous voulez. Chacun décide avec son propre PIN. Sans parent, l'administrateur du PC gère cet enfant.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Chaque parent choisi peut décider pour cet enfant. Vous pourrez changer cela plus tard dans Réglages, Profils."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Chaque parent choisi peut décider pour cet enfant. Vous pourrez changer cela plus tard dans Réglages, Profils.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "Le dossier cloud est inaccessible, les sauvegardes ne sont donc pas synchronisées. Les sauvegardes de ce PC n'ont pas été modifiées.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0} : la copie dans le cloud n'est pas encore complète. Les sauvegardes de ce PC n'ont pas été modifiées.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0} : les sauvegardes n'ont pas été synchronisées avec votre dossier cloud. Les sauvegardes de ce PC n'ont pas été modifiées.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0} : ce PC et votre dossier cloud contiennent des sauvegardes différentes. Choisissez lesquelles garder sur la page du jeu.",
+  "It closed a few seconds after starting.": "Il s'est fermé quelques secondes après le démarrage."
 }

@@ -1,7 +1,7 @@
 // Start and boot: starting a game when the PC starts, coming back after sleep, the card when a game
 // ends, handheld layout and touch, and the Quick Resume actions.
 import { api } from './api'
-import { tf } from './lang.svelte'
+import { raw, tf } from './lang.svelte'
 import { app, gbool, gs, setG, openOv, closeOv, hasOv, byId, playGame, toast, pollNow, rescan, loadPlay } from './state.svelte'
 import { appeared } from './drives'
 import { goHome, focusEl, focusFirst, move } from './nav'
@@ -181,6 +181,7 @@ let started = false
 export function initStart(scale: () => number) {
   if (started) return
   started = true
+  api.onCloudNote(n => toast(tf({ folder: 'The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.', incomplete: '{0}: the cloud copy is not complete yet. The saves on this PC were not changed.', failed: '{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.', conflict: "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page." }[n.kind], raw(n.name)), 12000))
   api.onStartEvent(w => { if (w === 'resume') onResume(); else if (w === 'boot' && app.ready) maybeBootGame().catch(() => {}) })
   lookForDrives()
   setInterval(lookForDrives, 30000)

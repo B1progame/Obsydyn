@@ -72,6 +72,13 @@ fn heal(p: &Path) {
     }
 }
 
+/// A replace cut off between its two renames leaves no folder at all: the old one comes back before anything
+/// (the game too) makes a fresh one in its place.
+pub fn bring_back(p: &Path) {
+    let old = sibling(p, ".obsydyn-old");
+    if !p.exists() && old.is_dir() { let _ = fs::rename(&old, p); }
+}
+
 /// Replaces `to` with a copy of `from` (`None`: an empty folder). The copy is made beside it and
 /// checked first, then the folders are switched by renaming, so a failure or crash at any moment
 /// leaves either the old folder or the complete new one (never half of each).
@@ -480,6 +487,16 @@ impl SaveSwap {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cut_off_replace_gives_the_old_folder_back() {
+        let t = tempfile::tempdir().unwrap();
+        let live = t.path().join("save");
+        fs::create_dir_all(sibling(&live, ".obsydyn-old")).unwrap();
+        fs::write(sibling(&live, ".obsydyn-old").join("a"), "1").unwrap();
+        bring_back(&live);
+        assert_eq!(fs::read_to_string(live.join("a")).unwrap(), "1");
+    }
+
     use super::*;
     use crate::model::Source;
     use tempfile::tempdir;

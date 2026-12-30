@@ -6221,5 +6221,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "O firewall deste PC provavelmente bloqueia o app Casa. Se o telefone não encontrar ou não conseguir adicionar o Obsydyn, execute isto em um terminal:",
  "Choose one or more parents. You can change them later.": "Escolha um ou mais responsáveis. Você pode mudar isso depois.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Escolha quantos responsáveis quiser. Cada um decide com o próprio PIN. Sem um responsável, o administrador do PC gerencia esta criança.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada responsável escolhido pode decidir por esta criança. Você pode mudar isso depois em Configurações, Perfis."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada responsável escolhido pode decidir por esta criança. Você pode mudar isso depois em Configurações, Perfis.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "Não é possível acessar a pasta na nuvem, por isso os saves não são sincronizados. Os saves deste PC não foram alterados.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: a cópia na nuvem ainda não está completa. Os saves deste PC não foram alterados.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: os saves não foram sincronizados com sua pasta na nuvem. Os saves deste PC não foram alterados.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: este PC e sua pasta na nuvem têm saves diferentes. Escolha quais manter na página do jogo.",
+  "It closed a few seconds after starting.": "Ele fechou poucos segundos após iniciar."
 }

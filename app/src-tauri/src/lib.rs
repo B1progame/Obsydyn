@@ -1685,9 +1685,10 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     }
     // game language: the database's method for this game (Steam games are never touched); never fatal
     // this player's own saves are put in place first (backup, checked copy); a failure never stops the game, it only means the saves stay as they are
-    // a dated backup of the saves, and the newer cloud copy when the person's own cloud folder has one; never fatal
-    savex::on_launch(&a, &game, profile);
     if let Err(e) = spielerspiel::before_start(&a, &game, profile) { eprintln!("own saves for {game} not put in place: {e}") }
+    // a dated backup of the saves, and the newer cloud copy when the person's own cloud folder has one; never fatal.
+    // Only now: before the swap the folder may still hold another player's saves
+    savex::on_launch(&a, &game, profile);
     // what an earlier start left changed (a crash, Steam open) goes back before this player's values go in
     zurueck::restore(&a, &game);
     gamelang::on_launch(&a, &game, profile, &mut spec);

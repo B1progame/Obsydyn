@@ -16,7 +16,7 @@
   let info = $state<StartInfo | null>(null)
   $effect(() => { const id = app.crash?.id; info = null; if (kind === 'crash' && id) api.startLog(id).then(v => { if (app.crash?.id === id) info = v }).catch(() => {}) })
   const STORES = ['epic', 'steam', 'gog', 'xbox', 'ea', 'ubisoft']
-  const reason = $derived(info?.why ? tr(info.why) : app.crash?.notStarted ? (STORES.includes((app.crash.store ?? '').toLowerCase()) && !info?.run ? tf('{0} was asked to start it; check the {1}.', storeWord(app.crash.store), launcherWord(app.crash.store)) : tr('Proton or Wine ended before the game opened. The last lines are under Details.')) : tr('It closed a few seconds after starting. Your saves are safe; the backup from before this start is kept.'))
+  const reason = $derived(info?.why ? tr(info.why) : app.crash?.notStarted ? (STORES.includes((app.crash.store ?? '').toLowerCase()) && !info?.run ? tf('{0} was asked to start it; check the {1}.', storeWord(app.crash.store), launcherWord(app.crash.store)) : tr('Proton or Wine ended before the game opened. The last lines are under Details.')) : tr('It closed a few seconds after starting.'))
   const code = 'KR7-4PQ2'
   const svc = $derived(app.signin || 'Epic Games')
   $effect(() => { backHandlers[kind] = () => closeOv(kind); return () => { delete backHandlers[kind] } })

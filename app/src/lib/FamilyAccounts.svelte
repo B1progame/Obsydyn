@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
   import ParentPick from './ParentPick.svelte'
+  import PinHint from './PinHint.svelte'
   import Keys from './Keys.svelte'
   import { app, addProfile, toast, pid } from './state.svelte'
   import { api } from './api'
@@ -25,7 +26,8 @@
   const myRole = $derived(roleOf(me))
 
   onMount(() => { loadAccounts() })
-  function go(m: typeof mode) { mode = m; setTimeout(() => focusFirst('[data-default]'), 60) }
+  // scoped: the category in the Settings sidebar is a data-default too and would take the focus
+  function go(m: typeof mode) { mode = m; setTimeout(() => focusFirst(m === 'list' ? '.accsub [data-f]' : '.accsub [data-default]'), 60) }
 
   const parentNames = (id: number) => {
     const p = parentsOf(id)
@@ -82,6 +84,7 @@
   const isAdultMe = () => myRole === 'adult'
 </script>
 
+<div class="accsub" style="display:contents">
 {#if mode === 'list'}
   <div class="sub">Accounts</div>
   <div class="role">{myRole === 'child' ? tr('Child') : myRole === 'guest' ? tr('Guest') : iAmAdmin ? tr('Adult, PC admin') : tr('Adult')} <span>{myRole === 'child' ? tr('A parent manages this profile.') : tr('Adults have their own PIN, library, trophies, Wrapped and settings. No other adult can see them.')}</span></div>
@@ -101,6 +104,7 @@
       <Row who={{ id: p.id, name: p.name }} label={raw(p.name)} desc={tr('Child') + ' · ' + parentNames(p.id!)} value={tr('Child')} />
     {/if}
   {/each}
+  <PinHint ids={children().flatMap(c => parentsOf(c.id!))} />
   {#if myRole === 'adult'}
     <Row label="Add an adult" desc="Another adult with their own PIN, library, trophies and Wrapped." kind="button" value={tr('Add')} onclick={() => openAdd('adult')} />
     <Row label="Add a child" desc="Choose one or more parents. You can change them later." kind="button" value={tr('Add')} onclick={() => openAdd('child')} />
@@ -127,6 +131,7 @@
     <button class="lg-pill lg-float" data-f onclick={() => go('list')}>{tr('Cancel')}</button>
   </div>
 {/if}
+</div>
 
 <style>
   .role { margin: 0 6px 14px; font-weight: 650; color: var(--lg-text, #fff); }

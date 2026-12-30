@@ -6220,5 +6220,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "El cortafuegos de este PC probablemente bloquea la app Casa. Si tu teléfono no encuentra o no puede añadir Obsydyn, ejecuta esto en un terminal:",
  "Choose one or more parents. You can change them later.": "Elige uno o varios padres. Puedes cambiarlo más tarde.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Elige tantos padres como quieras. Cada uno decide con su propio PIN. Sin padres, el administrador del PC gestiona a este niño.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada padre elegido puede decidir por este niño. Puedes cambiarlo más tarde en Ajustes, Perfiles."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada padre elegido puede decidir por este niño. Puedes cambiarlo más tarde en Ajustes, Perfiles.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "No se puede acceder a la carpeta en la nube, así que las partidas no se sincronizan. Las partidas de este PC no se han cambiado.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: la copia en la nube aún no está completa. Las partidas de este PC no se han cambiado.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: las partidas no se han sincronizado con tu carpeta en la nube. Las partidas de este PC no se han cambiado.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: este PC y tu carpeta en la nube tienen partidas distintas. Elige cuáles conservar en la página del juego.",
+  "It closed a few seconds after starting.": "Se cerró unos segundos después de empezar."
 }

@@ -2250,7 +2250,7 @@
  "60 minutes": "60 Minuten",
  "{0} minutes added": "{0} Minuten hinzugefügt",
  "Add time for today": "Zeit für heute hinzufügen",
- "{0} has no PIN, so anyone can answer as this parent.": "{0} hat keine PIN, also kann jeder als dieses Elternteil antworten.",
+ "{0} has no PIN, so anyone can answer as this parent.": "{0} hat keine PIN, also kann jeder für diesen Elternteil antworten.",
  "Set a PIN": "PIN festlegen",
  "Extra time counts only for today.": "Zusatzzeit zählt nur für heute.",
  "Extra time counts only for today. The parent PIN was accepted.": "Zusatzzeit zählt nur für heute. Die Eltern-PIN wurde akzeptiert.",
@@ -6220,5 +6220,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "Die Firewall dieses PCs blockiert die Home-App wahrscheinlich. Wenn dein Telefon Obsydyn nicht findet oder nicht hinzufügen kann, führe dies in einem Terminal aus:",
  "Choose one or more parents. You can change them later.": "Wähle ein oder mehrere Elternteile. Du kannst das später ändern.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Wähle so viele Elternteile, wie du möchtest. Jedes entscheidet mit der eigenen PIN. Ohne Elternteil verwaltet der PC-Admin dieses Kind.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Jedes gewählte Elternteil kann für dieses Kind entscheiden. Ändern kannst du das später in Einstellungen, Profile."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Jedes gewählte Elternteil kann für dieses Kind entscheiden. Ändern kannst du das später in Einstellungen, Profile.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "Der Cloud-Ordner ist nicht erreichbar, daher werden Spielstände nicht abgeglichen. Die Spielstände auf diesem PC wurden nicht verändert.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: Die Kopie in der Cloud ist noch nicht vollständig. Die Spielstände auf diesem PC wurden nicht verändert.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: Die Spielstände wurden nicht mit deinem Cloud-Ordner abgeglichen. Die Spielstände auf diesem PC wurden nicht verändert.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: Dieser PC und dein Cloud-Ordner haben unterschiedliche Spielstände. Wähle auf der Seite des Spiels, welche bleiben.",
+  "It closed a few seconds after starting.": "Es hat sich wenige Sekunden nach dem Start beendet."
 }

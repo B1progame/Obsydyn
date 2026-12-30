@@ -6221,5 +6221,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "De firewall van deze pc blokkeert de Woning-app waarschijnlijk. Als je telefoon Obsydyn niet kan vinden of toevoegen, voer dit dan uit in een terminal:",
  "Choose one or more parents. You can change them later.": "Kies een of meer ouders. Je kunt dit later wijzigen.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Kies zoveel ouders als je wilt. Ieder beslist met een eigen pincode. Zonder ouder beheert de pc-beheerder dit kind.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Elke gekozen ouder kan voor dit kind beslissen. Je kunt dit later wijzigen in Instellingen, Profielen."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Elke gekozen ouder kan voor dit kind beslissen. Je kunt dit later wijzigen in Instellingen, Profielen.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "De cloudmap is niet bereikbaar, dus saves worden niet gesynchroniseerd. De saves op deze pc zijn niet veranderd.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: de kopie in de cloud is nog niet compleet. De saves op deze pc zijn niet veranderd.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: de saves zijn niet met je cloudmap gesynchroniseerd. De saves op deze pc zijn niet veranderd.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: deze pc en je cloudmap hebben verschillende saves. Kies op de pagina van de game welke je houdt.",
+  "It closed a few seconds after starting.": "Hij sloot een paar seconden na het starten."
 }

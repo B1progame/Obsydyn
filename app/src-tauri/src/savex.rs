@@ -10,14 +10,36 @@
 //! - Only games `spielerspiel::verdict` calls fine (single player, no anti-cheat, no crack files).
 use crate::{err, spielerspiel, App, Shared};
 use obsydyn_core::cloudsync::{self as cs, Plan};
-use obsydyn_core::saves::{folder_stats, replace_folder, SaveSwap};
-use obsydyn_core::{GameId, ProfileId};
+use obsydyn_core::saves::{folder_stats, replace_folder, Owner, SaveSwap};
+use obsydyn_core::{GameId, ProfileId, ProfileKind};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+/// One copy at a time: two would share the same half-written folder.
+static BUSY: Mutex<()> = Mutex::new(());
+/// What was already said this session, so the same reason is not repeated on every start.
+static TOLD: Mutex<std::collections::BTreeSet<(String, &str)>> = Mutex::new(std::collections::BTreeSet::new());
+
+#[derive(Clone, Serialize)]
+struct Note { kind: &'static str, name: String }
+
+fn first_time(game: &str, kind: &'static str) -> bool {
+    TOLD.lock().map(|mut t| t.insert((game.to_string(), kind))).unwrap_or(false)
+}
+
+/// One calm message on screen. `kind`: folder | incomplete | failed | conflict.
+fn tell(a: &App, game: &str, kind: &'static str) {
+    use tauri::Emitter;
+    let Some(h) = APP.get() else { return };
+    // a missing folder is one reason, whatever game met it first
+    if !first_time(if kind == "folder" { "" } else { game }, kind) { return }
+    let name = a.store.get_game(&GameId(game.to_string())).ok().flatten().map(|g| g.title).unwrap_or_else(|| game.to_string());
+    let _ = h.emit("cloud-note", Note { kind, name });
+}
 /// A folder bigger than this is not backed up by itself before a start (it would delay the game).
 const AUTO_MAX: u64 = 400 * 1024 * 1024;
 
@@ -47,7 +69,9 @@ struct Ctx { game: String, folder: PathBuf, root: PathBuf, keep: usize, sync: Op
 fn ctx(a: &App, game: &str) -> Option<Ctx> {
     let g = a.store.get_game(&GameId(game.to_string())).ok().flatten()?;
     let verdict = spielerspiel::verdict(&g).kind;
-    let folder = spielerspiel::folder_for(a, &g).and_then(|f| spielerspiel::safe_folder(&f).ok())?;
+    let folder = spielerspiel::folder_for(a, &g)?;
+    obsydyn_core::saves::bring_back(&folder);
+    let folder = spielerspiel::safe_folder(&folder).ok()?;
     let sync = Some(setting(a, "cloud_dir")).filter(|s| !s.trim().is_empty()).map(PathBuf::from).filter(|p| p.is_dir());
     Some(Ctx { game: game.to_string(), folder, root: root()?, keep: keep_of(a), sync, cloud_on: setting(a, &format!("cloudgame:{game}")) == "on", last: setting(a, &format!("cloudlast:{game}")), verdict })
 }
@@ -65,6 +89,7 @@ impl Done { fn name(self) -> &'static str { match self { Done::Same => "same", D
 /// Returns what happened and the fingerprint both sides hold now.
 fn sync_core(c: &Ctx, profile: i64, choice: Option<&str>) -> Result<(Done, String), String> {
     let sync = c.sync.as_ref().ok_or("Choose a cloud folder first")?;
+    let _one = BUSY.lock().unwrap_or_else(|e| e.into_inner());
     let local = cs::fingerprint(&c.folder);
     let cloud = cs::read_manifest(sync, &c.game);
     let mut plan = cs::plan(&local, cloud.as_ref(), Some(c.last.as_str()).filter(|l| !l.is_empty()));
@@ -81,7 +106,8 @@ fn sync_core(c: &Ctx, profile: i64, choice: Option<&str>) -> Result<(Done, Strin
             // replacing a different cloud copy by hand: the old one stays as `previous`
             if cloud.as_ref().map_or(false, |m| m.hash != local.hash) {
                 let src = cs::game_dir(sync, &c.game).join("saves");
-                if src.is_dir() { let _ = replace_folder(&src, &cs::game_dir(sync, &c.game).join("previous")); }
+                // without that copy the old one is not replaced
+                if src.is_dir() { replace_folder(&src, &cs::game_dir(sync, &c.game).join("previous")).map_err(err)?; }
             }
             let m = cs::upload(sync, &c.game, &c.folder, &device()).map_err(err)?;
             Ok((Done::Uploaded, m.hash))
@@ -95,7 +121,51 @@ fn sync_core(c: &Ctx, profile: i64, choice: Option<&str>) -> Result<(Done, Strin
     }
 }
 
-/// Before a start: a backup of the saves (when on), and the newer cloud copy when there is one.
+/// Whose saves are in the folder right now (None: nobody manages them). Err: a switch was cut off.
+fn holder(a: &App, c: &Ctx) -> Result<Option<i64>, ()> {
+    if !spielerspiel::enabled(a, &c.game) { return Ok(None) }
+    match swap(c).owner(&GameId(c.game.clone())) { Owner::Player(p) => Ok(Some(p)), Owner::Nobody => Ok(None), Owner::Moving(..) => Err(()) }
+}
+
+/// The cloud folder holds one copy per game, so it follows one player's saves. Guests never reach it.
+fn may_sync(holder: Option<i64>, cloud_of: Option<i64>, players: &[i64]) -> bool {
+    holder.is_none_or(|h| players.contains(&h) && cloud_of.filter(|c| players.contains(c)).is_none_or(|c| c == h))
+}
+
+fn players(a: &App) -> Vec<i64> {
+    a.store.list_profiles().unwrap_or_default().into_iter().filter(|p| !matches!(p.kind, ProfileKind::Guest { .. })).filter_map(|p| p.id.map(|i| i.0)).collect()
+}
+
+fn record(a: &App, game: &str, d: Done, hash: &str) {
+    if !hash.is_empty() { put(a, &format!("cloudlast:{game}"), hash) }
+    put(a, &format!("cloudconf:{game}"), if d == Done::Conflict { "1" } else { "" });
+}
+
+/// The sync nobody asked for by hand: before a start, after the end, and from the timer.
+fn sync_quietly(a: &App, c: &Ctx, profile: i64) {
+    if c.verdict != "ok" || !c.cloud_on { return }
+    if c.sync.is_none() {
+        if !setting(a, "cloud_dir").trim().is_empty() { tell(a, &c.game, "folder") }
+        return;
+    }
+    let Ok(h) = holder(a, c) else { return };
+    let key = format!("cloudowner:{}", c.game);
+    let (real, cloud_of) = (players(a), setting(a, &key).parse::<i64>().ok());
+    if !may_sync(h, cloud_of, &real) { return }
+    match sync_core(c, h.unwrap_or(profile), None) {
+        Ok((d, hash)) => {
+            record(a, &c.game, d, &hash);
+            if let Some(h) = h { if d != Done::Nothing { put(a, &key, &h.to_string()) } }
+            if d == Done::Conflict { tell(a, &c.game, "conflict") }
+        }
+        Err(e) => {
+            eprintln!("cloud saves of {} not synced: {e}", c.game);
+            tell(a, &c.game, if e.contains("not complete yet") { "incomplete" } else { "failed" });
+        }
+    }
+}
+
+/// Before a start, once this player's saves are in place: a backup (when on), and the newer cloud copy when there is one.
 pub fn on_launch(a: &App, game: &str, profile: i64) {
     let Some(c) = ctx(a, game) else { return };
     if c.verdict != "ok" { return }
@@ -103,32 +173,33 @@ pub fn on_launch(a: &App, game: &str, profile: i64) {
         let (files, bytes) = folder_stats(&c.folder);
         let sw = swap(&c);
         let id = GameId(game.to_string());
-        let newest_backup = sw.backups(&id, &ProfileId(profile)).last().and_then(|b| SaveSwap::backup_time_ms(b)).unwrap_or(0);
+        // filed under whoever's saves these are
+        let whose = ProfileId(holder(a, &c).ok().flatten().unwrap_or(profile));
+        let newest_backup = sw.backups(&id, &whose).last().and_then(|b| SaveSwap::backup_time_ms(b)).unwrap_or(0);
         if files > 0 && bytes <= AUTO_MAX && newest_ms(&c.folder) > newest_backup {
-            if let Err(e) = sw.backup_now(&id, &ProfileId(profile), &c.folder) { eprintln!("backup of {game} saves not made: {e}") }
+            if let Err(e) = sw.backup_now(&id, &whose, &c.folder) { eprintln!("backup of {game} saves not made: {e}") }
         }
     }
-    if c.cloud_on && c.sync.is_some() {
-        match sync_core(&c, profile, None) {
-            Ok((d, hash)) => { if !hash.is_empty() { put(a, &format!("cloudlast:{game}"), &hash) } put(a, &format!("cloudconf:{game}"), if d == Done::Conflict { "1" } else { "" }) }
-            Err(e) => eprintln!("cloud saves of {game} not synced: {e}"),
-        }
-    }
+    sync_quietly(a, &c, profile);
 }
 
 /// After the game ended: this PC's newer saves go to the cloud folder.
 pub fn on_end(a: &App, game: &str, profile: i64) {
     let Some(c) = ctx(a, game) else { return };
-    if c.verdict != "ok" || !c.cloud_on || c.sync.is_none() { return }
-    match sync_core(&c, profile, None) {
-        Ok((d, hash)) => { if !hash.is_empty() { put(a, &format!("cloudlast:{game}"), &hash) } put(a, &format!("cloudconf:{game}"), if d == Done::Conflict { "1" } else { "" }) }
-        Err(e) => eprintln!("cloud saves of {game} not synced: {e}"),
-    }
+    sync_quietly(a, &c, profile);
+}
+
+/// Whether the game runs, also when it was not started from Obsydyn.
+fn runs_outside(a: &App, game: &str) -> bool {
+    let Some(g) = a.store.get_game(&GameId(game.to_string())).ok().flatten() else { return false };
+    let folders: Vec<(String, PathBuf)> = crate::game_watch_folders(&g).into_iter().map(|f| (game.to_string(), f)).collect();
+    !folders.is_empty() && !obsydyn_core::run::Scanner::default().running(&folders).is_empty()
 }
 
 /// Every ten minutes, games with the cloud switched on are synced while they are not running.
 pub fn start(h: tauri::AppHandle) {
     if let Ok(d) = h.path().app_data_dir() { let _ = ROOT.set(d.join("saves")); }
+    let _ = APP.set(h.clone());
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(90));
         loop {
@@ -141,7 +212,7 @@ pub fn start(h: tauri::AppHandle) {
                 _ => Vec::new(),
             };
             for (game, profile) in todo {
-                if let Ok(a) = st.lock() { if running(&a, &game) { continue } on_end(&a, &game, profile) }
+                if let Ok(a) = st.lock() { if running(&a, &game) || runs_outside(&a, &game) { continue } on_end(&a, &game, profile) }
             }
             std::thread::sleep(std::time::Duration::from_secs(600));
         }
@@ -295,10 +366,12 @@ pub fn cloudsave_sync(app: Shared, game: String, profile: i64, choice: Option<St
         if c.verdict != "ok" { return Err("Obsydyn leaves online and anti-cheat games alone".into()) }
         c
     };
-    let (d, hash) = sync_core(&c, profile, choice.as_deref())?;
+    let h = { let a = app.lock().map_err(err)?; holder(&a, &c).ok().flatten() };
+    let (d, hash) = sync_core(&c, h.unwrap_or(profile), choice.as_deref())?;
     let a = app.lock().map_err(err)?;
-    if !hash.is_empty() { put(&a, &format!("cloudlast:{game}"), &hash) }
-    put(&a, &format!("cloudconf:{game}"), if d == Done::Conflict { "1" } else { "" });
+    record(&a, &game, d, &hash);
+    // by hand: the cloud copy follows these saves from now on
+    if let Some(h) = h.filter(|h| d != Done::Nothing && players(&a).contains(h)) { put(&a, &format!("cloudowner:{game}"), &h.to_string()) }
     Ok(d.name().into())
 }
 
@@ -313,6 +386,7 @@ pub fn cloudsave_previous(app: Shared, game: String, profile: i64) -> Result<(),
     let sync = c.sync.clone().ok_or("Choose a cloud folder first")?;
     let prev = cs::game_dir(&sync, &game).join("previous");
     if !prev.is_dir() { return Err("There is no earlier cloud copy".into()) }
+    let _one = BUSY.lock().unwrap_or_else(|e| e.into_inner());
     swap(&c).backup_now(&GameId(game.clone()), &ProfileId(profile), &c.folder).map_err(err)?;
     replace_folder(&prev, &c.folder).map_err(err)
 }
@@ -360,6 +434,23 @@ mod tests {
         std::fs::write(t.path().join("a/x.dat"), "1").unwrap();
         assert!(newest_ms(t.path()) > 0);
         assert!(oldest_ms(t.path()) <= newest_ms(t.path()));
+    }
+
+    #[test]
+    fn the_cloud_copy_follows_one_player() {
+        assert!(may_sync(None, Some(1), &[1, 2]), "saves nobody manages");
+        assert!(may_sync(Some(1), None, &[1, 2]));
+        assert!(may_sync(Some(1), Some(1), &[1, 2]));
+        assert!(!may_sync(Some(2), Some(1), &[1, 2]), "another player's saves stay here");
+        assert!(may_sync(Some(2), Some(9), &[1, 2]), "that player is gone");
+        assert!(!may_sync(Some(7), None, &[1, 2]), "a guest");
+    }
+
+    #[test]
+    fn a_problem_is_said_once_a_session() {
+        assert!(first_time("t:1", "folder"));
+        assert!(!first_time("t:1", "folder"));
+        assert!(first_time("t:1", "failed"));
     }
 
     #[test]

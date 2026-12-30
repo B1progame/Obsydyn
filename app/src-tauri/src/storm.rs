@@ -252,6 +252,7 @@ pub async fn storage_move(app: Shared<'_>, h: tauri::AppHandle, id: String, dest
     let exe = { let g = app.lock().map_err(err)?; crate::customs(&g) }.into_iter().find(|c| c.key == key).map(|c| c.exe).ok_or("This game is not in your list")?;
     let dest = PathBuf::from(dest_root.trim().trim_matches('"'));
     if !dest.is_dir() { return Err("Choose an existing folder".into()) }
+    let old = PathBuf::from(&exe);
     let new = tauri::async_runtime::spawn_blocking(move || {
         let tell = crate::progress_to(&h, "relocate");
         crate::relocate::relocate(Path::new(&exe), &dest, true, &|d, t| tell((d / 1_048_576) as usize, (t / 1_048_576).max(1) as usize, "MB"))
@@ -262,7 +263,40 @@ pub async fn storage_move(app: Shared<'_>, h: tauri::AppHandle, id: String, dest
     a.store.set_setting(None, "custom_games", &serde_json::to_string(&list).map_err(err)?).map_err(err)?;
     // the library's own record too: without it the game starts from the old place until the next search
     for c in list.iter().filter(|c| c.key == key) { a.store.upsert_game(&crate::custom_game(c)).map_err(err)?; }
+    // the person's start settings (a shortcut's working folder) move with the game
+    let start = format!("launch:{id}");
+    if let Some(s) = a.store.get_setting(None, &start).map_err(err)?.and_then(|j| moved_start(&j, &old, &new)) {
+        a.store.set_setting(None, &start, &s).map_err(err)?;
+    }
     Ok(new.display().to_string())
+}
+
+/// The start settings with every folder inside the moved game's old place pointing at the new one.
+fn moved_start(json: &str, old: &Path, new: &Path) -> Option<String> {
+    let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let (from, to) = (old.parent()?, new.parent()?);
+    let mut changed = false;
+    for k in ["cwd", "exe"] {
+        let Some(rest) = v.get(k).and_then(|p| p.as_str()).filter(|p| !p.trim().is_empty()).and_then(|p| Path::new(p.trim()).strip_prefix(from).ok().map(PathBuf::from)) else { continue };
+        let at = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
+        v[k] = at.display().to_string().into();
+        changed = true;
+    }
+    changed.then(|| v.to_string())
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+
+    #[test]
+    fn start_folders_follow_a_moved_game() {
+        let s = moved_start(r#"{"args":"-x","cwd":"/a/Game/bin","exe":""}"#, Path::new("/a/Game/g"), Path::new("/b/Game/g")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(Path::new(v["cwd"].as_str().unwrap()), Path::new("/b/Game/bin"));
+        assert_eq!(v["args"], "-x");
+        assert!(moved_start(r#"{"cwd":"/elsewhere"}"#, Path::new("/a/Game/g"), Path::new("/b/Game/g")).is_none());
+    }
 }
 
 // ------------------------------------------------------------ save backups

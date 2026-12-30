@@ -6220,5 +6220,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "A firewall deste PC provavelmente bloqueia a app Casa. Se o telemóvel não encontrar ou não conseguir adicionar o Obsydyn, execute isto num terminal:",
  "Choose one or more parents. You can change them later.": "Escolha um ou mais encarregados. Pode alterar isto mais tarde.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Escolha os encarregados que quiser. Cada um decide com o seu próprio PIN. Sem encarregado, o administrador do PC gere esta criança.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada encarregado escolhido pode decidir por esta criança. Pode alterar isto mais tarde em Definições, Perfis."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Cada encarregado escolhido pode decidir por esta criança. Pode alterar isto mais tarde em Definições, Perfis.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "Não é possível aceder à pasta na nuvem, por isso os jogos guardados não são sincronizados. Os deste PC não foram alterados.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: a cópia na nuvem ainda não está completa. Os jogos guardados deste PC não foram alterados.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: os jogos guardados não foram sincronizados com a sua pasta na nuvem. Os deste PC não foram alterados.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: este PC e a sua pasta na nuvem têm jogos guardados diferentes. Escolha quais manter na página do jogo.",
+  "It closed a few seconds after starting.": "Ele fechou poucos segundos após iniciar."
 }

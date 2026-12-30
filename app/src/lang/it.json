@@ -6220,5 +6220,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "Il firewall di questo PC probabilmente blocca l’app Casa. Se il telefono non trova Obsydyn o non riesce ad aggiungerlo, esegui questo in un terminale:",
  "Choose one or more parents. You can change them later.": "Scegli uno o più genitori. Potrai cambiarli in seguito.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "Scegli quanti genitori vuoi. Ognuno decide con il proprio PIN. Senza un genitore, l'amministratore del PC gestisce questo bambino.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Ogni genitore scelto può decidere per questo bambino. Potrai cambiarlo in seguito in Impostazioni, Profili."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Ogni genitore scelto può decidere per questo bambino. Potrai cambiarlo in seguito in Impostazioni, Profili.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "La cartella cloud non è raggiungibile, quindi i salvataggi non vengono sincronizzati. I salvataggi su questo PC non sono stati modificati.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: la copia nel cloud non è ancora completa. I salvataggi su questo PC non sono stati modificati.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: i salvataggi non sono stati sincronizzati con la tua cartella cloud. I salvataggi su questo PC non sono stati modificati.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: questo PC e la tua cartella cloud hanno salvataggi diversi. Scegli quali tenere nella pagina del gioco.",
+  "It closed a few seconds after starting.": "Si è chiuso pochi secondi dopo l'avvio."
 }

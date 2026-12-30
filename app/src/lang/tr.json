@@ -6221,5 +6221,10 @@
  "The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:": "Bu bilgisayarın güvenlik duvarı büyük olasılıkla Ev uygulamasını engelliyor. Telefonunuz Obsydyn'i bulamıyor veya ekleyemiyorsa bunu bir terminalde çalıştırın:",
  "Choose one or more parents. You can change them later.": "Bir veya daha fazla ebeveyn seç. Bunu sonra değiştirebilirsin.",
  "Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.": "İstediğin kadar ebeveyn seç. Her biri kendi PIN'iyle karar verir. Ebeveyn yoksa bu çocuğu bilgisayar yöneticisi yönetir.",
- "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Seçtiğin her ebeveyn bu çocuk adına karar verebilir. Bunu sonra Ayarlar, Profiller bölümünden değiştirebilirsin."
+ "Every parent you choose can decide for this child. You can change this later in Settings, Profiles.": "Seçtiğin her ebeveyn bu çocuk adına karar verebilir. Bunu sonra Ayarlar, Profiller bölümünden değiştirebilirsin.",
+  "The cloud folder cannot be reached, so saves are not synced. The saves on this PC were not changed.": "Bulut klasörüne ulaşılamıyor, bu yüzden kayıtlar eşitlenmiyor. Bu bilgisayardaki kayıtlar değiştirilmedi.",
+  "{0}: the cloud copy is not complete yet. The saves on this PC were not changed.": "{0}: buluttaki kopya henüz tamamlanmadı. Bu bilgisayardaki kayıtlar değiştirilmedi.",
+  "{0}: the saves were not synced with your cloud folder. The saves on this PC were not changed.": "{0}: kayıtlar bulut klasörünüzle eşitlenmedi. Bu bilgisayardaki kayıtlar değiştirilmedi.",
+  "{0}: this PC and your cloud folder hold different saves. Choose which to keep on the game's page.": "{0}: bu bilgisayar ile bulut klasörünüzde farklı kayıtlar var. Hangilerinin kalacağını oyunun sayfasından seçin.",
+  "It closed a few seconds after starting.": "Başladıktan birkaç saniye sonra kapandı."
 }
