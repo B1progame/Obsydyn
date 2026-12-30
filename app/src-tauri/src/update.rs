@@ -79,6 +79,44 @@ fn flatpak_builds(id: &str, scope: &str) -> (Option<String>, Option<String>) {
     (here, there)
 }
 
+const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
+
+/// One line in logs/update.log, so a failed update can be looked at afterwards.
+fn note(line: &str) {
+    use std::io::Write;
+    let Some(dir) = crate::hangdiag::log_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("update.log");
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 200_000) { let _ = std::fs::remove_file(&file); }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) { let _ = writeln!(f, "{} {line}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)); }
+}
+
+/// Runs the host's flatpak, at most `secs`: a download that stands still, or a password question nobody sees behind
+/// the update screen, must not hold it forever.
+fn flatpak_run(secs: u32, args: &[&str]) -> Result<(), String> {
+    let secs = secs.to_string();
+    let out = obsydyn_core::host::command("timeout").args(["-k", "10", &secs, "flatpak"]).args(args).output().map_err(|e| format!("flatpak could not start: {e}"))?;
+    let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    note(&format!("flatpak {} -> {:?} {said}", args.join(" "), out.status.code()));
+    if out.status.success() { return Ok(()) }
+    if matches!(out.status.code(), Some(124 | 137)) { return Err("The update took too long and was stopped. Please try again later.".into()) }
+    Err(format!("flatpak update failed: {}", said.lines().last().unwrap_or("unknown error")))
+}
+
+#[derive(Debug, PartialEq)]
+enum Step { Restart, NotThereYet, OwnCopy }
+/// What follows. A copy installed for the whole system can ask for the administrator's password, which nobody sees
+/// behind the update screen: then this user gets an own copy from the Obsydyn source, which starts instead of the
+/// system's and updates without a password. Games and settings are the same folder for both.
+fn flatpak_step(scope: &str, after: After, ran: bool) -> Step {
+    match after {
+        After::Done => Step::Restart,
+        After::OtherSource => Step::OwnCopy,
+        After::NotThereYet if scope == "--system" && !ran => Step::OwnCopy,
+        After::NotThereYet => Step::NotThereYet,
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum After { Done, NotThereYet, OtherSource }
 /// What an update by flatpak came to. It also reports success when it had nothing to do, and a copy installed
@@ -99,30 +137,28 @@ fn running_build(info: &str) -> Option<String> { info.lines().find_map(|l| l.str
 fn flatpak_update() -> Result<(), String> {
     let id = flatpak_id();
     let scope = flatpak_scope(&id);
-    let run = |args: &[&str]| -> Result<(), String> {
-        // a download that stands still, or a password question nobody sees, must not hold the update screen forever
-        let out = obsydyn_core::host::command("timeout").args(["-k", "10", "1800", "flatpak"]).args(args).output().map_err(|e| format!("flatpak could not start: {e}"))?;
-        if out.status.success() { return Ok(()) }
-        if matches!(out.status.code(), Some(124 | 137)) { return Err("The update did not finish within 30 minutes and was stopped. Please try again later.".into()) }
-        let e = String::from_utf8_lossy(&out.stderr);
-        Err(format!("flatpak update failed: {}", e.trim().lines().last().unwrap_or("unknown error")))
-    };
-    // a new version may need a newer runtime, which comes from Flathub; without network this is not worth stopping for
-    let _ = run(&["remote-add", scope, "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]);
     let (before, offered) = flatpak_builds(&id, scope);
-    let first = run(&["update", scope, "-y", "--noninteractive", &id]);
-    let now = flatpak_says(&["info", scope, "--show-commit", &id]);
+    note(&format!("--- {VERSION}, installed {scope}, build {before:?}, offered {offered:?}"));
     // updated already while this copy kept running: only the restart is missing
     let running = std::fs::read_to_string("/.flatpak-info").ok().and_then(|t| running_build(&t));
-    let before = running.or(before);
-    match flatpak_result(&before, &now, &offered) {
-        After::Done => {}
-        After::NotThereYet => { first?; return Err("This update is not in the Flatpak source yet. Please try again later.".into()) }
-        After::OtherSource => {
-            run(&["remote-add", scope, "--if-not-exists", "obsydyn", FLATPAK_REPO])?;
-            run(&["install", scope, "-y", "--noninteractive", "--reinstall", "obsydyn", &id])?;
+    let base = running.or(before);
+    if scope == "--user" {
+        // a new version may need a newer runtime, which comes from Flathub; without network this is not worth stopping for
+        let _ = flatpak_run(60, &["remote-add", scope, "--if-not-exists", "flathub", FLATHUB]);
+    }
+    let first = if scope == "--system" && offered.is_none() { Ok(()) } else { flatpak_run(1800, &["update", scope, "-y", "--noninteractive", &id]) };
+    let now = flatpak_says(&["info", scope, "--show-commit", &id]);
+    match flatpak_step(scope, flatpak_result(&base, &now, &offered), first.is_ok()) {
+        Step::Restart => {}
+        Step::NotThereYet => { first?; return Err("This update is not in the Flatpak source yet. Please try again later.".into()) }
+        Step::OwnCopy => {
+            flatpak_run(60, &["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB])?;
+            flatpak_run(60, &["remote-add", "--user", "--if-not-exists", "obsydyn", FLATPAK_REPO])?;
+            let how = if scope == "--user" { "--reinstall" } else { "--or-update" };
+            flatpak_run(1800, &["install", "--user", "-y", "--noninteractive", how, "obsydyn", &id])?;
         }
     }
+    note("installed, starting it");
     // the new version starts once this one has closed
     let line = format!("sleep 3; flatpak run {id} >/dev/null 2>&1 &");
     obsydyn_core::host::command_in("sh", ["-c", line.as_str()], None, &obsydyn_core::host::screen_env()).spawn().map_err(|e| e.to_string())?;
@@ -572,6 +608,16 @@ mod tests {
         assert_eq!(flatpak_result(&c("a"), &c("b"), &c("b")), After::Done);
         assert_eq!(flatpak_result(&c("a"), &c("a"), &c("a")), After::NotThereYet);
         assert_eq!(flatpak_result(&c("a"), &c("a"), &None), After::OtherSource, "installed from a file");
+    }
+
+    #[test]
+    fn a_copy_for_the_whole_system_never_waits_for_a_password() {
+        assert_eq!(flatpak_step("--system", After::Done, true), Step::Restart);
+        assert_eq!(flatpak_step("--system", After::OtherSource, true), Step::OwnCopy);
+        assert_eq!(flatpak_step("--system", After::NotThereYet, false), Step::OwnCopy);
+        assert_eq!(flatpak_step("--system", After::NotThereYet, true), Step::NotThereYet);
+        assert_eq!(flatpak_step("--user", After::NotThereYet, false), Step::NotThereYet);
+        assert_eq!(flatpak_step("--user", After::OtherSource, true), Step::OwnCopy);
     }
 
     #[test]

@@ -149,7 +149,7 @@ pub fn info() -> SysInfo {
 
 /// Run a shell script as root through pkexec. The system asks for the password itself.
 #[cfg(not(windows))]
-fn as_root(script: &str) -> Result<(), String> {
+pub(crate) fn as_root(script: &str) -> Result<(), String> {
     use std::io::Write;
     let mut child = obsydyn_core::host::command("pkexec").args(["sh", "-s"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("pkexec not available: {e}"))?;
     child.stdin.take().ok_or("no stdin")?.write_all(script.as_bytes()).map_err(|e| e.to_string())?;

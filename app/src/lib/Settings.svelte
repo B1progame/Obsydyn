@@ -54,6 +54,7 @@
   import { LANG_CHOICES, LANG_INFO, setLanguage, tr, tf, raw } from './lang.svelte'
   import { city, weatherOn } from './weather.svelte'
   import Keys from './Keys.svelte'
+  import FKeys from './FKeys.svelte'
   import { backHandlers, tabHandlers, focusFirst } from './nav'
   import { pairs, opts } from './Opt'
 import { btModeOf } from './ctlfx'
@@ -497,6 +498,7 @@ import { btModeOf } from './ctlfx'
             <Row label="Steam and controllers in other games" desc="Steam left open keeps changing your PlayStation controller. Before a game from elsewhere starts, Obsydyn can close Steam. Steam games are not affected." kind="cycle" value={pv('steam_pads', '')} options={[{ v: '', l: tr('Ask') }, { v: 'close', l: tr('Close Steam first') }, { v: 'leave', l: tr('Leave it open') }]} onchange={v => setP('steam_pads', String(v))} />
           {/if}
         {/if}
+        {#if app.platform === 'linux'}<FKeys />{/if}
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['controllers'] ?? false} onchange={v => (adv['controllers'] = !!v)} />
         {#if adv['controllers'] || q}
         <!-- the live overlay needs the picture of the game: Windows only -->

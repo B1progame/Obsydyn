@@ -6,6 +6,7 @@ on:
     inputs:
       tag: { description: 'Older release that updates itself; empty: this branch is built', required: false, default: '' }
       run: { description: 'Run of this workflow whose built Flatpak is used again', required: false, default: '' }
+      system: { description: 'Installed for the whole system from the downloaded file, without a password agent', type: boolean, required: false, default: false }
 permissions:
   contents: read
   actions: read
@@ -61,8 +62,11 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           v="${{ inputs.tag }}"; v="${v#v}"
           [ -z "$v" ] || curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
-          flatpak install --user -y --noninteractive o.flatpak >/dev/null
-          flatpak info --user dev.obsydyn.app | grep -E "Version|Commit|Origin"
+          if [ "${{ inputs.system }}" = true ]; then
+            sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+            sudo flatpak install --system -y --noninteractive o.flatpak >/dev/null
+          else flatpak install --user -y --noninteractive o.flatpak >/dev/null; fi
+          flatpak info dev.obsydyn.app | grep -E "Version|Commit|Origin|Installation"
       - name: Update through Obsydyn
         run: |
           cat > go.sh <<'S'
@@ -74,16 +78,16 @@ jobs:
           sqlite3 "$db" "INSERT INTO profiles (id,name,kind) VALUES (1,'Player','{\"kind\":\"full\"}')"
           for k in onboarded guide_done tour_done auto_login recorder_asked upd_beta; do put $k true; done
           put last_profile 1; put startup_anim off; put telemetry off; put lang en; put upd_mode start; put upd_self false; put upd_last 0
-          before=$(flatpak info --user --show-commit $A)
+          before=$(flatpak info --show-commit $A)
           flatpak run $A > app2.log 2>&1 &
-          for i in $(seq 1 40); do sleep 6; [ "$(flatpak info --user --show-commit $A)" != "$before" ] && break; [ $i = 4 ] && import -window root shot-during.png; done
-          echo "installed after $((i*6)) s"; flatpak info --user $A | grep -E "Version|Commit|Origin"
+          for i in $(seq 1 40); do sleep 6; [ "$(flatpak info --show-commit $A)" != "$before" ] && break; [ $i = 4 ] && import -window root shot-during.png; done
+          echo "installed after $((i*6)) s"; flatpak info $A | grep -E "Version|Commit|Origin|Installation"
           sleep 45; import -window root shot-after.png
           echo "== processes"; ps -eo pid,ppid,stat,etimes,args | grep -E "obsydyn|bwrap|WebKit|flatpak" | grep -v grep | cut -c1-170
           echo "== windows"; xwininfo -root -tree | grep -iE "obsydyn" | cut -c1-150
           echo "== running copies"; flatpak ps --columns=instance,application,commit
-          now=$(flatpak info --user --show-commit $A); n=$(flatpak ps --columns=application | grep -c "^$A$"); r=$(flatpak ps --columns=application,commit | grep "^$A" | awk '{print $2}' | sort -u | tr '\n' ' ')
-          echo "copies $n, running $r, installed $now"; tail -15 app2.log
+          now=$(flatpak info --show-commit $A); n=$(flatpak ps --columns=application | grep -c "^$A$"); r=$(flatpak ps --columns=application,commit | grep "^$A" | awk '{print $2}' | sort -u | tr '\n' ' ')
+          echo "copies $n, running $r, installed $now"; tail -15 app2.log; echo "== update.log"; cat $(find ~/.var/app/$A ~/.local/share -name update.log) | cut -c1-300
           [ "$now" != "$before" ] && [ "$n" = 1 ] && case "$now" in ${r%% *}*) echo "THE UPDATE CAME BACK"; flatpak kill $A; exit 0;; esac
           echo "THE UPDATE DID NOT COME BACK"; flatpak kill $A; exit 1
           S

@@ -902,6 +902,10 @@ async function updateWhilePlaying(g: Game) {
 
 /** Once a day, when automatic checks are on. */
 export function autoUpdates() {
+  // Linux: F1 to F12 that change the volume instead are told once, with the way to turn them around
+  if (/Linux/.test(navigator.userAgent) && (window as any).__TAURI_INTERNALS__ && !gbool('fkeys_told')) setTimeout(() => api.fkeysStatus().then(s => {
+    if (s.tell && !app.running.length) { setG('fkeys_told', 'true'); toast(tr('F1 to F12 on your keyboard act as volume and media keys. Settings, Controllers, Keyboard turns them into function keys.'), 10000) }
+  }).catch(() => {}), 25000)
   const m = updMode()
   // installing at start checks right away, every start
   if (m === 'start' || m === 'both') setTimeout(() => checkUpdates(true, true), 4000)

@@ -1549,6 +1549,8 @@ export const api = {
   systemInfo: () => core<SysInfo>('system_info'),
   createOsUser: (name: string) => core<void>('create_os_user', { name }),
   /** mode: console, desktop, steam or off. Asks for administrator rights through the system. */
+  fkeysStatus: () => ((window as any).__TAURI_INTERNALS__ ? core<FKeys>('fkeys_status') : Promise.resolve<FKeys>({ keyboards: ['Gaming Keyboard'], mode: 3, kept: false, media: true, tell: true })),
+  fkeysSet: (on: boolean) => core<FKeys>('fkeys_set', { on }),
   setupPc: (user: string | null, mode: string, autologin: boolean, session: string | null) => core<void>('setup_pc', { user, mode, autologin, session }),
   sgdbArt: (key: string, title: string, steam: string | null) => core<{ tile: string | null; hero: string | null; logo: string | null }>('sgdb_art', { key, title, steam }),
   /** Check this PC: every game source and launcher app, and whether its games can start */
@@ -1620,3 +1622,5 @@ export const api = {
     return core<LaunchResult>('launch', { game, profile, approved, pin: pin ?? null })
   },
 }
+/** F1 to F12 on Linux keyboards the kernel takes for an Apple one (fkeys.rs). */
+export type FKeys = { keyboards: string[]; mode: number | null; kept: boolean; media: boolean; tell: boolean }
