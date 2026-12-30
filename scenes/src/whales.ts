@@ -66,9 +66,33 @@ const dorsal = () => blade(
   t => new Vector3(0, (0.34 - 0.5) * LEN - t * t * 1.1 - t * 0.2, -back(0.34) + spine(0.34) + 0.18 - t * 0.72),
   t => 1.7 * Math.pow(1 - t, 1.3) + 0.12, new Vector3(0, 1, 0), 0.17, 0, 4)
 
-const skin = (l: Land) => l.mat({
-  side: DoubleSide,
-  frag: `float part=floor(vU.y*.5)*2., s=vU.y-part; float a=fb(vec2(vW.x*1.3+vW.z,vW.y*1.3)), b=fb(vec2(vW.x+vW.z*.7,vW.y)*5.), d=vn(vec2(vW.x*2.+vW.z,vW.y)*9.);
+// ---------------------------------------------------------------- the clock: one leap, then half a minute of calm sea
+// The still picture (second 20) shows the whale in the air; at second 0, when the mirror image is drawn, all is under water.
+const PERIOD = 38, WX = 9, WZ = -44, HIT = 3.46, DIVE = 25
+const CLOCK = `float ph(){ return mod(uT+19.9,${PERIOD}.); }
+float leapY(float t){ float h=min(t,${HIT})-2.243, s=max(t-${HIT},0.); return t<0.||t>9.?-60.:5.6-3.1*h*h-7.55*(1.-exp(-s))-.6*s; }
+float leapX(float t){ return ${WX}.+(2.243-min(t,${HIT}))*1.5-1.5*(1.-exp(-max(t-${HIT},0.))); }
+float leapLean(float t){ return .3+.42*smoothstep(.4,2.3,t)+.78*smoothstep(1.9,3.9,t); }
+mat3 turnZ(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
+mat3 turnY(float a){ float c=cos(a),s=sin(a); return mat3(c,0.,-s,0.,1.,0.,s,0.,c); }
+mat3 leapTurn(float t){ return turnZ(leapLean(t))*turnY(-.9-1.*smoothstep(1.,3.6,t)); }
+`
+/** Rises, turns in the air, falls on its side and sinks. The body arches and the flippers swing. */
+const LEAP = {
+  shape: `vL=p; float t=ph(), out1=max(abs(p.x)-1.5,0.); float bow=1.5*smoothstep(.7,2.4,t)-1.1*smoothstep(3.1,4.2,t);
+p.z-=bow*p.y*p.y/49.; p.z+=.9*sin(t*2.1+.6)*pow(smoothstep(-2.,-7.6,p.y),2.); p.z+=out1*.34*sin(t*1.7+sign(p.x)); p.y+=out1*.3*sin(t*1.3+1.+p.x*.1);`,
+  place: 'mat3 R=leapTurn(t); w=vec3(leapX(t),leapY(t),' + WZ + '.)+R*p; vN=normalize(R*n);',
+}
+/** Flukes lift out of the water, stand for a moment and slide under. */
+const DIVING = {
+  shape: 'vL=p;',
+  place: `float t=ph()-${DIVE}.; mat3 R=turnY(.5); float k=.85-1.*smoothstep(0.,3.4,t)-.25*smoothstep(3.2,5.6,t); vec3 v=p*1.35; v.yz=mat2(cos(k),sin(k),-sin(k),cos(k))*v.yz;
+w=vec3(-13.,-7.+7.*smoothstep(0.,2.6,t)-8.5*smoothstep(2.9,6.2,t),-92.)+R*v; if(t<0.||t>7.) w.y=-60.; vN=normalize(R*vec3(n.x,mat2(cos(k),sin(k),-sin(k),cos(k))*n.yz));`,
+}
+
+const skin = (l: Land, way: { shape: string; place: string }) => l.mat({
+  side: DoubleSide, decl: 'varying vec3 vL;\n' + CLOCK, ...way,
+  frag: `float part=floor(vU.y*.5)*2., s=vU.y-part; float a=fb(vec2(vL.x*1.3+vL.z,vL.y*1.3)), b=fb(vec2(vL.x+vL.z*.7,vL.y)*5.), d=vn(vec2(vL.x*2.+vL.z,vL.y)*9.);
 vec3 dark=vec3(.014,.019,.026)*(.55+.9*a+.25*d), pale=vec3(.34,.35,.34)*(.55+.7*b);
 float w=0.;
 if(part<1.){ float ca=cos(vU.x*6.2832); w=smoothstep(.3,.6,ca+(a-.5)*1.3+(b-.5)*.5)*smoothstep(.36,.56,s+(a-.5)*.35);
@@ -78,65 +102,70 @@ if(part<1.){ float ca=cos(vU.x*6.2832); w=smoothstep(.3,.6,ca+(a-.5)*1.3+(b-.5)*
 else if(part<3.) w=smoothstep(.34,.66,a+(b-.5)*.8+.08);
 else w=smoothstep(.55,.75,a+(b-.5)*.6)*.7;
 w=max(w,step(.84,b)*step(.5,a)*.6);
-c=mix(dark,pale,clamp(w,0.,1.)); n=bend(n,vW.xy*2.4,.3);
+c=mix(dark,pale,clamp(w,0.,1.)); n=bend(n,vL.xy*2.4,.3);
 c=lit(c,n,vW,0.,1.1);
-vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n); float F=pow(1.-max(dot(n,V),0.),3.); float wet=smoothstep(.35,.75,fb(vec2(vW.x*2.+vW.z,vW.y*.7+uT*.35))); c+=skyBase(normalize(vec3(R.x,abs(R.y),R.z)))*(.025+.32*F)*(.6+.8*wet)+uSunC*(pow(max(dot(R,uSun),0.),14.)*.09+pow(max(dot(R,uSun),0.),90.)*.5)*wet;
+vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n); float F=pow(1.-max(dot(n,V),0.),3.); float wet=smoothstep(.35,.75,fb(vec2(vL.x*2.+vL.z,vL.y*.7+uT*1.4))); c+=skyBase(normalize(vec3(R.x,abs(R.y),R.z)))*(.025+.32*F)*(.6+.8*wet)+uSunC*(pow(max(dot(R,uSun),0.),14.)*.09+pow(max(dot(R,uSun),0.),90.)*.5)*wet;
 vec3 H=normalize(V+vec3(-.3,.75,.55)); c+=mix(uTop,vec3(dot(uTop,vec3(.333))),.6)*pow(max(dot(n,H),0.),40.)*(.2+.35*smoothstep(.4,.8,d)*wet);`,
 })
 
-/** A whale tipped and turned as it leaps. */
-function breach(l: Land, m: ReturnType<typeof skin>, at: V3, lean: number, twist: number) {
-  const M = new Matrix4().makeTranslation(...at).multiply(new Matrix4().makeRotationZ(lean)).multiply(new Matrix4().makeRotationY(twist))
-  for (const g of [body(), dorsal(), flipper(1, 0.6), flipper(-1, 0.2), fluke(1).translate(0, -LEN / 2 - 0.2, spine(0)), fluke(-1).translate(0, -LEN / 2 - 0.2, spine(0))]) {
-    g.applyMatrix4(M); l.add(g, m, undefined, { cast: true })
-  }
+/** The leaping whale; its shader moves it. */
+function breach(l: Land) {
+  const m = skin(l, LEAP)
+  for (const g of [body(), dorsal(), flipper(1, 0.6), flipper(-1, 0.2), fluke(1).translate(0, -LEN / 2 - 0.2, spine(0)), fluke(-1).translate(0, -LEN / 2 - 0.2, spine(0))]) l.add(g, m)
 }
-/** The flukes standing above the water as a second whale dives. */
-function tail(l: Land, m: ReturnType<typeof skin>, at: V3, size: number, turn: number) {
-  const P: number[] = [], U: number[] = [], I: number[] = [], NS = 20, NA = 24
+/** The flukes standing above the water as a second whale dives, while the first one is gone. */
+function tail(l: Land) {
+  const m = skin(l, DIVING), P: number[] = [], U: number[] = [], I: number[] = [], NS = 26, NA = 24
   for (let j = 0; j <= NS; j++) for (let i = 0; i <= NA; i++) {
-    const t = j / NS, a = i / NA * Math.PI * 2, r = mix(1.1, 0.24, Math.pow(t, 0.7))
-    P.push(Math.sin(a) * r * 0.7, -1.5 + t * 4.4, Math.cos(a) * r + Math.sin(t * 2.6) * 0.8 - 0.8); U.push(i / NA, 0.1 + t * 0.15)
+    const t = j / NS, a = i / NA * Math.PI * 2, r = mix(1.3, 0.24, Math.pow(t, 0.7))
+    P.push(Math.sin(a) * r * 0.7, -3.5 + t * 6.4, Math.cos(a) * r + Math.sin(t * 2.6) * 0.8 - 0.8); U.push(i / NA, 0.1 + t * 0.15)
     if (i < NA && j < NS) { const o = j * (NA + 1) + i; I.push(o, o + 1, o + NA + 1, o + 1, o + NA + 2, o + NA + 1) }
   }
   const z = Math.sin(2.6) * 0.8 - 0.8
-  for (const g of [mesh(P, U, I), fluke(1).translate(0, 3.2, z), fluke(-1).translate(0, 3.2, z)]) {
-    g.scale(size, size, size).rotateY(turn).translate(...at); l.add(g, m, undefined, { cast: true })
-  }
+  for (const g of [mesh(P, U, I), fluke(1).translate(0, 3.2, z), fluke(-1).translate(0, 3.2, z)]) l.add(g, m)
 }
 
 // ---------------------------------------------------------------- white water
-/** Drops thrown up in arcs around `at`; `r` wide, `up` fast. */
-function splash(l: Land, count: number, at: V3, r: number, up: number, size: number, seed: number) {
+/** Drops thrown up in arcs around `at`, once a round: from second `start` on for `last` seconds. `r` wide, `up` fast. */
+function splash(l: Land, count: number, at: V3, r: [number, number], up: number, size: number, seed: number, start: number, last: number) {
+  drops(l, count, seed, size, `float tb=${start.toFixed(2)}+s0.y*s0.y*${last.toFixed(2)}, t=ph()-tb, vy=${up.toFixed(2)}*(.25+.75*s0.z*s0.z)*(1.-.45*s0.y), T=2.*vy/9.8;
+vec3 dir=vec3(cos(a)*${r[0].toFixed(2)},0.,sin(a)*${r[1].toFixed(2)}); vec3 c0=vec3(${at.map(v => v.toFixed(2)).join(',')})+dir*(.2+.8*k2*k2)+normalize(dir+.001)*t*(.6+k2*3.2)+vec3(t*.7,vy*t-4.9*t*t,0.); float age=t/T;`)
+}
+/** Water pouring off the whale while it is in the air. */
+const pour = (l: Land, count: number, size: number, seed: number) => drops(l, count, seed, size, `float tb=.5+s0.y*3., t=ph()-tb; vec3 b=vec3(leapX(tb),leapY(tb),${WZ}.)+leapTurn(tb)*vec3(cos(a)*1.5,(s0.z-.5)*13.,sin(a)*1.5);
+vec3 c0=b+vec3(-1.2+k2,(2.243-tb)*2.6*k2,sin(a)*(.4+k2))*t-vec3(0.,4.9*t*t,0.); float T=1.7, age=b.y<.3||c0.y<0.?2.:t/T;`)
+function drops(l: Land, count: number, seed: number, size: number, path: string) {
   const q = rand(seed), k = l.n(count), M: Matrix4[] = []
   for (let i = 0; i < k; i++) M.push(new Matrix4().makeTranslation(q(), q(), q()))
   const m = l.mat({
-    blend: true, side: DoubleSide, noAir: true, uniforms: { sA: { value: new Vector3(...at) } }, decl: 'uniform vec3 sA;',
-    place: `vec3 s0=m[3].xyz; float a=s0.x*6.283, k2=fract(s0.y*7.31+s0.z*3.7); float vy=${up.toFixed(2)}*(.25+.75*s0.z*s0.z), T=2.*vy/9.8; float age=fract(s0.y+uT/T), t=age*T;
-vec3 dir=vec3(cos(a),0.,sin(a)*.6); vec3 c0=sA+dir*(${r.toFixed(2)}*(.2+.8*k2*k2)+t*(.6+k2*2.6))+vec3(t*.7,vy*t-4.9*t*t,0.);
-float z=${size.toFixed(3)}*(.25+k2*k2*1.5); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+    blend: true, side: DoubleSide, noAir: true, decl: CLOCK,
+    place: `vec3 s0=m[3].xyz; float a=s0.x*6.283, k2=fract(s0.y*7.31+s0.z*3.7); ${path}
+float z=${size.toFixed(3)}*(.25+k2*k2*1.5)*step(0.,age)*step(age,1.); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up2=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
 w=c0+(rt*position.x+up2*position.y*2.6)*z; vN=vec3(0.,1.,0.); vH=smoothstep(0.,.08,age)*smoothstep(1.,.7,age); vK=k2;`,
     frag: `float d=length(vU*2.-1.); al=smoothstep(1.,.1,d)*vH*.75; if(al<.01) discard; c=uAmb*.6+uSunC*(.24+.26*vK)+uGlow*.1; c=air(c,vW);`,
   })
   l.many(new PlaneGeometry(2, 2), m, M, { order: 8 })
 }
-/** Soft, torn clouds of spray. */
-function puffs(l: Land, list: [number, number, number, number, number][]) {
+/** How strong something of this round is: there from `at`, gone `gone` seconds later. */
+const fade = (at: number, quick: number, gone: number) => `float e=ph()-${at.toFixed(2)}, on=smoothstep(0.,${quick.toFixed(2)},e)*smoothstep(${gone.toFixed(2)},${(gone * 0.25).toFixed(2)},e)*step(0.,e);`
+/** Soft, torn clouds of spray that shoot up at second `at`, spread and drift off. */
+function puffs(l: Land, at: number, gone: number, list: [number, number, number, number, number][]) {
   const m = l.mat({
-    blend: true, side: DoubleSide, noAir: true,
-    shape: 'vH=length(m[2].xyz); m[2]=vec4(0.,0.,1.,0.);',
-    frag: `vec2 q=vU*2.-1.; float f=fb(q*3.+vK*30.+vec2(-uT*.2,uT*.35)), g=fb(q*9.+vK*9.+vec2(0.,uT*.8)), h=vn(q*34.+vK*5.+vec2(0.,uT*2.)); float d=length(q)+(f-.5)*1.5+(g-.5)*.8;
-al=smoothstep(1.,.1,d)*vH*(.35+.9*smoothstep(.3,.75,g*.6+h*.4)); al=clamp(al,0.,1.)*smoothstep(0.,1.1,vW.y); if(al<.01) discard; c=uAmb*.62+uSunC*(.2+.24*f)+uGlow*.1; c=air(c,vW);`,
+    blend: true, side: DoubleSide, noAir: true, decl: CLOCK + 'varying float vA;',
+    shape: `${fade(at, 0.3, gone)} vA=on; vH=length(m[2].xyz); m[2]=vec4(0.,0.,1.,0.); p*=.45+.75*(1.-exp(-max(e,0.)*1.6)); p.y+=.12*max(e,0.)-.03*e*e; p.x+=.05*e;`,
+    frag: `if(vA<.01) discard; vec2 q=vU*2.-1.; float f=fb(q*3.+vK*30.+vec2(-uT*.2,uT*.35)), g=fb(q*9.+vK*9.+vec2(0.,uT*.8)), h=vn(q*34.+vK*5.+vec2(0.,uT*2.)); float d=length(q)+(f-.5)*1.5+(g-.5)*.8;
+al=smoothstep(1.,.1,d)*vH*(.3+.95*smoothstep(.3,.72,g*.72+h*.28)); al=clamp(al,0.,1.)*vA*smoothstep(1.,.62,length(q))*smoothstep(0.,1.1,vW.y); if(al<.01) discard; float lift=smoothstep(.25,.7,f*.55+g*.45)*(.55+.45*vU.y); c=uAmb*(.42+.25*lift)+uSunC*(.07+.33*lift)+uGlow*.08; c=air(c,vW);`,
   })
   l.many(new PlaneGeometry(1, 1), m, list.map(([x, y, z, s, a]) => new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeScale(s, s * 0.7, a))), { order: 7 })
 }
-/** Churned water lying flat on the sea. */
-function foam(l: Land, list: [number, number, number, number][]) {
+/** Churned water lying flat on the sea; with `when` it spreads from that second on and dissolves, else it stays. */
+function foam(l: Land, list: [number, number, number, number][], when?: [number, number]) {
   const g = new PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2)
   const m = l.mat({
-    blend: true,
-    frag: `vec2 q=vU*2.-1.; float f=fb(vW.xz*.7+vec2(uT*.12,-uT*.08)), g=fb(vW.xz*2.6-vec2(uT*.3,0.)), h=vn(vW.xz*9.); float d=length(q)+(f-.5)*1.3; float lace=smoothstep(.48,.75,g*.6+f*.25+h*.15+(1.-d)*.3);
-al=smoothstep(1.,.35,d)*lace*.85; if(al<.01) discard; c=vec3(.7,.76,.78)*(uAmb*.6+uSunC*.2);`,
+    blend: true, decl: CLOCK + 'varying float vA;',
+    shape: when ? `${fade(when[0], 0.7, when[1])} vA=on; p.xz*=.35+.85*(1.-exp(-max(e,0.)*.7));` : 'vA=1.;',
+    frag: `if(vA<.01) discard; vec2 q=vU*2.-1.; float f=fb(vW.xz*.7+vec2(uT*.12,-uT*.08)), g=fb(vW.xz*2.6-vec2(uT*.3,0.)), h=vn(vW.xz*9.); float d=length(q)+(f-.5)*1.3; float lace=smoothstep(.48,.75,g*.6+f*.25+h*.15+(1.-d)*.3-(1.-vA)*.3);
+al=smoothstep(1.,.35,d)*lace*.85*vA; if(al<.01) discard; c=vec3(.7,.76,.78)*(uAmb*.6+uSunC*.2);`,
   })
   l.many(g, m, list.map(([x, z, sx, sz]) => new Matrix4().makeTranslation(x, 0.06, z).multiply(new Matrix4().makeScale(sx, 1, sz))), { order: 2 })
 }
@@ -198,14 +227,23 @@ const scene: Build = {
     l.sky()
     l.sea(0, { deep: '#153944', wave: 1.3, scale: 1.55, mirror: 0.8, glint: 0.08 })
 
-    const m = skin(l), WX = 9, WZ = -44
-    breach(l, m, [WX, 3.8, WZ], 0.62, -0.9)
-    tail(l, m, [-13, 0, -92], 1.35, 0.5)
-    splash(l, 3200, [WX + 3.2, 0.1, WZ + 0.5], 1.9, 10, 0.048, 3)
-    splash(l, 1800, [WX + 3, 0.1, WZ + 1], 4.2, 6, 0.05, 8)
-    splash(l, 220, [-13, 0.1, -92], 1.6, 4, 0.1, 12)
-    puffs(l, [[WX + 1.6, 1.4, WZ + 2.8, 8, 0.9], [WX + 5.8, 1.2, WZ + 1.8, 7, 0.85], [WX + 3.4, 3.2, WZ - 1, 10, 0.7], [WX - 1, 0.8, WZ + 3, 6, 0.75], [WX + 8.5, 0.7, WZ + 1, 5.5, 0.6], [WX + 3, 0.9, WZ + 3.5, 9, 0.8], [-13, 0.5, -90, 5, 0.5]])
-    foam(l, [[WX + 3, WZ + 1, 20, 13], [WX + 9, WZ + 4, 14, 6], [-13, -91, 11, 8]])
+    breach(l)
+    tail(l)
+    // breaking through, water pouring off, the fall
+    const ax = WX + 3.4, bx = WX - 2.4
+    splash(l, 1900, [ax, 0.1, WZ + 0.5], [2.1, 1.5], 9, 0.05, 3, 0.35, 2.1)
+    pour(l, 1500, 0.05, 21)
+    splash(l, 5200, [bx, 0.1, WZ + 0.6], [7, 2.4], 14.5, 0.036, 8, HIT - 0.3, 0.9)
+    splash(l, 2600, [bx, 0.1, WZ + 1.6], [8, 3.4], 7.5, 0.04, 9, HIT - 0.2, 1.7)
+    puffs(l, 0.3, 3.8, [[ax - 2, 1.2, WZ + 2.4, 6, 1.4], [ax + 2, 1, WZ + 2, 6, 1.4], [ax, 0.7, WZ + 3, 8, 1.4], [ax + 0.5, 2, WZ - 1.8, 8, 0.8]])
+    puffs(l, HIT - 0.3, 3.8, [[bx - 6.5, 1.3, WZ + 2.4, 6.5, 1.54], [bx - 3, 2.4, WZ + 2.2, 8, 1.47], [bx + 1, 3, WZ + 2.6, 9.5, 1.47], [bx + 4.5, 2.2, WZ + 2.4, 8, 1.47], [bx + 7.5, 1.2, WZ + 2, 6.5, 1.40], [bx - 1, 0.8, WZ + 3.8, 10, 1.40]])
+    puffs(l, HIT - 0.1, 5.5, [[bx - 3, 2.8, WZ - 1.5, 11, 0.5], [bx + 3, 3.4, WZ - 2, 12, 0.45]])
+    foam(l, [[ax, WZ + 1, 15, 10]], [0.3, 12])
+    foam(l, [[bx, WZ + 1, 27, 16], [bx + 5, WZ + 4, 17, 8], [bx - 7, WZ + 3, 15, 8]], [HIT - 0.25, 17])
+    // a breath, then the second whale shows its flukes
+    puffs(l, DIVE - 3.2, 3.8, [[-11.5, 2.6, -91, 5.5, 0.6], [-11.2, 1.2, -91, 3.6, 0.7]])
+    splash(l, 260, [-13, 0.1, -92], [2, 1.4], 4.5, 0.1, 12, DIVE + 0.4, 3.6)
+    foam(l, [[-13, -91, 12, 9]], [DIVE - 0.4, 10])
     gulls(l, [[-6, 17, -55, 0.8], [-1.5, 19.5, -68, 0.75], [24, 20, -62, 0.8], [31, 15, -75, 0.8], [-22, 11, -95, 0.9], [17, 23, -80, 0.75]])
 
     const cliff = rock(l, {

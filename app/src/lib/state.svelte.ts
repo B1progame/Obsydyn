@@ -639,10 +639,20 @@ let polls = 0
 const fronted = new Set<string>()
 /** Brings a store-started game's window forward as soon as it has one; if none shows up in about
  *  25 seconds, Obsydyn steps back to the taskbar so the game behind it is on screen. */
+/** Many games open a small window first (anti-cheat, a splash). When it closes, the system gives the focus to the window
+ *  behind it, Obsydyn, and the game hears no controller. For the first 40 seconds the game gets it again, unless the
+ *  person opened something here. */
+async function staysThere(id: string) {
+  for (let i = 0, again = 0; i < 20 && again < 4; i++) {
+    await new Promise(res => setTimeout(res, 2000))
+    if (!app.running.some(r => r.game === id) || hasOv('control') || document.documentElement.dataset.bar !== undefined) return
+    if (document.hasFocus()) { again++; await api.focusGame(id).catch(() => false) }
+  }
+}
 async function handOver(id: string) {
   for (let i = 0; i < 16; i++) {
     if (!app.running.some(r => r.game === id)) return
-    if (await api.focusGame(id).catch(() => false)) return
+    if (await api.focusGame(id).catch(() => false)) return staysThere(id)
     await new Promise(res => setTimeout(res, 1600))
   }
   if (app.running.some(r => r.game === id)) api.toDesktop().catch(() => {})

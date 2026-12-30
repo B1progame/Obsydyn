@@ -48,8 +48,13 @@ pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
         let y = m.position().y + (28.0 * s) as i32;
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
+    #[cfg(target_os = "linux")]
+    let over_game = !app.get_webview_window("main").is_some_and(|m| m.is_focused().unwrap_or(false));
     let _ = w.show();
     crate::gate::click_through(&w);
+    // under Wayland a new window always takes the focus: the game hears its controller only with it
+    #[cfg(target_os = "linux")]
+    if over_game { std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_millis(200)); crate::linuxdesk::focus_back(); }); }
     let h = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(stay));

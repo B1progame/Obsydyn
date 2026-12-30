@@ -94,6 +94,16 @@ pub fn own_script(front: bool, above: bool) -> String {
     format!("var l=workspace.windowList?workspace.windowList():workspace.clientList();\nfor(var i=0;i<l.length;i++){{var w=l[i],c=String(w.resourceClass)+' '+String(w.desktopFileName);\nif(!w.normalWindow||!/^Obsydyn( <\\d+>)?$/.test(String(w.caption))||!/obsydyn/i.test(c)||/lite/i.test(c))continue;\nw.keepAbove={above};if({front}){{w.minimized=false;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;}}}}\n")
 }
 
+/// Gives the keyboard and controller focus to one window; without an `id` to the topmost fullscreen window that is not
+/// Obsydyn's (a game that lost it to one of Obsydyn's own small windows).
+pub fn focus_script(id: Option<&str>) -> String {
+    let pick = match id {
+        Some(id) => format!("String(w.internalId)==='{}'", clean(id)),
+        None => "w.normalWindow&&w.fullScreen&&!w.minimized&&!/obsydyn/i.test(String(w.resourceClass)+String(w.desktopFileName))".into(),
+    };
+    format!("var l=workspace.stackingOrder||(workspace.windowList?workspace.windowList():workspace.clientList());\nfor(var i=l.length-1;i>=0;i--){{var w=l[i];if({pick}){{w.minimized=false;if(workspace.windowList)workspace.activeWindow=w;else workspace.activeClient=w;break;}}}}\n")
+}
+
 /// `busctl`'s answers: `i 80`, `as 2 "a" "b"`.
 pub fn bus_int(s: &str) -> Option<i64> { s.split_whitespace().nth(1)?.parse().ok() }
 pub fn bus_strings(s: &str) -> Vec<String> { if !s.starts_with("as ") { return vec![] } s.split('"').skip(1).step_by(2).map(str::to_string).collect() }
@@ -373,10 +383,24 @@ mod imp {
     }
 
     /// `own_script` through KWin. False: this is another desktop, or KWin did not take it.
-    pub fn own_window(front: bool, above: bool) -> bool {
+    pub fn own_window(front: bool, above: bool) -> bool { once(&own_script(front, above)) }
+
+    /// The game's window gets the focus. None: another desktop, ask in another way. Some(false): it has no window yet.
+    pub fn focus_game(dir: Option<&Path>) -> Option<bool> {
+        if desk() != Desk::Kde { return None }
+        let pids: Vec<u32> = game_pids(dir?).into_iter().map(|(p, _)| p).collect();
+        let best = windows_of(&pids).into_iter().max_by_key(|w| (!w.dialog, w.w as i64 * w.h as i64));
+        Some(best.is_some_and(|w| once(&focus_script(Some(&w.id)))))
+    }
+
+    /// A small window of Obsydyn's own came up over a game: the game keeps the focus.
+    pub fn focus_back() { once(&focus_script(None)); }
+
+    /// Has KWin run a script a single time.
+    fn once(text: &str) -> bool {
         if desk() != Desk::Kde { return false }
-        let script = format!("obsydyn-{}-own{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
-        let ok = load(&script, &own_script(front, above));
+        let script = format!("obsydyn-{}-once{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let ok = load(&script, text);
         // the script has to stay a moment until KWin has run it; nobody waits for that
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(500));
@@ -409,6 +433,11 @@ mod imp {
                 println!("above {above}: before [{before}], after [{after}]");
                 assert!(after.to_lowercase().contains("obsydyn"), "Obsydyn is in front: {after}");
             }
+            // and the game gets it back, although Obsydyn is fullscreen in front
+            focus_back();
+            let back = front();
+            println!("back to the game: [{back}]");
+            assert!(back.to_lowercase().contains("xterm"), "the game has the focus again: {back}");
             unload("obsydyn-try-front");
         }
     }
@@ -510,6 +539,8 @@ mod tests {
         assert!(s.contains("':1.42evil'") || !s.contains(";evil()"));
         assert!(s.contains("var p=[5,9]"));
         assert!(apply_script(&[("{ab-1}".into(), true)]).contains("['{ab-1}',true]"));
+        assert!(focus_script(Some("{a}';evil()//")).contains("==='{a}evil'"));
+        assert!(focus_script(None).contains("w.fullScreen"));
         let s = own_script(true, false);
         assert!(s.contains("w.keepAbove=false;if(true)") && s.contains(r"/^Obsydyn( <\d+>)?$/"), "{s}");
         assert!(front_script(":1.2").contains("windowActivated"));

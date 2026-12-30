@@ -154,7 +154,9 @@ pub fn focus_game(app: Shared, game: String) -> Result<bool, String> {
     { let _ = pid; Ok(win::focus_windows(&pids, dir.as_deref())) }
     #[cfg(not(windows))]
     {
-        let _ = (dir, pids);
+        let _ = pids;
+        #[cfg(target_os = "linux")]
+        if let Some(done) = crate::linuxdesk::focus_game(dir.as_deref()) { return Ok(done) }
         // best effort on X11 / XWayland; inside gamescope the game already has the screen
         let ok = |cmd: &str, args: &[&str]| obsydyn_core::host::command(cmd).args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
         let p = pid.to_string();
@@ -241,7 +243,12 @@ mod win {
     pub fn focus_windows(pids: &[u32], dir: Option<&Path>) -> bool {
         let mut ctx = Ctx { pids, dir, best: None };
         unsafe { EnumWindows(Some(each), &mut ctx as *mut Ctx as LPARAM) };
-        match ctx.best { Some((_, h)) => { raise(h); true } None => false }
+        let Some((_, h)) = ctx.best else { return false };
+        raise(h);
+        // Windows may only let it blink in the taskbar: then this was not it, and it is tried again
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let pid = |h: HWND| { let mut p = 0u32; unsafe { GetWindowThreadProcessId(h, &mut p) }; p };
+        pid(unsafe { GetForegroundWindow() }) == pid(h as HWND)
     }
 
     unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
