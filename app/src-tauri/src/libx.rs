@@ -74,16 +74,31 @@ pub fn phase_of(log: &str) -> &'static str {
 }
 pub fn run_phase(id: &str) -> &'static str { phase_of(&tail_of(&run_log(id), 4096)) }
 
+const NO_PROGRAM: &str = "The game's program was not found or is not a Windows program.";
+
+/// Whether a file that is there is no Windows program (a broken or cut-off download). Unreadable files say nothing.
+fn not_a_program(p: &std::path::Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let mut head = [0u8; 64];
+    if f.read_exact(&mut head).is_err() || &head[..2] != b"MZ" { return true }
+    let at = u32::from_le_bytes([head[60], head[61], head[62], head[63]]) as u64;
+    let mut sign = [0u8; 2];
+    // "PE", or "NE" for a program of the first Windows versions
+    f.seek(SeekFrom::Start(at)).is_err() || f.read_exact(&mut sign).is_err() || !matches!(&sign, b"PE" | b"NE")
+}
+
 /// Why umu, Proton or Wine did not get as far as the game, in words for people ("" when the lines do not tell).
+/// Proton's helper Xalia prints "No displays available" on good starts too, so that line means nothing.
 pub fn why_of(log: &str) -> &'static str {
     let l = log.to_lowercase();
     let any = |w: &[&str]| w.iter().any(|x| l.contains(x));
     if any(&["no space left on device"]) { "The drive is full. Free some space and try again." }
     else if any(&["network error", "name resolution", "network is unreachable", "connection refused", "timed out", "failed to acquire release"]) { "Proton could not be downloaded. Check the internet connection and try again." }
-    else if any(&["cannot open display", "no displays available", "can't open display", "make sure that your x server is running", "no driver could be loaded", "nodrv_createwindow"]) { "The game found no screen to open on." }
+    else if any(&["cannot open display", "can't open display", "make sure that your x server is running", "no driver could be loaded", "nodrv_createwindow"]) { "The game found no screen to open on." }
     else if any(&["creating new namespace failed", "no permissions to create new namespace", "setting up uid map: permission denied"]) { "The system does not let Proton start its own closed area (user namespaces are switched off)." }
     else if any(&["digest mismatched", "digital signature verification failed", "validation failed"]) { "The downloaded Proton is damaged. Try again: it is fetched anew." }
-    else if any(&["executable not found", "file not found", "bad exe format"]) { "The game's program was not found or is not a Windows program." }
+    else if any(&["executable not found", "file not found", "bad exe format"]) { NO_PROGRAM }
     else { "" }
 }
 
@@ -104,7 +119,8 @@ pub fn start_log(app: Shared, id: String) -> Result<StartInfo, String> {
     let log = a.store.get_setting(None, &format!("startlog:{id}")).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
     let hooks = std::fs::read_to_string(hook_log(&id)).map(|t| { let l: Vec<&str> = t.lines().collect(); l[l.len().saturating_sub(30)..].join("\n") }).unwrap_or_default();
     let run = tail_of(&run_log(&id), 60_000);
-    let why = why_of(&run).to_string();
+    let exe = log.as_ref().and_then(|l: &StartLog| l.args.iter().find(|a| a.to_lowercase().ends_with(".exe")).cloned());
+    let why = if exe.is_some_and(|e| not_a_program(std::path::Path::new(&e))) { NO_PROGRAM } else { why_of(&run) }.to_string();
     let run = { let l: Vec<&str> = run.lines().collect(); l[l.len().saturating_sub(40)..].join("\n") };
     Ok(StartInfo { run, why, launcher: g.source.key().into(), log, hooks, cache: cache_dir_for(&id).map(|p| p.to_string_lossy().into()).unwrap_or_default() })
 }
@@ -252,9 +268,27 @@ mod tests {
         assert_eq!(phase_of("INFO: Extracting UMU-Proton-11.0-2e.tar.gz...\nINFO: Running 'UMU-Proton-11.0-2e' using runtime 'steamrt4'\n"), "setup");
         assert_eq!(phase_of(""), "");
         assert!(why_of("ERROR: Aborting Proton install due to network error").contains("internet"));
-        assert!(why_of("System.ApplicationException: No displays available").contains("screen"));
+        assert!(why_of("err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.").contains("screen"));
+        assert_eq!(why_of("Unhandled exception in Xalia:\nSystem.ApplicationException: No displays available"), "");
         assert!(why_of("OSError: [Errno 28] No space left on device").contains("full"));
         assert_eq!(why_of("fsync: up and running."), "");
+    }
+
+    #[test]
+    fn a_broken_exe_is_told_from_a_real_one() {
+        let d = std::env::temp_dir().join(format!("obsydyn-exe-{}", now()));
+        std::fs::create_dir_all(&d).unwrap();
+        let put = |n: &str, b: &[u8]| { let p = d.join(n); std::fs::write(&p, b).unwrap(); p };
+        let mut real = vec![0u8; 128];
+        real[..2].copy_from_slice(b"MZ");
+        real[60] = 64;
+        real[64..66].copy_from_slice(b"PE");
+        let (good, short) = (put("good.exe", &real), put("short.exe", b"MZ this is no program"));
+        real[64] = 0;
+        let zeroed = put("zeroed.exe", &real);
+        let r = (not_a_program(&good), not_a_program(&short), not_a_program(&zeroed), not_a_program(&d.join("missing.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(r, (false, true, true, false));
     }
 
     #[test]
