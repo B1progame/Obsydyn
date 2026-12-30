@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr, tf, raw } from './lang.svelte'
   import Pin from './Pin.svelte'
-  import { app, closeOv, playGame } from './state.svelte'
+  import { app, closeOv, pid, playGame } from './state.svelte'
   import { api } from './api'
   import { backHandlers } from './nav'
   import { lockText } from './parent.svelte'
@@ -14,7 +14,7 @@
   let note = $state('')
   function ok(pin?: string) { closeOv('approve'); if (g) playGame(g, true, pin) }
   async function check(code: string) {
-    const r = bed ? await api.parentCheck(code) : await api.pinCheck(owner!.id!, code)
+    const r = bed ? await api.parentCheck(code, pid()) : await api.pinCheck(owner!.id!, code)
     if (r.ok) ok(code); else { note = lockText(r); cmp?.wrong() }
   }
   $effect(() => { backHandlers.approve = () => closeOv('approve'); return () => { delete backHandlers.approve } })

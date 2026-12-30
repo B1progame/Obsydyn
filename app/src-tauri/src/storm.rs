@@ -64,7 +64,14 @@ fn load(file: &Path) {
 fn cache_file(h: &tauri::AppHandle) -> Result<PathBuf, String> { Ok(h.path().app_local_data_dir().map_err(err)?.join("storage_parts.json")) }
 
 #[derive(Serialize)]
-pub struct DriveInfo { pub name: String, pub mount: String, pub free: u64, pub total: u64 }
+pub struct DriveInfo {
+    pub name: String, pub mount: String, pub free: u64, pub total: u64,
+    /// Linux only: a readable name, and the other mounts of the same disk
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip)]
+    pub aliases: Vec<String>,
+}
 
 /// One place a game keeps data: program, worlds, mods, instances, saves, workshop, cache, other data.
 #[derive(Serialize)]
@@ -98,13 +105,12 @@ pub struct GameSize {
 pub struct Overview { pub drives: Vec<DriveInfo>, pub games: Vec<GameSize>, pub scanning: bool, pub done: usize, pub total: usize, pub at: u64 }
 
 fn drives() -> Vec<DriveInfo> {
-    let Ok(d) = sysinfo::Disks::new_with_refreshed_list() else { return vec![] };
-    (&d).into_iter().filter(|d| d.total_space() > 1_000_000_000 && !d.is_removable()).map(|d| DriveInfo { name: d.name().to_string_lossy().to_string(), mount: d.mount_point().display().to_string(), free: d.available_space(), total: d.total_space() }).collect()
+    crate::disks::real().into_iter().filter(|d| d.total > 1_000_000_000 && !d.removable).map(|d| DriveInfo { name: d.name, mount: d.mount.display().to_string(), free: d.free, total: d.total, label: d.label, aliases: d.aliases.iter().map(|a| a.display().to_string()).collect() }).collect()
 }
 
-/// The drive a folder is on: the longest mount point it starts with.
+/// The drive a folder is on: the longest mount point (or other mount of that disk) it starts with.
 pub fn drive_of(folder: &Path, d: &[DriveInfo]) -> String {
-    d.iter().filter(|x| folder.starts_with(&x.mount)).max_by_key(|x| x.mount.len()).map(|x| x.mount.clone()).unwrap_or_default()
+    d.iter().filter_map(|x| crate::disks::reach(folder, std::iter::once(&x.mount).chain(&x.aliases).map(Path::new)).map(|n| (n, x))).max_by_key(|x| x.0).map(|x| x.1.mount.clone()).unwrap_or_default()
 }
 
 // ------------------------------------------------------------ what belongs to a game
@@ -326,7 +332,8 @@ mod tests {
 
     #[test]
     fn drive_is_the_longest_mount() {
-        let d = vec![DriveInfo { name: "a".into(), mount: "/".into(), free: 1, total: 2 }, DriveInfo { name: "b".into(), mount: "/games".into(), free: 1, total: 2 }];
+        let d = vec![DriveInfo { name: "a".into(), mount: "/".into(), free: 1, total: 2, label: String::new(), aliases: vec!["/var/home".into()] }, DriveInfo { name: "b".into(), mount: "/games".into(), free: 1, total: 2, label: String::new(), aliases: vec![] }];
+        assert_eq!(drive_of(Path::new("/var/home/x"), &d), "/");
         assert_eq!(drive_of(Path::new("/games/x"), &d), "/games");
         assert_eq!(drive_of(Path::new("/home/x"), &d), "/");
     }

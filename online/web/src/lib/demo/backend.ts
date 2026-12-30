@@ -91,7 +91,7 @@ export function createDemoBackend(o: DemoOptions) {
 
   // family: one linked child, reports sealed the way the console would do it
   const consoleKey = generateKeyPair();
-  let children = [{ id: "kid1", nickname: "Kim", appPub: b64url(consoleKey.pub), createdAt: t0 - 60 * 86400_000, lastUpload: t0 - 25 * MIN }];
+  let children = [{ id: "kid1", nickname: "Kim", appPub: b64url(consoleKey.pub), createdAt: t0 - 60 * 86400_000, lastUpload: t0 - 25 * MIN, owner: true, parents: [{ id: "you", username: "player", displayName: "Player", owner: true, pending: false }] }];
   const reports = sampleReports(7, new Date(t0)).map((r) => ({ kind: r.kind, key: r.key, blob: sealJson(r.data, consoleKey, devices[0].pub) }));
 
   // for the layout audit: ?demo can also show a brand new account or very long names and texts
@@ -272,12 +272,21 @@ export function createDemoBackend(o: DemoOptions) {
       return ok;
     }
 
-    if (p === "/api/parent/children" && method === "GET") return { children };
+    if (p === "/api/parent/children" && method === "GET") return { children, invites: [], maxParents: 4 };
     if (p === "/api/parent/reports") return { reports: url.searchParams.get("child") === "kid1" ? reports : [] };
     if (p === "/api/parent/link") {
       const id = "kid" + ++seq;
-      children = [...children, { id, nickname: body.nickname, appPub: b64url(generateKeyPair().pub), createdAt: now(), lastUpload: null as any }];
+      children = [...children, { id, nickname: body.nickname, appPub: b64url(generateKeyPair().pub), createdAt: now(), lastUpload: null as any, owner: true, parents: [{ id: self.id, username: self.username, displayName: self.displayName, owner: true, pending: false }] }];
       return { id, appPub: children.at(-1)!.appPub };
+    }
+    if (seg[0] === "parent" && seg[1] === "children" && seg[3] === "parents") {
+      const c = children.find((x) => x.id === seg[2]);
+      if (!c) throw new ApiError(404, "no_child");
+      const f = people.find((x) => x.id === body?.userId);
+      if (method === "POST" && f) c.parents = [...c.parents, { id: f.id, username: f.username, displayName: f.displayName, owner: false, pending: true }];
+      else if (seg[4] === self.id) children = children.filter((x) => x !== c);
+      else c.parents = c.parents.filter((x) => x.id !== seg[4]);
+      return ok;
     }
     if (seg[0] === "parent" && seg[1] === "children" && method === "DELETE") { children = children.filter((c) => c.id !== seg[2]); return ok; }
 

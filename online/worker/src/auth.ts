@@ -1,3 +1,4 @@
+import { forgetParent } from "./coparents";
 import { forgetPics } from "./pics";
 import { claimOwner } from "./owner";
 import { Env, HttpError, Session } from "./env";
@@ -298,6 +299,7 @@ export async function revokeDevice(env: Env, s: Session, deviceId: string): Prom
 }
 
 export async function deleteAccount(env: Env, s: Session): Promise<Response> {
+  await forgetParent(env, s.userId);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM messages WHERE sender_user = ? OR conv_user = ? OR recipient_device IN (SELECT id FROM devices WHERE user_id = ?)").bind(s.userId, s.userId, s.userId),
     env.DB.prepare("DELETE FROM messages WHERE conv_user IN (SELECT id FROM chat_groups WHERE owner = ?)").bind(s.userId),

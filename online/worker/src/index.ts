@@ -3,6 +3,7 @@ import { Env, HttpError, Session } from "./env";
 import * as auth from "./auth";
 import * as social from "./social";
 import * as parent from "./parent";
+import * as coparents from "./coparents";
 import * as admin from "./admin";
 import * as groups from "./groups";
 import * as delivery from "./delivery";
@@ -540,8 +541,13 @@ export async function route(req: Request, env: Env, wa: WebAuthnApi = realWebAut
     return stub.fetch(new Request("https://hub/ws", { headers }));
   }
 
-  if (m === "GET" && path === "/api/parent/children") return parent.listChildren(env, s);
+  if (m === "GET" && path === "/api/parent/children") return coparents.listChildren(env, s);
   if (m === "POST" && path === "/api/parent/link") return parent.parentLink(req, env, s);
+  const fam = /^\/api\/parent\/children\/([A-Za-z0-9_-]+)\/parents(?:\/([A-Za-z0-9_-]+))?$/.exec(path);
+  if (fam && m === "POST" && !fam[2]) return coparents.invite(req, env, s, fam[1]);
+  if (fam && m === "DELETE" && fam[2]) return coparents.remove(env, s, fam[1], fam[2]);
+  const answer = /^\/api\/parent\/invites\/([A-Za-z0-9_-]+)$/.exec(path);
+  if (answer && m === "POST") return coparents.respond(req, env, s, answer[1]);
   if (m === "DELETE" && path.startsWith("/api/parent/children/")) return parent.deleteChild(env, s, path.slice(21));
   if (m === "GET" && path === "/api/parent/reports") return parent.parentReports(env, s, url);
 

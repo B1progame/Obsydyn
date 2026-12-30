@@ -151,6 +151,7 @@ mod zurueck;
 mod boottimes;
 mod backup;
 mod driveback;
+mod disks;
 mod konten_daten;
 mod playimport;
 mod playwatch;
@@ -1053,8 +1054,8 @@ async fn minecraft_latest() -> Result<free::NewsItem, String> {
 async fn disk_space() -> (u64, u64) {
     tauri::async_runtime::spawn_blocking(|| {
         let home = sources::home();
-        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return (0, 0) };
-        (&disks).into_iter().filter(|d| home.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(|d| (d.available_space(), d.total_space())).unwrap_or((0, 0))
+        let home = std::fs::canonicalize(&home).ok().filter(|_| !cfg!(windows)).unwrap_or(home);
+        disks::holding(&disks::real(), &home).map(|d| (d.free, d.total)).unwrap_or((0, 0))
     }).await.unwrap_or((0, 0))
 }
 
@@ -1691,7 +1692,8 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     withgame::before_start(&a, Some(&h), &game, &mut spec);
     // Linux: the translated controller stands, so the game is told to leave the real one alone
     linuxpad::launch_env(&mut spec.env);
-    let started = run::start(&spec);
+    // what umu, Proton or Wine say is kept: without it a failed start had no reason
+    let started = if run::through_runner(&spec) { run::start_logged(&spec, &libx::run_log(&game)) } else { run::start(&spec) };
     libx::log_start(&a, &game, &spec, started.is_ok(), &match &started { Ok(_) => "Started".to_string(), Err(e) => format!("Could not start: {e}") }, &format!("{}", if a.runs.contains_key(&game) { "already running" } else if spec.learn { "found by scan" } else { "start command" }));
     match started {
         Ok(handle) => {
@@ -1944,6 +1946,8 @@ struct RunInfo {
     force_offered: bool,
     /// started through its store, which hasn't opened the game yet
     starting: bool,
+    /// what a start through umu is doing: "download", "unpack", "setup", or ""
+    phase: &'static str,
     /// not started from Obsydyn: found running
     outside: bool,
 }
@@ -2033,7 +2037,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
                 if r.row > 0 { let _ = a.store.drop_play(r.row); }
                 if again { wants_steam.push(k.clone()) } else if !r.handle.quit_was_asked() {
                     not_started.push(k.clone());
-                    LATE.lock().unwrap_or_else(|e| e.into_inner()).push((k.clone(), r));
+                    if r.handle.may_come_late() { LATE.lock().unwrap_or_else(|e| e.into_inner()).push((k.clone(), r)) }
                 }
                 continue;
             }
@@ -2063,7 +2067,7 @@ fn poll_runs(app: Shared) -> Result<(Vec<RunInfo>, Vec<String>), String> {
     let mut info = a
         .runs
         .iter()
-        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() || held.contains(k), outside: r.outside })
+        .map(|(k, r)| RunInfo { game: k.clone(), profile: r.profile.0, elapsed_secs: r.handle.elapsed().as_secs(), force_offered: r.handle.force_offered(), starting: r.handle.starting() || held.contains(k), phase: if r.handle.starting() && !r.handle.may_come_late() { libx::run_phase(k) } else { "" }, outside: r.outside })
         .collect::<Vec<RunInfo>>();
 
     // the game started last comes first: the bar, Quit and the overlay act on that one

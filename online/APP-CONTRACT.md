@@ -27,7 +27,7 @@ Bei `linked` zeigt die App eine **Prüfzahl** zur Kontrolle: `shortCheck(appPub)
 ```json
 { "parentDevices": [ { "id": "…", "pub": "<base64url>" } ], "version": "a1b2c3d4e5f60718" }
 ```
-`version` ändert sich, wenn die Eltern ein Gerät hinzufügen/entfernen. Die App holt die Schlüssel vor jedem Upload und lädt bei geänderter Version die **letzten 35 Tage** neu hoch (neue Geräte können Älteres sonst nicht lesen).
+Ein Kind kann bis zu 4 Elternteile haben (auf der Website eingeladen); `parentDevices` enthält die Geräte **aller** (höchstens 40). `version` ändert sich, wenn ein Elternteil dazukommt, geht oder ein Gerät hinzufügt/entfernt. Die App holt die Schlüssel vor jedem Upload und lädt bei geänderter Version die **letzten 35 Tage** neu hoch (neue Geräte können Älteres sonst nicht lesen).
 
 ## 4. Berichte hochladen
 `PUT /api/app/report` mit Bearer-Token:
@@ -35,7 +35,7 @@ Bei `linked` zeigt die App eine **Prüfzahl** zur Kontrolle: `shortCheck(appPub)
 { "kind": "day" | "wrapped" | "store", "key": "2026-12-21" | "2026" | "current",
   "copies": [ { "device": "<parentDevices[i].id>", "blob": "<Box v1, versiegelt mit appPriv an parentDevices[i].pub>" } ] }
 ```
-- Es muss **genau eine Kopie je aktuellem Elterngerät** enthalten sein, sonst `409 devices_changed` (Schlüssel neu holen).
+- Es muss **genau eine Kopie je aktuellem Gerät aller Elternteile** enthalten sein, sonst `409 devices_changed` (Schlüssel neu holen).
 - `key` bei `day`: `YYYY-MM-DD` (lokaler Tag des Kindes); bei `wrapped` das Jahr; bei `store` immer `current`. Ein erneuter Upload ersetzt den alten.
 - Größe je Blob maximal 96 KB, Rate-Limit 60 Uploads/Stunde. Empfehlung: heutigen Tag alle 5 Minuten bei Änderung, abgeschlossene Tage einmal.
 - Tage älter als 400 Tage löscht der Server.

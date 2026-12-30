@@ -1,6 +1,6 @@
 <script lang="ts">
   import { segDrag } from "../lib/segdrag";
-  import { parents, loadChildren, loadReports, linkChild, unlinkChild, rangeDays, series, topItems, achievements, fmtDuration } from "../lib/parents.svelte";
+  import { parents, loadChildren, loadReports, linkChild, unlinkChild, inviteParent, removeParent, answerInvite, rangeDays, series, topItems, achievements, fmtDuration } from "../lib/parents.svelte";
   import { app } from "../lib/state.svelte";
   import { shortCheck } from "../lib/crypto";
   import { seedSample } from "../lib/sample";
@@ -13,6 +13,7 @@
   import Skeleton from "../lib/Skeleton.svelte";
   import Sheet from "../lib/Sheet.svelte";
   import { fromChild } from "../lib/wrapped/data";
+  import { onMount } from "svelte";
 
   type Tab = "overview" | "games" | "apps" | "wrapped" | "store";
   const tabs: Tab[] = ["overview", "games", "apps", "wrapped", "store"];
@@ -59,6 +60,23 @@
     try { const id = await seedSample("Mia"); await loadChildren(); parents.selected = id; await loadReports(); }
     catch { error = t("err.generic"); } finally { busy = false; }
   }
+  // invitations and the other parents change on their devices, not on this one
+  onMount(() => { if (!app.demo) loadChildren().catch(() => {}); });
+
+  let parentsOpen = $state(false);
+  const me = $derived(app.user?.id);
+  const others = $derived(child ? app.friends.filter((f) => !f.blocked && !child.parents.some((p) => p.id === f.id)) : []);
+  const names = $derived(child?.parents.filter((p) => !p.pending).map((p) => p.displayName || p.username).join(", ") ?? "");
+  async function act(run: () => Promise<unknown>) {
+    error = ""; busy = true;
+    try { await run(); } catch (err) { error = errText(err instanceof ApiError ? err.code : "generic"); } finally { busy = false; }
+  }
+  function drop(id: string, name: string, pending: boolean) {
+    if (child && (pending || confirm(t("family.parents.removeConfirm", { name })))) { const c = child.id; act(() => removeParent(c, id)); }
+  }
+  function leave() {
+    if (child && me && confirm(t("family.parents.leaveConfirm", { name: child.nickname }))) { const c = child.id; parentsOpen = false; act(() => removeParent(c, me)); }
+  }
   async function pick(id: string) { parents.selected = id; await loadReports(); }
   async function unlink() { if (child && confirm(t("family.unlinkConfirm", { name: child.nickname }))) await unlinkChild(child.id); }
 </script>
@@ -69,6 +87,17 @@
   <button class="btn small" onclick={() => { linking = true; info = ""; error = ""; }}><Icon name="plus" />{t("family.addChild")}</button>
 </div>
 
+{#each parents.invites as i (i.childId)}
+  <section class="panel">
+    <p>{t("family.invite.title", { from: i.from.displayName || i.from.username, name: i.nickname })}</p>
+    <div class="end-row">
+      <button class="btn small" disabled={busy} onclick={() => act(() => answerInvite(i.childId, false))}>{t("family.invite.decline")}</button>
+      <button class="btn small primary" disabled={busy} onclick={() => act(() => answerInvite(i.childId, true))}>{t("family.invite.accept")}</button>
+    </div>
+  </section>
+{/each}
+{#if error && !linking && !parentsOpen}<p class="err" role="alert">{error}</p>{/if}
+
 {#if parents.children.length}
   <div class="family-bar">
     <div class="seg" use:segDrag role="group" aria-label={t("family.children")}>
@@ -76,6 +105,12 @@
     </div>
     <p class="quiet">{t("family.lastSync", { when: stamp(child?.lastUpload ?? null) })}<br />{t("family.sub")}</p>
   </div>
+  {#if child}
+    <div class="family-bar">
+      <p class="quiet">{t("family.parents")}: {names}</p>
+      <button class="btn small" onclick={() => { parentsOpen = true; error = ""; }}><Icon name="users" />{t("family.parents.manage")}</button>
+    </div>
+  {/if}
   <div class="family-bar">
     <div class="tabs" use:segDrag role="tablist" aria-label={t("family.views")}>
       {#each tabs as k}<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k)}>{t("family.tab." + k)}</button>{/each}
@@ -151,7 +186,7 @@
     </div>
   {:else}<section class="panel"><Empty icon="info" text={t("family.store.none")} /></section>{/if}
 
-  {#if child}<div class="end-row"><button class="btn small danger" onclick={unlink}>{t("family.unlink")}</button></div>{/if}
+  {#if child?.owner}<div class="end-row"><button class="btn small danger" onclick={unlink}>{t("family.unlink")}</button></div>{/if}
 {:else if app.loading}<Skeleton rows={4} />
 {:else}
   <section class="panel">
@@ -160,6 +195,36 @@
       {#if sampleOk}<button class="btn" disabled={busy} onclick={sample}>{t("family.sample")}</button>{/if}
     </Empty>
   </section>
+{/if}
+
+{#if parentsOpen && child}
+  <Sheet title={t("family.parents")} onclose={() => (parentsOpen = false)}>
+    <div class="stack">
+      <p class="hint">{t("family.parents.sub", { n: parents.max })}</p>
+      <div>
+        {#each child.parents as p (p.id)}
+          <div class="row-item compact">
+            <span class="meta"><b>{p.displayName || p.username}</b><span>@{p.username}{#if p.pending} · {t("family.parents.waiting")}{:else if p.owner} · {t("family.parents.first")}{/if}</span></span>
+            {#if child.owner && p.id !== me}<span class="side"><button class="btn small" disabled={busy} onclick={() => drop(p.id, p.displayName || p.username, p.pending)}>{t(p.pending ? "family.parents.withdraw" : "family.parents.remove")}</button></span>{/if}
+          </div>
+        {/each}
+      </div>
+      {#if child.owner && child.parents.length < parents.max}
+        <h3>{t("family.parents.add")}</h3>
+        <p class="hint">{t(others.length ? "family.parents.pick" : "family.parents.noFriends")}</p>
+        <div>
+          {#each others as f (f.id)}
+            <div class="row-item compact">
+              <span class="meta"><b>{f.displayName || f.username}</b><span>@{f.username}</span></span>
+              <span class="side"><button class="btn small" disabled={busy} onclick={() => act(() => inviteParent(child.id, f.id))}>{t("family.parents.invite")}</button></span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if error}<p class="err" role="alert">{error}</p>{/if}
+      {#if child.parents.filter((p) => !p.pending).length > 1}<button class="btn small danger self-start" onclick={leave}>{t("family.parents.leave")}</button>{/if}
+    </div>
+  </Sheet>
 {/if}
 
 {#if linking}

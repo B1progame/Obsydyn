@@ -170,7 +170,7 @@ function schedule() {
   if (p.amb === 'birds') while (nextBird < now + 2) { bird(nextBird, p.ambGain ?? 0.02); nextBird += 6 + Math.random() * 12 }
 }
 
-/** Set what should be heard. `volume` is 0..1. Starts the audio on the first call after a user gesture. */
+/** Set what should be heard. `volume` is 0..1. Starts at once where sound is allowed. */
 export function setMusic(pack: string, volume: number, allowed: boolean) {
   want = allowed && pack !== 'off' && PACKS[pack] ? volume : 0
   if (want <= 0) {
@@ -190,4 +190,6 @@ function start(pack: string) {
   master.gain.cancelScheduledValues(c.currentTime)
   master.gain.setTargetAtTime(want * 0.9, c.currentTime, 1.2)
 }
+/** Music that should play but is held back (no key pressed yet, or the PC slept) goes on. */
+export function wakeMusic() { if (playing && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }
 export const musicReady = () => !!ctx && ctx.state === 'running'

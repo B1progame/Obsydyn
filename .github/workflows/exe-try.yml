@@ -1,14 +1,48 @@
-# Starts a small Windows program through the released Flatpak, the way a person does on Bazzite: Obsydyn in its
+# Starts a small Windows program through the Flatpak (a release's, or one built from this branch), the way a person does on Bazzite: Obsydyn in its
 # sandbox, umu-launcher on the host. Nothing is published. Started by hand.
 name: Exe try
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: 'Release whose Flatpak is used', required: true }
+      tag: { description: 'Release whose Flatpak is used; empty: this branch is built', required: false, default: '' }
 permissions:
   contents: read
 jobs:
+  deb:
+    if: inputs.tag == ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file >/dev/null
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # without the call engine: this test is about starting a game
+      - run: npm ci && npx tauri build --bundles deb
+        working-directory: app
+        env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: target/release/bundle/deb/*.deb, retention-days: 1 }
+  pack:
+    needs: deb
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: deb, path: packaging/flatpak/deb }
+      - run: mv packaging/flatpak/deb/*.deb packaging/flatpak/obsydyn.deb
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with: { bundle: o.flatpak, manifest-path: packaging/flatpak/dev.obsydyn.app.yml, cache: false, upload-artifact: false }
+      - uses: actions/upload-artifact@v4
+        with: { name: built, path: o.flatpak, retention-days: 1 }
   start:
+    needs: pack
+    if: always() && (inputs.tag != '' || needs.pack.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -19,13 +53,16 @@ jobs:
         umu: [host, own]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: inputs.tag == ''
+        with: { name: built }
       - name: Tools
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -q && sudo apt-get install -yq flatpak xvfb dbus-x11 imagemagick x11-utils sqlite3 gcc-mingw-w64-x86-64 openbox >/dev/null
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           v="${{ inputs.tag }}"; v="${v#v}"
-          curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
+          [ -z "$v" ] || curl -fsSL -o o.flatpak "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/Obsydyn_${v}_x86_64.flatpak"
           flatpak install --user -y --noninteractive o.flatpak >/dev/null
           curl -fsSL -o umu.tar https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar
           mkdir -p u && tar -xf umu.tar -C u && f=$(find u -name umu-run -type f | head -1)
@@ -65,10 +102,16 @@ jobs:
           flatpak run dev.obsydyn.app > app2.log 2>&1 & sleep 25
           curl -s -H "x-obsydyn-token: $T" http://127.0.0.1:47800/games || true; ss -ltnp | grep -i 127.0.0.1 || true
           P=$(ss -ltn | grep -oE '127.0.0.1:[0-9]+' | cut -d: -f2 | head -5); for p in $P; do curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:$p/start/native%3Acustom%3Alittle"; echo " port $p"; done
-          for i in $(seq 1 60); do [ -f "$HOME/Games/Little Game/window.txt" ] && break; sleep 5; [ $i = 3 ] && import -window root shot-early.png; done
+          for i in $(seq 1 60); do [ -f "$HOME/Games/Little Game/window.txt" ] && break; sleep 5; [ $i = 3 ] && import -window root shot-early.png; [ $i = 40 ] && break; done
           echo "waited $((i*5)) s"; cat "$HOME/Games/Little Game/"*.txt; echo; sleep 6; import -window root shot.png
           ps -eo args | grep -iE "umu|proton|LittleGame|wine" | grep -v grep | cut -c1-200 | head
           sqlite3 "$db" "SELECT key, value FROM settings WHERE key LIKE 'startlog%'"; tail -30 app2.log
+          if pgrep -x obsydyn-app >/dev/null; then echo "OBSYDYN still runs"; else echo "OBSYDYN IS GONE"; fi
+          echo "== run log"; find ~/.var/app/dev.obsydyn.app -name '*.run.log' -exec tail -n 12 {} +
+          echo "== a program that is none"; printf 'MZ this is no program' > "$HOME/Games/Little Game/LittleGame.exe.bad"
+          sleep 45; mv "$exe" "$exe.good"; mv "$exe.bad" "$exe"
+          curl -s -m 3 -X POST -H "x-obsydyn-token: $T" "http://127.0.0.1:47810/start/native%3Acustom%3Alittle"; sleep 40; import -window root shot-bad.png; mv "$exe.good" "$exe"
+          pgrep -x obsydyn-app >/dev/null && echo "OBSYDYN still runs"
           echo "== the same by hand"; rm -f "$HOME/Games/Little Game/"*.txt
           U=$(command -v umu-run || echo ~/.local/share/obsydyn/tools/umu/umu-run)
           timeout 100 flatpak run --command=flatpak-spawn dev.obsydyn.app --host "--directory=$HOME/Games/Little Game" "--env=WINEPREFIX=$HOME/pfx" --env=GAMEID=umu-default "$U" "$exe" 2>&1 | tail -40

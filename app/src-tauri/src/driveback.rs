@@ -101,14 +101,12 @@ fn volume_id(_root: &Path, device: &str) -> String {
 
 /// The volumes of this PC right now.
 pub fn volumes() -> Vec<Vol> {
-    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return vec![] };
     let mut out: Vec<Vol> = vec![];
-    for d in disks.iter() {
-        let root = d.mount_point().to_path_buf();
+    for d in crate::disks::real() {
+        let root = d.mount;
         if out.iter().any(|v| v.root == root) { continue }
-        let device = d.name().to_string_lossy().to_string();
-        let label = if cfg!(windows) { device.clone() } else { root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
-        out.push(Vol { id: volume_id(&root, &device), name: label, free: d.available_space(), total: d.total_space(), removable: d.is_removable(), root });
+        let label = if cfg!(windows) { d.name.clone() } else { root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
+        out.push(Vol { id: volume_id(&root, &d.name), name: label, free: d.free, total: d.total, removable: d.removable, root });
     }
     out
 }
@@ -117,7 +115,7 @@ pub fn volumes() -> Vec<Vol> {
 pub fn choosable(vols: &[Vol], data: &Path) -> Vec<Vol> {
     let own = on(vols, data).map(|v| v.root.clone());
     let mut v: Vec<Vol> = vols.iter().filter(|v| !v.id.is_empty() && v.total > 0 && Some(&v.root) != own.as_ref())
-        .filter(|v| cfg!(windows) || v.removable || v.root.starts_with("/run/media") || v.root.starts_with("/media") || v.root.starts_with("/mnt"))
+        .filter(|v| cfg!(windows) || v.removable || v.root.starts_with("/run/media") || v.root.starts_with("/media") || v.root.starts_with("/mnt") || v.root.starts_with("/var/mnt"))
         .cloned().collect();
     v.sort_by(|a, b| b.removable.cmp(&a.removable).then_with(|| a.root.cmp(&b.root)));
     v

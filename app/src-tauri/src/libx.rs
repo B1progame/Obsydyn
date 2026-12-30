@@ -47,6 +47,46 @@ fn log_dir() -> PathBuf {
 }
 fn hook_log(id: &str) -> PathBuf { log_dir().join(format!("{}.log", safe(id))) }
 
+/// What umu, Proton or Wine printed during the last start of a game (a new file each time).
+pub fn run_log(id: &str) -> PathBuf { log_dir().join(format!("{}.run.log", safe(id))) }
+
+/// The last part of a file, whole lines only.
+fn tail_of(p: &std::path::Path, max: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(p) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let cut = len > max && f.seek(SeekFrom::Start(len - max)).is_ok();
+    let mut b = Vec::new();
+    if f.take(max).read_to_end(&mut b).is_err() { return String::new() }
+    let t = String::from_utf8_lossy(&b).into_owned();
+    if cut { t.split_once('\n').map(|x| x.1.to_string()).unwrap_or_default() } else { t }
+}
+
+/// What a start through umu is doing now, from its last lines: "download", "unpack", "setup" (or "" when it says nothing).
+pub fn phase_of(log: &str) -> &'static str {
+    for l in log.lines().rev().take(12) {
+        let l = l.to_lowercase();
+        if l.contains("extracting ") || l.contains(" is ok") { return "unpack" }
+        if l.contains("downloading ") || l.contains("retrying from python") || l.contains("trying to resume") { return "download" }
+        if l.contains("upgrading prefix") || l.contains("running '") || l.contains("protonfixes") { return "setup" }
+    }
+    ""
+}
+pub fn run_phase(id: &str) -> &'static str { phase_of(&tail_of(&run_log(id), 4096)) }
+
+/// Why umu, Proton or Wine did not get as far as the game, in words for people ("" when the lines do not tell).
+pub fn why_of(log: &str) -> &'static str {
+    let l = log.to_lowercase();
+    let any = |w: &[&str]| w.iter().any(|x| l.contains(x));
+    if any(&["no space left on device"]) { "The drive is full. Free some space and try again." }
+    else if any(&["network error", "name resolution", "network is unreachable", "connection refused", "timed out", "failed to acquire release"]) { "Proton could not be downloaded. Check the internet connection and try again." }
+    else if any(&["cannot open display", "no displays available", "can't open display", "make sure that your x server is running", "no driver could be loaded", "nodrv_createwindow"]) { "The game found no screen to open on." }
+    else if any(&["creating new namespace failed", "no permissions to create new namespace", "setting up uid map: permission denied"]) { "The system does not let Proton start its own closed area (user namespaces are switched off)." }
+    else if any(&["digest mismatched", "digital signature verification failed", "validation failed"]) { "The downloaded Proton is damaged. Try again: it is fetched anew." }
+    else if any(&["executable not found", "file not found", "bad exe format"]) { "The game's program was not found or is not a Windows program." }
+    else { "" }
+}
+
 /// Remembers how the last start went (`startlog:<game>`); environment values are not stored, only their names.
 pub fn log_start(a: &App, id: &str, spec: &LaunchSpec, ok: bool, message: &str, via: &str) {
     let l = StartLog { at: now(), program: spec.program.to_string_lossy().into(), args: spec.args.clone(), env: spec.env.iter().map(|(k, _)| k.clone()).collect(), ok, message: message.into(), via: via.into() };
@@ -54,7 +94,7 @@ pub fn log_start(a: &App, id: &str, spec: &LaunchSpec, ok: bool, message: &str, 
 }
 
 #[derive(Serialize)]
-pub struct StartInfo { launcher: String, log: Option<StartLog>, hooks: String, cache: String }
+pub struct StartInfo { launcher: String, log: Option<StartLog>, hooks: String, cache: String, /* the last lines umu, Proton or Wine printed */ run: String, /* what they mean, when that is clear */ why: String }
 
 /// What Obsydyn did for a game: the detected launcher, the last start and what the hook commands printed.
 #[tauri::command(async)]
@@ -63,7 +103,10 @@ pub fn start_log(app: Shared, id: String) -> Result<StartInfo, String> {
     let g = a.store.get_game(&GameId(id.clone())).map_err(err)?.ok_or("unknown game")?;
     let log = a.store.get_setting(None, &format!("startlog:{id}")).map_err(err)?.and_then(|j| serde_json::from_str(&j).ok());
     let hooks = std::fs::read_to_string(hook_log(&id)).map(|t| { let l: Vec<&str> = t.lines().collect(); l[l.len().saturating_sub(30)..].join("\n") }).unwrap_or_default();
-    Ok(StartInfo { launcher: g.source.key().into(), log, hooks, cache: cache_dir_for(&id).map(|p| p.to_string_lossy().into()).unwrap_or_default() })
+    let run = tail_of(&run_log(&id), 60_000);
+    let why = why_of(&run).to_string();
+    let run = { let l: Vec<&str> = run.lines().collect(); l[l.len().saturating_sub(40)..].join("\n") };
+    Ok(StartInfo { run, why, launcher: g.source.key().into(), log, hooks, cache: cache_dir_for(&id).map(|p| p.to_string_lossy().into()).unwrap_or_default() })
 }
 
 /// Saves a start report next to the other Obsydyn files; nothing is sent anywhere.
@@ -194,6 +237,19 @@ pub fn soundtrack_read(folder: String, path: String) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn umus_lines_tell_what_a_start_is_doing_and_why_it_failed() {
+        assert_eq!(phase_of("INFO: umu-launcher version 1.4.4\nINFO: Downloading UMU-Proton-11.0-2e-x86_64.tar.gz...\n"), "download");
+        assert_eq!(phase_of("INFO: Downloading steamrt4 (latest), please wait...\nINFO: steamrt4: SHA256 is OK\n"), "unpack");
+        assert_eq!(phase_of("INFO: Extracting UMU-Proton-11.0-2e.tar.gz...\nINFO: Running 'UMU-Proton-11.0-2e' using runtime 'steamrt4'\n"), "setup");
+        assert_eq!(phase_of(""), "");
+        assert!(why_of("ERROR: Aborting Proton install due to network error").contains("internet"));
+        assert!(why_of("System.ApplicationException: No displays available").contains("screen"));
+        assert!(why_of("OSError: [Errno 28] No space left on device").contains("full"));
+        assert_eq!(why_of("fsync: up and running."), "");
+    }
+
     #[test]
     fn finder_prefers_the_game_and_skips_helpers() {
         let d = std::env::temp_dir().join(format!("obsydyn-find-{}", now()));

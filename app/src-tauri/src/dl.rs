@@ -157,13 +157,19 @@ pub fn space_ok(free: u64, need: u64, margin: u64) -> bool { free >= need.satura
 
 /// A drive: where it is mounted, and its free and total bytes.
 #[derive(Serialize, Debug, Clone, PartialEq)]
-pub struct Drive { pub name: String, pub path: String, pub games_dir: String, pub free: u64, pub total: u64 }
+pub struct Drive {
+    pub name: String, pub path: String, pub games_dir: String, pub free: u64, pub total: u64,
+    /// Linux only: other mounts of the same disk
+    #[serde(skip)]
+    pub aliases: Vec<String>,
+}
 
 /// The drive a folder is on: the mount whose path is the longest start of the folder's path.
 pub fn drive_for<'a>(drives: &'a [Drive], dir: &str) -> Option<&'a Drive> {
     let norm = |s: &str| s.replace('\\', "/").to_lowercase();
     let d = norm(dir);
-    drives.iter().filter(|x| { let m = norm(&x.path); let m = m.trim_end_matches('/'); if m.is_empty() { d.starts_with('/') } else { d == m || d.strip_prefix(m).is_some_and(|r| r.starts_with('/')) } }).max_by_key(|x| x.path.len())
+    let holds = |path: &str| { let m = norm(path); let m = m.trim_end_matches('/'); if m.is_empty() { d.starts_with('/') } else { d == m || d.strip_prefix(m).is_some_and(|r| r.starts_with('/')) } };
+    drives.iter().filter_map(|x| std::iter::once(&x.path).chain(&x.aliases).filter(|p| holds(p)).map(|p| p.len()).max().map(|n| (n, x))).max_by_key(|x| x.0).map(|x| x.1)
 }
 
 // ---------------------------------------------------------------- jobs and the queue
@@ -491,16 +497,24 @@ fn dir_size(p: &Path, depth: u32) -> u64 {
 }
 
 pub fn drives() -> Vec<Drive> {
-    let home = sources::home();
-    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return vec![] };
-    let mut v: Vec<Drive> = (&disks).into_iter().filter(|d| d.total_space() > 4_000_000_000 && !d.is_removable()).map(|d| {
-        let mp = d.mount_point().to_string_lossy().to_string();
-        let name = d.name().to_string_lossy().to_string();
-        let on_home = home.starts_with(d.mount_point());
-        let games = if on_home && !cfg!(windows) { home.join("Games") } else { d.mount_point().join("Games") };
-        Drive { name: if name.is_empty() { mp.clone() } else { format!("{name} ({})", mp.trim_end_matches(['\\', '/'])) }, path: mp, games_dir: games.display().to_string(), free: d.available_space(), total: d.total_space() }
+    let mut home = sources::home();
+    if !cfg!(windows) { if let Ok(h) = std::fs::canonicalize(&home) { home = h } }
+    let disks = crate::disks::real();
+    let home_disk = crate::disks::holding(&disks, &home).map(|d| d.mount.clone());
+    let mut list: Vec<&crate::disks::Disk> = disks.iter().filter(|d| d.total > 4_000_000_000 && !d.removable).collect();
+    // a disk that shows only system folders cannot take games, unless it is all there is
+    if list.iter().any(|d| !d.system_only) { list.retain(|d| !d.system_only) }
+    let mut v: Vec<Drive> = list.into_iter().map(|d| {
+        let mp = d.mount.to_string_lossy().to_string();
+        let on_home = if cfg!(windows) { home.starts_with(&d.mount) } else { d.system_only || home_disk.as_ref() == Some(&d.mount) };
+        let games = if on_home && !cfg!(windows) { home.join("Games") } else { d.mount.join("Games") };
+        let short = mp.trim_end_matches(['\\', '/']);
+        let name = if d.label == crate::disks::SYSTEM { d.label.clone() } else if !d.label.is_empty() { format!("{} ({short})", d.label) } else if d.name.is_empty() { mp.clone() } else { format!("{} ({short})", d.name) };
+        Drive { name, path: mp, games_dir: games.display().to_string(), free: d.free, total: d.total, aliases: d.aliases.iter().map(|a| a.to_string_lossy().to_string()).collect() }
     }).collect();
     v.sort_by(|a, b| a.path.cmp(&b.path));
+    // Linux: the home disk stays first, it is the default install place
+    if !cfg!(windows) { if let Some(h) = &home_disk { v.sort_by_key(|x| Path::new(&x.path) != h.as_path()) } }
     v
 }
 
@@ -769,7 +783,7 @@ pub async fn dl_drives() -> (Vec<Drive>, Vec<Drive>) {
         let steam = sources::steam_libraries().into_iter().filter(|p| p.is_dir()).map(|p| {
             let s = p.display().to_string();
             let f = drive_for(&d, &s);
-            Drive { name: s.clone(), path: s.clone(), games_dir: s, free: f.map(|x| x.free).unwrap_or(0), total: f.map(|x| x.total).unwrap_or(0) }
+            Drive { name: s.clone(), path: s.clone(), games_dir: s, free: f.map(|x| x.free).unwrap_or(0), total: f.map(|x| x.total).unwrap_or(0), aliases: vec![] }
         }).collect();
         (d, steam)
     }).await.unwrap_or_default()
@@ -1053,7 +1067,7 @@ mod tests {
     fn space_and_drives() {
         assert!(space_ok(10, 5, 5));
         assert!(!space_ok(9, 5, 5));
-        let d = |p: &str, f| Drive { name: p.into(), path: p.into(), games_dir: format!("{p}Games"), free: f, total: 100 };
+        let d = |p: &str, f| Drive { name: p.into(), path: p.into(), games_dir: format!("{p}Games"), free: f, total: 100, aliases: vec![] };
         let v = vec![d("C:\\", 1), d("D:\\", 2), d("/", 3), d("/mnt/games", 4)];
         assert_eq!(drive_for(&v, "d:/Games/Portal").unwrap().free, 2);
         assert_eq!(drive_for(&v, "C:\\Users\\me").unwrap().free, 1);

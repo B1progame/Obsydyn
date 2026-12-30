@@ -130,6 +130,8 @@ pub struct RunHandle {
     /// when the host's programs were last asked for (Flatpak)
     looked: Option<Instant>,
     forced: bool,
+    /// umu, Proton or Wine ended with an error before the game was seen
+    runner_failed: bool,
 }
 
 /// A path in its full form (no short 8.3 names, no `\\?\` prefix), as running programs report theirs.
@@ -203,6 +205,8 @@ pub(crate) fn wants_of(folders: &[(String, PathBuf)]) -> Vec<Want> {
             if let Some(i) = l.find("/drive_c/") { wine.push(format!("c:/{}", &l[i + 9..])) }
             // Proton maps S: to the Steam library that holds the game
             if let Some(i) = l.find("/steamapps/common/") { wine.push(format!("s:{}", &l[i + 10..])); wine.push(format!("s:{}", &l[i..])) }
+            // newer Protons (UMU-Proton 11) show a game outside Steam under X:, which is one of the folders above it
+            for (i, _) in l.match_indices('/').skip(1).filter(|(i, _)| i + 1 < l.len()) { wine.push(format!("x:{}", &l[i..])) }
         }
         wine.sort(); wine.dedup();
         Want { id: id.clone(), native, wine }
@@ -407,13 +411,22 @@ fn runner_folder(program: &Path, args: &[String], home: Option<&Path>) -> Option
     own.then(|| dir.to_path_buf())
 }
 
-pub fn start(spec: &LaunchSpec) -> Result<RunHandle> { handle(spec, true) }
+pub fn start(spec: &LaunchSpec) -> Result<RunHandle> { handle(spec, true, None) }
+
+/// Like `start`; what the program prints goes into `log` (a new file each time), so a failed start can be explained.
+pub fn start_logged(spec: &LaunchSpec, log: &Path) -> Result<RunHandle> { handle(spec, true, Some(log)) }
+
+/// Whether this start goes through umu-run, Proton or Wine.
+pub fn through_runner(spec: &LaunchSpec) -> bool {
+    let is = |p: &Path| p.file_name().is_some_and(|n| { let n = n.to_string_lossy().to_lowercase(); n == "umu-run" || n == "proton" || n.starts_with("wine") });
+    is(&spec.program) || spec.args.first().is_some_and(|a| is(Path::new(a)))
+}
 
 /// A game that already runs without having been started here, by its folder (`spec.watch`); `ago`: seconds since it
 /// began. None when none of its programs can be seen.
 pub fn follow(spec: &LaunchSpec, ago: u64) -> Option<RunHandle> {
     spec.watch.as_ref().filter(|d| d.is_dir())?;
-    let mut h = handle(&LaunchSpec { learn: false, ..spec.clone() }, false).ok()?;
+    let mut h = handle(&LaunchSpec { learn: false, ..spec.clone() }, false, None).ok()?;
     h.look(true);
     if h.pids.is_empty() { return None }
     h.seen = Some(Instant::now());
@@ -421,9 +434,15 @@ pub fn follow(spec: &LaunchSpec, ago: u64) -> Option<RunHandle> {
     Some(h)
 }
 
-fn handle(spec: &LaunchSpec, begin: bool) -> Result<RunHandle> {
-    let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &spec.env);
+fn handle(spec: &LaunchSpec, begin: bool, log: Option<&Path>) -> Result<RunHandle> {
+    // outside a Flatpak nothing is added: the program inherits this one's screen
+    let mut env = spec.env.clone();
+    if begin { for (k, v) in crate::host::screen_env() { if !env.iter().any(|(e, _)| *e == k) { env.push((k, v)) } } }
+    let mut cmd = crate::host::command_in(&spec.program, &spec.args, spec.cwd.as_deref(), &env);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(f) = log.filter(|_| begin).and_then(|l| std::fs::File::create(l).ok()) {
+        if let Ok(two) = f.try_clone() { cmd.stdout(two).stderr(f); }
+    }
     // learning follows the game's folder too, so a launcher handing over to the game keeps it running
     let watch = spec.watch.clone().or_else(|| spec.learn.then(|| spec.program.parent().map(|p| p.to_path_buf())).flatten()).filter(|d| d.is_dir());
     let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -433,7 +452,7 @@ fn handle(spec: &LaunchSpec, begin: bool) -> Result<RunHandle> {
     let sys = followed.filter(|_| !crate::host::in_flatpak()).and_then(|_| System::new().ok());
     let watched = watch.is_some();
     let learn = spec.learn.then(|| spec.program.clone());
-    Ok(RunHandle { child: if begin { Some(cmd.spawn()?) } else { None }, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false })
+    Ok(RunHandle { child: if begin { Some(cmd.spawn()?) } else { None }, started: Instant::now(), quit_asked: None, watch, folder, sys, seen: None, pids: Vec::new(), names: None, launcher_seen: spec.program.file_stem().map(|s| s.to_string_lossy().to_lowercase().contains("launcher")).unwrap_or(false), learn, others: Vec::new(), handed_over: false, target, watched, preparing: None, looked: None, forced: false, runner_failed: false })
 }
 
 impl RunHandle {
@@ -508,9 +527,20 @@ impl RunHandle {
     /// (or never came within the grace time), not when the store's link helper exits.
     pub fn try_wait(&mut self) -> Option<ExitStatus> {
         let exited = match self.child.as_mut() { Some(c) => c.try_wait().ok().flatten(), None => Some(finished()) };
-        if exited.is_some() { self.handed_over = true }
+        if let Some(st) = exited.as_ref() {
+            // umu, Proton or Wine ended with an error and the game was never there: it did not start
+            if !self.handed_over && self.watch.is_none() && self.folder.is_some() && self.seen.is_none() && self.quit_asked.is_none() && !st.success() { self.runner_failed = true }
+            self.handed_over = true;
+        }
         if self.forced { return Some(exited.unwrap_or_else(finished)) }
-        if self.watch.is_none() { return exited }
+        if self.watch.is_none() {
+            // a game behind umu, Proton or Wine: looked for until it is seen once, so a long first download is told from a game
+            if exited.is_none() && self.folder.is_some() && self.seen.is_none() {
+                self.look(false);
+                if !self.pids.is_empty() { self.seen = Some(Instant::now()) }
+            }
+            return exited;
+        }
         self.look(false);
         // a link's opener can be the store's client itself, which stays: its end says nothing about the game
         let exited = exited.or_else(|| self.target.as_ref().is_some_and(|t| t.link).then(finished));
@@ -557,12 +587,15 @@ impl RunHandle {
 
     /// True when what ended was a store-started game whose own program was never seen: it did not start.
     pub fn never_started(&self) -> bool {
-        self.watched && self.seen.is_none()
+        (self.watched && self.seen.is_none()) || self.runner_failed
     }
+
+    /// Its store may still open it later (a start that was given up on). Not so for a program started directly.
+    pub fn may_come_late(&self) -> bool { self.watch.is_some() }
 
     /// True while a store-started game hasn't shown its own process yet.
     pub fn starting(&self) -> bool {
-        self.watch.is_some() && self.seen.is_none()
+        self.seen.is_none() && (self.watch.is_some() || (self.folder.is_some() && !self.handed_over && self.started.elapsed() < crate::follow::PREPARE_MAX))
     }
 
     /// What was started is ours to signal: not a store's link opener or client, and still running.

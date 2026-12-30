@@ -77,6 +77,7 @@ pub fn prompt_overlay_test(app: AppHandle, target: String, title: String, hint: 
     let list = [South, East, West, North, Menu, View].map(sym);
     let data = serde_json::json!({ "symbols": list, "title": title, "hint": hint });
     let _ = w.show();
+    crate::gate::click_through(&w);
     keep_on_top(&w);
     let _ = w.eval(&format!("window.__test({data})"));
     // the loop hides the window again after the preview
@@ -113,7 +114,8 @@ fn window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
         .visible(false)
         .build()
         .map_err(|e| e.to_string())?;
-    let _ = w.set_ignore_cursor_events(true);
+    #[cfg(windows)]
+    crate::gate::click_through(&w);
     make_passive(&w);
     Ok(w)
 }
@@ -298,7 +300,7 @@ fn run(app: AppHandle) {
             rect = b;
         }
         if boxes.is_empty() && !shown { continue }
-        if !shown { let _ = w.show(); keep_on_top(&w); shown = true }
+        if !shown { let _ = w.show(); crate::gate::click_through(&w); keep_on_top(&w); shown = true }
         if tick % 20 == 0 { keep_on_top(&w) }
         let json = serde_json::to_string(&boxes).unwrap_or_else(|_| "[]".into());
         if json != sent { let _ = w.eval(&format!("window.__p({json})")); sent = json }

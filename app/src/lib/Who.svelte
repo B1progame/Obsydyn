@@ -6,12 +6,13 @@
   import Keys from './Keys.svelte'
   import Pin from './Pin.svelte'
   import { app, profile, chooseProfile, addProfile, closeOv, openOv, toast, gbool, pid, gs, setG, loadAccountsLater } from './state.svelte'
-  import { roleOf, acct, loadAccounts } from './roles.svelte'
+  import { adults, roleOf, acct, loadAccounts } from './roles.svelte'
   import { api } from './api'
   import { backHandlers, focusFirst } from './nav'
   import Avatar from './Avatar.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
   import { t } from './i18n'
+  import ParentPick from './ParentPick.svelte'
   import { askOwn, askParent, lockText } from './parent.svelte'
   import { askSwitch, sw } from './switcher.svelte'
   import { bootAfterPick } from './start.svelte'
@@ -21,6 +22,14 @@
   let guest = $state(false)
   // a new profile is an adult unless it is made a child; a child gets the adult who adds it as its parent
   let kidNew = $state(false)
+  let kidParents = $state<number[]>([])
+  async function toggleKid() {
+    kidNew = !kidNew
+    if (!kidNew) return
+    await loadAccounts()
+    const first = roleOf(pid()) === 'adult' ? pid() : acct.admin
+    kidParents = first ? [first] : []
+  }
   let name = $state('')
   let target = $state(-1)
   // a new profile starts with a random drawn picture; Picture changes it
@@ -81,8 +90,7 @@
       const id = app.profiles[i].id!
       const pin = await askParent('Parent PIN', id)
       if (pin === null) { if ((await api.deleteProfile(id).catch(() => null))?.ok) app.profiles.splice(i, 1); return }
-      const parent = roleOf(pid()) === 'adult' ? pid() : acct.admin
-      if (parent) await api.familySet(id, 'parents', String(parent), pin || undefined)
+      if (kidParents.length) await api.familySet(id, 'parents', kidParents.join(','), pin || undefined)
       await api.familySet(id, 'child', 'true', pin || undefined)
       await loadAccounts()
     }
@@ -158,11 +166,14 @@
     <div class="acts">
       <button class="lg-pill pri" data-f data-default onclick={create}><Icon name="check" size={24} />{guest ? 'Add guest' : 'Create profile'}</button>
       <button class="lg-pill" data-f onclick={() => (picking = 'new')}><Icon name="image" size={24} />Picture</button>
-      {#if !guest}<button class="lg-pill" data-f aria-pressed={kidNew} onclick={() => (kidNew = !kidNew)}><Icon name="user" size={24} />{kidNew ? tr('Child') : tr('Adult')}</button>{/if}
+      {#if !guest}<button class="lg-pill" data-f aria-pressed={kidNew} onclick={toggleKid}><Icon name="user" size={24} />{kidNew ? tr('Child') : tr('Adult')}</button>{/if}
       <button class="lg-pill" data-f onclick={() => { name = ''; kidNew = false; mode = 'pick' }}>Cancel</button>
     </div>
+    {#if kidNew && !guest && adults().filter(p => p.id !== null).length > 1}
+      <ParentPick chosen={kidParents} onpick={(ids) => (kidParents = ids)} />
+    {/if}
     <Keys bind:value={name} onenter={create} max={16} />
-    <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : kidNew ? 'A child is managed by the adult who adds it. More parents can be added in Settings, Profiles.' : 'Profiles keep their own saves, look, favourites and play time. Every adult has their own PIN and private data.'}</div>
+    <div class="muted small">{guest ? 'Guests have no store logins and are removed when you are done, unless you keep them.' : kidNew ? 'Every parent you choose can decide for this child. You can change this later in Settings, Profiles.' : 'Profiles keep their own saves, look, favourites and play time. Every adult has their own PIN and private data.'}</div>
     {#if guest}<div class="muted small">{tr("A guest's save games are separate only in games where Own save game per player is on.")}</div>{/if}
   {:else if mode === 'pin'}
     <Pin bind:this={pinCmp} note={pinNote} title="Enter the PIN for {app.profiles[target].name}" onsubmit={checkPin} oncancel={() => { canForget = false; mode = 'pick' }} />

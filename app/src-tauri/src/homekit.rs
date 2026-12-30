@@ -13,7 +13,7 @@
 //! time, or at most every 30 seconds to look at the network and the clock.
 
 use crate::hapcore::{self as hap, Host, Pairing, Server};
-use mdns_sd::{ServiceDaemon, ServiceInfo};
+use mdns_sd::{IfKind, IfPredicate, ServiceDaemon, ServiceInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -29,6 +29,8 @@ pub const LAUNCHER: &str = "@launcher";
 /// HomeKit allows 150 accessories behind one bridge, the bridge itself is one of them.
 pub const MAX_BRIDGED: usize = 149;
 const PORT: u16 = 47811;
+/// A busy port moves to one of the next ones, so a firewall rule for this small range keeps matching.
+const PORT_TRIES: u16 = 10;
 const CATEGORY_BRIDGE: u8 = 2;
 const TICK: Duration = Duration::from_secs(30);
 /// How long a switch stays on while a game that was asked for has not shown up as running.
@@ -159,12 +161,23 @@ impl Aids {
     }
 }
 
-/// A name HomeKit accepts: no control characters, one space between words, at most 64 characters.
+/// A name the Home app accepts: letters, numbers, spaces, apostrophes and common punctuation, a letter or
+/// number at both ends (the rule HAP-NodeJS warns about: other names can stop an accessory from being
+/// added), one space between words, at most 64 characters.
 pub fn clean_name(s: &str) -> String {
-    let t: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-    let t: String = t.chars().take(NAME_MAX).collect();
-    let t = t.trim().to_string();
-    if t.is_empty() { "Game".into() } else { t }
+    let t: String = s.chars().map(|c| match c {
+        '+' => '&',
+        c if c.is_alphanumeric() || "\u{2019}'&!._:;()/,-".contains(c) => c,
+        _ => ' ',
+    }).collect();
+    // brackets that lose their partner at an end of the name go altogether
+    let tidy = |t: &str| -> String {
+        let t: String = t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(NAME_MAX).collect();
+        t.trim_matches(|c: char| !c.is_alphanumeric()).to_string()
+    };
+    let mut out = tidy(&t);
+    if out.matches('(').count() != out.matches(')').count() { out = tidy(&t.replace(['(', ')'], " ")) }
+    if out.is_empty() { "Game".into() } else { out }
 }
 
 /// The accessories: the "Obsydyn" switch first (when wanted), then the chosen installed games in the order
@@ -680,17 +693,97 @@ fn supervise(app: AppHandle, ctl: Arc<Ctl>) {
 }
 
 fn bind() -> Result<(TcpListener, u16), (String, String)> {
+    bind_first((PORT..PORT + PORT_TRIES).chain([0]))
+}
+
+/// The first of these ports that can be opened (0: any free one). IPv4 only, as the advert is.
+fn bind_first(ports: impl Iterator<Item = u16>) -> Result<(TcpListener, u16), (String, String)> {
     let mk = |e: std::io::Error| {
         let code = match e.kind() { std::io::ErrorKind::PermissionDenied => "port_denied", std::io::ErrorKind::AddrInUse => "port_busy", _ => "port_failed" };
         (code.to_string(), e.to_string())
     };
-    let l = match TcpListener::bind(("0.0.0.0", PORT)) {
-        Ok(l) => l,
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => TcpListener::bind(("0.0.0.0", 0)).map_err(mk)?,
-        Err(e) => return Err(mk(e)),
-    };
-    let port = l.local_addr().map_err(mk)?.port();
-    Ok((l, port))
+    let mut last = std::io::Error::from(std::io::ErrorKind::AddrInUse);
+    for p in ports {
+        match TcpListener::bind(("0.0.0.0", p)) {
+            Ok(l) => {
+                let port = l.local_addr().map_err(mk)?.port();
+                return Ok((l, port));
+            }
+            // taken, or reserved by the system (Windows): the next one
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied) => last = e,
+            Err(e) => return Err(mk(e)),
+        }
+    }
+    Err(mk(last))
+}
+
+// ---------------------------------------------------------------- the firewall (looked at, never changed)
+
+/// Asks the host what firewall runs. firewalld is only queried when polkit allows that without asking
+/// (`pkcheck` without user interaction), so no password prompt can ever appear.
+const FIREWALL_PROBE: &str = "if systemctl is-active --quiet firewalld 2>/dev/null; then echo firewalld; \
+if pkcheck --action-id org.fedoraproject.FirewallD1.info --process $$ >/dev/null 2>&1; then \
+p=$(firewall-cmd --list-ports 2>/dev/null) && echo \"ports=$p\"; \
+firewall-cmd --query-service=mdns >/dev/null 2>&1; echo \"mdns=$?\"; fi; \
+elif grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; then echo ufw; fi";
+
+/// Whether a `--list-ports` line ("1025-65535/tcp 80/tcp") holds the port.
+fn ports_cover(list: &str, port: u16, proto: &str) -> bool {
+    list.split_whitespace().filter_map(|t| t.split_once('/')).filter(|(_, p)| *p == proto).any(|(range, _)| {
+        let (from, to) = range.split_once('-').unwrap_or((range, range));
+        matches!((from.parse::<u16>(), to.parse::<u16>()), (Ok(a), Ok(b)) if a <= port && port <= b)
+    })
+}
+
+/// The commands to show for what the probe reported. Nothing when no firewall runs or it is already open;
+/// both rules when firewalld runs but could not be asked.
+pub fn firewall_advice(report: &str, port: u16) -> Vec<String> {
+    let lines: Vec<&str> = report.lines().map(str::trim).collect();
+    match lines.first() {
+        Some(&"ufw") => vec![format!("sudo ufw allow {port}/tcp"), "sudo ufw allow 5353/udp".into()],
+        Some(&"firewalld") => {
+            let ports = lines.iter().find_map(|l| l.strip_prefix("ports=")).unwrap_or("");
+            let tcp = ports_cover(ports, port, "tcp");
+            let mdns = lines.contains(&"mdns=0") || ports_cover(ports, 5353, "udp");
+            let mut out = Vec::new();
+            if !tcp { out.push(format!("sudo firewall-cmd --permanent --add-port={port}/tcp")) }
+            if !mdns { out.push("sudo firewall-cmd --permanent --add-service=mdns".into()) }
+            if !out.is_empty() { out.push("sudo firewall-cmd --reload".into()) }
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Runs the probe with a short limit.
+fn probe_firewall() -> String {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut c = obsydyn_core::host::command("sh");
+    c.args(["-c", FIREWALL_PROBE]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let Ok(mut child) = c.spawn() else { return String::new() };
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(50)),
+            _ => { let _ = child.kill(); let _ = child.wait(); return String::new() }
+        }
+    }
+    let mut out = String::new();
+    if let Some(mut o) = child.stdout.take() { let _ = o.read_to_string(&mut out); }
+    out
+}
+
+/// The advice for this PC (Linux only), asked at most once a minute: the settings page refreshes often.
+fn firewall_hint(port: u16) -> Vec<String> {
+    static CACHE: Mutex<Option<(Instant, u16, Vec<String>)>> = Mutex::new(None);
+    if !cfg!(target_os = "linux") { return Vec::new() }
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, p, v)) = cache.as_ref() { if *p == port && at.elapsed() < Duration::from_secs(60) { return v.clone() } }
+    let v = firewall_advice(&probe_firewall(), port);
+    *cache = Some((Instant::now(), port, v.clone()));
+    v
 }
 
 /// The address this PC uses to reach the network, without sending anything. A change means a new network.
@@ -700,23 +793,61 @@ fn local_ip() -> Option<std::net::IpAddr> {
     s.local_addr().ok().map(|a| a.ip())
 }
 
+/// Interfaces of containers, virtual machines and VPNs: no controller of the home is behind them.
+fn virtual_interface(name: &str) -> bool {
+    const PREFIXES: [&str; 11] = ["docker", "br-", "veth", "virbr", "podman", "cni", "waydroid", "tailscale", "zt", "vmnet", "vboxnet"];
+    PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+/// The instance name of the advert: one DNS label, so no dots and at most 63 bytes.
+fn instance_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().filter(|c| !matches!(c, '.' | '\\')) {
+        if out.len() + c.len_utf8() > 63 { break }
+        out.push(c);
+    }
+    out.trim_end().to_string()
+}
+
+fn txt_records(config: u32, paired: bool, device_id: &str, setup_id: &str) -> Vec<(String, String)> {
+    vec![
+        ("c#".into(), config.to_string()), ("ff".into(), "0".into()), ("id".into(), device_id.into()), ("md".into(), "Obsydyn Bridge".into()),
+        ("pv".into(), "1.1".into()), ("s#".into(), "1".into()), ("sf".into(), if paired { "0" } else { "1" }.into()), ("ci".into(), CATEGORY_BRIDGE.to_string()),
+        ("sh".into(), hap::setup_hash(setup_id, device_id)),
+    ]
+}
+
 /// The mDNS advert `_hap._tcp`, made again from nothing when the network changed.
 #[derive(Default)]
 struct Advert {
     daemon: Option<ServiceDaemon>,
     fullname: String,
+    instance: String,
 }
 
 impl Advert {
-    fn publish(&mut self, instance: &str, device_id: &str, port: u16, txt: &[(&str, &str)]) -> Result<(), String> {
+    /// A change of the TXT record alone (`sf` after pairing, `c#`) is announced over the running advert:
+    /// withdrawing it first would take the bridge away from the controller that is just finishing to pair.
+    /// `fresh` starts over (another network, back from sleep).
+    fn publish(&mut self, name: &str, device_id: &str, port: u16, txt: &[(&str, &str)], fresh: bool) -> Result<(), String> {
+        let instance = instance_name(name);
+        let host = format!("Obsydyn-{}.local.", device_id.replace(':', ""));
+        let mut info = ServiceInfo::new("_hap._tcp.local.", &instance, &host, "", port, txt).map_err(err)?.enable_addr_auto();
+        if let Some(d) = self.daemon.as_ref().filter(|_| !fresh && self.instance == instance) {
+            // the names are already ours: no new probing, so no pause in the answers
+            info.set_requires_probe(false);
+            return d.register(info).map_err(err);
+        }
         self.stop();
         let d = ServiceDaemon::new().map_err(err)?;
         let _ = d.set_ip_check_interval(30);
-        let host = format!("Obsydyn-{}.local.", device_id.replace(':', ""));
-        let instance: String = instance.chars().filter(|c| *c != '.').take(60).collect();
-        let info = ServiceInfo::new("_hap._tcp.local.", &instance, &host, "", port, txt).map_err(err)?.enable_addr_auto();
+        // the port listens on IPv4 only, so only IPv4 addresses may be announced: an iPhone that is given an
+        // IPv6 address tries it first and finds nothing there
+        d.disable_interface(IfKind::IPv6).map_err(err)?;
+        d.disable_interface(IfKind::Predicate(IfPredicate::new(|i| virtual_interface(&i.name)))).map_err(err)?;
         self.fullname = info.get_fullname().to_string();
         d.register(info).map_err(err)?;
+        self.instance = instance;
         self.daemon = Some(d);
         Ok(())
     }
@@ -791,15 +922,11 @@ fn run_once(app: &AppHandle, ctl: &Arc<Ctl>) -> Result<(), Failure> {
             first = false;
             last_sync = now;
             let (config, name) = host.resync();
-            let txt = vec![
-                ("c#".to_string(), config.to_string()), ("ff".into(), "0".into()), ("id".into(), identity.device_id.clone()), ("md".into(), "Obsydyn Bridge".into()),
-                ("pv".into(), "1.1".into()), ("s#".into(), "1".into()), ("sf".into(), if server.is_paired() { "0" } else { "1" }.into()), ("ci".into(), CATEGORY_BRIDGE.to_string()),
-                ("sh".into(), hap::setup_hash(&identity.setup_id, &identity.device_id)),
-            ];
+            let txt = txt_records(config, server.is_paired(), &identity.device_id, &identity.setup_id);
             let key = (name.clone(), format!("{txt:?}"));
             if force || published.as_ref() != Some(&key) {
                 let refs: Vec<(&str, &str)> = txt.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-                if let Err(e) = advert.publish(&name, &identity.device_id, port, &refs) { result = Err(("mdns".into(), e)); break }
+                if let Err(e) = advert.publish(&name, &identity.device_id, port, &refs, force) { result = Err(("mdns".into(), e)); break }
                 published = Some(key);
                 force = false;
             }
@@ -861,6 +988,10 @@ pub struct HkState {
     exposed: usize,
     limit: usize,
     truncated: bool,
+    /// how far a controller got since the bridge started: none, connected, pairing, wrong_code, paired, signed_in
+    reach: String,
+    /// commands that open the firewall for the bridge; empty when that is not likely the problem
+    firewall: Vec<String>,
 }
 
 fn state_of(app: &AppHandle) -> HkState {
@@ -876,7 +1007,12 @@ fn state_of(app: &AppHandle) -> HkState {
             (p, 0, false)
         }
     };
+    let reach = active.as_ref().map(|a| a.server.reach()).unwrap_or(hap::Reach::Nothing);
+    // only while nothing has ever arrived: a paired or connected device shows the way is open
+    let firewall = if status == "running" && pairings.is_empty() && reach == hap::Reach::Nothing { firewall_hint(port) } else { Vec::new() };
     HkState {
+        reach: reach.name().into(),
+        firewall,
         enabled: setting(app, "homekit").as_deref() == Some("on"),
         consent: flag(app, "homekit_consent", false),
         status: status.into(), error, detail, port,
@@ -1235,5 +1371,53 @@ mod tests {
         let again = aids_update(dir.path(), |a| (a.id_for("steam:2"), a.id_for("steam:1"), a.id_for("steam:3")));
         assert_eq!((again.1, again.0), first);
         assert_eq!(again.2, first.1 + 1);
+    }
+
+    #[test]
+    fn names_the_home_app_would_refuse_are_made_acceptable() {
+        assert_eq!(clean_name("Sid Meier's Civilization\u{ae} VI"), "Sid Meier's Civilization VI");
+        assert_eq!(clean_name("- Portal -"), "Portal");
+        assert_eq!(clean_name("Game (2020)"), "Game 2020");
+        assert_eq!(clean_name("Game (Demo) 2"), "Game (Demo) 2");
+        assert_eq!(clean_name("Skater 1 + 2"), "Skater 1 & 2");
+        assert_eq!(clean_name("\u{1f3ae}"), "Game");
+    }
+
+    #[test]
+    fn the_advert_has_the_records_of_hap_and_a_name_that_fits_one_label() {
+        let t = txt_records(3, false, "AA:BB:CC:DD:EE:FF", "HSPN");
+        let get = |k: &str| t.iter().find(|r| r.0 == k).map(|r| r.1.as_str());
+        assert_eq!((get("c#"), get("ff"), get("pv"), get("s#"), get("sf"), get("ci")), (Some("3"), Some("0"), Some("1.1"), Some("1"), Some("1"), Some("2")));
+        assert_eq!((get("id"), get("sh")), (Some("AA:BB:CC:DD:EE:FF"), Some("twMu8Q==")));
+        assert_eq!(txt_records(3, true, "x", "y").iter().find(|r| r.0 == "sf").unwrap().1, "0");
+        assert_eq!(instance_name("Dr. Den"), "Dr Den");
+        let long = instance_name(&"\u{e4}".repeat(64));
+        assert!(long.len() <= 63 && long.chars().count() == 31);
+    }
+
+    #[test]
+    fn virtual_interfaces_are_not_announced_on() {
+        for n in ["docker0", "br-1a2b", "veth12", "virbr0", "podman0", "waydroid0", "tailscale0", "vmnet8"] { assert!(virtual_interface(n), "{n}") }
+        for n in ["enp5s0", "eth0", "wlan0", "wlp3s0", "br0", "Ethernet", "Wi-Fi", "lo"] { assert!(!virtual_interface(n), "{n}") }
+    }
+
+    #[test]
+    fn a_busy_port_moves_to_the_next_candidate() {
+        let (_held, port) = bind_first([0].into_iter()).unwrap();
+        let (_l, other) = bind_first([port, 0].into_iter()).unwrap();
+        assert_ne!(port, other);
+        assert_eq!(bind_first([port].into_iter()).unwrap_err().0, "port_busy");
+    }
+
+    #[test]
+    fn firewall_commands_are_only_shown_when_something_is_closed() {
+        assert!(firewall_advice("", 47811).is_empty());
+        // Fedora Workstation: the high ports and mDNS are open
+        assert!(firewall_advice("firewalld\nports=1025-65535/udp 1025-65535/tcp\nmdns=0\n", 47811).is_empty());
+        assert_eq!(firewall_advice("firewalld\nports=\nmdns=1\n", 47811), ["sudo firewall-cmd --permanent --add-port=47811/tcp", "sudo firewall-cmd --permanent --add-service=mdns", "sudo firewall-cmd --reload"]);
+        assert_eq!(firewall_advice("firewalld\nports=47811/tcp\nmdns=1\n", 47811), ["sudo firewall-cmd --permanent --add-service=mdns", "sudo firewall-cmd --reload"]);
+        // it could not be asked
+        assert_eq!(firewall_advice("firewalld\n", 47812).len(), 3);
+        assert_eq!(firewall_advice("ufw\n", 47811), ["sudo ufw allow 47811/tcp", "sudo ufw allow 5353/udp"]);
     }
 }

@@ -13,7 +13,7 @@
 <div class="drive lg-inset quiet" class:compact>
   <div class="dt">
     <span class="dm"><Icon name="drive" size={compact ? 22 : 26} /></span>
-    <div class="dn"><b>{d.mount}</b><small>{d.name}</small></div>
+    <div class="dn"><b>{d.label ? tr(d.label) : d.mount}</b><small>{d.label ? d.mount : d.name}</small></div>
     <span class="pct" class:full={usedPct > 0.9}>{Math.round(usedPct * 100)}%</span>
   </div>
   <div class="bar" role="img" aria-label={tf('{0} used, {1} free of {2}', gb(d.total - d.free), gb(d.free), gb(d.total))}>

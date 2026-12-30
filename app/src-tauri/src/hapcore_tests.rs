@@ -481,3 +481,78 @@ fn an_unfinished_pair_setup_is_replaced_by_its_connection_and_freed_when_it_clos
     assert_eq!(tlv::state(&r), Some(2));
     assert!(tlv::get(&r, tlv::ERROR).is_none());
 }
+
+/// The controller waits for the person between M2 and M3: far longer than the limit of a silent connection.
+#[test]
+fn a_person_may_take_their_time_to_enter_the_code() {
+    let (server, _host, addr) = start();
+    let mut c = Ctl::connect(addr);
+    let m2 = c.tlv("/pair-setup", &[(tlv::STATE, &[1]), (tlv::METHOD, &[0])]);
+    let (b, salt) = (tlv::get(&m2, tlv::PUBLIC_KEY).unwrap().to_vec(), tlv::get(&m2, tlv::SALT).unwrap().to_vec());
+    std::thread::sleep(UNPAIRED_IDLE + Duration::from_secs(2));
+    let cl = SrpClient::new(group3072(), sha512, b"Pair-Setup", CODE.as_bytes(), &rand_bytes::<32>());
+    let (m1, m2proof, _) = cl.respond(&salt, &b).unwrap();
+    let m4 = c.tlv("/pair-setup", &[(tlv::STATE, &[3]), (tlv::PUBLIC_KEY, &cl.public_a()), (tlv::PROOF, &m1)]);
+    assert_eq!(tlv::get(&m4, tlv::PROOF).unwrap(), &m2proof[..]);
+    assert_eq!(server.reach(), Reach::Pairing);
+}
+
+#[test]
+fn an_old_unfinished_pair_setup_does_not_block_a_new_controller() {
+    let (server, _host, addr) = start();
+    let m1 = [(tlv::STATE, &[1u8][..]), (tlv::METHOD, &[0u8][..])];
+    let mut a = Ctl::connect(addr);
+    a.tlv("/pair-setup", &m1);
+    // as if it had started long ago (skipped on a machine that booted a moment ago)
+    let Some(old) = Instant::now().checked_sub(SETUP_TAKEOVER + Duration::from_secs(1)) else { return };
+    server.setup.lock().unwrap().as_mut().unwrap().started = old;
+    let mut b = Ctl::connect(addr);
+    let r = b.tlv("/pair-setup", &m1);
+    assert!(tlv::get(&r, tlv::ERROR).is_none());
+    assert_eq!(tlv::state(&r), Some(2));
+}
+
+#[test]
+fn how_far_a_controller_got_is_remembered() {
+    let (server, _host, addr) = start();
+    assert_eq!(server.reach(), Reach::Nothing);
+    let mut c = Ctl::connect(addr);
+    let (line, _) = c.call("GET", "/accessories", "", b"");
+    assert!(line.contains("470"));
+    assert_eq!(server.reach(), Reach::Connected);
+    assert_eq!(pair(addr, "031-45-155", "x").err(), Some(tlv::ERR_AUTH));
+    assert_eq!(server.reach(), Reach::WrongCode);
+    let sk = pair(addr, CODE, "x").unwrap();
+    assert_eq!(server.reach(), Reach::Paired);
+    let _c = verified(addr, "x", &sk, server.identity().ltpk()).unwrap();
+    assert_eq!(server.reach(), Reach::SignedIn);
+    server.remove_all_pairings();
+    assert_eq!(server.reach(), Reach::Connected);
+}
+
+#[test]
+fn reads_with_extra_fields_and_timed_writes_are_answered() {
+    let (server, host, addr) = start();
+    let sk = pair(addr, CODE, "x").unwrap();
+    let mut c = verified(addr, "x", &sk, server.identity().ltpk()).unwrap();
+    let (line, body) = c.call("GET", "/characteristics?id=2.9&meta=1&perms=1&type=1&ev=1", "", b"");
+    assert!(line.contains("200"), "{line}");
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    let e = &v["characteristics"][0];
+    assert_eq!((e["format"].as_str(), e["type"].as_str()), (Some("bool"), Some("25")));
+    assert_eq!(e["perms"], json!(["pr", "pw", "ev"]));
+    assert_eq!(e["ev"], false);
+    assert!(e.get("status").is_none());
+
+    let write: &[u8] = br#"{"characteristics":[{"aid":2,"iid":9,"value":true}],"pid":7}"#;
+    // a write with a pid that was never prepared is refused
+    let (line, body) = c.call("PUT", "/characteristics", "application/hap+json", write);
+    assert!(line.contains("207") && String::from_utf8_lossy(&body).contains("-70410"), "{line}");
+    assert!(!*host.on.lock().unwrap());
+    let (line, body) = c.call("PUT", "/prepare", "application/hap+json", br#"{"ttl":5000,"pid":7}"#);
+    assert!(line.contains("200"), "{line}");
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["status"], 0);
+    let (line, _) = c.call("PUT", "/characteristics", "application/hap+json", write);
+    assert!(line.contains("204"), "{line}");
+    assert!(*host.on.lock().unwrap());
+}

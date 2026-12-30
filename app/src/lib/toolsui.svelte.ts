@@ -29,6 +29,14 @@ export const TEXT: Record<string, { name: string; what: string; steps?: string }
 
 export const ORDER = ['vigembus', 'hidhide', 'umu', 'ge-proton', 'ytdlp', 'mangohud', 'gamescope', 'gamemode', 'vkbasalt', 'winetricks', 'protontricks', 'recorder', 'reshade', 'whisper', 'whisper-small']
 
+/** The list in Settings, Extras, by what the tools are for. */
+export const GROUPS: { key: string; ids: string[] }[] = [
+  { key: 'For Windows games', ids: ['umu', 'ge-proton', 'winetricks', 'protontricks'] },
+  { key: 'Controllers', ids: ['vigembus', 'hidhide'] },
+  { key: 'While you play', ids: ['mangohud', 'gamescope', 'gamemode', 'vkbasalt', 'reshade', 'recorder'] },
+  { key: 'Trailers and typing', ids: ['ytdlp', 'whisper', 'whisper-small'] },
+]
+
 /** The drivers whose installer Windows asks permission for. */
 export const isDriver = (id: string) => id === 'vigembus' || id === 'hidhide'
 

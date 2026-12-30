@@ -48,8 +48,8 @@ pub fn show(app: &AppHandle, p: &Pop) -> Result<(), String> {
         let y = m.position().y + (28.0 * s) as i32;
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
-    let _ = w.set_ignore_cursor_events(true);
     let _ = w.show();
+    crate::gate::click_through(&w);
     let h = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(stay));

@@ -11,7 +11,7 @@
   import { pairs } from './Opt'
   import { dl, rows, detail, size, speedText, totalSpeed, loadTools, install, pause, resume, cancel, top, clearDone, chosenDir, setDir, pushCfg, STORE_NAME } from './dl.svelte'
   import { onMount } from 'svelte'
-  import { tf } from './lang.svelte'
+  import { tf, tr } from './lang.svelte'
 
   const list = $derived(rows())
   const live = $derived(list.filter(r => r.state === 'active' || r.state === 'queued' || r.state === 'paused'))
@@ -79,7 +79,7 @@
         {#each dl.drives as d (d.path)}
           {@const on = d.games_dir === chosenDir()}
           <button class="drv lg-inset" class:on data-f onclick={() => setDir(d.games_dir)}>
-            <span class="dn">{d.name}</span>
+            <span class="dn">{tr(d.name)}</span>
             <span class="bar"><i style:width="{Math.round((1 - d.free / Math.max(1, d.total)) * 100)}%"></i></span>
             <small>{gb(d.free)} free of {gb(d.total)}</small>
           </button>

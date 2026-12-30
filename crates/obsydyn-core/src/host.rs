@@ -60,6 +60,49 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command_in(program, std::iter::empty::<&str>(), None, &[])
 }
 
+/// Finds a screen the host's programs can use. Programs started from a Flatpak get the environment of Flatpak's
+/// helper service, which may not know the screen (game mode) or still hold the one of an earlier sign-in; then no game
+/// can open a window. Checked in turn: the helper's own, the user's session, the desktop's programs, the sockets.
+/// Prints nothing when the helper's own is fine, else one `NAME=value` line each. Only these three names are read.
+const SCREEN_SH: &str = r#"
+R="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+use() {
+  d=$(printf '%s\n' "$1" | sed -n 's/^DISPLAY=//p' | head -n1); w=$(printf '%s\n' "$1" | sed -n 's/^WAYLAND_DISPLAY=//p' | head -n1); x=$(printf '%s\n' "$1" | sed -n 's/^XAUTHORITY=//p' | head -n1)
+  n=${d##*:}; n=${n%%.*}
+  [ -n "$d" ] && [ -S "/tmp/.X11-unix/X$n" ] || return 1
+  [ -z "$x" ] || [ -r "$x" ] || return 1
+  [ -n "$w" ] && [ -S "$R/$w" ] || w=
+  a=; [ -n "$x" ] || a=$(ls -t "$R"/xauth_* 2>/dev/null | head -n1)
+  [ "$2" = own ] && [ -z "$a" ] && exit 0
+  x=${x:-$a}
+  echo "DISPLAY=$d"; [ -n "$w" ] && echo "WAYLAND_DISPLAY=$w"; [ -n "$x" ] && echo "XAUTHORITY=$x"; exit 0
+}
+G='^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY)='
+use "$(env | grep -E "$G")" own
+use "$(systemctl --user show-environment 2>/dev/null | grep -E "$G")"
+for p in $(pgrep -u "$(id -u)" -x 'gamescope-wl|plasmashell|kwin_wayland|ksmserver|gnome-shell|cinnamon|xfce4-session|sway|Hyprland|steam|openbox' 2>/dev/null); do
+  use "$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -E "$G")"
+done
+x=$(ls -t "$R"/xauth_* "$R"/.mutter-Xwaylandauth.* "$HOME/.Xauthority" 2>/dev/null | head -n1)
+w=$(cd "$R" 2>/dev/null && ls -d wayland-? 2>/dev/null | head -n1)
+for s in /tmp/.X11-unix/X*; do use "DISPLAY=:${s##*/X}
+WAYLAND_DISPLAY=$w
+XAUTHORITY=$x"; done
+exit 0
+"#;
+
+/// What to add so that a program started on the host finds the screen; empty outside a Flatpak and when nothing is missing.
+pub fn screen_env() -> Vec<(String, String)> {
+    if !in_flatpak() { return Vec::new() }
+    let out = command("sh").args(["-c", SCREEN_SH]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+    out.map(|o| parse_screen(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+}
+
+fn parse_screen(text: &str) -> Vec<(String, String)> {
+    text.lines().filter_map(|l| l.split_once('=')).filter(|(k, v)| ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"].contains(k) && !v.is_empty())
+        .map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
 /// Whether a program with one of these file names runs on this PC; letter case does not matter.
 /// A Flatpak sees only its own processes, so there the host is asked.
 pub fn program_running(names: &[&str]) -> bool {
@@ -110,6 +153,24 @@ mod tests {
     #[test]
     fn a_program_that_is_not_there_is_not_running() {
         assert!(!program_running(&["definitely-not-running-obsydyn.exe"]));
+    }
+
+    #[test]
+    fn only_the_screen_is_taken_from_the_host() {
+        assert_eq!(parse_screen("DISPLAY=:0\nWAYLAND_DISPLAY=\nXAUTHORITY=/run/user/1000/xauth_a=b\nPATH=/x\nnoise\n"),
+            vec![("DISPLAY".to_string(), ":0".to_string()), ("XAUTHORITY".into(), "/run/user/1000/xauth_a=b".into())]);
+        if !in_flatpak() { assert!(screen_env().is_empty()) }
+    }
+
+    /// The script itself, with a made-up screen: the helper's own values are kept when they work, a dead one is replaced.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_host_script_is_valid_shell() {
+        let o = Command::new("sh").args(["-n", "-c", SCREEN_SH]).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let o = Command::new("sh").args(["-c", SCREEN_SH]).env("DISPLAY", ":987").env_remove("XAUTHORITY").output().unwrap();
+        assert!(o.status.success());
+        assert!(!String::from_utf8_lossy(&o.stdout).contains(":987"));
     }
 
     #[test]

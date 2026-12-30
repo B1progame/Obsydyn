@@ -1,10 +1,15 @@
 import { Env, HttpError, Session } from "./env";
+import { childCount, isParent, MAX_CHILDREN, MAX_PARENTS, PARENTS_SQL, remove } from "./coparents";
+import { MAX_DEVICES } from "./devices";
 import { cleanText, clientIp, dayKey, json, memLimit, now, randomId, rateLimit, readJson, sha256Hex, validB64, validId, validPub, dayQuota } from "./util";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const CODE = /^[A-Z2-9]{8}$/;
 const OFFER_TTL = 10 * 60 * 1000;
-export const MAX_CHILDREN = 8;
+/** a sealed copy for every approved device of every parent */
+const MAX_COPIES = MAX_PARENTS * MAX_DEVICES;
+/** the devices of every parent of child ?1 */
+const DEVICES_SQL = `SELECT id, pub, user_id FROM devices WHERE user_id IN (${PARENTS_SQL}) AND revoked = 0 AND approved = 1 ORDER BY created_at`;
 
 function hex64(v: unknown, code: string): string {
   if (typeof v !== "string" || !HEX64.test(v)) throw new HttpError(400, code);
@@ -44,9 +49,10 @@ async function authApp(req: Request, env: Env): Promise<{ id: string; parent: st
 
 export async function appKeys(req: Request, env: Env): Promise<Response> {
   const c = await authApp(req, env);
-  const d = await env.DB.prepare("SELECT id, pub FROM devices WHERE user_id = ? AND revoked = 0 AND approved = 1 ORDER BY created_at").bind(c.parent).all<{ id: string; pub: string }>();
+  const d = await env.DB.prepare(DEVICES_SQL).bind(c.id).all<{ id: string; pub: string; user_id: string }>();
   const version = await sha256Hex(d.results.map((x) => x.id).join(","));
-  return json({ parentDevices: d.results, version: version.slice(0, 16) });
+  // "parentDevices" holds the devices of all parents, in the shape older apps know
+  return json({ parentDevices: d.results.map((x) => ({ id: x.id, pub: x.pub })), version: version.slice(0, 16) });
 }
 
 const KINDS = ["day", "wrapped", "store"] as const;
@@ -54,20 +60,21 @@ const KINDS = ["day", "wrapped", "store"] as const;
 export async function appReport(req: Request, env: Env): Promise<Response> {
   const c = await authApp(req, env);
   memLimit("rep:" + c.id, 60, 3600_000);
-  const body = await readJson(req, 420 * 1024);
+  const body = await readJson(req, 1600 * 1024);
   const kind = body.kind as (typeof KINDS)[number];
   if (!KINDS.includes(kind)) throw new HttpError(400, "bad_kind");
   const key = kind === "day" ? dayKey(body.key) : validB64(body.key, 1, 32, "bad_key");
-  if (!Array.isArray(body.copies) || body.copies.length < 1 || body.copies.length > 20) throw new HttpError(400, "bad_copies");
+  if (!Array.isArray(body.copies) || body.copies.length < 1 || body.copies.length > MAX_COPIES) throw new HttpError(400, "bad_copies");
   // a day that has not come would never be cleaned up, and one child's app keeps only so many reports
   if (kind === "day" && key > new Date(now() + 2 * 86400_000).toISOString().slice(0, 10)) throw new HttpError(400, "bad_key");
   const kept = await env.DB.prepare("SELECT COUNT(DISTINCT kind || key) AS n, MAX(kind = ?2 AND key = ?3) AS here FROM reports WHERE child_id = ?1").bind(c.id, kind, key).first<{ n: number; here: number | null }>();
   if (kept && !kept.here && kept.n >= 200) throw new HttpError(429, "daily_limit");
-  const cur = await env.DB.prepare("SELECT id FROM devices WHERE user_id = ? AND revoked = 0 AND approved = 1").bind(c.parent).all<{ id: string }>();
-  const want = new Set(cur.results.map((r) => r.id));
+  const cur = await env.DB.prepare(DEVICES_SQL).bind(c.id).all<{ id: string; user_id: string }>();
+  const want = new Map(cur.results.map((r) => [r.id, r.user_id]));
   const copies = (body.copies as any[]).map((x) => ({ device: validId(x?.device, "bad_device"), blob: validB64(x?.blob, 60, 96 * 1024, "bad_blob") }));
-  if (copies.length !== want.size || copies.some((x) => !want.has(x.device))) throw new HttpError(409, "devices_changed");
-  await dayQuota(env.DB, c.parent, copies.map((x) => x.blob));
+  if (copies.length !== want.size || new Set(copies.map((x) => x.device)).size !== want.size || copies.some((x) => !want.has(x.device))) throw new HttpError(409, "devices_changed");
+  // each parent's copies count against that parent's own day
+  for (const parent of new Set(want.values())) await dayQuota(env.DB, parent, copies.filter((x) => want.get(x.device) === parent).map((x) => x.blob));
   const t = now();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM reports WHERE child_id = ? AND kind = ? AND key = ?").bind(c.id, kind, key),
@@ -86,8 +93,7 @@ export async function parentLink(req: Request, env: Env, s: Session): Promise<Re
   const code = String(body.code ?? "").toUpperCase().replace(/[^A-Z2-9]/g, "");
   if (!CODE.test(code)) throw new HttpError(400, "bad_code");
   const nickname = cleanText(body.nickname, 30, "bad_nickname");
-  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM children WHERE parent_user = ?").bind(s.userId).first<{ n: number }>();
-  if ((n?.n ?? 0) >= MAX_CHILDREN) throw new HttpError(409, "child_limit");
+  if ((await childCount(env, s.userId)) >= MAX_CHILDREN) throw new HttpError(409, "child_limit");
   const ch = await sha256Hex(code);
   const o = await env.DB.prepare("SELECT app_pub, token_hash, expires_at, child_id FROM link_offers WHERE code_hash = ?").bind(ch)
     .first<{ app_pub: string; token_hash: string; expires_at: number; child_id: string | null }>();
@@ -101,21 +107,17 @@ export async function parentLink(req: Request, env: Env, s: Session): Promise<Re
   return json({ id, nickname, appPub: o.app_pub });
 }
 
-export async function listChildren(env: Env, s: Session): Promise<Response> {
-  const r = await env.DB.prepare("SELECT id, nickname, app_pub, created_at, last_upload FROM children WHERE parent_user = ? ORDER BY created_at").bind(s.userId).all();
-  return json({ children: r.results.map((c: any) => ({ id: c.id, nickname: c.nickname, appPub: c.app_pub, createdAt: c.created_at, lastUpload: c.last_upload })) });
-}
-
+/** For the parent who linked the child this unlinks it for everybody; for another parent it only means leaving. */
 export async function deleteChild(env: Env, s: Session, id: string): Promise<Response> {
   validId(id);
-  await env.DB.prepare("DELETE FROM children WHERE id = ? AND parent_user = ?").bind(id, s.userId).run();
+  const gone = await env.DB.prepare("DELETE FROM children WHERE id = ? AND parent_user = ?").bind(id, s.userId).run();
+  if (!gone.meta.changes && await isParent(env, id, s.userId)) return remove(env, s, id, s.userId);
   return json({ ok: true });
 }
 
 export async function parentReports(env: Env, s: Session, url: URL): Promise<Response> {
   const child = validId(url.searchParams.get("child"), "bad_child");
-  const c = await env.DB.prepare("SELECT 1 AS ok FROM children WHERE id = ? AND parent_user = ?").bind(child, s.userId).first();
-  if (!c) throw new HttpError(404, "no_child");
+  if (!(await isParent(env, child, s.userId))) throw new HttpError(404, "no_child");
   const kind = url.searchParams.get("kind");
   const from = url.searchParams.get("from") ?? "";
   if (!/^[0-9-]{0,10}$/.test(from)) throw new HttpError(400, "bad_from");

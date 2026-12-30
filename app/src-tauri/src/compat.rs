@@ -67,7 +67,7 @@ fn windows_version(build: &str) -> u32 {
 }
 
 fn read() -> PcSpecs {
-    use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
+    use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
     let s = System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing().with_frequency()).with_memory(MemoryRefreshKind::nothing().with_ram())).ok();
     let cpu = s.as_ref().and_then(|s| s.cpus().first());
     PcSpecs {
@@ -80,7 +80,7 @@ fn read() -> PcSpecs {
         ghz: cpu.map(|c| c.frequency() as f32 / 1000.0).unwrap_or(0.0),
         ram_mb: s.as_ref().map_or(0, |s| s.total_memory() >> 20),
         gpus: gpus(),
-        free_mb: Disks::new_with_refreshed_list().ok().and_then(|d| (&d).into_iter().filter(|d| !d.is_removable()).map(|d| d.available_space() >> 20).max()).unwrap_or(0),
+        free_mb: crate::disks::real().iter().filter(|d| !d.removable).map(|d| d.free >> 20).max().unwrap_or(0),
     }
 }
 

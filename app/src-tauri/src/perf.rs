@@ -497,7 +497,9 @@ pub fn overlay_show(h: &tauri::AppHandle) -> Result<(), String> {
         let s = m.scale_factor();
         let _ = w.set_position(PhysicalPosition::new(m.position().x + (24.0 * s) as i32, m.position().y + (24.0 * s) as i32));
     }
-    let _ = w.set_ignore_cursor_events(true);
+    // never shown on Linux (MangoHud does it there), and only a shown window can take this there
+    #[cfg(windows)]
+    crate::gate::click_through(&w);
     // shown only while the window in front is the running game's own; hidden over every other program
     let h = h.clone();
     std::thread::spawn(move || {

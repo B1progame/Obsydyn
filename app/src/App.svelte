@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getPads } from './lib/padsrc.svelte'
   import { onMount, untrack } from 'svelte'
-  import { setMusic, resolvePack } from './lib/music'
+  import { setMusic, wakeMusic, resolvePack } from './lib/music'
   import { gm } from './lib/libmeta.svelte'
   import { initSfx, sfx } from './lib/sfx'
   import { initScrollFade } from './lib/fade'
@@ -126,6 +126,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   import LightField from './lib/LightField.svelte'
   import { autoAppUpdates } from './lib/appupdates.svelte'
   import ScanBar from './lib/ScanBar.svelte'
+  import StartPhase from './lib/StartPhase.svelte'
   import News from './lib/News.svelte'
   import { startBackground } from './lib/state.svelte'
   import { app, boot, pv, gs, gbool, pollNow, hasOv, openOv, playGame, profile, autoUpdates, setG, updateArrived, toast, pid } from './lib/state.svelte'
@@ -223,12 +224,13 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
   let detailKey = ''
   $effect.pre(() => { const d = app.detailFor; if (d) detailKey = lastFocusKey(); else if (detailKey) { const k = detailKey; detailKey = ''; setTimeout(() => focusKey(k), 70) } })
   let ovN = 0
-  // calm background music: starts after the first key, click or button press, pauses while a game runs
+  // calm background music: starts by itself, pauses while a game runs. `gesture`: the first key, click or button press
   let gesture = $state(false)
   $effect(() => { const on = () => (gesture = true); for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, on, { once: true, capture: true }); const t = setInterval(() => { if (getPads().some(p => p.buttons.some(b => b.pressed))) { gesture = true; clearInterval(t) } }, 300); return () => clearInterval(t) })
   // music only while Obsydyn is in front and no game runs (a game started through its own
   // launcher is not always seen as running, but it always takes the front)
-  let front = $state(typeof document === 'undefined' || document.hasFocus())
+  // started with the PC, the window may not have the keyboard yet: a visible window counts as in front until it loses it
+  let front = $state(typeof document === 'undefined' || !document.hidden)
   $effect(() => {
     const on = () => (front = true), off = () => (front = false)
     const vis = () => (front = !document.hidden && document.hasFocus())
@@ -247,7 +249,9 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
     if (!(await playStartup())) pend = true
   }
   $effect(() => { if (pend && gesture) { pend = false; if (app.intro || back) { hushFor(); playStartup() } } })
-  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')) * (hasOv('wrapped') ? 0.45 : 1) * nightGain(), gesture && front && !hush && !app.running.length && !gm.active) })
+  $effect(() => { setMusic(resolvePack(pv('music_pack', 'aurora'), theme), parseFloat(pv('vol_music', '0.35')) * parseFloat(pv('vol_main', '0.8')) * (hasOv('wrapped') ? 0.45 : 1) * nightGain(), front && !hush && !app.running.length && !gm.active) })
+  // a browser that holds sound back until the first key, click or button lets the waiting music go then
+  $effect(() => { if (gesture || front) wakeMusic() })
   // the optional online account: connects only when the signed-in profile linked one
   const signedIn = $derived(profile()?.id)
   // the next accepted game round of whoever plays now
@@ -409,6 +413,7 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       <HelpHold />
       <StartCards />
       <ScanBar />
+      <StartPhase />
       {#if app.upd === 'installing'}<UpdateScreen mode="out" />{/if}
       {#if back}<UpdateScreen mode="back" ondone={() => { back = false; afterStart() }} />{/if}
     {/if}

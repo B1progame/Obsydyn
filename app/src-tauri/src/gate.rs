@@ -10,6 +10,10 @@ use tauri::{AppHandle, Manager};
 /// Whether Obsydyn's window is there. Everything that draws over other programs asks first.
 pub fn main_alive(app: &AppHandle) -> bool { app.get_webview_window("main").is_some() }
 
+/// Lets the mouse through a window that lies over a game. Call it after `show()`: on Linux a window that was never
+/// shown has no surface yet, and asking for this then ends the whole program (tao unwraps it).
+pub fn click_through(w: &tauri::WebviewWindow) { let _ = w.set_ignore_cursor_events(true); }
+
 /// Closes every other window (the main window went away): the overlays, the sign-in windows (Epic, GOG) and the
 /// streaming and web windows with their pop-ups. Any of them left open would keep the program alive.
 pub fn close_overlays(app: &AppHandle) {

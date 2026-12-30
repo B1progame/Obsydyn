@@ -19,10 +19,15 @@ export interface StoreInfo {
   wishlist: { name: string }[];
   requests: { name: string; at: string }[];
 }
-export interface Child { id: string; nickname: string; appPub: string; createdAt: number; lastUpload: number | null }
+export interface Parent { id: string; username: string; displayName: string; owner: boolean; pending: boolean }
+/** `owner`: I linked this child's PC, so I invite and remove the other parents */
+export interface Child { id: string; nickname: string; appPub: string; createdAt: number; lastUpload: number | null; owner: boolean; parents: Parent[] }
+export interface Invite { childId: string; nickname: string; from: { id: string; username: string; displayName: string } }
 
 export const parents = $state({
   children: [] as Child[],
+  invites: [] as Invite[],
+  max: 4,
   selected: "",
   days: {} as Record<string, DayReport>,
   wrapped: [] as Wrapped[],
@@ -34,6 +39,8 @@ export const parents = $state({
 export async function loadChildren() {
   const r = await api("GET", "/api/parent/children");
   parents.children = r.children;
+  parents.invites = r.invites ?? [];
+  parents.max = r.maxParents ?? 4;
   if (!parents.children.some((c) => c.id === parents.selected)) parents.selected = parents.children[0]?.id ?? "";
   if (parents.selected) await loadReports();
 }
@@ -70,6 +77,23 @@ export async function linkChild(code: string, nickname: string) {
 export async function unlinkChild(id: string) {
   await api("DELETE", "/api/parent/children/" + id);
   parents.selected = "";
+  await loadChildren();
+}
+
+export async function inviteParent(child: string, userId: string) {
+  await api("POST", `/api/parent/children/${child}/parents`, { userId });
+  await loadChildren();
+}
+
+/** removes another parent, or oneself (then this is leaving) */
+export async function removeParent(child: string, userId: string) {
+  await api("DELETE", `/api/parent/children/${child}/parents/${userId}`);
+  await loadChildren();
+}
+
+export async function answerInvite(child: string, accept: boolean) {
+  await api("POST", `/api/parent/invites/${child}`, { accept });
+  if (accept) parents.selected = child;
   await loadChildren();
 }
 

@@ -56,6 +56,8 @@ pub struct Job {
     /// tools still waiting behind this one
     pub left: Vec<String>,
     pub done: Vec<String>,
+    /// tools that could not be fetched, each with its reason
+    pub failed: Vec<(String, String)>,
     pub error: String,
     pub cancelled: bool,
 }
@@ -536,6 +538,17 @@ fn stage(parent: &Path, tag: &str) -> Result<PathBuf, String> {
     Ok(s)
 }
 
+/// The folder of an unpacked archive that holds `marker`. The expected name first, else the only other folder that has it:
+/// since GE-Proton 11 the archive's folder also names the processor ("GE-Proton11-20-x86_64", the release "GE-Proton11-20").
+fn top_with(out: &Path, name: &str, marker: &str) -> Option<PathBuf> {
+    let holds = |d: &Path| std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir()) && std::fs::symlink_metadata(d.join(marker)).is_ok_and(|m| m.is_file());
+    let first = out.join(name);
+    if holds(&first) { return Some(first) }
+    let mut found = std::fs::read_dir(out).ok()?.flatten().map(|e| e.path()).filter(|d| holds(d));
+    let one = found.next()?;
+    if found.next().is_some() { None } else { Some(one) }
+}
+
 /// Replaces `to` with `from` (a rename). The old one is moved aside first and removed afterwards.
 fn put_in_place(from: &Path, to: &Path) -> Result<(), String> {
     let old = to.with_file_name(format!("{}.old", to.file_name().unwrap_or_default().to_string_lossy()));
@@ -686,9 +699,8 @@ fn install_one(id: &str, app_dir: &Path, p: &Progress) -> Result<(), String> {
                 crate::update::private_dir(&out)?;
                 (p.report)("unpack", 0.0);
                 unpack_file(&part, gz, &out, 8 * 1024 * 1024 * 1024, p)?;
-                let unpacked = out.join(&top);
                 let marker = if k == Kind::Umu { "umu-run" } else { "proton" };
-                if !std::fs::symlink_metadata(unpacked.join(marker)).is_ok_and(|m| m.is_file()) { return fail("The download does not hold what was expected") }
+                let unpacked = top_with(&out, &top, marker).ok_or("The download does not hold what was expected")?;
                 (p.report)("place", 1.0);
                 put_in_place(&unpacked, &final_dir)?;
                 remember(id, &rel.tag, &final_dir)
@@ -733,7 +745,12 @@ pub fn start(h: tauri::AppHandle, app_dir: PathBuf, ids: Vec<String>) -> Result<
             };
             match install_one(id, &app_dir, &Progress { report: &report }) {
                 Ok(()) => { DECLINED.store(false, Ordering::Relaxed); set_job(&h, |j| j.done.push(me.clone())) }
-                Err(e) => { if e == "Cancelled" { break } first_error = e; break }
+                Err(e) => {
+                    if e == "Cancelled" { break }
+                    // the others do not depend on it: they go on, and this one's line says why it failed
+                    set_job(&h, |j| j.failed.push((me.clone(), e.clone())));
+                    if first_error.is_empty() { first_error = e }
+                }
             }
         }
         let cancelled = CANCEL.load(Ordering::Relaxed);
@@ -864,6 +881,19 @@ mod tests {
             assert_eq!(std::fs::metadata(t.path().join("umu/umu-run")).unwrap().permissions().mode() & 0o777, 0o755);
             assert_eq!(std::fs::metadata(t.path().join("umu/readme")).unwrap().permissions().mode() & 0o777, 0o644);
         }
+    }
+
+    #[test]
+    fn finds_the_folder_of_the_archive_whatever_it_is_called() {
+        let t = tempfile::tempdir().unwrap();
+        // GE-Proton11-20 as it is published: the folder carries the processor too
+        unpack(tar_bytes(|b| { file(b, "GE-Proton11-20-x86_64/proton", b"x", 0o755); file(b, "GE-Proton11-20-x86_64/files/a", b"x", 0o644) }), t.path()).unwrap();
+        assert_eq!(top_with(t.path(), "GE-Proton11-20", "proton"), Some(t.path().join("GE-Proton11-20-x86_64")));
+        assert_eq!(top_with(t.path(), "GE-Proton11-20", "umu-run"), None);
+        // two candidates and neither has the expected name: not guessed
+        unpack(tar_bytes(|b| file(b, "other/proton", b"x", 0o755)), t.path()).unwrap();
+        assert_eq!(top_with(t.path(), "GE-Proton11-20", "proton"), None);
+        assert_eq!(top_with(t.path(), "other", "proton"), Some(t.path().join("other")));
     }
 
     #[test]

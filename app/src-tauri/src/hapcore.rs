@@ -17,7 +17,7 @@ use sha2::{Digest, Sha512};
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -447,7 +447,12 @@ pub trait Host: Send + Sync + 'static {
 
 const MAX_TRIES: u32 = 100;
 const MAX_PAIRINGS: usize = 16;
-const SETUP_LIFE: Duration = Duration::from_secs(15);
+/// How old an unfinished pair-setup of another, still open connection must be before a new one may replace it.
+/// The setup of a connection itself never expires: the controller waits for the person between M2 and M3
+/// (typing the code, the notice about an uncertified accessory), and HAP-NodeJS puts no time limit there either.
+const SETUP_TAKEOVER: Duration = Duration::from_secs(30);
+/// How long the connection that runs a pair-setup may be silent.
+const SETUP_WAIT: Duration = Duration::from_secs(600);
 /// A connection that has not finished pair-verify yet (no controller is known on it) may be silent for this
 /// long, and may stay open for `UNPAIRED_LIFE` at most. A verified session may stay idle for hours.
 #[cfg(not(test))]
@@ -458,6 +463,30 @@ const UNPAIRED_LIFE: Duration = Duration::from_secs(90);
 const UNPAIRED_IDLE: Duration = Duration::from_secs(4);
 #[cfg(test)]
 const UNPAIRED_LIFE: Duration = Duration::from_secs(12);
+
+/// How far a controller got since the bridge started: what the settings page shows when pairing fails.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug)]
+pub enum Reach {
+    Nothing,
+    /// a connection arrived
+    Connected,
+    /// a pair-setup began
+    Pairing,
+    /// the proof of the code did not match
+    WrongCode,
+    Paired,
+    /// a paired controller verified itself
+    SignedIn,
+}
+
+impl Reach {
+    fn from_u8(n: u8) -> Reach {
+        match n { 1 => Reach::Connected, 2 => Reach::Pairing, 3 => Reach::WrongCode, 4 => Reach::Paired, 5 => Reach::SignedIn, _ => Reach::Nothing }
+    }
+    pub fn name(self) -> &'static str {
+        match self { Reach::Nothing => "none", Reach::Connected => "connected", Reach::Pairing => "pairing", Reach::WrongCode => "wrong_code", Reach::Paired => "paired", Reach::SignedIn => "signed_in" }
+    }
+}
 
 struct Setup {
     /// the connection that started it: only it goes on with it, and it is freed when that connection closes
@@ -484,6 +513,8 @@ pub struct Session {
     flow: Mutex<Flow>,
     subs: Mutex<HashSet<(u64, u64)>>,
     controller: Mutex<Option<String>>,
+    /// a timed write announced with PUT /prepare: (pid, deadline)
+    timed: Mutex<Option<(u64, Instant)>>,
     id: u64,
 }
 
@@ -594,6 +625,7 @@ pub struct Server {
     pairings: Mutex<Vec<Pairing>>,
     setup: Mutex<Option<Setup>>,
     failures: AtomicU32,
+    reach: AtomicU8,
     sessions: Mutex<Vec<Arc<Session>>>,
     next_id: AtomicU64,
     closed: AtomicBool,
@@ -601,7 +633,7 @@ pub struct Server {
 
 impl Server {
     pub fn new(identity: Identity, pairings: Vec<Pairing>, host: Arc<dyn Host>) -> Arc<Server> {
-        Arc::new(Server { identity, host, pairings: Mutex::new(pairings), setup: Mutex::new(None), failures: AtomicU32::new(0), sessions: Mutex::new(Vec::new()), next_id: AtomicU64::new(1), closed: AtomicBool::new(false) })
+        Arc::new(Server { identity, host, pairings: Mutex::new(pairings), setup: Mutex::new(None), failures: AtomicU32::new(0), reach: AtomicU8::new(0), sessions: Mutex::new(Vec::new()), next_id: AtomicU64::new(1), closed: AtomicBool::new(false) })
     }
 
     #[cfg(test)]
@@ -610,6 +642,9 @@ impl Server {
     pub fn is_paired(&self) -> bool { !self.pairings.lock().unwrap().is_empty() }
     #[cfg(test)]
     pub fn sessions(&self) -> usize { self.sessions.lock().unwrap().len() }
+
+    /// How far a controller got since this server started.
+    pub fn reach(&self) -> Reach { Reach::from_u8(self.reach.load(Ordering::SeqCst)) }
 
     /// Closes every connection; new ones are refused afterwards.
     pub fn close_all(&self) {
@@ -620,6 +655,7 @@ impl Server {
     /// Forgets every controller (a reset) and closes their connections.
     pub fn remove_all_pairings(&self) {
         self.pairings.lock().unwrap().clear();
+        self.reach.fetch_min(Reach::Connected as u8, Ordering::SeqCst);
         for s in self.sessions.lock().unwrap().drain(..) { s.shutdown() }
         self.host.pairings_changed(&[]);
     }
@@ -633,6 +669,7 @@ impl Server {
             self.host.pairings_changed(&list);
             list.clone()
         };
+        if left.is_empty() { self.reach.fetch_min(Reach::Connected as u8, Ordering::SeqCst); }
         for s in self.sessions.lock().unwrap().iter() {
             let c = s.controller.lock().unwrap().clone();
             if left.is_empty() || c.as_deref() == Some(id) { s.shutdown() }
@@ -648,18 +685,22 @@ impl Server {
     /// Serves one connection until it closes. Call it on its own thread.
     pub fn serve(self: &Arc<Self>, mut stream: TcpStream) {
         if self.closed.load(Ordering::SeqCst) { return }
+        self.reach.fetch_max(Reach::Connected as u8, Ordering::SeqCst);
         let _ = stream.set_nodelay(true);
         // a controller that vanished must not hold up an event for ever
         let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
         let Ok(wr) = stream.try_clone() else { return };
-        let sess = Arc::new(Session { out: Mutex::new(Out { stream: wr, enc: None }), flow: Mutex::new(Flow::default()), subs: Mutex::new(HashSet::new()), controller: Mutex::new(None), id: self.next_id.fetch_add(1, Ordering::SeqCst) });
+        let sess = Arc::new(Session { out: Mutex::new(Out { stream: wr, enc: None }), flow: Mutex::new(Flow::default()), subs: Mutex::new(HashSet::new()), controller: Mutex::new(None), timed: Mutex::new(None), id: self.next_id.fetch_add(1, Ordering::SeqCst) });
         let mut conn = Conn::default();
         let mut dec: Option<FrameReader> = None;
         let (mut buf, mut chunk) = (Vec::new(), [0u8; 4096]);
-        let opened = Instant::now();
+        let mut opened = Instant::now();
         'conn: loop {
             // until a controller is verified, idle sockets must not fill the connection slots
-            let wait = if dec.is_none() { UNPAIRED_LIFE.checked_sub(opened.elapsed()).map(|left| left.min(UNPAIRED_IDLE)) } else { None };
+            // the connection that runs a pair-setup waits for the person, so it gets much longer
+            let setting_up = dec.is_none() && self.setup.lock().unwrap().as_ref().is_some_and(|s| s.owner == sess.id);
+            let (idle, life) = if setting_up { (SETUP_WAIT, SETUP_WAIT) } else { (UNPAIRED_IDLE, UNPAIRED_LIFE) };
+            let wait = if dec.is_none() { life.checked_sub(opened.elapsed()).map(|left| left.min(idle)) } else { None };
             if dec.is_none() && wait.is_none() { break }
             if stream.set_read_timeout(wait).is_err() { break }
             let n = match stream.read(&mut chunk) { Ok(0) | Err(_) => break, Ok(n) => n };
@@ -670,6 +711,8 @@ impl Server {
             loop {
                 let req = match take_request(&mut buf) { Ok(Some(r)) => r, Ok(None) => break, Err(_) => break 'conn };
                 sess.flow.lock().unwrap().busy = true;
+                // pairing may have taken minutes: the limits for an unverified connection start again after it
+                if req.path == "/pair-setup" { opened = Instant::now() }
                 let reply = self.route(&sess, &mut conn, req);
                 // a verified controller is in the list before it hears that it is in. Removing a pairing forgets it first and
                 // closes the listed connections after, so one removed at this very moment is caught by either of the two.
@@ -705,8 +748,9 @@ impl Server {
         let Some(me) = sess.controller.lock().unwrap().clone() else { return Reply::json(470, json!({"status": -70402})) };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/accessories") => Reply::json(200, json!({"accessories": self.host.accessories()})),
-            ("GET", "/characteristics") => self.get_characteristics(&req.query),
+            ("GET", "/characteristics") => self.get_characteristics(sess, &req.query),
             ("PUT", "/characteristics") => self.put_characteristics(sess, &req.body),
+            ("PUT", "/prepare") => self.prepare_write(sess, &req.body),
             ("POST", "/pairings") => self.pairings_request(&me, &req.body),
             _ => Reply::json(404, json!({"status": -70409})),
         }
@@ -724,21 +768,24 @@ impl Server {
                 if self.failures.load(Ordering::SeqCst) >= MAX_TRIES { return fail(tlv::ERR_MAX_TRIES) }
                 let mut slot = self.setup.lock().unwrap();
                 // a half-finished setup of another connection holds the slot for a while; the same connection starts over
-                if slot.as_ref().map(|s| s.owner != owner && s.started.elapsed() < SETUP_LIFE).unwrap_or(false) { return fail(tlv::ERR_BUSY) }
+                if slot.as_ref().map(|s| s.owner != owner && s.started.elapsed() < SETUP_TAKEOVER).unwrap_or(false) { return fail(tlv::ERR_BUSY) }
                 let srp = SrpServer::generate(group3072(), sha512, b"Pair-Setup", self.identity.setup_code.as_bytes(), rand_bytes::<16>().to_vec());
                 let m2 = tlv::encode(&[(tlv::STATE, &[2]), (tlv::PUBLIC_KEY, &srp.public_b()), (tlv::SALT, srp.salt())]);
                 *slot = Some(Setup { owner, srp, started: Instant::now(), stage: 2 });
+                self.reach.store(Reach::Pairing as u8, Ordering::SeqCst);
                 Reply::tlv(m2)
             }
             3 => {
                 let mut slot = self.setup.lock().unwrap();
-                let Some(s) = slot.as_mut().filter(|s| s.owner == owner && s.stage == 2 && s.started.elapsed() < SETUP_LIFE) else { return fail(tlv::ERR_UNKNOWN) };
+                let Some(s) = slot.as_mut().filter(|s| s.owner == owner && s.stage == 2) else { return fail(tlv::ERR_UNKNOWN) };
                 let (Some(a), Some(m1)) = (tlv::get(&items, tlv::PUBLIC_KEY), tlv::get(&items, tlv::PROOF)) else { return fail(tlv::ERR_UNKNOWN) };
                 match s.srp.check_client(a, m1) {
                     Some(m2) => { s.stage = 4; s.started = Instant::now(); Reply::tlv(tlv::encode(&[(tlv::STATE, &[4]), (tlv::PROOF, &m2)])) }
                     None => {
                         *slot = None;
                         self.failures.fetch_add(1, Ordering::SeqCst);
+                        self.reach.store(Reach::WrongCode as u8, Ordering::SeqCst);
+                        self.host.log("a controller used a wrong setup code");
                         fail(tlv::ERR_AUTH)
                     }
                 }
@@ -751,7 +798,7 @@ impl Server {
     fn pair_setup_m5(&self, owner: u64, items: &[(u8, Vec<u8>)]) -> Reply {
         let fail = |code: u8| Reply::tlv(tlv::error(6, code));
         let mut slot = self.setup.lock().unwrap();
-        let Some(s) = slot.take_if(|s| s.owner == owner).filter(|s| s.stage == 4 && s.started.elapsed() < SETUP_LIFE) else { return fail(tlv::ERR_UNKNOWN) };
+        let Some(s) = slot.take_if(|s| s.owner == owner).filter(|s| s.stage == 4) else { return fail(tlv::ERR_UNKNOWN) };
         let Some(k) = s.srp.session_key().map(|k| k.to_vec()) else { return fail(tlv::ERR_UNKNOWN) };
         let Some(enc) = tlv::get(items, tlv::ENCRYPTED) else { return fail(tlv::ERR_UNKNOWN) };
         let key = hkdf32(&k, b"Pair-Setup-Encrypt-Salt", b"Pair-Setup-Encrypt-Info");
@@ -777,6 +824,7 @@ impl Server {
             self.host.pairings_changed(&list);
         }
         self.failures.store(0, Ordering::SeqCst);
+        self.reach.store(Reach::Paired as u8, Ordering::SeqCst);
         self.host.log("a controller paired");
         Reply::tlv(tlv::encode(&[(tlv::STATE, &[6]), (tlv::ENCRYPTED, &enc)]))
     }
@@ -815,6 +863,7 @@ impl Server {
                 let to_ctrl = hkdf32(&shared, b"Control-Salt", b"Control-Read-Encryption-Key");
                 let to_acc = hkdf32(&shared, b"Control-Salt", b"Control-Write-Encryption-Key");
                 conn.upgrade = Some((FrameReader::new(to_acc), FrameWriter::new(to_ctrl), id_s));
+                self.reach.store(Reach::SignedIn as u8, Ordering::SeqCst);
                 Reply::tlv(tlv::encode(&[(tlv::STATE, &[4])]))
             }
             _ => fail(tlv::ERR_UNKNOWN),
@@ -882,33 +931,61 @@ impl Server {
 
     // ---- /characteristics
 
-    fn get_characteristics(&self, query: &str) -> Reply {
-        let ids = query.split('&').find_map(|p| p.strip_prefix("id=")).unwrap_or("");
+    fn get_characteristics(&self, sess: &Arc<Session>, query: &str) -> Reply {
+        let param = |name: &str| query.split('&').find_map(|p| p.split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v));
+        let flag = |name: &str| matches!(param(name), Some("1") | Some("true"));
+        let (meta, perms, kind, ev) = (flag("meta"), flag("perms"), flag("type"), flag("ev"));
+        let ids = param("id").unwrap_or("");
+        // the description of the accessories is only needed for the extra fields and for a refused read
+        let mut tree: Option<Value> = None;
         let (mut list, mut bad) = (Vec::new(), false);
         for part in ids.split(',').filter(|p| !p.is_empty()) {
             let parsed = part.split_once('.').and_then(|(a, i)| Some((a.parse::<u64>().ok()?, i.parse::<u64>().ok()?)));
-            match parsed.and_then(|(a, i)| self.host.read(a, i).map(|v| (a, i, v))) {
-                Some((a, i, v)) => list.push(json!({"aid": a, "iid": i, "value": v, "status": 0})),
-                None => {
-                    bad = true;
-                    let (a, i) = parsed.unwrap_or((0, 0));
-                    list.push(json!({"aid": a, "iid": i, "status": -70409}));
-                }
+            let value = parsed.and_then(|(a, i)| self.host.read(a, i));
+            let (a, i) = parsed.unwrap_or((0, 0));
+            let described = if value.is_none() || meta || perms || kind {
+                find_characteristic(tree.get_or_insert_with(|| self.host.accessories()), a, i)
+            } else { None };
+            let Some(v) = value else {
+                bad = true;
+                let write_only = described.as_ref().is_some_and(|c| c["perms"].as_array().is_some_and(|p| !p.iter().any(|x| x == "pr")));
+                list.push(json!({"aid": a, "iid": i, "status": if write_only { -70405 } else { -70409 }}));
+                continue;
+            };
+            let mut e = json!({"aid": a, "iid": i, "value": v, "status": 0});
+            if let Some(c) = &described {
+                if meta { for k in ["format", "unit", "minValue", "maxValue", "minStep", "maxLen"] { if let Some(x) = c.get(k) { e[k] = x.clone() } } }
+                if perms { if let Some(x) = c.get("perms") { e["perms"] = x.clone() } }
+                if kind { if let Some(x) = c.get("type") { e["type"] = x.clone() } }
             }
+            if ev { e["ev"] = json!(sess.subs.lock().unwrap().contains(&(a, i))) }
+            list.push(e);
         }
         if !bad { for e in list.iter_mut() { e.as_object_mut().map(|o| o.remove("status")); } }
         Reply::json(if bad { 207 } else { 200 }, json!({"characteristics": list}))
     }
 
+    /// PUT /prepare: the next write of this connection carries the same `pid` and arrives within `ttl` milliseconds.
+    fn prepare_write(&self, sess: &Arc<Session>, body: &[u8]) -> Reply {
+        let v = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+        let (Some(ttl), Some(pid)) = (v.get("ttl").and_then(|x| x.as_u64()), v.get("pid").and_then(|x| x.as_u64())) else { return Reply::json(200, json!({"status": -70410})) };
+        *sess.timed.lock().unwrap() = Some((pid, Instant::now() + Duration::from_millis(ttl.min(3_600_000))));
+        Reply::json(200, json!({"status": 0}))
+    }
+
     fn put_characteristics(&self, sess: &Arc<Session>, body: &[u8]) -> Reply {
         let Ok(v) = serde_json::from_slice::<Value>(body) else { return Reply::empty(400) };
         let Some(items) = v.get("characteristics").and_then(|c| c.as_array()) else { return Reply::empty(400) };
+        // a timed write is only carried out when it was prepared and is still in time
+        let prepared = sess.timed.lock().unwrap().take();
+        let late = v.get("pid").is_some_and(|p| !prepared.is_some_and(|(pid, until)| p.as_u64() == Some(pid) && Instant::now() <= until));
         let (mut out, mut bad) = (Vec::new(), false);
         for it in items {
             let (Some(aid), Some(iid)) = (it.get("aid").and_then(|x| x.as_u64()), it.get("iid").and_then(|x| x.as_u64())) else { return Reply::empty(400) };
-            let mut status = 0;
+            let mut status = if late { -70410 } else { 0 };
             if let Some(ev) = it.get("ev").and_then(|x| x.as_bool()) {
-                if !self.host.can_notify(aid, iid) { status = -70406 }
+                if late {}
+                else if !self.host.can_notify(aid, iid) { status = -70406 }
                 else if ev { sess.subs.lock().unwrap().insert((aid, iid)); }
                 else { sess.subs.lock().unwrap().remove(&(aid, iid)); }
             }
@@ -922,6 +999,13 @@ impl Server {
         }
         if bad { Reply::json(207, json!({"characteristics": out})) } else { Reply::empty(204) }
     }
+}
+
+/// One characteristic in the `accessories` array, by accessory and instance ID.
+fn find_characteristic(accessories: &Value, aid: u64, iid: u64) -> Option<Value> {
+    accessories.as_array()?.iter().find(|a| a["aid"].as_u64() == Some(aid))?["services"].as_array()?.iter()
+        .filter_map(|s| s["characteristics"].as_array()).flatten()
+        .find(|c| c["iid"].as_u64() == Some(iid)).cloned()
 }
 
 fn verify_sig(ltpk: &[u8; 32], msg: &[u8], sig: &[u8]) -> bool {

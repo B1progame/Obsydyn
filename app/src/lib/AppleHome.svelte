@@ -53,6 +53,17 @@
   }
   const statusText = $derived(!st ? tr('Loading…') : !st.enabled ? tr('Off') : st.status === 'running' ? tr('Running. Ready for the Home app.') : st.status === 'error' ? tr(ERR[st.error] ?? 'Something went wrong. Obsydyn tries again.') : tr('Starting…'))
 
+  // one line on how far a phone got: what to look at when the Home app says no
+  const reachText = $derived.by(() => {
+    if (!st || st.status !== 'running') return ''
+    if (st.reach === 'signed_in') return tr('A paired device is connected to Obsydyn.')
+    if (st.paired) return tr('Paired. No device has signed in since the bridge started.')
+    if (st.reach === 'wrong_code') return tr('A device used a wrong setup code.')
+    if (st.reach === 'pairing') return tr('A device started pairing and has not finished.')
+    if (st.reach === 'connected') return tr('A device reached Obsydyn but has not started pairing.')
+    return tr('No device has reached Obsydyn yet.')
+  })
+
   async function turnOn() {
     if (!st) return
     if (!st.consent && armed !== 'on') { arm('on'); return }
@@ -159,6 +170,14 @@
       {:else}
         <Row label="Apple Home" desc="Obsydyn is a bridge in the Home app while this is on." kind="toggle" on={st.enabled} onchange={() => turnOff()} />
 
+        {#if reachText}<div class="muted" role="status">{reachText}</div>{/if}
+        {#if st.firewall?.length}
+          <div class="fw lg-inset quiet">
+            <div>{tr('The firewall of this PC probably blocks the Home app. If your phone cannot find or add Obsydyn, run this in a terminal:')}</div>
+            <code>{st.firewall.join('\n')}</code>
+          </div>
+        {/if}
+
         <div class="sec">{tr('Pairing')}</div>
         <Row label="Show the code" desc={showCode ? 'Anyone who sees it can pair. Hide it when you are done.' : 'The code is only shown when you ask for it.'} kind="button" value={showCode ? 'Hide' : 'Show'} onclick={toggleCode} />
         {#if showCode && code}
@@ -173,7 +192,7 @@
               </ol>
             </div>
           </div>
-          {#if !st.paired}<div class="hint">{tr('If the Home app does not find Obsydyn, allow Obsydyn on private networks in the firewall, and check that both are on the same network.')}</div>{/if}
+          {#if !st.paired && !st.firewall?.length}<div class="hint">{tr('If the Home app does not find Obsydyn, allow Obsydyn on private networks in the firewall, and check that both are on the same network.')}</div>{/if}
         {/if}
         <Row label="Bridge name" desc="The name in the Home app" kind="button" value={st.name} onclick={() => (askName = true)} />
 
@@ -223,6 +242,8 @@
   .pills { display: flex; gap: 12px; padding: 2px 4px 6px; }
   .pills .lg-pill { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; font-size: 1.0625rem; font-weight: 620; cursor: pointer; }
   .hint { font-size: 1.0625rem; line-height: 1.4; color: var(--dim); padding: 2px 8px 6px; max-width: 900px; }
+  .fw { padding: 18px 28px; border-radius: 26px; display: flex; flex-direction: column; gap: 12px; font-size: 1.0625rem; line-height: 1.4; color: var(--dim); }
+  .fw code { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 1rem; line-height: 1.6; color: var(--ink, #fff); }
   .consent { padding: 22px 28px; border-radius: 26px; display: flex; flex-direction: column; gap: 10px; }
   .consent b { font-size: 1.1875rem; font-weight: 680; }
   .consent ul { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 1.0625rem; line-height: 1.4; color: var(--dim); }

@@ -5,6 +5,7 @@
   import TextCaret from './TextCaret.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
+  import ParentPick from './ParentPick.svelte'
   import Keys from './Keys.svelte'
   import { app, addProfile, toast, pid } from './state.svelte'
   import { api } from './api'
@@ -44,7 +45,8 @@
   }
 
   function openParents(id: number) { kid = id; chosen = [...parentsOf(id)]; go('parents') }
-  function flip(id: number, on: boolean) { chosen = on ? [...chosen, id] : chosen.filter(x => x !== id) }
+  // a new child starts with the signed-in adult as parent; more can be switched on before adding
+  function openAdd(kind: 'adult' | 'child') { adding = kind; name = ''; const first = isAdultMe() ? me : acct.admin; chosen = first === null ? [] : [first]; go('add') }
   async function saveParents() {
     if (kid === null) return
     const pin = await askParent('Parent PIN', kid)
@@ -71,8 +73,7 @@
       const pin = await askParent('Parent PIN', id)
       if (pin === null) { if ((await api.deleteProfile(id).catch(() => null))?.ok) app.profiles.splice(idx, 1); return }
       const q = pin || undefined
-      const parent = isAdultMe() ? me : acct.admin
-      if (parent !== null && parent !== undefined) await api.familySet(id, 'parents', String(parent), q)
+      if (chosen.length) await api.familySet(id, 'parents', chosen.join(','), q)
       await api.familySet(id, 'child', 'true', q)
     }
     await loadAccounts()
@@ -101,12 +102,16 @@
     {/if}
   {/each}
   {#if myRole === 'adult'}
-    <Row label="Add an adult" desc="Another adult with their own PIN, library, trophies and Wrapped." kind="button" value={tr('Add')} onclick={() => { adding = 'adult'; name = ''; go('add') }} />
-    <Row label="Add a child" desc="You become the parent. Add more parents afterwards." kind="button" value={tr('Add')} onclick={() => { adding = 'child'; name = ''; go('add') }} />
+    <Row label="Add an adult" desc="Another adult with their own PIN, library, trophies and Wrapped." kind="button" value={tr('Add')} onclick={() => openAdd('adult')} />
+    <Row label="Add a child" desc="Choose one or more parents. You can change them later." kind="button" value={tr('Add')} onclick={() => openAdd('child')} />
   {/if}
 {:else if mode === 'add'}
   <div class="sub">{adding === 'child' ? tr('Add a child') : tr('Add an adult')}</div>
   <div class="field lg-field"><TextCaret value={name} placeholder={tr('Name')} /></div>
+  {#if adding === 'child' && adults().length > 1}
+    <div class="sub">{tr('Parents')}</div>
+    <ParentPick {chosen} onpick={(ids) => (chosen = ids)} />
+  {/if}
   <div class="acts">
     <button class="lg-pill lg-float pri" data-f data-default onclick={add}><Icon name="check" size={22} />{tr('Add')}</button>
     <button class="lg-pill lg-float" data-f onclick={() => go('list')}>{tr('Cancel')}</button>
@@ -114,11 +119,9 @@
   <Keys bind:value={name} onenter={add} max={16} />
 {:else}
   <div class="sub">{tf('Parents of {0}', nameOf(kid ?? 0))}</div>
-  {#each adults() as p, i (p.id)}
-    <Row who={{ id: p.id, name: p.name }} label={raw(p.name)} desc={p.id === acct.admin ? 'PC admin' : 'Adult'} kind="toggle" on={chosen.includes(p.id!)} onchange={(v) => flip(p.id!, !!v)} />
-  {/each}
+  <ParentPick {chosen} child={kid} onpick={(ids) => (chosen = ids)} />
   <Row label="Grown up" desc="Makes this profile an adult with its own private data. Needs a parent PIN." kind="button" value={tr('Make adult')} onclick={() => kid !== null && makeAdult(kid)} />
-  <div class="note">Without a parent the PC admin manages this child. Every parent only sees and manages their own children.</div>
+  <div class="note">Choose as many parents as you like. Each of them decides with their own PIN. Without a parent the PC admin manages this child.</div>
   <div class="acts">
     <button class="lg-pill lg-float pri" data-f data-default onclick={saveParents}><Icon name="check" size={22} />{tr('Save')}</button>
     <button class="lg-pill lg-float" data-f onclick={() => go('list')}>{tr('Cancel')}</button>

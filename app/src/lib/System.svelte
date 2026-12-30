@@ -75,7 +75,7 @@
         {#if tab === 'overview'}
           <button class="hero lg-inset" data-f onclick={() => pick('storage')}>
             <div class="hn">{#if drive}<b>{big(drive.free)[0]}</b><span>{big(drive.free)[1]}</span>{:else}<b>–</b>{/if}</div>
-            <div class="hl">{drive ? tf('free of {0} on {1}', gb(drive.total), drive.mount) : tr('Counting the games…')}</div>
+            <div class="hl">{drive ? tf('free of {0} on {1}', gb(drive.total), drive.label ? tr(drive.label) : drive.mount) : tr('Counting the games…')}</div>
             {#if drive}<div class="bar"><i style:width="{usedPct}%" class:full={drive.free / drive.total < 0.1}></i></div>{/if}
           </button>
           <div class="sums">
@@ -87,7 +87,7 @@
         {:else if tab === 'storage'}
           {#each sto?.drives ?? [] as d (d.mount)}
             <div class="drive lg-inset quiet">
-              <div class="dl"><b>{d.mount}</b><span>{tf('{0} free', gb(d.free))} · {tf('{0} used', gb(d.total - d.free))}</span></div>
+              <div class="dl"><b>{d.label ? tr(d.label) : d.mount}</b><span>{tf('{0} free', gb(d.free))} · {tf('{0} used', gb(d.total - d.free))}</span></div>
               <div class="bar"><i style:width="{Math.round(((d.total - d.free) / d.total) * 100)}%" class:full={d.free / d.total < 0.1}></i></div>
             </div>
           {/each}

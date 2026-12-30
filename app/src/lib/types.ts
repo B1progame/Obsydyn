@@ -51,5 +51,5 @@ export interface Bootstrap {
 }
 
 export interface LaunchResult { ok: boolean; status: string; message: string }
-export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean; starting?: boolean; outside?: boolean }
+export interface RunInfo { game: string; profile: number; elapsed_secs: number; force_offered: boolean; starting?: boolean; /** what a start through umu is doing */ phase?: '' | 'download' | 'unpack' | 'setup'; outside?: boolean }
 export type TabId = 'home' | 'library' | 'minecraft' | 'modrinth' | 'emulation' | 'media' | 'store' | 'apps' | 'captures'

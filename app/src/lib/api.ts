@@ -25,7 +25,7 @@ export interface Shot { path: string; thumb: string; title: string; ts: number }
 export interface Suggestion { title: string; exe: string }
 export interface Candidate { exe: string; title: string; score: number; why: string }
 export interface StartLog { at: number; program: string; args: string[]; env: string[]; ok: boolean; message: string; via: string }
-export interface StartInfo { launcher: string; log: StartLog | null; hooks: string; cache: string }
+export interface StartInfo { launcher: string; log: StartLog | null; hooks: string; cache: string; /** the last lines umu, Proton or Wine printed, and what they mean */ run?: string; why?: string }
 export interface StoreItem { id: string; title: string; sub: string; store: string; img: string; small?: string; hero: string; url: string; price: string; was: string; tag: string; cents?: number; off?: number; linux?: boolean; pad?: boolean; score?: number }
 export interface AppUpdate { id: string; name: string; version: string; available: string }
 export interface StoreSection { name: string; items: StoreItem[] }
@@ -98,7 +98,7 @@ async function core<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 /** Settings, Extras: one tool Obsydyn uses (see toolsetup.rs). The words for people are in toolsui.ts. */
 export type Tool = { id: string; state: 'ready' | 'missing' | 'update'; source: '' | 'system' | 'own' | 'umu' | 'flatpak' | 'game'; version: string; latest: string; size: number; size_approx: boolean; installable: boolean; removable: boolean; blocker: '' | 'python3' | 'system' | 'flatpak'; admin: boolean }
 export type ToolPlanItem = { id: string; version: string; size: number; admin: boolean }
-export type ToolJob = { active: boolean; id: string; phase: '' | 'download' | 'verify' | 'unpack' | 'place'; fraction: number; left: string[]; done: string[]; error: string; cancelled: boolean }
+export type ToolJob = { active: boolean; id: string; phase: '' | 'download' | 'verify' | 'unpack' | 'place'; fraction: number; left: string[]; done: string[]; /** tools that could not be fetched, each with its reason */ failed?: [string, string][]; error: string; cancelled: boolean }
 export type SgdbGame = { id: number; name: string; year: number | null; thumb: string | null }
 export type TricksStatus = { kind: 'umu' | 'steam' | 'wine' | 'none'; ready: boolean; why: '' | 'not_linux' | 'no_prefix' | 'no_protontricks' | 'umu_missing' | 'no_tools' | 'no_winetricks' | 'game_running' | 'no_prefix_launcher' | 'launcher'; prefix: string; prefix_exists: boolean; installed: string[]; steam: boolean; steam_open: boolean; game_running: boolean; protontricks: '' | 'native' | 'flatpak'; flatpak: boolean; who: '' | 'obsydyn' | 'steam' | 'steamshortcut' | 'heroic' | 'lutris' | 'bottles'; hidden: boolean; launcher: '' | 'heroic' | 'lutris' | 'bottles'; launcher_why: string; launcher_flatpak: boolean }
 export type TricksJob = { active: boolean; game: string; what: '' | 'components' | 'install'; verbs: string[]; line: string; tail: string[]; ok: boolean; cancelled: boolean; done: string[]; missing: string[]; error: string }
@@ -199,12 +199,12 @@ export type ComparePerson = { id: number; name: string; secs: number; week: numb
 export type HomeCompare = { me: number; me_ok: boolean; people: ComparePerson[]; shared: { game: string; title: string; by: [number, number][] }[]; waiting: string[]; trophy_total: number }
 export type HkController = { id: string; admin: boolean }
 /** Apple Home: status is off, starting, running or error; error is a code (port_denied, port_busy, port_failed, mdns, accept, data_dir, keys) */
-export type HkState = { enabled: boolean; consent: boolean; status: 'off' | 'starting' | 'running' | 'error'; error: string; detail: string; name: string; port: number; paired: boolean; controllers: HkController[]; selected: string[]; auto_new: boolean; launcher: boolean; report_running: boolean; off_closes: boolean; exposed: number; limit: number; truncated: boolean }
+export type HkState = { enabled: boolean; consent: boolean; status: 'off' | 'starting' | 'running' | 'error'; error: string; detail: string; name: string; port: number; paired: boolean; controllers: HkController[]; selected: string[]; auto_new: boolean; launcher: boolean; report_running: boolean; off_closes: boolean; exposed: number; limit: number; truncated: boolean; reach: 'none' | 'connected' | 'pairing' | 'wrong_code' | 'paired' | 'signed_in'; firewall: string[] }
 export type HkPairing = { code: string; uri: string; qr: string; setup_id: string }
 // browser preview: a pretend bridge that remembers what is changed
 const HKQR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM4 4h3v3H4zM22 4h3v3h-3zM4 22h3v3H4zM11 2h2v2h-2zM14 4h3v2h-3zM11 7h2v2h-2zM16 8h2v3h-2zM2 11h2v2H2zM6 11h3v2H6zM11 11h4v2h-4zM17 12h3v2h-3zM22 11h5v2h-5zM3 15h4v2H3zM9 14h2v4H9zM13 15h3v3h-3zM18 16h2v2h-2zM22 15h2v4h-2zM25 16h2v2h-2zM11 20h3v2h-3zM16 20h2v5h-2zM20 21h3v2h-3zM24 20h3v3h-3zM12 24h2v3h-2zM20 25h5v2h-5z"/></svg>'
 const PAPI: LocalApi = { mode: 'off', port: 47810, token: 'preview-token', url: '', guarded: false, young: false }
-const HKSTATE: HkState = { enabled: false, consent: false, status: 'off', error: '', detail: '', name: 'Obsydyn', port: 0, paired: false, controllers: [], selected: [], auto_new: false, launcher: true, report_running: true, off_closes: false, exposed: 0, limit: 149, truncated: false }
+const HKSTATE: HkState = { enabled: false, consent: false, status: 'off', error: '', detail: '', name: 'Obsydyn', port: 0, paired: false, controllers: [], selected: [], auto_new: false, launcher: true, report_running: true, off_closes: false, exposed: 0, limit: 149, truncated: false, reach: 'none', firewall: [] }
 const hkView = (): HkState => {
   const on = HKSTATE.enabled
   return { ...HKSTATE, status: on ? 'running' : 'off', port: on ? 51826 : 0, exposed: on ? Math.min(HKSTATE.limit, HKSTATE.selected.length + (HKSTATE.launcher ? 1 : 0)) : 0, paired: HKSTATE.controllers.length > 0, controllers: HKSTATE.controllers.map(c => ({ ...c })), selected: [...HKSTATE.selected] }
@@ -944,7 +944,7 @@ export type AdList = { id: string; name: string; about: string; updated: number 
 export type PerfProfile = { hud: '' | 'on' | 'off'; cap: number; hz: number; power: '' | 'performance' | 'balanced' | 'saver'; vol?: number; out?: string; hdr?: '' | 'on' }
 export type LiveFps = { fps: number | null; ms: number | null; game: string; source: string; note: string }
 export type PerfInfo = { fps_tool: 'mangohud' | 'presentmon' | ''; fps_tool_ready: boolean; can_cap: boolean; power_options: string[]; power_now: string | null; hdr: { supported: boolean; enabled: boolean } | null; vrr: string; live: LiveFps; gamescope: boolean }
-export type DriveInfo = { name: string; mount: string; free: number; total: number }
+export type DriveInfo = { name: string; mount: string; free: number; total: number; label?: string }
 export type StoragePart = { kind: 'program' | 'worlds' | 'mods' | 'instances' | 'saves' | 'workshop' | 'cache' | 'data'; label: string; path: string; bytes: number | null; files: number; partial: boolean; drive: string; shared_with: string[]; counted: boolean }
 export type GameSize = { id: string; title: string; source: string; folder: string; bytes: number | null; how: 'move' | 'steam' | 'launcher'; drive: string; parts: StoragePart[]; partial: boolean; counting: boolean }
 export type StorageOverview = { drives: DriveInfo[]; games: GameSize[]; scanning: boolean; done: number; total: number; at: number }

@@ -34,7 +34,7 @@
     ["party", "party", rooms.length ? "home.partyOpen" : "party.start", rooms.length ? t("home.q.open", { n: rooms.length }) : t("home.q.talk"), rooms.length > 0],
     ["chats", "chat", "nav.chats", unread ? t("home.q.unread", { n: unread }) : t("home.q.read"), unread > 0],
     ["friends", "users", "nav.friends", app.incoming.length ? t("home.q.asks", { n: app.incoming.length }) : app.friends.length ? t("home.q.friends", { n: app.friends.length }) : t("home.q.add"), app.incoming.length > 0],
-    ["family", "family", "nav.family", child ? child.nickname : t("home.q.child"), false],
+    ["family", "family", "nav.family", parents.invites.length ? t("family.invite.waiting") : child ? child.nickname : t("home.q.child"), parents.invites.length > 0],
   ]);
 
   const steps = $derived([
