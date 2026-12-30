@@ -52,3 +52,10 @@ icon to come back.
 ---
 
 <div align="center"><sub><a href="Adding-Games.md">← Your games</a> &nbsp;·&nbsp; <a href="Home.md">Wiki home</a> &nbsp;·&nbsp; <a href="Profiles.md">Profiles and family →</a></sub></div>
+
+## F1 to F12 on Linux
+
+Linux takes some keyboards for one from Apple, and F1 to F12 then change volume and brightness.
+Settings, Controllers, Keyboard turns them into function keys (the system asks for the password once).
+"Test the F keys" shows what they really send. If the keyboard swaps them itself, use its Fn lock or its
+Windows and Mac switch.

@@ -44,7 +44,8 @@ flatpak remote-add --user --if-not-exists obsydyn https://b1progame.github.io/Ob
 flatpak install --user --reinstall obsydyn dev.obsydyn.app
 ```
 
-From beta 28.1 on, Obsydyn does this by itself when you press Update.
+From beta 28.1 on, Obsydyn does this by itself when you press Update. A copy installed for the whole
+system does it from beta 28.6 on; on an older one run the lines above once.
 
 Or put the AppImage next to `packaging/install-bazzite.sh` and run `bash install-bazzite.sh`: it
 installs to `~/Applications`, adds a menu entry and opens Obsydyn.

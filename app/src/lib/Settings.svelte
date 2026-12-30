@@ -476,6 +476,7 @@ import { btModeOf } from './ctlfx'
         {#each fx.batteries as b (b.id)}<Row label={b.name} desc="Battery" value={battText(b)} />{/each}
         <Row label="Vibration" desc="Rumble from Obsydyn: the test, warnings, and a game's rumble that is passed on through a remap" kind="toggle" on={pbool('haptics', true)} onchange={P('haptics')} />
         <Row label="Low battery warning" desc="A calm notice at about 20 and again at about 10 percent, also over a running game" kind="toggle" on={pbool('low_batt', true)} onchange={P('low_batt')} />
+        {#if app.platform === 'linux'}<FKeys />{/if}
         <div class="sub">Remap</div>
         <Row label="Remap buttons" desc={changes(globalLayout()).length ? app.platform === 'linux' ? `${changes(globalLayout()).length} changed. In Obsydyn, and in games Obsydyn starts.` : `${changes(globalLayout()).length} changed. In Obsydyn, and in games with ViGEmBus on Windows.` : 'Change what a button does, for you or for one game'} kind="button" value="Open" onclick={() => openOv('remap')} />
         <Row label="Hold [y] for help" desc="Hold [y] on any screen to see what the buttons do there. A short press still opens the options." kind="toggle" on={pbool('help_hold', true)} onchange={P('help_hold')} />
@@ -498,7 +499,6 @@ import { btModeOf } from './ctlfx'
             <Row label="Steam and controllers in other games" desc="Steam left open keeps changing your PlayStation controller. Before a game from elsewhere starts, Obsydyn can close Steam. Steam games are not affected." kind="cycle" value={pv('steam_pads', '')} options={[{ v: '', l: tr('Ask') }, { v: 'close', l: tr('Close Steam first') }, { v: 'leave', l: tr('Leave it open') }]} onchange={v => setP('steam_pads', String(v))} />
           {/if}
         {/if}
-        {#if app.platform === 'linux'}<FKeys />{/if}
         <Row label="Advanced" desc="Settings most people never need" kind="toggle" on={adv['controllers'] ?? false} onchange={v => (adv['controllers'] = !!v)} />
         {#if adv['controllers'] || q}
         <!-- the live overlay needs the picture of the game: Windows only -->
