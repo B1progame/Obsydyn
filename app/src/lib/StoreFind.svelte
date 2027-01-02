@@ -27,6 +27,8 @@
   const OTHERS = '2,3,7,8,11,13,15,21,23,24,25,26,27,28,29,30,31,32,33,34,35'
   const PRICES: [string, string][] = [['any', 'Any price'], ['free', 'Free'], ['sale', 'On sale'], ['cheap', 'Under 10']]
   const SORTS: [string, string][] = [['rel', 'Best match'], ['pop', 'Most played'], ['low', 'Lowest price'], ['off', 'Biggest discount'], ['score', 'Best rated']]
+  /** a game without a known price is sorted behind the others */
+  const known = (c?: number) => c === undefined || c < 0 ? 1e9 : c
   let price = $state('any'), sortBy = $state('rel'), padOnly = $state(false), linuxOnly = $state(false), notOwned = $state(false)
 
   // what is fetched: a genre list, or the stores' answers to the typed name. Only the newest question may answer.
@@ -58,9 +60,9 @@
     const term = norm(q)
     const l = res.filter(it =>
       (!genre || term.length < 2 || norm(it.title).includes(term)) &&
-      (price === 'any' || (price === 'free' ? (it.cents ?? 1) === 0 && it.tag !== 'Soon' : price === 'sale' ? (it.off ?? 0) > 0 : (it.cents ?? 0) <= 1000 && it.tag !== 'Soon')) &&
+      (price === 'any' || (price === 'free' ? (it.cents ?? 1) === 0 && it.tag !== 'Soon' : price === 'sale' ? (it.off ?? 0) > 0 : (it.cents ?? 0) >= 0 && (it.cents ?? 0) <= 1000 && it.tag !== 'Soon')) &&
       (!padOnly || it.pad) && (!linuxOnly || it.linux) && (!notOwned || !owned(it.id, it.title)))
-    if (sortBy === 'low') l.sort((a, b) => (a.cents ?? 0) - (b.cents ?? 0))
+    if (sortBy === 'low') l.sort((a, b) => known(a.cents) - known(b.cents))
     else if (sortBy === 'off') l.sort((a, b) => (b.off ?? 0) - (a.off ?? 0))
     else if (sortBy === 'score') l.sort((a, b) => (b.rating || b.score || 0) - (a.rating || a.score || 0))
     else if (sortBy === 'pop') l.sort((a, b) => (b.pop ?? 0) - (a.pop ?? 0))

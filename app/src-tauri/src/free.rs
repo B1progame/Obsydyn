@@ -350,15 +350,38 @@ pub fn usd_rate(currency: &str) -> Result<f64, String> {
     v["rates"][currency].as_f64().filter(|r| *r > 0.0).ok_or_else(|| "no rate".into())
 }
 
+/// Which of these games are free. Steam's search gives no price for a free game and none for one that is not out
+/// yet, so the few without a price are looked up (and remembered); without an answer a game is not called free.
+fn really_free(ids: Vec<u64>) -> std::collections::HashSet<u64> {
+    static KNOWN: std::sync::Mutex<std::collections::BTreeMap<u64, bool>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let known = || KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let ask: Vec<u64> = { let k = known(); ids.iter().copied().filter(|i| !k.contains_key(i)).take(6).collect() };
+    std::thread::scope(|s| for id in ask {
+        s.spawn(move || {
+            let d = get(&format!("https://store.steampowered.com/api/appdetails?appids={id}&filters=basic&l=english"));
+            if let Some(free) = d.ok().and_then(|d| d[id.to_string()]["data"]["is_free"].as_bool()) { KNOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(id, free); }
+        });
+    });
+    let k = known();
+    ids.into_iter().filter(|i| k.get(i) == Some(&true)).collect()
+}
+
+/// The price and the cents of a search result: nothing (-1) when Steam names no price and the game is not free.
+fn price_of(fin: Option<i64>, cur: &str, free: bool) -> (String, i64) {
+    match fin { Some(f) => (money(f, cur), f), None if free => ("Free".into(), 0), None => (String::new(), -1) }
+}
+
 /// Any game in the Steam store by name, with its price in the person's currency.
 pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
     let term: String = term.chars().take(60).collect();
     if term.trim().is_empty() { return Ok(Vec::new()) }
     let j = get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={}", enc(term.trim()), cc_of(cc)))?;
+    let free = really_free(j["items"].as_array().into_iter().flatten().filter(|it| it["type"] == "app" && it["price"]["final"].is_null()).filter_map(|it| it["id"].as_u64()).collect());
     Ok(j["items"].as_array().into_iter().flatten().filter(|it| it["type"] == "app" && !adult(it["name"].as_str().unwrap_or_default())).filter_map(|it| {
         let id = it["id"].as_u64()?;
         let cur = it["price"]["currency"].as_str().unwrap_or("USD");
         let (fin, ini) = (it["price"]["final"].as_i64(), it["price"]["initial"].as_i64());
+        let (price, cents) = price_of(fin, cur, free.contains(&id));
         let pct = match (fin, ini) { (Some(f), Some(i)) if i > f && i > 0 => (i - f) * 100 / i, _ => 0 };
         Some(StoreItem {
             id: format!("steam:{id}"),
@@ -369,10 +392,10 @@ pub fn store_search(term: &str, cc: &str) -> Result<Vec<StoreItem>, String> {
             small: it["tiny_image"].as_str().unwrap_or("").into(),
             hero: format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_hero.jpg"),
             url: format!("https://store.steampowered.com/app/{id}"),
-            price: match fin { Some(f) => money(f, cur), None => "Free".into() },
+            price,
             was: if pct > 0 { money(ini.unwrap_or(0), cur) } else { String::new() },
             tag: if pct > 0 { format!("-{pct}%") } else { String::new() },
-            cents: fin.unwrap_or(0),
+            cents,
             off: pct,
             linux: it["platforms"]["linux"].as_bool().unwrap_or(false),
             pad: it["controller_support"].as_str().map(|c| !c.is_empty()).unwrap_or(false),
@@ -473,6 +496,22 @@ pub fn store_details(appid: &str, cc: &str) -> Result<StoreDetails, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_without_a_price_is_only_free_when_steam_says_so() {
+        assert_eq!(price_of(None, "EUR", false), (String::new(), -1));
+        assert_eq!(price_of(None, "EUR", true), ("Free".into(), 0));
+        assert_eq!(price_of(Some(1499), "EUR", false), ("14,99 €".into(), 1499));
+    }
+
+    #[test]
+    #[ignore]
+    fn the_real_search_tells_free_from_not_out_yet() {
+        let first = |t: &str| store_search(t, "de").unwrap().into_iter().next().map(|i| (i.title, i.price, i.cents)).unwrap();
+        println!("{:?} {:?} {:?}", first("dota 2"), first("light no fire"), first("red dead redemption 2"));
+        assert_eq!(first("dota 2").1, "Free");
+        assert_ne!(first("light no fire").1, "Free");
+    }
 
     #[test]
     fn adverts_for_other_games_are_not_the_games_news() {

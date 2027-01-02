@@ -31,6 +31,7 @@
   import { tr, tf } from './lang.svelte'
   import PlayTime from './PlayTime.svelte'
   import { openStats } from './stats.svelte'
+  import { splitEnv, joinEnv } from './launchenv'
   import { opts } from './Opt'
   import { api, type ConfigFile } from './api'
   import { focusFirst, backHandlers } from './nav'
@@ -81,12 +82,12 @@
   $effect(() => {
     const id = g.id
     found = ''; files = null
-    api.launchInfo(id).then(v => (found = v)).catch(() => {})
-    api.gameConfigs(id).then(v => (files = v)).catch(() => (files = []))
+    api.launchInfo(id).then(v => { if (id === g.id) found = v }).catch(() => {})
+    api.gameConfigs(id).then(v => { if (id === g.id) files = v }).catch(() => { if (id === g.id) files = [] })
     setTimeout(() => focusFirst('[data-default]'), 80)
   })
   async function saveOver(key: Exclude<keyof Over, 'keep_launcher'>, v: string) {
-    const next = { ...over, [key]: key === 'env' ? v.split(';').map(x => x.trim()).filter(Boolean).join('\n') : v.trim() }
+    const next = { ...over, [key]: key === 'env' ? splitEnv(v) : v.trim() }
     const empty = !next.exe && !next.args && !next.cwd && !next.env && !next.keep_launcher
     await setG('launch:' + g.id, empty ? '' : JSON.stringify(next))
     edit = null
@@ -104,7 +105,11 @@
   const shown = $derived(found.replace(/^learned\|/, ''))
   async function forgetLearned() { await setG('learned:' + g.id, ''); toast('Starts as found again'); refreshFound() }
   function refreshFound() { const id = g.id; api.launchInfo(id).then(v => { if (id === g.id) found = v }).catch(() => {}) }
-  async function removeAdded() { await api.removeGame(g.id); app.detailFor = null; await rescan(); toast(g.title + ' was removed') }
+  async function removeAdded() {
+    const { id, title } = g
+    try { await api.removeGame(id) } catch (e) { toast(String(e)); return }
+    app.detailFor = null; await rescan(); toast(title + ' was removed')
+  }
   $effect(() => {
     if (!edit) return
     backHandlers._page = () => (edit = null)
@@ -136,7 +141,7 @@
       {/if}
       {#if run}
         <button class="btn" data-f onclick={close}><Icon name="x" size={24} />{t('quit')}</button>
-        {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id)}>{t('force')}</button>{/if}
+        {#if run.force_offered}<button class="btn danger" data-f onclick={() => api.forceQuit(g.id).catch(e => toast(String(e)))}>{t('force')}</button>{/if}
       {/if}
       <button class="btn" data-f onclick={() => openStats(g.id)}><Icon name="chart" size={24} />Play details</button>
       {#if run}<p class="muted">{tr('Obsydyn does not pause games. Save or pause inside the game before you switch away.')}</p>{/if}
@@ -242,7 +247,7 @@
 
 {#if newCol}<AskText title="Name of the collection" placeholder="For example Co-op" onsave={v => addCollection(v, g.id)} onclose={() => (newCol = false)} />{/if}
 {#if edit}
-  <Entry title={edit.title} hint={edit.hint} path={edit.key === 'exe'} value={edit.key === 'env' ? over.env.split('\n').join('; ') : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
+  <Entry title={edit.title} hint={edit.hint} path={edit.key === 'exe'} value={edit.key === 'env' ? joinEnv(over.env) : over[edit.key]} onsave={v => edit && saveOver(edit.key, v)} />
 {/if}
 {#if open}
   <ConfigEditor file={open} onclose={() => { open = null; api.gameConfigs(g.id).then(v => (files = v)).catch(() => {}) }} />

@@ -477,7 +477,12 @@ impl Override {
             ("", s) => s?,
             (exe, _) => { let p = std::path::PathBuf::from(exe); run::LaunchSpec { cwd: p.parent().map(|d| d.to_path_buf()), program: p, ..Default::default() } }
         };
-        if !self.args.trim().is_empty() { s.args.extend(obsydyn_adapters::split_args(&self.args)) }
+        // Steam's form, as guides print it: NAME=value before %command%, the game's options after it
+        let (before, args) = self.args.split_once("%command%").unwrap_or(("", &self.args));
+        for w in obsydyn_adapters::split_args(before) {
+            match w.split_once('=') { Some((k, v)) if !k.is_empty() && !k.starts_with('-') => s.env.push((k.into(), v.into())), _ => eprintln!("start options: {w} before %command% is not used") }
+        }
+        if !args.trim().is_empty() { s.args.extend(obsydyn_adapters::split_args(args)) }
         if !self.cwd.trim().is_empty() { s.cwd = Some(self.cwd.trim().into()) }
         s.env.extend(self.env.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, _)| !k.is_empty()));
         Some(s)
@@ -2789,6 +2794,16 @@ pub fn run() {
 #[cfg(test)]
 mod cut_scan_tests {
     use super::*;
+
+    #[test]
+    fn steams_form_of_launch_options_is_understood() {
+        let o = |args: &str| Override { args: args.into(), ..Default::default() }.apply(Some(run::LaunchSpec { program: "game".into(), ..Default::default() })).unwrap();
+        let s = o("WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b\" DXVK_HUD=1 %command% -dx11 --name \"My PC\"");
+        assert_eq!(s.env, vec![("WINEDLLOVERRIDES".to_string(), "dxgi=n,b;dinput8=n,b".to_string()), ("DXVK_HUD".into(), "1".into())]);
+        assert_eq!(s.args, ["-dx11", "--name", "My PC"]);
+        let s = o("-windowed name=x");
+        assert!(s.env.is_empty() && s.args == ["-windowed", "name=x"]);
+    }
 
     #[test]
     fn a_hand_picked_script_starts_through_sh() {
