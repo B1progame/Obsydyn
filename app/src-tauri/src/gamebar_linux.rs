@@ -179,4 +179,36 @@ mod tests {
         b[16] = 1; b[18..20].copy_from_slice(&GUIDE.to_le_bytes()); b[20] = 1;
         assert_eq!(event(&b), (1, GUIDE, 1));
     }
+
+    /// In a real gamescope without Steam (gamescope-try.yml), over another program's fullscreen window.
+    #[test]
+    #[ignore]
+    fn gamescope_draws_the_bar_over_a_game() {
+        use x11rb::protocol::xproto::{CreateWindowAux, WindowClass};
+        let x = X::new().unwrap();
+        let w = x.c.generate_id().unwrap();
+        x.c.create_window(x11rb::COPY_FROM_PARENT as u8, w, x.root, 0, 0, 1280, 720, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().background_pixel(0x2040a0)).unwrap();
+        x.set(w, "_NET_WM_PID", std::process::id()).unwrap();
+        x.c.change_property8(PropMode::REPLACE, w, x.atom("_NET_WM_NAME").unwrap(), x.atom("UTF8_STRING").unwrap(), b"Obsydyn Try").unwrap();
+        x.c.map_window(w).unwrap();
+        x.c.flush().unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        let mut game = std::process::Command::new("xterm").args(["-fullscreen", "-title", "Game"]).spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        let focused = || x.card(x.root, x.atom("GAMESCOPE_FOCUSED_WINDOW").unwrap()).unwrap_or(0);
+        let keys = || x.c.get_input_focus().unwrap().reply().unwrap().focus;
+        println!("ours {w}, game in front {}, keys {}", focused(), keys());
+        let front = focused();
+        assert!(front != 0 && front != w, "the game is in front");
+        overlay_on("Obsydyn Try").unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        println!("bar open: in front {}, keys {}", focused(), keys());
+        assert_eq!(focused(), front, "the game stays the game");
+        assert_eq!(keys(), w, "the bar gets the keys");
+        overlay_off("Obsydyn Try").unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        println!("bar closed: in front {}, keys {}", focused(), keys());
+        assert_ne!(keys(), w, "the game gets the keys back");
+        let _ = game.kill();
+    }
 }

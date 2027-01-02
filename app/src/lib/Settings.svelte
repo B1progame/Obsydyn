@@ -21,6 +21,8 @@
   import VersionInfo from './VersionInfo.svelte'
   import ExtrasTools from './ExtrasTools.svelte'
   import RecorderSettings from './RecorderSettings.svelte'
+  import ParentReports from './ParentReports.svelte'
+  import LimitRecorder from './LimitRecorder.svelte'
   import StartTimes from './StartTimes.svelte'
   import Streaming from './Streaming.svelte'
   import BackupSettings from './BackupSettings.svelte'
@@ -525,11 +527,13 @@ import { btModeOf } from './ctlfx'
         <Row label="Look" desc="Theme, accent color, wallpaper and sounds belong to this profile" kind="button" value="Open" onclick={() => pickCat('look')} />
         <FamilyAccounts />
         <ManageOnline />
+        <ParentReports />
         <div class="sub">Family</div>
         <Row label="PIN" desc="Asks for a PIN when this profile is chosen" kind="toggle" on={!!profile()?.pin} onchange={setPin} />
         <Row label="Daily time limit" desc="Per profile. Parent PIN can add time." kind="cycle" value={pv('limit', 'off')} options={pairs([['off', 'Off'], ['60', '1 hour'], ['120', '2 hours'], ['180', '3 hours']])} onchange={F('limit')} />
         <Row label="A time for each weekday" desc="Set a different daily time for every day, for example more on the weekend. Each day starts with the daily time above." kind="toggle" on={pbool('limit_wd')} onchange={(v) => switchWeek(!!v)} />
         {#if pbool('limit_wd')}<WeekLimits />{/if}
+        <LimitRecorder />
         <Row label="Bedtime" desc="Games end for the day at this time, with a calm card 10 and 1 minutes before, so the game can save. After it, starting a game needs the parent PIN. The app keeps the time of day and today's play time, so closing Obsydyn does not reset it." kind="cycle" value={pv('bedtime', 'off')} options={pairs([['off', 'Off'], ['19:30', '19:30'], ['20:00', '20:00'], ['20:30', '20:30'], ['21:00', '21:00'], ['21:30', '21:30'], ['22:00', '22:00'], ['23:00', '23:00'], ['00:00', '00:00'], ['00:30', '00:30']])} onchange={F('bedtime')} />
         <Row label="A bedtime for each night" desc="Set a different bedtime for every night, for example later on Friday and Saturday. Each night starts with the bedtime above. A parent can free one evening." kind="toggle" on={pbool('bedtime_wd')} onchange={async (v) => { if (await switchBed(pid(), pv('bedtime', 'off'), !!v, (k, x) => { app.ps[k] = x })) applyAge() }} />
         {#if pbool('bedtime_wd')}<BedtimeWeek profile={pid()} get={(k) => pv(k, '')} put={(k, v) => famSet(pid(), k, v)} />{/if}

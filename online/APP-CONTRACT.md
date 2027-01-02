@@ -1,6 +1,6 @@
 # Vertrag zwischen Obsydyn-App (Konsole) und Online-Server
 
-Die App-Seite ist **noch nicht gebaut**. Dies ist die Schnittstelle, die `online/worker` schon bedient und gegen die `web/src/lib/demo.ts` (spielt die App nach) getestet wird.
+Die App-Seite schickt seit 28.7 die Art `day` (`crates/obsydyn-online/src/report.rs`, `app/src-tauri/src/reportx.rs`); `wrapped`, `store` und Erfolge noch nicht. Dies ist die Schnittstelle, die `online/worker` schon bedient und gegen die `web/src/lib/demo.ts` (spielt die App nach) getestet wird.
 
 Alle Endpunkte unter `/api/app/` brauchen **keine Cookies** und kein Origin. Alles Verschlüsselte nutzt das **Box-v1-Format** aus `web/src/lib/crypto.ts` (X25519 + HKDF-SHA256 + XChaCha20-Poly1305, base64url). Zahlen und Texte sind UTF-8-JSON vor dem Versiegeln.
 

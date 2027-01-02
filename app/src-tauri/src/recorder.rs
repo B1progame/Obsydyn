@@ -9,7 +9,7 @@
 //!   continues the app's open sessions the same way. A session whose heartbeat is older than 150 s is closed.
 //! * One recorder per user (`recorder.lock`, which also holds its process id).
 //! * It never changes the database layout (`Store::open_light`), never touches family limits, PINs or
-//!   settings, and writes only plays and (rarely, through a short-lived `--record-scan` child) new games.
+//!   settings, and writes only plays, the play time of the day (so a daily limit counts it) and (rarely, through a short-lived `--record-scan` child) new games.
 //! * Nothing is recorded unless the setting `recorder` is `on`; when it is not, the recorder removes its own
 //!   start entry and ends.
 
@@ -208,13 +208,15 @@ struct Rec {
     merged_at: i64,
     /// the sessions were adopted since the app last closed
     adopted: bool,
+    /// the last look that saw a game running (0: none since Obsydyn was closed)
+    counted_at: i64,
     scan: Option<std::process::Child>,
     first: i64,
 }
 
 impl Rec {
     fn new() -> Rec {
-        Rec { tracker: Tracker::recorder(), scanner: Scanner::default(), watcher: Default::default(), folders: Vec::new(), games: Vec::new(), folders_at: 0, noted_at: 0, merged_at: 0, adopted: false, scan: None, first: unix_now() }
+        Rec { tracker: Tracker::recorder(), counted_at: 0, scanner: Scanner::default(), watcher: Default::default(), folders: Vec::new(), games: Vec::new(), folders_at: 0, noted_at: 0, merged_at: 0, adopted: false, scan: None, first: unix_now() }
     }
 
     /// One look with what runs (`found`: game and the start of its oldest program). Pure of processes, so tests can
@@ -222,13 +224,30 @@ impl Rec {
     fn look(&mut self, store: &Store, now: i64, profile: i64, found: &HashMap<String, i64>) -> obsydyn_core::Result<()> {
         if !self.adopted { self.tracker.adopt(store, now)?; self.adopted = true; }
         let set: HashSet<String> = found.keys().cloned().collect();
-        self.tracker.tick_at(store, now, &ProfileId(profile), &set, &HashSet::new(), found)
+        self.tracker.tick_at(store, now, &ProfileId(profile), &set, &HashSet::new(), found)?;
+        self.count_day(store, now)
+    }
+
+    /// The daily limit reads the play time of the day, which only the app's own clock filled: games played while
+    /// Obsydyn is closed count here. Each game counts for whoever its play belongs to, like in the app.
+    fn count_day(&mut self, store: &Store, now: i64) -> obsydyn_core::Result<()> {
+        let playing = self.tracker.active_games();
+        // after a pause (standby) the time in between is not play time
+        let dt = if self.counted_at > 0 { (now - self.counted_at).clamp(0, 150) } else { 0 };
+        self.counted_at = if playing.is_empty() { 0 } else { now };
+        if playing.is_empty() || dt == 0 { return Ok(()) }
+        let day = (now + crate::familyx::tz_offset()).div_euclid(86_400);
+        for (_, who, game, _, _) in store.open_plays(now - 300)? {
+            if playing.iter().any(|g| *g == game) { store.add_daily(&ProfileId(who), day, dt as u64)?; }
+        }
+        Ok(())
     }
 
     fn resting(&mut self) {
         // the app continues the open sessions; this one lets go without closing anything
         self.tracker.release();
         self.adopted = false;
+        self.counted_at = 0;
     }
 }
 
@@ -633,5 +652,27 @@ mod tests {
         // a second owner still stays out
         assert!(!take(&lock_file(&dir, "app.lock").unwrap()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn games_played_while_obsydyn_is_closed_count_for_the_daily_limit() {
+        let s = store_with("on");
+        let Plan::Record(p) = plan(&s).unwrap() else { panic!() };
+        let now = unix_now();
+        let day = |t: i64| (t + crate::familyx::tz_offset()).div_euclid(86_400);
+        let sum = || [day(now), day(now + 9000)].iter().collect::<HashSet<_>>().into_iter().map(|d| s.daily(&ProfileId(p), *d).unwrap().0).sum::<u64>();
+        let found: HashMap<String, i64> = [("epic:fort".to_string(), now)].into();
+        let mut rec = Rec::new();
+        rec.look(&s, now, p, &found).unwrap();
+        rec.look(&s, now + 40, p, &found).unwrap();
+        rec.look(&s, now + 80, p, &found).unwrap();
+        assert_eq!(sum(), 80);
+        // while Obsydyn is open its own clock counts, so nothing is counted twice
+        rec.resting();
+        rec.look(&s, now + 200, p, &found).unwrap();
+        assert_eq!(sum(), 80);
+        // standby: two hours without a look are not two hours of play
+        rec.look(&s, now + 7400, p, &found).unwrap();
+        assert!(sum() <= 230, "{}", sum());
     }
 }

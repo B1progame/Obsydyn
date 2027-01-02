@@ -25,6 +25,7 @@ mod info;
 mod store;
 pub mod trust;
 pub mod manage;
+pub mod report;
 
 pub use client::Client;
 pub use error::{Error, Result};

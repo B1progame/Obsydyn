@@ -15,8 +15,8 @@ const DAY: i64 = 86400;
 
 fn unix() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) }
 fn day_of(t: i64, off: i64) -> i64 { (t + off).div_euclid(DAY) }
-fn date(d: i64) -> String { let (y, m, dd) = family::civil_from_days(d); format!("{y:04}-{m:02}-{dd:02}") }
-fn weekday(d: i64) -> u8 { ((d + 3).rem_euclid(7)) as u8 }
+pub fn date(d: i64) -> String { let (y, m, dd) = family::civil_from_days(d); format!("{y:04}-{m:02}-{dd:02}") }
+pub fn weekday(d: i64) -> u8 { ((d + 3).rem_euclid(7)) as u8 }
 
 /// One play spread over the local days it ran through (a game left on over midnight counts on both days).
 /// `secs` is the real play time; it is shared by how long the play was on each day, nothing is lost or made up.

@@ -141,21 +141,48 @@ fn record(a: &App, game: &str, d: Done, hash: &str) {
     put(a, &format!("cloudconf:{game}"), if d == Done::Conflict { "1" } else { "" });
 }
 
-/// The sync nobody asked for by hand: before a start, after the end, and from the timer.
-fn sync_quietly(a: &App, c: &Ctx, profile: i64) {
-    if c.verdict != "ok" || !c.cloud_on { return }
+/// Games whose saves are being copied without the app lock. A start of that game, or putting a backup back, waits.
+static AWAY: Mutex<Vec<String>> = Mutex::new(Vec::new());
+struct Away(String);
+impl Away {
+    /// None: that game is being copied already.
+    fn take(game: &str) -> Option<Away> {
+        let mut l = AWAY.lock().unwrap_or_else(|e| e.into_inner());
+        if l.iter().any(|g| g == game) { return None }
+        l.push(game.to_string());
+        Some(Away(game.to_string()))
+    }
+}
+impl Drop for Away { fn drop(&mut self) { AWAY.lock().unwrap_or_else(|e| e.into_inner()).retain(|g| *g != self.0) } }
+pub fn copying(game: &str) -> bool { AWAY.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|g| g == game) }
+
+/// The app lock, once nothing copies this game's saves any more. While it is held no new copy of them starts.
+pub fn lock_settled<'a>(app: &'a Mutex<App>, game: &str) -> Result<std::sync::MutexGuard<'a, App>, String> {
+    loop {
+        let a = app.lock().map_err(err)?;
+        if !copying(game) { return Ok(a) }
+        drop(a);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+
+/// Whether the sync nobody asked for by hand may run, and whose saves are in the folder.
+fn quiet_plan(a: &App, c: &Ctx) -> Option<Option<i64>> {
+    if c.verdict != "ok" || !c.cloud_on { return None }
     if c.sync.is_none() {
         if !setting(a, "cloud_dir").trim().is_empty() { tell(a, &c.game, "folder") }
-        return;
+        return None;
     }
-    let Ok(h) = holder(a, c) else { return };
-    let key = format!("cloudowner:{}", c.game);
-    let (real, cloud_of) = (players(a), setting(a, &key).parse::<i64>().ok());
-    if !may_sync(h, cloud_of, &real) { return }
-    match sync_core(c, h.unwrap_or(profile), None) {
+    let h = holder(a, c).ok()?;
+    let cloud_of = setting(a, &format!("cloudowner:{}", c.game)).parse::<i64>().ok();
+    may_sync(h, cloud_of, &players(a)).then_some(h)
+}
+
+fn quiet_done(a: &App, c: &Ctx, h: Option<i64>, res: Result<(Done, String), String>) {
+    match res {
         Ok((d, hash)) => {
             record(a, &c.game, d, &hash);
-            if let Some(h) = h { if d != Done::Nothing { put(a, &key, &h.to_string()) } }
+            if let Some(h) = h { if d != Done::Nothing { put(a, &format!("cloudowner:{}", c.game), &h.to_string()) } }
             if d == Done::Conflict { tell(a, &c.game, "conflict") }
         }
         Err(e) => {
@@ -163,6 +190,12 @@ fn sync_quietly(a: &App, c: &Ctx, profile: i64) {
             tell(a, &c.game, if e.contains("not complete yet") { "incomplete" } else { "failed" });
         }
     }
+}
+
+/// The sync before a start: the game waits for it, so it runs under the app lock.
+fn sync_quietly(a: &App, c: &Ctx, profile: i64) {
+    let Some(h) = quiet_plan(a, c) else { return };
+    quiet_done(a, c, h, sync_core(c, h.unwrap_or(profile), None));
 }
 
 /// Before a start, once this player's saves are in place: a backup (when on), and the newer cloud copy when there is one.
@@ -183,10 +216,26 @@ pub fn on_launch(a: &App, game: &str, profile: i64) {
     sync_quietly(a, &c, profile);
 }
 
-/// After the game ended: this PC's newer saves go to the cloud folder.
+/// After the game ended: this PC's newer saves go to the cloud folder. Called with the app lock held; the copy
+/// itself runs beside the app, which would otherwise stand still for as long as large saves take.
 pub fn on_end(a: &App, game: &str, profile: i64) {
-    let Some(c) = ctx(a, game) else { return };
-    sync_quietly(a, &c, profile);
+    let Some(job) = prepare(a, game, profile) else { return };
+    let Some(h) = APP.get().cloned() else { return };
+    std::thread::spawn(move || job.run(&h.state::<Mutex<App>>()));
+}
+
+struct Job { c: Ctx, holder: Option<i64>, profile: i64, away: Away }
+fn prepare(a: &App, game: &str, profile: i64) -> Option<Job> {
+    let c = ctx(a, game)?;
+    let holder = quiet_plan(a, &c)?;
+    Some(Job { away: Away::take(game)?, c, holder, profile })
+}
+impl Job {
+    fn run(self, app: &Mutex<App>) {
+        let res = sync_core(&self.c, self.holder.unwrap_or(self.profile), None);
+        if let Ok(a) = app.lock() { quiet_done(&a, &self.c, self.holder, res) }
+        drop(self.away);
+    }
 }
 
 /// Whether the game runs, also when it was not started from Obsydyn.
@@ -212,7 +261,8 @@ pub fn start(h: tauri::AppHandle) {
                 _ => Vec::new(),
             };
             for (game, profile) in todo {
-                if let Ok(a) = st.lock() { if running(&a, &game) || runs_outside(&a, &game) { continue } on_end(&a, &game, profile) }
+                let job = st.lock().ok().and_then(|a| if running(&a, &game) || runs_outside(&a, &game) { None } else { prepare(&a, &game, profile) });
+                if let Some(j) = job { j.run(&st) }
             }
             std::thread::sleep(std::time::Duration::from_secs(600));
         }
@@ -317,7 +367,7 @@ pub fn savex_backup(app: Shared, game: String, profile: i64, live: String) -> Re
 pub fn savex_restore(app: Shared, game: String, profile: i64, backup: String, live: String) -> Result<(), String> {
     let live = checked(&live)?;
     let (root, keep) = {
-        let a = app.lock().map_err(err)?;
+        let a = lock_settled(&app, &game)?;
         if running(&a, &game) { return Err("Close the game first".into()) }
         (root().ok_or("not ready")?, keep_of(&a))
     };
@@ -360,7 +410,7 @@ pub fn cloudsave_set_dir(app: Shared, dir: String) -> Result<CloudInfo, String> 
 #[tauri::command(async)]
 pub fn cloudsave_sync(app: Shared, game: String, profile: i64, choice: Option<String>) -> Result<String, String> {
     let c = {
-        let a = app.lock().map_err(err)?;
+        let a = lock_settled(&app, &game)?;
         if running(&a, &game) { return Err("Close the game first".into()) }
         let c = ctx(&a, &game).ok_or("This game has no save folder yet")?;
         if c.verdict != "ok" { return Err("Obsydyn leaves online and anti-cheat games alone".into()) }
@@ -559,5 +609,14 @@ mod left_tests {
         remove_left(&a, t.path(), gone).unwrap();
         assert!(left(&a, t.path()).is_empty() && !folder.join(format!("_backups/p{gone}")).exists());
         assert!(folder.join(format!("p{stays}/a.sav")).is_file());
+    }
+
+    #[test]
+    fn a_start_waits_for_a_copy_of_the_same_game_only() {
+        let away = Away::take("game-a").unwrap();
+        assert!(Away::take("game-a").is_none() && copying("game-a") && !copying("game-b"));
+        let t = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(50)); drop(away) });
+        t.join().unwrap();
+        assert!(!copying("game-a"));
     }
 }

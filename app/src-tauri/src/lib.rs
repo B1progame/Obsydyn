@@ -70,6 +70,7 @@ mod socialx;
 mod bridge_test;
 mod wrapx;
 mod parentrep;
+mod reportx;
 mod guard;
 mod hangdiag;
 mod kidtime;
@@ -1650,7 +1651,7 @@ async fn launch(app: Shared<'_>, h: tauri::AppHandle, game: String, profile: i64
     if obsydyn_core::host::in_flatpak() { tauri::async_runtime::spawn_blocking(obsydyn_core::host::screen_env).await.map_err(err)?; }
     // the game folder is read for its language option before the app is locked
     let lang_found = gamelang::look_for_launch(&app, &game, profile);
-    let mut a = app.lock().map_err(err)?;
+    let mut a = savex::lock_settled(&app, &game)?;
     // the awaits above gave room for another start of the same game that is not a second click of ours
     if a.runs.contains_key(&game) { return Ok(refuse("already_running", "This game is already running.")) }
     // it runs already without Obsydyn having started it, with another player's saves: they are not taken away under it
@@ -2706,6 +2707,7 @@ pub fn run() {
             kidtime::start(app.handle().clone());
             timeup::start(app.handle().clone());
             managex::start(app.handle().clone());
+            reportx::start(app.handle().clone());
             appsx::start(app.handle().clone());
             homekey::install(app.handle().clone());
             startx::install(app.handle().clone());
@@ -2720,7 +2722,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(logged(tauri::generate_handler![
-            managex::manage_children, managex::manage_open, managex::manage_ask, managex::manage_change, managex::manage_end, managex::manage_mine, managex::manage_info_seen, timeup::web_allowed,
+            managex::manage_children, managex::manage_open, managex::manage_ask, managex::manage_change, managex::manage_end, managex::manage_mine, managex::manage_info_seen, reportx::reports_children, reportx::reports_mine, reportx::reports_link, reportx::reports_poll, reportx::reports_end, timeup::web_allowed,
             callx::call_api, enginex::engine_available, enginex::engine_send, enginex::engine_stop, callx::call_state, callnote::call_notify, callnote::call_unnotify, callx::call_me, socialx::chat_social, onlinex::online_typing, chatx::chat_send, chatx::chat_delete, chatx::chat_trust, chatx::chat_trust_mark, chatx::chat_peers, chatx::chat_signal, chatx::chat_stun, chatx::chat_store_get, chatx::chat_store_put, chatx::chat_store_del, chatx::chat_store_keys, chatx::chat_store_clear, chatx::chat_pick, chatx::chat_gallery, chatx::chat_source_read, onlinex::online_state, onlinex::online_server_get, onlinex::online_server_set, onlinex::online_server_check, onlinex::online_connect, onlinex::online_link_start, onlinex::online_link_poll, onlinex::online_link_cancel, onlinex::lite::online_lite_find, onlinex::lite::online_lite_later, onlinex::lite::online_lite_start, onlinex::lite::online_lite_approve, onlinex::online_approve, onlinex::online_chat_allow, onlinex::online_unlink, onlinex::online_refresh, onlinex::online_request, onlinex::online_respond, onlinex::online_remove, onlinex::online_history, onlinex::online_send, onlinex::online_read, onlinex::online_safety, onlinex::online_open, onlinex::online_sharing_set, onlinex::online_trophies_publish, wrapx::online_wrapped_publish, onlinex::online_friend_trophies, onlinex::online_mute, onlinex::online_block, handx::online_transfer, handx::online_transfer_ask, handx::online_transfer_cancel, handx::online_transfer_answer, handx::online_transfer_done,
             savex::saves_left, savex::saves_left_remove, savex::savex_info, savex::savex_overview, savex::savex_backup, savex::savex_restore, savex::savex_delete, savex::savex_prune, savex::savex_facts, savex::cloudsave_info, savex::cloudsave_set_dir, savex::cloudsave_sync, savex::cloudsave_previous,
             clipedit::clip_trim_missing, clipedit::clip_library, clipedit::clip_trim, clipedit::clip_send, clipedit::clip_send_state, clipedit::clip_send_stop, cleanup::cleanup_uninstall, compat::pc_specs, compat::store_requirements, pictures::pictures_list, pictures::pictures_image, wallnet::wallnet_list, wallnet::wallnet_look, wallnet::wallnet_image, wallnet::wallnet_code,
