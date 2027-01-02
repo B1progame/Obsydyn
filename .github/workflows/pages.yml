@@ -176,7 +176,13 @@ jobs:
           case "$code" in
             200)
               ostree remote add --repo=repo --no-gpg-verify previous "$SITE_URL/repo/"
-              ostree pull --repo=repo --mirror previous
+              # thousands of small files: the web server answers some with 503 when they come too fast. What is
+              # here already stays, so every further try only fetches the rest.
+              for try in 1 2 3 4 5 6 7 8 9 10; do
+                if ostree pull --repo=repo --mirror previous; then break; fi
+                if [ "$try" = 10 ]; then echo "::error::The deployed repository could not be fetched whole. Stopping so the history is not lost."; exit 1; fi
+                echo "Try $try stopped, going on in a moment"; sleep $((try * 5))
+              done
               ostree refs --repo=repo
               ;;
             404) echo "No repository is deployed yet, starting a new one." ;;
