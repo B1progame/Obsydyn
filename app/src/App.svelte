@@ -33,7 +33,6 @@
   import ClipStudio from './lib/ClipStudio.svelte'
   import MakeSpace from './lib/MakeSpace.svelte'
   import PicturePick from './lib/PicturePick.svelte'
-  import HomeSetup from './lib/HomeSetup.svelte'
   import Bluetooth from './lib/Bluetooth.svelte'
   import Voice from './lib/Voice.svelte'
   import Remap from './lib/Remap.svelte'
@@ -379,7 +378,6 @@ import ProtonSetup from './lib/ProtonSetup.svelte'
       {#if hasOv('makespace')}<MakeSpace />{/if}
       {#if hasOv('picpick')}<PicturePick />{/if}
       {#if hasOv('wallpick')}<WallPick />{/if}
-      {#if hasOv('googlesetup')}<HomeSetup />{/if}
       {#if hasOv('bluetooth')}<Bluetooth />{/if}
       {#if hasOv('voice')}<Voice />{/if}
       {#if hasOv('remap')}<Remap />{/if}

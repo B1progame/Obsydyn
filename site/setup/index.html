@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Obsydyn setup guide: install, first start, stores, controller, phone</title>
-<meta name="description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Google Home, updates, the background recorder and troubleshooting.">
+<meta name="description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, updates, the background recorder and troubleshooting.">
 <link rel="canonical" href="https://b1progame.github.io/Obsydyn/setup/">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Obsydyn">
 <meta property="og:title" content="Obsydyn setup guide: install, first start, stores, controller, phone">
-<meta property="og:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Google Home, updates, the background recorder and troubleshooting.">
+<meta property="og:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, updates, the background recorder and troubleshooting.">
 <meta property="og:url" content="https://b1progame.github.io/Obsydyn/setup/">
 <meta property="og:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Obsydyn Home screen inside a pane of glass, with the line Every game on one screen.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Obsydyn setup guide: install, first start, stores, controller, phone">
-<meta name="twitter:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, Google Home, updates, the background recorder and troubleshooting.">
+<meta name="twitter:description" content="Set up Obsydyn on Windows or Bazzite: install, first start, connect your stores, controller, the phone page, updates, the background recorder and troubleshooting.">
 <meta name="twitter:image" content="https://b1progame.github.io/Obsydyn/assets/og.jpg">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
@@ -67,7 +67,6 @@
 <li><a href="#stores">Stores</a></li>
 <li><a href="#controller">Controller</a></li>
 <li><a href="#phone">Phone</a></li>
-<li><a href="#google-home">Google Home</a></li>
 <li><a href="#updates">Updates</a></li>
 <li><a href="#recorder">Background recorder</a></li>
 <li><a href="#trouble">Troubleshooting</a></li>
@@ -79,7 +78,6 @@
 <li><a href="#stores">Stores</a></li>
 <li><a href="#controller">Controller</a></li>
 <li><a href="#phone">Phone</a></li>
-<li><a href="#google-home">Google Home</a></li>
 <li><a href="#updates">Updates</a></li>
 <li><a href="#recorder">Background recorder</a></li>
 <li><a href="#trouble">Troubleshooting</a></li></ol></details>
@@ -161,16 +159,7 @@
 </ol>
 <p class="note"><strong>Games.</strong> On Windows a phone moves through Obsydyn only, unless ViGEmBus is installed, a free driver that adds virtual Xbox controllers. Obsydyn offers a button to get it, and never installs it by itself. On Linux, games need a real controller for now.</p>
 </section>
-<section class="chapter" id="google-home"><span class="num">07</span><h2>Google Home</h2>
-<p>Google Home cannot call Obsydyn directly, so the path goes through Home Assistant, a free program for your home network. Obsydyn copies a ready configuration for it, and Home Assistant shows your scripts to Google as scenes.</p>
-<ol class="steps">
-<li><strong>Turn on the home network.</strong> Settings, Network and devices, Local API, home network.</li>
-<li><strong>Copy for Home Assistant.</strong> Paste the text into <code>configuration.yaml</code> and put the token into <code>secrets.yaml</code>. The token is never copied.</li>
-<li><strong>Restart and link.</strong> Restart Home Assistant, then show the scripts to Google with Home Assistant Cloud or the Google Assistant integration.</li>
-</ol>
-<p>The full guide with the official links and voice commands is on its own page: <a href="google-home/">Google Home through Home Assistant, step by step</a>. New in beta 27. Not yet tested with a real Google Home or Home Assistant.</p>
-</section>
-<section class="chapter" id="updates"><span class="num">08</span><h2>Keep it up to date</h2>
+<section class="chapter" id="updates"><span class="num">07</span><h2>Keep it up to date</h2>
 <ul>
 <li><strong>Windows.</strong> Settings, Updates, <em>Check now</em> asks GitHub for the newest release. <em>Install</em> downloads the installer from this project's releases, checks it against GitHub's checksum, closes Obsydyn and updates it. Profiles and settings stay. <em>Beta updates</em> also offers pre-releases. <em>When</em> chooses whether it installs at the next start, after a long game, or only when you say so.</li>
 <li><strong>Flatpak.</strong> Install in Settings, Updates runs <code>flatpak update</code> for you. You can run it yourself, or let GNOME Software or KDE Discover offer new versions. On Bazzite the system update also updates Flatpak apps. This route is new and has not been proven on a real Bazzite PC.</li>
@@ -178,7 +167,7 @@
 <li><strong>Apps on this PC.</strong> Settings, Updates, <em>Apps on this PC</em> keeps launchers and emulators up to date through winget or Flatpak, once a day when no game runs.</li>
 </ul>
 </section>
-<section class="chapter" id="recorder"><span class="num">09</span><h2>Count every game</h2>
+<section class="chapter" id="recorder"><span class="num">08</span><h2>Count every game</h2>
 <p>Obsydyn can note which games you play in the background, from any launcher, also while it is closed. That way Epic games get a play time too.</p>
 <ol class="steps">
 <li>Open <strong>Settings, Startup</strong>.</li>
@@ -186,7 +175,7 @@
 </ol>
 <p>It is off until you turn it on. Everything stays on this PC, and it needs only a few MB of memory. Play time from GOG Galaxy is read too, and you can enter the hours you played before Obsydyn by hand.</p>
 </section>
-<section class="chapter" id="trouble"><span class="num">10</span><h2>When something is off</h2>
+<section class="chapter" id="trouble"><span class="num">09</span><h2>When something is off</h2>
 <details><summary>Windows warns about the installer.</summary><div><p>The installer is not code-signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div></details><details><summary>A PlayStation controller over Bluetooth is not seen by a game after using Obsydyn.</summary><div><p>Switch the controller off by holding the PS button for about 10 seconds, then switch it on again. Or use the USB cable. A fix is being worked on.</p></div></details><details><summary>A game is missing from the library.</summary><div><p>Rescan in Settings, Library. For a launcher that keeps games somewhere unusual, press <strong>+</strong> and add the game by hand, or add its folder with <em>Scan folders</em>.</p></div></details><details><summary>Trophies are missing.</summary><div><p>Steam, RPCS3 and Obsydyn's own trophies work at once. Epic, GOG, Xbox and RetroAchievements need a sign-in or key once, in Settings, Accounts.</p></div></details><details><summary>The phone cannot connect.</summary><div><p>Check that the phone and the PC are on the same Wi-Fi, not a guest network. If Windows asked about the firewall, allow Obsydyn on private networks.</p></div></details><details><summary>The Home app does not find Obsydyn.</summary><div><p>Same network is required. If you refused the Windows firewall question, allow Obsydyn on private networks in the firewall settings. Obsydyn shows Running even then, because opening the port works.</p></div></details><details><summary>Buttons do not change inside a game.</summary><div><p>Remapping in games needs the free ViGEmBus driver on Windows. Without it, games see your controller unchanged.</p></div></details><details><summary>An update fails or the app says it is in use.</summary><div><p>Settings, Updates names the reason in plain words. Close the programs it names and press <em>Try again</em>.</p></div></details><details><summary>Where are my screenshots?</summary><div><p>In <code>Pictures\Obsydyn</code>. Open them in Obsydyn under Captures.</p></div></details>
 <p style="margin-top:28px">Still stuck? The <a href="https://github.com/B1progame/Obsydyn/issues/new?template=bug_report.yml">bug report form</a> asks for the few facts needed to fix it.</p>
 </section>

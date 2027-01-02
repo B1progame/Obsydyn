@@ -79,53 +79,6 @@ pub fn lan_ip() -> Option<String> {
     s.local_addr().ok().map(|a| a.ip().to_string())
 }
 
-/// Home Assistant configuration for this API. The token is never part of it: it reads `obsydyn_token` from
-/// `secrets.yaml`, where the person pastes it.
-pub fn ha_config(host: &str, port: u16) -> String {
-    format!(r#"# Obsydyn for Home Assistant. Put this in configuration.yaml (or a package file).
-# In secrets.yaml add one line: the word Bearer, a space, then the token from Obsydyn (Settings, API token):
-#   obsydyn_token_header: Bearer PASTE_YOUR_TOKEN_HERE
-# Obsydyn must have "Home network" turned on and the PC must be on.
-
-rest_command:
-  obsydyn_play:
-    url: "http://{host}:{port}/play?game={{{{ game | urlencode }}}}&minutes={{{{ minutes | default(30) }}}}"
-    method: POST
-    headers:
-      Authorization: !secret obsydyn_token_header
-    timeout: 20
-  obsydyn_stop:
-    url: "http://{host}:{port}/stop"
-    method: POST
-    headers:
-      Authorization: !secret obsydyn_token_header
-  obsydyn_wake:
-    url: "http://{host}:{port}/wake"
-    method: POST
-    headers:
-      Authorization: !secret obsydyn_token_header
-
-# Scripts. Home Assistant exposes them to Google Home as scenes: "Hey Google, activate Play my game".
-# Copy the play script once per game or length; change the name and the game.
-script:
-  obsydyn_play_30:
-    alias: "Play my game for 30 minutes"
-    sequence:
-      - action: rest_command.obsydyn_play
-        data:
-          game: "YOUR GAME NAME"
-          minutes: 30
-  obsydyn_stop:
-    alias: "Stop the game"
-    sequence:
-      - action: rest_command.obsydyn_stop
-  obsydyn_wake:
-    alias: "Wake the game PC"
-    sequence:
-      - action: rest_command.obsydyn_wake
-"#)
-}
-
 pub fn stop() {
     advert_stop();
     let old = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -274,15 +227,6 @@ mod tests {
         assert_eq!(check_request(false, &hd(&[("host", "evil.example:47810"), ("authorization", "Bearer secret")]), "", "secret").unwrap_err().0, 403);
         // on the home network the host may be the PC's address
         assert_eq!(check_request(true, &hd(&[("host", "192.168.1.5:47810"), ("authorization", "Bearer secret")]), "", "secret"), Ok(()));
-    }
-
-    #[test]
-    fn the_home_assistant_config_has_no_token_and_the_right_address() {
-        let c = ha_config("192.168.1.20", 47810);
-        assert!(c.contains("http://192.168.1.20:47810/play?game={{ game | urlencode }}&minutes={{ minutes | default(30) }}"));
-        assert!(c.contains("rest_command:") && c.contains("script:") && c.contains("/stop") && c.contains("/wake"));
-        assert!(c.contains("!secret obsydyn_token_header") && c.contains("PASTE_YOUR_TOKEN_HERE"));
-        assert!(!c.contains(&new_token()[..8]));
     }
 
     #[test]

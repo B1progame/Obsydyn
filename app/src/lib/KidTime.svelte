@@ -93,7 +93,7 @@
       </section>
 
       <div class="acts wrap">
-        <button class="lg-pill" data-f onclick={() => { closeOv('kidtime'); openOv('wakeup') }}>{tr('Voice and wake-up')}</button>
+        <button class="lg-pill" data-f onclick={() => { closeOv('kidtime'); openOv('wakeup') }}>{tr('Wake this PC')}</button>
         {#if !v.locked}<button class="lg-pill" data-f onclick={lockNow}>{tr('Lock the console now')}</button>{/if}
         <button class="lg-pill" data-f onclick={() => closeOv('kidtime')}>{tr('Close')}</button>
       </div>

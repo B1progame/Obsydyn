@@ -629,7 +629,6 @@ import { btModeOf } from './ctlfx'
         <div class="sub">{tr('This PC')}</div>
         <Row label="Network" desc="Wi-Fi and cable: pick a network and connect" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => openOv('network')} />
         <Row label="Bluetooth" desc="Pair a controller or headphones, and remove devices" kind="button" value="Open" onclick={() => openOv('bluetooth')} />
-        <Row label={tr('Set up Google Home')} desc={tr('A guided setup with Home Assistant and the local API.')} kind="button" value={tr('Set up')} onclick={() => openOv('googlesetup')} />
         <div class="note sep">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />
@@ -645,7 +644,6 @@ import { btModeOf } from './ctlfx'
         <Row label={tr('API token')} desc={apiSt.token} kind="button" value={tokArm ? tr('Press again to replace it') : tr('New token')} onclick={async () => { if (!tokArm) { tokArm = true; toast(tr('The old token stops working. Press again to replace it.')); setTimeout(() => (tokArm = false), 6000); return } tokArm = false; apiSt = await api.apiNewToken(apiPin); toast(tr('New token. The old one stopped working.')) }} />
         {/if}
         {/if}
-        <Row label={tr('Home Assistant and Google Home')} desc={apiSt.mode === 'lan' ? tr('Copies a ready configuration for Home Assistant. It holds the address of this PC and a place for the token, never the token itself. Home Assistant can then show your games to Google Home.') : tr('Needs the home network option above. Then Home Assistant can start games and show them to Google Home.')} kind="button" value={tr('Copy for Home Assistant')} onclick={async () => { if (apiSt.mode !== 'lan') { toast(tr('Turn on the home network above first.')); return } try { await navigator.clipboard.writeText(await api.apiHaConfig()); toast(tr('Copied. Paste it into the Home Assistant configuration and add your token to secrets.yaml.')) } catch (e) { toast(String(e)) } }} />
         <Row label={tr('Videos in YouTube TV')} desc={tr('Trailers and videos of a game open in YouTube\'s TV view, which is made for a controller. Turn it off to get the normal website.')} kind="toggle" on={gbool('web_yt_tv', true)} onchange={G('web_yt_tv')} />
         <AdBlock />
         {#each wolList() as w, i (w.mac)}<Row label={w.name} desc={w.mac} kind="button" value="Wake" onclick={() => wake(w)} />{/each}

@@ -22,7 +22,6 @@
 ^Obsydyn layout$
 ^Physical Address$
 ^Moonlight Game Streaming$
-^Hey Google, activate Play my game$
 ^Play my game for 30 minutes$
 ^Stop the game$
 ^Bad Request$

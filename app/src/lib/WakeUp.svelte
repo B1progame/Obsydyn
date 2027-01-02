@@ -28,16 +28,16 @@
   async function test() { try { await api.wakeSend(); toast(tr('Wake-up packet sent.')) } catch (e) { toast(String(e)) } }
 </script>
 
-<div class="wk lg-scrim" role="dialog" aria-modal="true" aria-label={tr('Voice and wake-up')}>
+<div class="wk lg-scrim" role="dialog" aria-modal="true" aria-label={tr('Wake this PC')}>
   <div class="card lg scroll" data-ov>
-    <header><span class="mk lg-orb"><Icon name="power" size={44} /></span><div><h1>{tr('Voice and wake-up')}</h1></div></header>
+    <header><span class="mk lg-orb"><Icon name="power" size={44} /></span><div><h1>{tr('Wake this PC')}</h1></div></header>
     {#if mode === 'info'}
       <section aria-label={tr('Devices that may wake this PC')}>
         <WakeDevices />
       </section>
 
       <section aria-label={tr('Voice and phone')}>
-        <div class="sub">{tr('Wake by voice or phone (Wake-on-LAN)')}</div>
+        <div class="sub">{tr('Wake by phone (Wake-on-LAN)')}</div>
         {#if w}
           {#each w.nics as n (n.mac)}
             <div class="line"><span>{raw(n.name)}<small>{raw(n.desc)}, {raw(n.mac)}</small></span><b class:good={n.magic === true}>{n.wifi ? tr('Wi-Fi, rarely works') : magic(n.magic)}</b></div>
@@ -54,10 +54,6 @@
         {#if w?.target}<div class="acts"><button class="lg-pill" data-f onclick={test}>{tr('Send a wake-up packet')}</button></div>{/if}
       </section>
 
-      <section aria-label={tr('Google Home')}>
-        <div class="sub">{tr('Google Home')}</div>
-        <p class="dim">{tr('Google Home starts a game for a set time through the local API. The exact steps are in the Google Home guide in the docs folder. After the time, the game closes and the console locks until a parent code.')}</p>
-      </section>
       <div class="acts"><button class="lg-pill" data-f onclick={back}>{tr('Close')}</button></div>
     {:else}
       <div class="field lg-field"><TextCaret value={mac} placeholder={tr('3c:7c:3f:12:ab:90')} /></div>

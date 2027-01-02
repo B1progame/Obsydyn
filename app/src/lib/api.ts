@@ -1364,8 +1364,6 @@ export const api = {
   /** The local API (obsydynd-lite): off, local or lan. Only in the app. */
   apiGet: (pin?: string) => (native ? core<LocalApi>('api_get', { pin: pin ?? null }) : Promise.resolve<LocalApi>({ ...PAPI })),
   apiSet: (mode: string, pin?: string) => core<LocalApi>('api_set', { mode, pin: pin ?? null }),
-  /** Home Assistant configuration for this PC; the token stays a placeholder. */
-  apiHaConfig: () => (native ? core<string>('api_ha_config') : Promise.resolve('# Obsydyn for Home Assistant (preview)\nrest_command:\n  obsydyn_stop:\n    url: "http://192.168.1.20:47810/stop"\n    method: POST\n')),
   apiNewToken: (pin?: string) => core<LocalApi>('api_new_token', { pin: pin ?? null }),
   apiCurrent: (id: string | null, title: string | null) => (native ? core<void>('api_current', { id, title }) : Promise.resolve()),
   /** "Cloud saved", "Not synced yet", or null when it cannot be told. */
