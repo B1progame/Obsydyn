@@ -13,6 +13,7 @@ Obsydyn works offline and sends nothing about you by default.
 | Anonymous report | weekly, **only if you turned it on** | the project's Cloudflare Worker |
 | Chat and calls | **only if you linked a server** | that server; messages and files are end-to-end encrypted |
 | Your PC's library, trophies, year in review | **only the parts you switch on** | that server |
+| A child's play time per day | **only if a parent linked it** with the parent PIN | that server, sealed for the parents' devices |
 | Pictures from your phone | when you scan the code | stays in your home network |
 
 The anonymous report holds Obsydyn's version, the operating system (and Linux distribution name),

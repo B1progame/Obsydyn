@@ -13,6 +13,21 @@ Each profile keeps its own play time, favourites, look, sounds and store sign-in
 | **Guests** | for visitors. Temporary guests are removed when Obsydyn closes or with **End guest session**. |
 | **Family** | a manager with a PIN sets daily play time for children and allows, asks for or blocks games. Obsydyn warns before time runs out, then closes the game cleanly. Bedtime can differ per weekday, and linked parents can lock a child's online account. |
 
+## Daily limit while Obsydyn is closed
+
+Games started without Obsydyn count for the daily limit when the recorder runs in the background. Its
+switch stands next to the limit. Such a game is counted, but not closed.
+
+## Play time for parents
+
+Parents can see a child's play time and program time of each day on the Obsydyn Online website.
+
+1. On the child's PC: Settings, Profiles, **Play time for parents**. It asks for the parent PIN and shows a code.
+2. On the website: open **Family** and type in the code.
+
+The reports are sealed on the PC for the parents' devices, so the server cannot read them. Chats and
+pictures are never part of them, and the child always sees in its own settings that it is on.
+
 ## Set up this PC
 
 With a family account, the PC can sign in by itself and open Obsydyn straight away, like a console.

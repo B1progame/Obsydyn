@@ -25,6 +25,13 @@ Keyboard: arrows, Enter, Escape. The mouse wheel scrolls a list, then steps betw
   fingers and the controller's tilt, and lets you feel both rumble motors.
 - Works over USB and Bluetooth.
 
+## Controllers and online games
+
+- From the start of a game until it ends, Obsydyn leaves a Bluetooth controller in the mode it is in.
+- A button layout for all games, or the gyro as a stick, needs a virtual Xbox controller. Rocket League
+  and other online games never get one that way. A layout made for that one game still applies; with
+  anti-cheat that can get an account blocked.
+
 ## Several pads
 
 The pad you last pressed a button on is the one Obsydyn listens to. A second player joins with **A**
