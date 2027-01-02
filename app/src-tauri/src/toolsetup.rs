@@ -408,8 +408,8 @@ fn download(url: &str, dest: &Path, max: u64, sha256: Option<&str>, sha512: Opti
     out.flush().map_err(e2s)?;
     if got == 0 || (total > 0 && got != total) { return fail("The download is incomplete") }
     (p.report)("verify", 0.0);
-    if let Some(w) = sha256 { if crate::hapcore::hex(&h256.finalize()) != w { return fail(if url.contains("huggingface.co") { "The download does not match the published checksum, so it was not installed" } else { "The download does not match the checksum GitHub published, so it was not installed" }) } }
-    if let Some(w) = sha512 { if crate::hapcore::hex(&h512.finalize()) != w { return fail("The download does not match the published checksum, so it was not installed") } }
+    if let Some(w) = sha256 { if crate::hex(&h256.finalize()) != w { return fail(if url.contains("huggingface.co") { "The download does not match the published checksum, so it was not installed" } else { "The download does not match the checksum GitHub published, so it was not installed" }) } }
+    if let Some(w) = sha512 { if crate::hex(&h512.finalize()) != w { return fail("The download does not match the published checksum, so it was not installed") } }
     Ok(got)
 }
 

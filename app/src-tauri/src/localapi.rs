@@ -233,7 +233,7 @@ fn serve(mut s: TcpStream, app: &AppHandle, token: &str, lan: bool) -> Option<()
             let _ = app.emit("api-start", id);
             reply(&mut s, 200, json!({"ok": true}));
         }
-        // voice and automation (Siri Shortcuts, Home Assistant): time for a game, stop, state, wake a PC
+        // voice and automation (Home Assistant, shortcuts): time for a game, stop, state, wake a PC
         ("POST", p) if p == "/play" || p.starts_with("/play/") => {
             let q = |k: &str| query.split('&').find_map(|x| x.strip_prefix(&format!("{k}=")[..])).map(crate::kidtime::percent_decode);
             let game = if p.len() > 6 { crate::kidtime::percent_decode(&p[6..]) } else { q("game").unwrap_or_default() };

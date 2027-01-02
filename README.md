@@ -94,12 +94,6 @@ Obsidian, Winter, Autumn, Spring, Summer, Neon and Aurora, or let it follow the 
 
 Also in the box: a download queue, a phone that works as a controller (scan a QR code), a built-in browser with ad blocking for web apps, and seven languages. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
-## Apple Home
-
-<img src="docs/media/apple-home.webp" alt="Settings, Apple Home: the setup page, switched off, explaining that Obsydyn shows up as a bridge with one switch per game" width="100%" />
-
-**New, in beta.** Obsydyn can appear in the Apple Home app as a bridge with one switch per game, so Siri, a scene or an automation can start a game. It is off by default and only works on your home network. It was tested with a simulated controller, not yet with real Apple devices. See the [Apple Home guide](docs/apple-home.md).
-
 ## How games are found
 
 ```mermaid

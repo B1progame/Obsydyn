@@ -7,7 +7,7 @@
 //! 1 minute before, then the game is asked to quit and, if it does not, ended. After that the console
 //! is locked until a parent code (the parent PIN) or a new time code.
 //!
-//! The same session is made by the local API (`POST /play`), which the Siri Shortcut and Home Assistant
+//! The same session is made by the local API (`POST /play`), which shortcuts and Home Assistant
 //! use, and Wake-on-LAN helpers live here too. Obsydyn never asks for passwords of other services; the
 //! codes and the parent PIN are its own.
 

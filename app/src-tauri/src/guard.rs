@@ -183,7 +183,7 @@ pub fn db_layout(db: &Path) -> String {
     let _ = c.busy_timeout(std::time::Duration::from_millis(1500));
     let sql: String = c.query_row("SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name)", [], |r| r.get::<_, Option<String>>(0)).ok().flatten().unwrap_or_default();
     let ver: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0);
-    crate::hapcore::hex(&Sha256::digest(format!("{ver}|{sql}").as_bytes()))[..16].to_string()
+    crate::hex(&Sha256::digest(format!("{ver}|{sql}").as_bytes()))[..16].to_string()
 }
 
 /// A consistent copy of the database (it may be open and in use).

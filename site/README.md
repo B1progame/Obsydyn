@@ -8,7 +8,7 @@ Local preview: `python -m http.server 8765` in the parent folder of a folder nam
 
 - `index.html` Home: hero with a real recording, library, control center, controller and phone, stores, household, Wrapped, platforms, privacy, source, FAQ.
 - `download/index.html` Download. One card for the detected system, three install steps, "Every file" collapsed. Version, date, sizes, links and checksums are written into the HTML (`pages.yml` rewrites them at deploy time), so downloads work without JavaScript and without the GitHub API; `js/site.js` also asks the API for something newer (the only external request). Hooks: `data-release`, `data-main`, `.sys-btn[data-sys]`, `data-asset`, `data-size`, `data-digest`, `data-name` (all with the file ending), `data-version`, `data-date`, `data-notes`, `data-news` (hand written, shown only for that version), `data-send`.
-- `setup/index.html` Setup guide: install, first start, stores, controller, phone, Apple Home, updates, background recorder, troubleshooting. Each chapter has an id; the table of contents marks the chapter in view.
+- `setup/index.html` Setup guide: install, first start, stores, controller, phone, Google Home, updates, background recorder, troubleshooting. Each chapter has an id; the table of contents marks the chapter in view.
 - `flatpak/index.html` Flatpak commands. noindex, not linked from the nav, but linked from Download and Setup.
 - `404.html` Not found page. Uses `<base href="/Obsydyn/">` so it works at any depth. noindex.
 - `feed/sentences.json` Copy of the repo's `feed/sentences.json`, read by the app. Refresh it from the repo before each deploy.
@@ -20,6 +20,6 @@ Local preview: `python -m http.server 8765` in the parent folder of a folder nam
 
 ## Media
 
-`assets/media/` holds captures of the real Obsydyn app on Windows (muted, profile "Player", city Berlin): `home-row` as mp4/webm with a poster, and the stills `control-center-still`, `home`, `find-games`, `store`, `settings`, `trophies`, `apple-home`, `site-wrapped` (webp). Videos load only when visible; posters come first. The MP4 is listed first on purpose: some graphics drivers fail to decode VP9 in Chrome and a browser does not fall back after a decode error.
+`assets/media/` holds captures of the real Obsydyn app on Windows (muted, profile "Player", city Berlin): `home-row` as mp4/webm with a poster, and the stills `control-center-still`, `home`, `find-games`, `store`, `settings`, `trophies`, `site-wrapped` (webp). Videos load only when visible; posters come first. The MP4 is listed first on purpose: some graphics drivers fail to decode VP9 in Chrome and a browser does not fall back after a decode error.
 
 The site describes only what the newest released beta contains. Update the copy when a release adds a feature.

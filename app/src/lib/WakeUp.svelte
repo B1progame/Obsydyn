@@ -54,9 +54,9 @@
         {#if w?.target}<div class="acts"><button class="lg-pill" data-f onclick={test}>{tr('Send a wake-up packet')}</button></div>{/if}
       </section>
 
-      <section aria-label={tr('Siri')}>
-        <div class="sub">{tr('Hey Siri and Google Home')}</div>
-        <p class="dim">{tr('Siri and Google Home start a game for a set time through the local API. The exact steps are in the Apple Home guide in the docs folder. After the time, the game closes and the console locks until a parent code.')}</p>
+      <section aria-label={tr('Google Home')}>
+        <div class="sub">{tr('Google Home')}</div>
+        <p class="dim">{tr('Google Home starts a game for a set time through the local API. The exact steps are in the Google Home guide in the docs folder. After the time, the game closes and the console locks until a parent code.')}</p>
       </section>
       <div class="acts"><button class="lg-pill" data-f onclick={back}>{tr('Close')}</button></div>
     {:else}

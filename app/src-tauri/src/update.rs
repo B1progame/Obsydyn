@@ -316,7 +316,7 @@ fn published_digest(url: &str) -> Option<String> {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    crate::hapcore::hex(&Sha256::digest(bytes))
+    crate::hex(&Sha256::digest(bytes))
 }
 
 /// Downloads the installer, telling `progress` how far it is (0 to 1), into the user's private update

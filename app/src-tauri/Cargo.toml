@@ -35,16 +35,11 @@ tauri-plugin-single-instance = "2"
 tungstenite = "0.24"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 getrandom = "0.2"
-# Apple Home (HomeKit) bridge: its own small HAP server on maintained crypto crates, and an mDNS advert
+# found and finding others on the home network
 mdns-sd = { version = "0.23", default-features = false }
-num-bigint = "0.5"
 sha2 = "0.11"
-# git's checksum of the wallpapers from GitHub, and the RFC 5054 test vector
+# git's checksum of the wallpapers from GitHub
 sha1 = "0.10"
-hkdf = "0.13"
-chacha20poly1305 = "0.11"
-ed25519-dalek = "3"
-x25519-dalek = "3"
 adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

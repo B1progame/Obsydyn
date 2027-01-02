@@ -6,7 +6,7 @@ export const CATS = [
   { id: 'accounts', icon: 'key', key: 'set.accounts', kw: 'account steam epic gog login default sign in online friends chat obsydyn link', rows: ['Friends', 'Sign in with account'] },
   { id: 'library', icon: 'folder', key: 'set.library', kw: 'library scan folders ports recomp emulators games find' },
   { id: 'storage', icon: 'drive', key: 'set.storage', kw: 'storage disk drive space size move games free' },
-  { id: 'pc', icon: 'wifi', key: 'set.pc', kw: 'wifi wi-fi bluetooth network ethernet devices apple home homekit siri' },
+  { id: 'pc', icon: 'wifi', key: 'set.pc', kw: 'wifi wi-fi bluetooth network ethernet devices google home' },
   { id: 'display', icon: 'monitor', key: 'set.display', kw: 'display resolution refresh rate hdr screen tv upscaling fps' },
   { id: 'startup', icon: 'power', key: 'set.startup', kw: 'startup autostart boot animation fullscreen language sleep record recorder background playtime tracking' },
   { id: 'extras', icon: 'box', key: 'set.extras', kw: 'extras tools download umu launcher proton ge-proton mangohud gamescope gamemode winetricks yt-dlp youtube trailers setup install' },

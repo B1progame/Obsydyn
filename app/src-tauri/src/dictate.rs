@@ -208,7 +208,7 @@ pub fn say_to_text(root: &Path, model: &str, samples: &[i16], lang: &str, cancel
     for e in std::fs::read_dir(&tmp).into_iter().flatten().flatten() { let _ = std::fs::remove_file(e.path()); }
     let mut r = [0u8; 8];
     getrandom::getrandom(&mut r).map_err(|_| FAIL.to_string())?;
-    let name = format!("say-{}.wav", crate::hapcore::hex(&r));
+    let name = format!("say-{}.wav", crate::hex(&r));
     let file = Temp(tmp.join(&name));
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);

@@ -629,9 +629,7 @@ import { btModeOf } from './ctlfx'
         <div class="sub">{tr('This PC')}</div>
         <Row label="Network" desc="Wi-Fi and cable: pick a network and connect" kind="button" value={net.online ? 'Connected' : 'No connection'} onclick={() => openOv('network')} />
         <Row label="Bluetooth" desc="Pair a controller or headphones, and remove devices" kind="button" value="Open" onclick={() => openOv('bluetooth')} />
-        <Row label={tr('Set up Apple Home')} desc={tr('A guided setup with a code to scan. Start your games from the Home app, with Siri or a scene.')} kind="button" value={tr('Set up')} onclick={() => openOv('applesetup')} />
         <Row label={tr('Set up Google Home')} desc={tr('A guided setup with Home Assistant and the local API.')} kind="button" value={tr('Set up')} onclick={() => openOv('googlesetup')} />
-        <Row label="Apple Home" desc="Games, pairing and bridge settings" kind="button" value="Manage" onclick={() => openOv('applehome')} />
         <div class="note sep">{app.native ? 'Managed by your system.' : 'Preview. In the Obsydyn app these control the real hardware.'}</div>
         <Row label="Open websites in" desc="Media, web apps and web games. Obsydyn's browser is fullscreen with a small bar at the top; your browser opens on the desktop." kind="cycle" value={gs('web_in', 'obsydyn')} options={pairs([['obsydyn', "Obsydyn's browser"], ['system', 'Your browser']])} onchange={G('web_in')} />
         <Row label="Offline mode" desc="Shows a badge and hides online features" kind="toggle" on={app.offline} onchange={(v) => (app.offline = !!v)} />

@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn level_h_code_still_scans_with_the_centre_covered() {
         use qrcode::{Color, EcLevel, QrCode};
-        for text in ["https://b1progame.github.io/Obsydyn/setup/apple-home/#play-for-a-set-time", "X-HM://0023ISPNZ7N6S"] {
+        for text in ["https://b1progame.github.io/Obsydyn/setup/google-home/", "http://192.168.1.20:47810/?k=0123456789abcdef"] {
             let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::H).unwrap();
             let (n, scale, quiet) = (code.width(), 8usize, 4usize);
             let side = (n + 2 * quiet) * scale;

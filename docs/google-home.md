@@ -22,7 +22,7 @@ Google Home cannot call Obsydyn directly. Google offers no keyless way for a Goo
 While the home network option is on, Obsydyn announces itself on the network as `_obsydyn._tcp` (mDNS) with the port. Tools that browse mDNS can find it. Home Assistant does not use this by itself; you still need the address in the pasted text. Give the PC a fixed address in your router so the address stays the same.
 
 ## Time and codes
-`/play` gives the game a set time, then a child needs a time code, as with Siri. The same /stop, /kid and /wake requests exist. See local-api.md.
+`/play` gives the game a set time, then a child needs a time code. The same /stop, /kid and /wake requests exist. See local-api.md.
 
 ## Privacy
 Nothing leaves your home network except what Home Assistant Cloud or the Google Assistant integration sends to Google for the voice command. Obsydyn itself sends nothing to the internet.

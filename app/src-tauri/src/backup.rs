@@ -35,7 +35,7 @@ fn hash(p: &Path) -> std::io::Result<(u64, String)> {
         h.update(&buf[..got]);
         n += got as u64;
     }
-    Ok((n, crate::hapcore::hex(&h.finalize())))
+    Ok((n, crate::hex(&h.finalize())))
 }
 
 /// Copies a tree (links are not followed) and returns the copied files relative to `to`'s parent.

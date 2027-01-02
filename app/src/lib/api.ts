@@ -197,18 +197,9 @@ export type FamOverview = {
 export type Sitting = { id: number; game: string; title: string; started: number; end: number; secs: number; open: boolean; shots: { path: string; thumb: string; ts: number }[]; shot_count: number }
 export type ComparePerson = { id: number; name: string; secs: number; week: number; trophies: number; games: number }
 export type HomeCompare = { me: number; me_ok: boolean; people: ComparePerson[]; shared: { game: string; title: string; by: [number, number][] }[]; waiting: string[]; trophy_total: number }
-export type HkController = { id: string; admin: boolean }
-/** Apple Home: status is off, starting, running or error; error is a code (port_denied, port_busy, port_failed, mdns, accept, data_dir, keys) */
-export type HkState = { enabled: boolean; consent: boolean; status: 'off' | 'starting' | 'running' | 'error'; error: string; detail: string; name: string; port: number; paired: boolean; controllers: HkController[]; selected: string[]; auto_new: boolean; launcher: boolean; report_running: boolean; off_closes: boolean; exposed: number; limit: number; truncated: boolean; reach: 'none' | 'connected' | 'pairing' | 'wrong_code' | 'paired' | 'signed_in'; firewall: string[] }
-export type HkPairing = { code: string; uri: string; qr: string; setup_id: string }
-// browser preview: a pretend bridge that remembers what is changed
-const HKQR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM4 4h3v3H4zM22 4h3v3h-3zM4 22h3v3H4zM11 2h2v2h-2zM14 4h3v2h-3zM11 7h2v2h-2zM16 8h2v3h-2zM2 11h2v2H2zM6 11h3v2H6zM11 11h4v2h-4zM17 12h3v2h-3zM22 11h5v2h-5zM3 15h4v2H3zM9 14h2v4H9zM13 15h3v3h-3zM18 16h2v2h-2zM22 15h2v4h-2zM25 16h2v2h-2zM11 20h3v2h-3zM16 20h2v5h-2zM20 21h3v2h-3zM24 20h3v3h-3zM12 24h2v3h-2zM20 25h5v2h-5z"/></svg>'
+// browser preview: a picture that looks like a code
+const PREVIEW_QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM4 4h3v3H4zM22 4h3v3h-3zM4 22h3v3H4zM11 2h2v2h-2zM14 4h3v2h-3zM11 7h2v2h-2zM16 8h2v3h-2zM2 11h2v2H2zM6 11h3v2H6zM11 11h4v2h-4zM17 12h3v2h-3zM22 11h5v2h-5zM3 15h4v2H3zM9 14h2v4H9zM13 15h3v3h-3zM18 16h2v2h-2zM22 15h2v4h-2zM25 16h2v2h-2zM11 20h3v2h-3zM16 20h2v5h-2zM20 21h3v2h-3zM24 20h3v3h-3zM12 24h2v3h-2zM20 25h5v2h-5z"/></svg>'
 const PAPI: LocalApi = { mode: 'off', port: 47810, token: 'preview-token', url: '', guarded: false, young: false }
-const HKSTATE: HkState = { enabled: false, consent: false, status: 'off', error: '', detail: '', name: 'Obsydyn', port: 0, paired: false, controllers: [], selected: [], auto_new: false, launcher: true, report_running: true, off_closes: false, exposed: 0, limit: 149, truncated: false, reach: 'none', firewall: [] }
-const hkView = (): HkState => {
-  const on = HKSTATE.enabled
-  return { ...HKSTATE, status: on ? 'running' : 'off', port: on ? 51826 : 0, exposed: on ? Math.min(HKSTATE.limit, HKSTATE.selected.length + (HKSTATE.launcher ? 1 : 0)) : 0, paired: HKSTATE.controllers.length > 0, controllers: HKSTATE.controllers.map(c => ({ ...c })), selected: [...HKSTATE.selected] }
-}
 export interface LocalApi { mode: 'off' | 'local' | 'lan'; port: number; token: string; url: string; guarded: boolean; young: boolean }
 
 /** What the PC setup step needs to know about the operating system. */
@@ -355,13 +346,6 @@ function mock<T>(cmd: string, a: Record<string, any>): T {
   const sk = (p: number | null | undefined) => String(p ?? 0)
   switch (cmd) {
     case 'api_set': PAPI.mode = a.mode; PAPI.url = a.mode === 'lan' ? 'http://192.168.1.20:47810' : ''; return { ...PAPI } as T
-    case 'homekit_state': return hkView() as T
-    case 'homekit_set_enabled': if (a.on && !a.consent && !HKSTATE.consent) throw 'consent'; if (a.on) HKSTATE.consent = true; HKSTATE.enabled = !!a.on; return hkView() as T
-    case 'homekit_set': { const k = String(a.key); if (k === 'name') HKSTATE.name = String(a.value).trim().slice(0, 64) || 'Obsydyn'; else if (k === 'auto_new' || k === 'launcher' || k === 'report_running' || k === 'off_closes') HKSTATE[k] = a.value === 'true'; else throw 'unknown setting'; return hkView() as T }
-    case 'homekit_set_games': HKSTATE.selected = [...new Set<string>(a.ids)]; return hkView() as T
-    case 'homekit_pairing': return { code: '123-45-678', uri: 'X-HM://0023ISYHKOBSY', qr: HKQR, setup_id: 'OBSY' } as T
-    case 'homekit_unpair': HKSTATE.controllers = a.id ? HKSTATE.controllers.filter(c => c.id !== a.id) : []; return hkView() as T
-    case 'homekit_regenerate': HKSTATE.controllers = []; return hkView() as T
     case 'bootstrap':
       return { profiles: M.profiles, games: [...yearGames(), ...heroicGames()], settings: { ...yearSettings(), ...(M.settings['0'] ?? {}) }, platform: 'linux' } as T
     case 'scan': return [...yearGames(), ...heroicGames()] as T
@@ -1382,14 +1366,6 @@ export const api = {
   apiSet: (mode: string, pin?: string) => core<LocalApi>('api_set', { mode, pin: pin ?? null }),
   /** Home Assistant configuration for this PC; the token stays a placeholder. */
   apiHaConfig: () => (native ? core<string>('api_ha_config') : Promise.resolve('# Obsydyn for Home Assistant (preview)\nrest_command:\n  obsydyn_stop:\n    url: "http://192.168.1.20:47810/stop"\n    method: POST\n')),
-  /** Apple Home (a HomeKit bridge): state, on/off with consent, one choice, the chosen games, the setup code, unpair, new keys. */
-  homekitState: () => core<HkState>('homekit_state'),
-  homekitSetEnabled: (on: boolean, consent: boolean) => core<HkState>('homekit_set_enabled', { on, consent }),
-  homekitSet: (key: string, value: string) => core<HkState>('homekit_set', { key, value }),
-  homekitSetGames: (ids: string[]) => core<HkState>('homekit_set_games', { ids }),
-  homekitPairing: () => core<HkPairing>('homekit_pairing'),
-  homekitUnpair: (id: string | null) => core<HkState>('homekit_unpair', { id }),
-  homekitRegenerate: () => core<HkState>('homekit_regenerate'),
   apiNewToken: (pin?: string) => core<LocalApi>('api_new_token', { pin: pin ?? null }),
   apiCurrent: (id: string | null, title: string | null) => (native ? core<void>('api_current', { id, title }) : Promise.resolve()),
   /** "Cloud saved", "Not synced yet", or null when it cannot be told. */
@@ -1444,7 +1420,7 @@ export const api = {
   updateRollbackInfo: () => core<Rollback | null>('update_rollback_info'),
   updateRollback: (r: Rollback) => core<void>('update_rollback', { version: r.version, source: r.source, file: r.file, url: r.url }),
   cloudStatus: (game: string) => (native ? core<string | null>('cloud_status', { game }) : Promise.resolve(null)),
-  qrFor: (text: string) => (native ? core<string>('qr_for', { text }) : Promise.resolve(HKQR)),
+  qrFor: (text: string) => (native ? core<string>('qr_for', { text }) : Promise.resolve(PREVIEW_QR)),
   onApiStart: async (cb: (id: string) => void) => { if (!native) return () => {}; const { listen } = await import('@tauri-apps/api/event'); return listen<string>('api-start', e => cb(e.payload)) },
   phoneProfiles: (list: { name: string; color: string; pin: boolean; style?: string }[]) => core<void>('phone_profiles', { list }),
   phoneActive: (id: number | null, name: string) => core<void>('phone_set_active', { id, name }),
