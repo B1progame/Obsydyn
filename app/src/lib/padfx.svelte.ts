@@ -5,13 +5,13 @@ import { api, type PadBattery, type PadBatteryWarn, type PadConfig } from './api
 import { app, pbool, pv, toast, openOv, setP } from './state.svelte'
 import { dndHolds } from './dnd.svelte'
 import { THEMES, activeTheme, accentColor } from './theme'
-import { layoutFor, layoutText } from './remap'
+import { layoutFor, layoutText, hasOwn } from './remap'
 import { gameFx, gyroCfg, btModeOf, btGameKey } from './ctlfx'
 import { playerNumber, players } from './players.svelte'
 import { tr, tf } from './lang.svelte'
 import { tick } from 'svelte'
 import { getPads } from './padsrc.svelte'
-import { decide, offerReset, isPsPad, risky, parseList, listed, type GameInput, type Listed } from './padrule'
+import { decide, mayRemap, offerReset, isPsPad, risky, parseList, listed, type GameInput, type Listed } from './padrule'
 
 export const fx = $state({ batteries: [] as PadBattery[] })
 /** `feeding`: games get a remapped virtual controller right now */
@@ -96,6 +96,8 @@ export function wantsBridge(id: string | null, outside = false): boolean {
 
 export const RISK = 'If this game has anti-cheat or online play, a translated controller can get your account blocked.'
 
+export const KEPT = 'This online game gets your controller unchanged. Your button layout for all games is not used here.'
+
 /** The last change of the virtual controller. */
 let applying: Promise<unknown> = Promise.resolve()
 
@@ -146,6 +148,7 @@ export async function padBefore(id: string): Promise<boolean> {
   await soon(applying)
   // the person's own choice stands, but never without the word about the risk
   if (pv(btGameKey(id), '') === 'bridge' && risky(knownInput(id))) toast(tr(RISK), 9000, 'pad')
+  else if (!gameFx(id).kbm && !mayRemap(knownInput(id), pv(btGameKey(id), ''), hasOwn(id)) && (Object.keys(layoutFor(id)).length || gyroCfg(id).mode === 'stick')) toast(tr(KEPT), 8000, 'pad')
   if (offerReset({ windows: app.platform === 'windows', kbm: gameFx(id).kbm, bt: btNow.bt, enhanced: btNow.enhanced, choice: pv(btGameKey(id), ''), bridge: wantsBridge(id) })) {
     // Obsydyn's own doing, or Steam's: reset at once and wait for the pad; anybody else's: ask first
     const ours = closedSteam || !!(await api.padBtStatus().catch(() => null))?.ours
@@ -203,7 +206,7 @@ export function initPadFx() {
       const fx = gameFx(game)
       const gy = gyroCfg(game)
       // Linux: Steam translates its games itself, and a game already running would see two controllers
-      const notOurs = app.platform === 'linux' && (!own || !!inputs[own]?.steam)
+      const notOurs = (app.platform === 'linux' && (!own || !!inputs[own]?.steam)) || (!!game && !mayRemap(knownInput(game), pv(btGameKey(game), ''), hasOwn(game)))
       const l = game && !fx.kbm ? layoutFor(game) : {}
       const layout = notOurs ? null : Object.keys(l).length ? layoutText(l) : game && !fx.kbm && gy.mode === 'stick' ? '{}' : null
       const hide = pbool('remap_hide', false)

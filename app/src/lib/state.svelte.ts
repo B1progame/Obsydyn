@@ -590,10 +590,12 @@ export async function playGame(g: Game, approved = false, pin?: string) {
   const wait = Math.max(0, 1600 - (Date.now() - started))
   setTimeout(async () => {
     if (cancelled()) { stop(); return }
+    // seen as running before it stops counting as starting: in between, the controller was set back to Obsydyn's own mode
+    if (r.ok) { await pollNow().catch(() => {}); if (cancelled()) { stop(); return } }
     closeOv('launch'); app.launching = null
     // without Steam, or why it goes through Steam after all: said once, and remembered for "it stopped"
     if (r.ok) { if (r.message.startsWith('Started without Steam')) directStarts.add(g.id); else directStarts.delete(g.id); if (r.message !== 'Started') toast(tr(r.message), 6000) }
-    if (r.ok) { await pollNow(); updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => { m.watchTrophies(g); m.clipAuto() }); import('./playing.svelte').then(m => m.volumeStart(g)) }
+    if (r.ok) { updateWhilePlaying(g); helperAtStart(g); import('./trophies.svelte').then(m => { m.watchTrophies(g); m.clipAuto() }); import('./playing.svelte').then(m => m.volumeStart(g)) }
     else if (r.status === 'need_approval') {
       app.detailFor = g; app.approveFor = 'share'; openOv('approve')
     } else if (r.status === 'save_owner') {

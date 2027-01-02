@@ -59,6 +59,10 @@ export function decide(a: Ask): { out: Out; why: Why } {
 
 export const bridgeRule = (a: Ask) => decide(a).out === 'xbox'
 
+/** A button layout or the gyro as a stick needs the virtual Xbox controller too. What is set for all games never
+ *  brings one into a protected game: only a layout made for that game, or the person's choice for it, does. */
+export const mayRemap = (i: GameInput | null, choice: string, ownLayout: boolean) => !i?.protected || choice === 'bridge' || ownLayout
+
 /** Translating it could get an account blocked, or nothing says it cannot. */
 export const risky = (i: GameInput | null) => !!i && (i.protected || !!i.unknown)
 

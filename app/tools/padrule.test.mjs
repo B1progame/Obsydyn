@@ -1,12 +1,23 @@
 // When a game gets the virtual Xbox controller (node --test tools/).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bridgeRule, decide, offerReset, isPsPad, risky, parseList, listed } from '../src/lib/padrule.ts'
+import { bridgeRule, decide, mayRemap, offerReset, isPsPad, risky, parseList, listed } from '../src/lib/padrule.ts'
 
 const none = { xinput_only: false, ps3recomp: false, protected: false, steam: false }
 const xi = { ...none, xinput_only: true }
 const base = { windows: true, kbm: false, choice: '', psPad: true, bt: true, everything: false, outside: false, input: none }
 const rule = o => bridgeRule({ ...base, ...o })
+
+test('a layout for all games never turns the controller of a protected game into an Xbox one', () => {
+  const rl = { ...none, protected: true, known: 'real' }
+  assert.equal(mayRemap(rl, '', false), false)
+  assert.equal(mayRemap(rl, 'original', false), false)
+  // made for this game, or chosen for it
+  assert.equal(mayRemap(rl, '', true), true)
+  assert.equal(mayRemap(rl, 'bridge', false), true)
+  assert.equal(mayRemap(none, '', false), true)
+  assert.equal(mayRemap(null, '', false), true)
+})
 
 test('original never, the virtual controller always for a PlayStation pad, over cable too', () => {
   assert.equal(rule({ choice: 'original', everything: true, input: xi }), false)
